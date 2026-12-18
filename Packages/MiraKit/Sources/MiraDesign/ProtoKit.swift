@@ -504,7 +504,7 @@ public struct BreathDot: View {
             .scaleEffect(on ? 1.1 : 0.85)
             .opacity(on ? 1 : 0.45)
             .onAppear {
-                guard !reduceMotion else { return }
+                guard !reduceMotion, !MiraTheme.Motion.still else { return }
                 withAnimation(.easeInOut(duration: 1.3).repeatForever(autoreverses: true)) { on = true }
             }
             .accessibilityHidden(true)

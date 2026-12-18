@@ -375,7 +375,7 @@ public struct Orb: View {
             .background(Circle().fill(Color(red: 232 / 255, green: 170 / 255, blue: 80 / 255).opacity(0.16)).padding(-3))
             .scaleEffect(breathe ? 1.07 : 1)
             .onAppear {
-                guard breathes, !reduceMotion else { return }
+                guard breathes, !reduceMotion, !MiraTheme.Motion.still else { return }
                 withAnimation(.easeInOut(duration: 2).repeatForever(autoreverses: true)) { breathe = true }
             }
             .accessibilityLabel("Mira")

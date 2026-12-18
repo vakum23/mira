@@ -26,6 +26,8 @@ public struct Preferences: Codable, Equatable, Sendable {
     /// The name Mira greets you by and shows on the monogram, from Sign in with Apple or Settings.
     /// Optional so older saved preferences still decode.
     public var name: String?
+    /// The Apple ID user identifier from Sign in with Apple. Optional so older preferences decode.
+    public var appleUserID: String?
 
     public init() {}
 

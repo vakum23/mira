@@ -114,6 +114,8 @@ public enum MiraTheme {
     }
 
     public enum Motion {
+        /// Set by UI tests (-MiraStillMotion YES): nothing loops, so the app can go idle.
+        public static let still = UserDefaults.standard.bool(forKey: "MiraStillMotion")
         /// The shared spring: quick, with a little overshoot.
         public static let spring = Animation.spring(response: 0.38, dampingFraction: 0.72)
         /// The prototype's --spring curve: a quick overshoot for pops and presses.

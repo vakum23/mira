@@ -11,7 +11,7 @@ final class WalkthroughTests: XCTestCase {
         continueAfterFailure = true
         try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .pad, "The iPad has its own shell; see PadWalkthroughTests")
         app = XCUIApplication()
-        app.launchArguments += ["-MiraPreviewWorld", "YES"]
+        app.launchArguments += ["-MiraPreviewWorld", "YES", "-MiraStillMotion", "YES"]
         app.launch()
     }
 

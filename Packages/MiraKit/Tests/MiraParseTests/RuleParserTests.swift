@@ -148,6 +148,8 @@ struct RuleParserTests {
     }
 
     @Test func subjectAfterReIsNotTheDay() {
+        #expect(parse("puerto rico trip in january").title == "puerto rico trip")
+        #expect(parse("check in").title == "check in")
         let p = parse("call mom sunday re: jan 9")
         #expect(p.day == LocalDay(iso: "2026-12-20"))
         #expect(p.title == "call mom re: jan 9")

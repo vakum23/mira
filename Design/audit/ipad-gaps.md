@@ -49,3 +49,17 @@ Vision (Focus | Areas switch, status filter with counts, "Find a project", In fo
 ## 6. Not in the prototype but in the screen list
 
 Glance pane (the day beside the page while writing, landscape) is in the hand-off screen list (#88) but the prototype stubs it out, so there is nothing to match yet.
+
+## Status (updated as batches land)
+
+- [x] 1.1–1.6 Shell: monogram, Notebook | Mira switch, solo + / tools pill with badge, 112 pt italic rail with highlighter, portrait word bar, section tabs, centred sheets, orb. (433457f)
+- [x] 2.1 Notebook toolbar: date title / page N, six tools incl. Text, quick inks, sizes, undo/redo, marks toggle, Parse pill → "✓ Parsed", ink pop-over. (dd58b08)
+- [x] 2.2 Navy fountain ink, marker, eraser, lasso. (dd58b08)
+- [x] 2.3 Holes, right margin behind a rule, stamp, heading with underline, "N filed", paper per page (lined default). Page curl and Flip mode still open.
+- [x] 2.4 Marks write in line by line, filed chip with Undo. (dd58b08)
+- [x] 2.5 Mark pop-over (kind, when, project, Undo, Not a task). (dd58b08)
+- [x] 2.6 More sheet and Delete page (keep or delete items). Export as PDF and First-week review switch still open.
+- [ ] 2.7 First-week review sheet.
+- [ ] 2.8 Lasso selection menu.
+- [x] 2.9 Text tool row on iPad. (dd58b08)
+- [x] 5 Onboarding: Sign in with Apple, progress dashes, moving glow, calendar week and Health rings that fill in, which hand, import tiles, handwritten prompt with sample, "I found N things" with a first planner. Phone voice and photo buttons come with voice capture.

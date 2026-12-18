@@ -9,7 +9,7 @@ final class MacWalkthroughTests: XCTestCase {
     override func setUp() async throws {
         continueAfterFailure = true
         app = XCUIApplication()
-        app.launchArguments += ["-MiraPreviewWorld", "YES"]
+        app.launchArguments += ["-MiraPreviewWorld", "YES", "-MiraStillMotion", "YES"]
         app.launch()
     }
 

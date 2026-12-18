@@ -235,7 +235,7 @@ public enum RuleParser {
 
         out.people = matchPeople(lower, context.people)
         out.project = matchProject(lower, context.projects)
-        out.title = cleaned(text)
+        out.title = cleaned(text, dateRemoved: dayHit != nil)
 
         // Kind.
         let eventish = eventWords.contains { lower.contains($0) }
@@ -295,10 +295,12 @@ public enum RuleParser {
             .max { $0.count < $1.count }
     }
 
-    static func cleaned(_ s: String) -> String {
-        var t = s
-        // Connectors left dangling once the date and time words are gone.
-        for tail in [" at", " on", " by", " from", " for", " this", " next", " every", ","] {
+    static func cleaned(_ s: String, dateRemoved: Bool = false) -> String {
+        var t = s.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        // Connectors left dangling once the date and time words are gone. "in" only when a date
+        // went ("trip in january"), so "check in" keeps its word.
+        let tails = [" at", " on", " by", " from", " for", " this", " next", " every", ","] + (dateRemoved ? [" in"] : [])
+        for tail in tails {
             while t.lowercased().hasSuffix(tail) { t = String(t.dropLast(tail.count)) }
         }
         for head in ["at ", "on "] where t.lowercased().hasPrefix(head) { t = String(t.dropFirst(head.count)) }
