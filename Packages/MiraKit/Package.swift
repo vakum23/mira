@@ -17,6 +17,7 @@ let package = Package(
         .library(name: "MiraCore", targets: ["MiraCore"]),
         .library(name: "MiraModel", targets: ["MiraModel"]),
         .library(name: "MiraDomain", targets: ["MiraDomain"]),
+        .library(name: "MiraParse", targets: ["MiraParse"]),
         .library(name: "MiraDesign", targets: ["MiraDesign"]),
         .library(name: "MiraFeatures", targets: ["MiraFeatures"]),
         .library(name: "MiraPreviewData", targets: ["MiraPreviewData"]),
@@ -24,7 +25,10 @@ let package = Package(
     targets: [
         .target(name: "MiraCore"),
         .target(name: "MiraModel", dependencies: ["MiraCore"]),
-        .target(name: "MiraDomain", dependencies: ["MiraCore", "MiraModel"]),
+        .target(name: "MiraDomain", dependencies: ["MiraCore", "MiraModel", "MiraParse"]),
+        // Capture → recognised text → parsed lines. The rules are plain Swift (Linux-testable);
+        // the on-device model and Vision live behind #if canImport.
+        .target(name: "MiraParse", dependencies: ["MiraCore"]),
         .target(
             name: "MiraDesign",
             dependencies: ["MiraCore", "MiraModel", "MiraDomain"],
@@ -34,7 +38,8 @@ let package = Package(
         .target(name: "MiraFeatures", dependencies: ["MiraCore", "MiraModel", "MiraDomain", "MiraDesign", "MiraPreviewData"]),
 
         .testTarget(name: "MiraCoreTests", dependencies: ["MiraCore"]),
-        .testTarget(name: "MiraDomainTests", dependencies: ["MiraCore", "MiraModel", "MiraDomain", "MiraPreviewData"]),
+        .testTarget(name: "MiraParseTests", dependencies: ["MiraCore", "MiraParse"]),
+        .testTarget(name: "MiraDomainTests", dependencies: ["MiraCore", "MiraModel", "MiraDomain", "MiraParse", "MiraPreviewData"]),
     ],
     swiftLanguageModes: [.v6]
 )

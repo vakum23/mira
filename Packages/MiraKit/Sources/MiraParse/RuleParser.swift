@@ -1,0 +1,411 @@
+import Foundation
+import MiraCore
+
+/// What a written line became, before anything is filed.
+public struct ParsedLine: Equatable, Sendable {
+    public enum Kind: String, Sendable, Equatable, CaseIterable {
+        case task, event, note
+        /// A habit was done: "spanish ✓".
+        case habit
+        /// How the day felt: "feeling calm today".
+        case mood
+    }
+
+    /// The original text, as written.
+    public var source: String
+    public var kind: Kind
+    /// The cleaned title, with the date and time words taken out.
+    public var title: String
+    /// Anything after an arrow, kept as the item's notes: "walk at 5:30 → 15k".
+    public var detail: String?
+    public var day: LocalDay?
+    public var startMinute: Int?
+    public var durationMinutes: Int?
+    public var repeatRule: RepeatRule?
+    /// No day was written and none is implied: it belongs in Anytime.
+    public var isAnytime: Bool
+    public var isDone: Bool
+    /// Names of people already in the model that the line mentions.
+    public var people: [String]
+    /// The title of a project already in the model that the line names.
+    public var project: String?
+    /// For notes: a topic such as "Ideas".
+    public var topic: String?
+    /// For moods: the feeling word.
+    public var mood: String?
+    /// For habits: the habit's title as it's known in the model.
+    public var habit: String?
+    /// 0 to 1. Lines under the confidence gate go to Inbox with this guess as a suggestion.
+    public var confidence: Double
+    /// True when the rules couldn't settle the kind, so the on-device model should look.
+    public var needsModel: Bool
+
+    public init(source: String, kind: Kind = .task, title: String = "", detail: String? = nil, day: LocalDay? = nil,
+                startMinute: Int? = nil, durationMinutes: Int? = nil, repeatRule: RepeatRule? = nil,
+                isAnytime: Bool = false, isDone: Bool = false, people: [String] = [], project: String? = nil,
+                topic: String? = nil, mood: String? = nil, habit: String? = nil, confidence: Double = 1,
+                needsModel: Bool = false) {
+        self.source = source
+        self.kind = kind
+        self.title = title
+        self.detail = detail
+        self.day = day
+        self.startMinute = startMinute
+        self.durationMinutes = durationMinutes
+        self.repeatRule = repeatRule
+        self.isAnytime = isAnytime
+        self.isDone = isDone
+        self.people = people
+        self.project = project
+        self.topic = topic
+        self.mood = mood
+        self.habit = habit
+        self.confidence = confidence
+        self.needsModel = needsModel
+    }
+
+    /// The short guess shown on an Inbox chip: "event · Sat 2 PM", "task · January".
+    public func suggestionLabel(today: LocalDay) -> String {
+        var parts = [kind.rawValue]
+        var when: [String] = []
+        if let day { when.append(Labels.day(day, today: today)) }
+        if let startMinute { when.append(Labels.time(minute: startMinute)) }
+        if !when.isEmpty { parts.append(when.joined(separator: " ")) }
+        if let project { parts.append(project) }
+        return parts.joined(separator: " · ")
+    }
+}
+
+/// What the parser knows about the user's world, so it can match names.
+public struct ParseContext: Sendable {
+    /// The day the line was written: the notebook page's date.
+    public var pageDay: LocalDay
+    public var people: [String]
+    public var projects: [String]
+    public var habits: [String]
+
+    public init(pageDay: LocalDay, people: [String] = [], projects: [String] = [], habits: [String] = []) {
+        self.pageDay = pageDay
+        self.people = people
+        self.projects = projects
+        self.habits = habits
+    }
+}
+
+/// The rules-first parser. Deterministic, fast and free: it pulls out dates, times,
+/// durations, repeats, people and project names. Most lines finish here. What it can't
+/// settle is flagged `needsModel` for the on-device model.
+public enum RuleParser {
+    /// Feelings the mood tracker knows, from the prototype's moods.
+    public static let moods = ["happy", "calm", "content", "hopeful", "grateful", "excited", "proud", "focused",
+                               "tired", "sad", "anxious", "stressed", "angry", "low", "meh", "okay", "ok",
+                               "overwhelmed", "restless", "lonely", "rested", "energized", "sick"]
+
+    static let eventWords = ["meeting", "study", "class", "dinner", "lunch with", "brunch", "party", "church",
+                             "appointment", "appt", "dentist", "doctor", "vet", "flight", "concert", "game",
+                             "standup", "review", "interview", "call with", "drinks", "date night", "wedding",
+                             "service", "practice", "rehearsal", "show"]
+
+    static let noteMarkers: [(String, String?)] = [("idea:", "Ideas"), ("ideas:", "Ideas"), ("note:", nil),
+                                                   ("remember:", "Things to remember"), ("thought:", "Reflections"),
+                                                   ("list:", "Lists"), ("plan:", "Plans")]
+
+    static let daypartTimes: [(String, Int)] = [("after dinner", 20 * 60), ("before bed", 22 * 60),
+                                                ("this morning", 9 * 60), ("in the morning", 9 * 60),
+                                                ("this afternoon", 14 * 60), ("in the afternoon", 14 * 60),
+                                                ("this evening", 19 * 60), ("lunchtime", 12 * 60),
+                                                ("at lunch", 12 * 60)]
+
+    public static func parse(_ line: String, context: ParseContext) -> ParsedLine {
+        let today = context.pageDay
+        var out = ParsedLine(source: line)
+        var text = line.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else {
+            out.kind = .note
+            out.confidence = 0
+            return out
+        }
+
+        // Detail after an arrow.
+        for arrow in ["→", "->", "=>"] {
+            if let r = text.range(of: arrow) {
+                let detail = text[r.upperBound...].trimmingCharacters(in: .whitespaces)
+                out.detail = detail.isEmpty ? nil : detail
+                text = String(text[..<r.lowerBound])
+                break
+            }
+        }
+
+        // Checkbox and done marks.
+        var explicitTask = false
+        for box in ["- [ ]", "[ ]", "☐", "□", "- [x]", "[x]", "☑", "☒"] where text.hasPrefix(box) {
+            explicitTask = true
+            out.isDone = box.contains("x") || box == "☑" || box == "☒"
+            text = String(text.dropFirst(box.count))
+            break
+        }
+        for mark in ["✓", "✔", "✅", " done!!", " done!", " done"] {
+            if text.lowercased().hasSuffix(mark) {
+                out.isDone = true
+                text = String(text.dropLast(mark.count))
+            }
+        }
+
+        let questions = text.hasSuffix("??") || text.hasSuffix("?")
+        let emphatic = text.hasSuffix("!!")
+        text = text.trimmingCharacters(in: CharacterSet(charactersIn: "?! .,;-").union(.whitespaces))
+        var lower = text.lowercased()
+
+        // Notes with a marker.
+        for (marker, topic) in noteMarkers where lower.hasPrefix(marker) {
+            out.kind = .note
+            out.topic = topic
+            out.title = cleaned(String(text.dropFirst(marker.count)))
+            out.project = matchProject(lower, context.projects)
+            out.people = matchPeople(lower, context.people)
+            out.confidence = 0.95
+            return out
+        }
+
+        // Moods: "feeling calm today", "tired. bed early".
+        if let mood = moodWord(lower) {
+            let startsWithFeeling = lower.hasPrefix("feeling ") || lower.hasPrefix("feel ") || lower.hasPrefix("felt ")
+            let firstWord = lower.split(whereSeparator: { !$0.isLetter }).first.map(String.init)
+            if startsWithFeeling || firstWord == mood {
+                out.kind = .mood
+                out.mood = mood == "ok" ? "okay" : mood
+                out.title = mood
+                out.day = today
+                out.confidence = startsWithFeeling ? 0.95 : 0.8
+                return out
+            }
+        }
+
+        // Habits done: "spanish ✓".
+        if out.isDone, let habit = context.habits.first(where: { lower.contains($0.lowercased()) || $0.lowercased().contains(lower) }) {
+            out.kind = .habit
+            out.habit = habit
+            out.title = habit
+            out.day = today
+            out.confidence = 0.9
+            return out
+        }
+
+        // Repeats.
+        if let (rule, range) = repeatRule(in: lower, start: today) {
+            out.repeatRule = rule
+            text.removeSubrange(convert(range, in: lower, to: text))
+            lower = text.lowercased()
+        }
+
+        // Durations: "for 30 min", "for 2 hours".
+        if let (minutes, range) = duration(in: lower) {
+            out.durationMinutes = minutes
+            text.removeSubrange(convert(range, in: lower, to: text))
+            lower = text.lowercased()
+        }
+
+        // Times.
+        if let (minute, range) = time(in: lower) {
+            out.startMinute = minute
+            text.removeSubrange(convert(range, in: lower, to: text))
+            lower = text.lowercased()
+        }
+
+        // Days.
+        if let (d, range) = day(in: lower, today: today) {
+            out.day = d
+            text.removeSubrange(convert(range, in: lower, to: text))
+            lower = text.lowercased()
+        }
+        if lower.contains("tonight") && out.day == nil { out.day = today }
+
+        out.people = matchPeople(lower, context.people)
+        out.project = matchProject(lower, context.projects)
+        out.title = cleaned(text)
+
+        // Kind.
+        let eventish = eventWords.contains { lower.contains($0) }
+        if explicitTask {
+            out.kind = .task
+        } else if out.startMinute != nil && eventish {
+            out.kind = .event
+        } else if looksLikeNote(lower) && out.day == nil && out.startMinute == nil {
+            out.kind = .note
+        } else {
+            out.kind = .task
+        }
+
+        // A repeating item with no day starts on the page's day.
+        if out.repeatRule != nil && out.day == nil { out.day = today }
+        // A timed item with no day is for the page's day.
+        if out.startMinute != nil && out.day == nil { out.day = today }
+        // An emphatic line with no day is for today: "cat food for nebula!!".
+        if emphatic && out.day == nil { out.day = today }
+        out.isAnytime = out.day == nil
+
+        // Confidence.
+        var confidence = 0.85
+        if explicitTask || out.startMinute != nil || out.day != nil { confidence = 0.92 }
+        if questions { confidence -= 0.3 }
+        if out.title.split(separator: " ").count <= 1 && !explicitTask { confidence -= 0.25 }
+        if looksLikeNote(lower) { confidence -= out.kind == .note ? 0.15 : 0.3 }
+        out.confidence = max(0.05, min(1, confidence))
+        out.needsModel = out.confidence < 0.7 || (out.project == nil && !context.projects.isEmpty && out.kind != .event)
+        return out
+    }
+
+    // MARK: Pieces
+
+    static func moodWord(_ lower: String) -> String? {
+        let words = lower.split(whereSeparator: { !$0.isLetter }).map(String.init)
+        return words.first { moods.contains($0) }
+    }
+
+    static func looksLikeNote(_ lower: String) -> Bool {
+        let hedges = [" might ", " maybe ", " could ", " wondering ", " i think ", " what if "]
+        let padded = " " + lower + " "
+        return hedges.contains { padded.contains($0) }
+    }
+
+    static func matchPeople(_ lower: String, _ people: [String]) -> [String] {
+        let words = Set(lower.split(whereSeparator: { !$0.isLetter && $0 != "@" }).map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "@")) })
+        return people.filter { name in
+            let n = name.lowercased()
+            return n.contains(" ") ? lower.contains(n) : words.contains(n)
+        }
+    }
+
+    static func matchProject(_ lower: String, _ projects: [String]) -> String? {
+        projects
+            .filter { lower.contains($0.lowercased()) }
+            .max { $0.count < $1.count }
+    }
+
+    static func cleaned(_ s: String) -> String {
+        var t = s
+        // Connectors left dangling once the date and time words are gone.
+        for tail in [" at", " on", " by", " from", " for", " this", " next", " every", ","] {
+            while t.lowercased().hasSuffix(tail) { t = String(t.dropLast(tail.count)) }
+        }
+        for head in ["at ", "on "] where t.lowercased().hasPrefix(head) { t = String(t.dropFirst(head.count)) }
+        t = t.replacingOccurrences(of: " ,", with: ",")
+        let collapsed = t.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        return collapsed.trimmingCharacters(in: CharacterSet(charactersIn: " ,;-").union(.whitespaces))
+    }
+
+    /// Maps a range found in `lower` onto `text`. Lowercasing keeps lengths for the text
+    /// a planner holds, so the offsets carry across.
+    static func convert(_ r: Range<String.Index>, in lower: String, to text: String) -> Range<String.Index> {
+        let a = lower.distance(from: lower.startIndex, to: r.lowerBound)
+        let b = lower.distance(from: lower.startIndex, to: r.upperBound)
+        let lo = text.index(text.startIndex, offsetBy: min(a, text.count))
+        let hi = text.index(text.startIndex, offsetBy: min(b, text.count))
+        return lo..<hi
+    }
+
+    static func time(in lower: String) -> (Int, Range<String.Index>)? {
+        for (phrase, minute) in daypartTimes {
+            if let r = lower.range(of: phrase) { return (minute, r) }
+        }
+        // "at 5:30", "6:15", "6pm", "at 7", "noon".
+        let patterns = [
+            #"\bat\s+(\d{1,2}(:\d{2})?\s*(am|pm|a|p)?)\b"#,
+            #"\b(\d{1,2}:\d{2}\s*(am|pm|a|p)?)\b"#,
+            #"\b(\d{1,2}\s*(am|pm))\b"#,
+            #"\b(?:at\s+)?(noon|midnight)\b"#,
+        ]
+        for p in patterns {
+            guard let regex = try? Regex(p),
+                  let m = lower.firstMatch(of: regex),
+                  let group = m.output[1].substring,
+                  let minute = WhenParser.minute(String(group)) else { continue }
+            return (minute, m.range)
+        }
+        return nil
+    }
+
+    static func day(in lower: String, today: LocalDay) -> (LocalDay, Range<String.Index>)? {
+        // Try word windows, longest first, and skip bare numbers (they are counts, not days).
+        let tokens = tokenRanges(lower)
+        for size in stride(from: 3, through: 1, by: -1) {
+            guard tokens.count >= size else { continue }
+            for i in 0...(tokens.count - size) {
+                var lo = tokens[i].lowerBound
+                let hi = tokens[i + size - 1].upperBound
+                let phrase = String(lower[lo..<hi])
+                if size == 1, phrase.allSatisfy(\.isNumber) || phrase.count < 3 { continue }
+                if size == 1, ["may", "sat", "sun", "wed", "mar"].contains(phrase) && !lowerHasDayCue(lower, before: lo) { continue }
+                guard let d = WhenParser.day(phrase, today: today) else { continue }
+                // Take a leading "on" or "by" with it.
+                if i > 0 {
+                    let prev = String(lower[tokens[i - 1]])
+                    if prev == "on" || prev == "by" { lo = tokens[i - 1].lowerBound }
+                }
+                return (d, lo..<hi)
+            }
+        }
+        return nil
+    }
+
+    private static func lowerHasDayCue(_ lower: String, before index: String.Index) -> Bool {
+        let before = lower[..<index].trimmingCharacters(in: .whitespaces)
+        return ["on", "next", "this", "by"].contains { before.hasSuffix($0) }
+    }
+
+    static func tokenRanges(_ s: String) -> [Range<String.Index>] {
+        var out: [Range<String.Index>] = []
+        var start: String.Index?
+        var i = s.startIndex
+        while i < s.endIndex {
+            let c = s[i]
+            let isWordChar = c.isLetter || c.isNumber || c == "/" || c == "-"
+            if isWordChar, start == nil { start = i }
+            if !isWordChar, let st = start { out.append(st..<i); start = nil }
+            i = s.index(after: i)
+        }
+        if let st = start { out.append(st..<s.endIndex) }
+        return out
+    }
+
+    static func repeatRule(in lower: String, start: LocalDay) -> (RepeatRule, Range<String.Index>)? {
+        let simple: [(String, RepeatRule)] = [
+            ("every day", .daily), ("everyday", .daily), ("daily", .daily),
+            ("every weekday", .weekdays), ("weekdays", .weekdays),
+            ("every week", .weekly()), ("weekly", .weekly()),
+            ("every month", .monthly), ("monthly", .monthly),
+            ("every other week", RepeatRule(freq: .custom, every: 2, unit: .week)),
+        ]
+        // "every thursday", "every mon and thu"
+        let names = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
+        if let r = lower.range(of: "every ") {
+            var days: [Weekday] = []
+            var end = r.upperBound
+            for token in tokenRanges(lower) where token.lowerBound >= r.upperBound {
+                let word = String(lower[token])
+                if word == "and" { continue }
+                guard word.count >= 3, let i = names.firstIndex(where: { $0.hasPrefix(word) }) else { break }
+                days.append(Weekday(rawValue: i)!)
+                end = token.upperBound
+            }
+            if !days.isEmpty { return (.weekly(days), r.lowerBound..<end) }
+        }
+        for (phrase, rule) in simple {
+            if let r = lower.range(of: phrase) {
+                var rule = rule
+                if rule.freq == .weekly && rule.days.isEmpty { rule.days = [start.weekday] }
+                return (rule, r)
+            }
+        }
+        return nil
+    }
+
+    static func duration(in lower: String) -> (Int, Range<String.Index>)? {
+        guard let regex = try? Regex(#"\bfor\s+(\d+(?:\.\d+)?)\s*(m|min|mins|minutes|h|hr|hrs|hour|hours)\b"#),
+              let m = lower.firstMatch(of: regex),
+              let n = m.output[1].substring.flatMap({ Double($0) }),
+              let unit = m.output[2].substring else { return nil }
+        let minutes = unit.hasPrefix("h") ? Int(n * 60) : Int(n)
+        return (minutes, m.range)
+    }
+}

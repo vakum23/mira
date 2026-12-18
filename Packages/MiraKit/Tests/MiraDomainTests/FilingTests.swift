@@ -1,0 +1,88 @@
+#if canImport(SwiftData)
+import Foundation
+import SwiftData
+import Testing
+import MiraCore
+import MiraModel
+@testable import MiraDomain
+import MiraParse
+import MiraPreviewData
+
+/// Parse a page end to end, with rules only, against the Dec 17 world.
+@MainActor
+@Suite("Filing a parse")
+struct FilingTests {
+    let container = PreviewWorld.makeContainer()
+    var context: ModelContext { container.mainContext }
+    let today = PreviewWorld.today
+
+    func parseContext() -> ParseContext {
+        let q = Queries(context)
+        let people = (try? context.fetch(FetchDescriptor<Person>()))?.map(\.name) ?? []
+        return ParseContext(pageDay: today, people: people, projects: q.projects().map(\.title),
+                            habits: q.habits().map(\.title))
+    }
+
+    func file(_ lines: [String], legibility: Double = 1) -> (Page, FileSummary, Undo) {
+        let page = Page(day: today)
+        context.insert(page)
+        let ctx = parseContext()
+        let toFile = lines.map { LineToFile(parsed: RuleParser.parse($0, context: ctx), legibility: legibility) }
+        let commands = PreviewWorld.commands(context)
+        let (summary, undo) = commands.file(toFile, on: page)
+        return (page, summary, undo)
+    }
+
+    @Test func filesConfidentLinesAndSendsTheRestToInbox() {
+        let inboxBefore = Queries(context).inbox().count
+        let (page, summary, _) = file([
+            "pick up dry cleaning!!",
+            "call the vet friday at 10am",
+            "wedding shoes??",
+            "idea: club zine",
+        ])
+        #expect(summary.filed == 3)
+        #expect(summary.inInbox == 1)
+        #expect(summary.label == "Filed 3 · 1 in Inbox")
+        #expect(Queries(context).inbox().count == inboxBefore + 1)
+        #expect(page.parsedAt != nil)
+        #expect((page.lines ?? []).count == 4)
+        let friday = today.adding(days: 1)
+        #expect(Queries(context).items(on: friday).contains { $0.title == "call the vet" && $0.startMinute == 600 })
+        #expect(Queries(context).items(on: today).contains { $0.title == "pick up dry cleaning" })
+    }
+
+    @Test func oneUndoRemovesTheWholeParse() throws {
+        let (page, _, undo) = file(["pick up dry cleaning!!", "feeling calm today", "wedding shoes??"])
+        try undo.revert()
+        #expect((page.lines ?? []).isEmpty)
+        #expect(page.parsedAt == nil)
+        #expect(!Queries(context).items(on: today).contains { $0.title == "pick up dry cleaning" })
+    }
+
+    @Test func parsingAgainSkipsLinesAlreadyFiled() {
+        let (page, _, _) = file(["pick up dry cleaning!!"])
+        let ctx = parseContext()
+        let again = [LineToFile(parsed: RuleParser.parse("pick up dry cleaning!!", context: ctx)),
+                     LineToFile(parsed: RuleParser.parse("buy stamps", context: ctx))]
+        let (summary, _) = PreviewWorld.commands(context).file(again, on: page)
+        #expect(summary.skipped == 1)
+        #expect(summary.filed == 1)
+    }
+
+    @Test func illegibleLinesWaitInInbox() {
+        let (_, summary, _) = file(["xqz lrmn"], legibility: 0.2)
+        #expect(summary.inInbox == 1)
+        #expect(Queries(context).inbox().contains { $0.suggestion == "illegible" })
+    }
+
+    @Test func habitAndMoodLinesLogThem() {
+        let spanish = Queries(context).habits().first { $0.title == "spanish lesson" }!
+        let (page, _, _) = file(["spanish ✓", "feeling hopeful"])
+        #expect(Queries(context).stats(for: spanish, today: today).isDoneToday)
+        let mood = Queries(context).trackers().first { $0.kind == .mood }!
+        #expect(mood.latest(on: today)?.label == "hopeful")
+        #expect((page.lines ?? []).contains { $0.mark == "habit · day 17" })
+    }
+}
+#endif
