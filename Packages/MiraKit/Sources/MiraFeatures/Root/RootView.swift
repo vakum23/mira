@@ -39,8 +39,6 @@ public enum Place: String, CaseIterable, Identifiable, Sendable {
     public var menuTitle: String { self == .ask ? "Ask Mira" : word }
     static let tools: [Place] = [.search, .inbox, .settings]
 
-    /// The rail's words. The Mac puts Notebook first; the iPad reaches it from the switch at the top.
-    @MainActor static var railWords: [Place] { Device.isMac ? [.notebook] + bar : bar }
 }
 
 /// Which kind of device the app is running on, for the shells that differ by device.
@@ -62,13 +60,13 @@ enum Device {
     }
 }
 
-/// The app's frame.
+/// The app's frame, drawn from the prototype's shells (`js/shell.js`, `css/shell.css`).
 ///
-/// iPad: a Notebook | Mira switch at the top, opening to the notebook page, where you write with
-/// Pencil. Mira's pages use a rail in landscape and the word bar in portrait.
-/// iPhone: a bar of words along the bottom with the orb in the middle, and Search, Inbox and
-/// Settings at the top right. Mac: a rail of words down the left, Notebook first, with the tools
-/// at its foot. Inbox, Search and Settings show a back link to where you were.
+/// iPad: the monogram, a Notebook | Mira switch in the middle and the tools on the right. It opens
+/// to the notebook page. Mira's pages use a rail of serif words in landscape and the word bar in
+/// portrait. iPhone: the monogram, a Planner | Mira switch on Today, the tools pill with +, and the
+/// word bar along the bottom. Mac: a title bar with the wordmark, the places, Ask or search, Inbox,
+/// Add and the monogram. Inbox, Search and Settings show a back link to where you were.
 public struct RootView: View {
     @Environment(MiraSession.self) private var session
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -77,6 +75,7 @@ public struct RootView: View {
     /// The Mira page to go back to from the notebook.
     @State private var lastMira: Place = .today
     @State private var onboarding = false
+    @State private var adding = false
     /// The bottom bar steps aside while the keyboard is up, so it never rides above it.
     @State private var keyboardUp = false
 
@@ -86,40 +85,18 @@ public struct RootView: View {
 
     public var body: some View {
         GeometryReader { geo in
-            let rail = sizeClass != .compact && geo.size.width > geo.size.height && geo.size.width >= 1000
+            let landscape = geo.size.width > geo.size.height && geo.size.width >= 900
             Group {
-                if Device.isPad {
+                if Device.isMac {
                     VStack(spacing: 0) {
-                        PadHeader(place: place, inboxCount: inboxCount, showTools: place == .notebook || !rail,
-                                  switchTo: switchHalf, go: go)
-                        if place == .notebook {
-                            NotebookView()
-                        } else if rail {
-                            HStack(spacing: 0) {
-                                WordRail(selection: placeBinding, inboxCount: inboxCount)
-                                Divider().overlay(MiraTheme.line)
-                                content(showTools: Place.tools.contains(place), toolButtons: false)
-                            }
-                        } else {
-                            content(showTools: Place.tools.contains(place), toolButtons: false)
-                            if !keyboardUp {
-                                WordBar(selection: placeBinding)
-                            }
-                        }
+                        MacTitleBar(place: place, inboxCount: inboxCount, name: session.preferences.name,
+                                    go: go, add: { adding = true })
+                        content
                     }
-                } else if rail {
-                    HStack(spacing: 0) {
-                        WordRail(selection: placeBinding, inboxCount: inboxCount)
-                        Divider().overlay(MiraTheme.line)
-                        content(showTools: false)
-                    }
+                } else if Device.isPad {
+                    padShell(landscape: landscape && sizeClass != .compact)
                 } else {
-                    VStack(spacing: 0) {
-                        content(showTools: true)
-                        if !keyboardUp {
-                            WordBar(selection: placeBinding)
-                        }
-                    }
+                    phoneShell
                 }
             }
         }
@@ -129,7 +106,10 @@ public struct RootView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardUp = false }
         #endif
         .environment(\.openPlace) { go($0) }
+        .environment(\.openAdd) { adding = true }
+        .sensoryFeedback(.selection, trigger: place)
         .preferredColorScheme(session.preferences.colorScheme)
+        .sheet(isPresented: $adding) { AddAnythingSheet() }
         .onAppear { onboarding = !session.preferences.finishedOnboarding }
         .onChange(of: session.preferences.finishedOnboarding) { _, done in onboarding = !done }
         #if os(iOS)
@@ -142,9 +122,11 @@ public struct RootView: View {
         }
         #if !os(macOS)
         .background {
-            // Keyboard: ⌘K search, ⌘1 to ⌘5 the places. On the Mac these live in the Go menu.
+            // Keyboard: ⌘K search, ⌘0 the notebook, ⌘1 to ⌘5 the places. On the Mac these live in the Go menu.
             Group {
                 Button("") { go(.search) }.keyboardShortcut("k", modifiers: .command)
+                Button("") { go(.notebook) }.keyboardShortcut("0", modifiers: .command)
+                Button("") { adding = true }.keyboardShortcut("n", modifiers: .command)
                 ForEach(Array(Place.bar.enumerated()), id: \.offset) { i, p in
                     Button("") { go(p) }.keyboardShortcut(KeyEquivalent(Character("\(i + 1)")), modifiers: .command)
                 }
@@ -153,6 +135,67 @@ public struct RootView: View {
             .accessibilityHidden(true)
         }
         #endif
+    }
+
+    // MARK: Shells
+
+    @ViewBuilder
+    private func padShell(landscape: Bool) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                MonogramButton(name: session.preferences.name, size: 34, isOn: place == .settings) { go(.settings) }
+                Spacer()
+                if landscape && place != .notebook {
+                    PlusButton(size: 40, solo: true) { adding = true }
+                } else {
+                    ToolsPill(place: place, inboxCount: inboxCount, size: 36, go: go, add: { adding = true })
+                }
+            }
+            .overlay {
+                MiraSegment([.init(true, "Notebook", icon: .pencil), .init(false, "Mira", orb: true)],
+                            selection: Binding(get: { place == .notebook }, set: { switchHalf(toNotebook: $0) }))
+            }
+            .padding(.horizontal, 20)
+            .frame(height: 58)
+            if place == .notebook {
+                NotebookView()
+                    .toastHost(session.toasts)
+            } else if landscape {
+                HStack(alignment: .top, spacing: 0) {
+                    WordRail(selection: placeBinding, inboxCount: inboxCount)
+                    content
+                }
+            } else {
+                content
+                    .safeAreaInset(edge: .bottom, spacing: 0) {
+                        if !keyboardUp { WordBar(selection: placeBinding, size: 20, centred: true) }
+                    }
+            }
+        }
+    }
+
+    private var phoneShell: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                MonogramButton(name: session.preferences.name, size: 32, isOn: place == .settings) { go(.settings) }
+                Spacer(minLength: 0)
+                ToolsPill(place: place, inboxCount: inboxCount, size: 32, go: go, add: { adding = true })
+            }
+            .overlay {
+                if place == .today || place == .notebook {
+                    MiraSegment([.init(true, "Planner", icon: .pencil), .init(false, "Mira", orb: true)],
+                                selection: Binding(get: { place == .notebook },
+                                                   set: { $0 ? go(.notebook) : go(.today) }),
+                                small: true)
+                }
+            }
+            .padding(.horizontal, 14)
+            .frame(height: 50)
+            content
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    if !keyboardUp { WordBar(selection: placeBinding, size: 17, centred: false) }
+                }
+        }
     }
 
     private var placeBinding: Binding<Place> {
@@ -182,29 +225,23 @@ public struct RootView: View {
         return session.queries.inbox().count
     }
 
-    @ViewBuilder
-    private func content(showTools: Bool, toolButtons: Bool = true) -> some View {
-        VStack(spacing: 0) {
-            if showTools {
-                HStack(spacing: 14) {
-                    if Place.tools.contains(place) {
-                        Button { go(previous) } label: {
-                            HStack(spacing: 4) {
-                                Image(systemName: "chevron.left").font(.system(size: 13, weight: .semibold))
-                                Text(previous.word).font(MiraTheme.Fonts.callout)
-                            }
-                            .foregroundStyle(MiraTheme.sub)
-                        }
-                        .buttonStyle(.plain)
-                        .keyboardShortcut(.escape, modifiers: [])
+    private var content: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if Place.tools.contains(place) {
+                // "‹ Today": where you came from (`U.pageHead`).
+                Button { go(previous) } label: {
+                    HStack(spacing: 3) {
+                        LineIcon(.chevL, size: 15)
+                        Text(previous.word).font(Font.custom("Inter", size: 13.5, relativeTo: .callout).weight(.medium))
                     }
-                    Spacer()
-                    if toolButtons {
-                        ToolButtons(place: place, inboxCount: inboxCount, go: go)
-                    }
+                    .foregroundStyle(MiraTheme.sub)
+                    .contentShape(Rectangle())
                 }
-                .padding(.horizontal, 16)
-                .frame(height: 40)
+                .buttonStyle(.plain)
+                .keyboardShortcut(.escape, modifiers: [])
+                .padding(.horizontal, Device.isMac ? 36 : 20)
+                .padding(.top, 8)
+                .accessibilityLabel("Back to \(previous.word)")
             }
             screen.frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -231,184 +268,297 @@ public struct RootView: View {
 extension EnvironmentValues {
     /// Opens another place, for links such as "Sort the Inbox".
     @Entry var openPlace: (Place) -> Void = { _ in }
+    /// Opens "Add anything", for the + links on cards.
+    @Entry var openAdd: () -> Void = {}
 }
 
-/// Search, Inbox with its count, and the monogram that opens Settings.
-struct ToolButtons: View {
-    let place: Place
-    let inboxCount: Int
-    let go: (Place) -> Void
+// MARK: - Pieces
+
+/// The golden monogram that opens Settings.
+struct MonogramButton: View {
+    let name: String?
+    let size: CGFloat
+    let isOn: Bool
+    let action: () -> Void
 
     var body: some View {
-        HStack(spacing: 14) {
-            Button { go(.search) } label: {
-                Image(systemName: "magnifyingglass").font(.system(size: 16, weight: .medium)).foregroundStyle(MiraTheme.ink)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Search")
-            Button { go(.inbox) } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "tray").font(.system(size: 16, weight: .medium)).foregroundStyle(MiraTheme.ink)
-                    if inboxCount > 0 { CountBadge(count: inboxCount) }
-                }
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Inbox")
-            .accessibilityValue(inboxCount > 0 ? "\(inboxCount) waiting" : "Empty")
-            Button { go(.settings) } label: {
-                Text("M")
-                    .font(MiraTheme.Fonts.calloutStrong)
-                    .foregroundStyle(MiraTheme.onDark)
-                    .frame(width: 28, height: 28)
-                    .background(MiraTheme.dark, in: Circle())
-            }
-            .buttonStyle(.plain)
+        Button(action: action) { Monogram(name: name, size: size, isOn: isOn) }
+            .buttonStyle(PressScale())
             .accessibilityLabel("Settings")
-        }
     }
 }
 
+/// The dark + that opens "Add anything".
+struct PlusButton: View {
+    let size: CGFloat
+    var solo = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            LineIcon(.plus, size: 17)
+                .foregroundStyle(MiraTheme.paper)
+                .frame(width: size, height: size)
+                .background(MiraTheme.dark, in: Circle())
+                .shadow(color: Color(red: 40 / 255, green: 25 / 255, blue: 10 / 255).opacity(solo ? 0.5 : 0), radius: 8, y: 6)
+        }
+        .buttonStyle(PressScale())
+        .accessibilityLabel("Add")
+    }
+}
+
+/// The white tools pill: Search, Inbox with its count, and the dark +.
+struct ToolsPill: View {
+    let place: Place
+    let inboxCount: Int
+    let size: CGFloat
+    let go: (Place) -> Void
+    let add: () -> Void
+
+    var body: some View {
+        HStack(spacing: 2) {
+            tool(.search, icon: .search, label: "Search")
+            tool(.inbox, icon: .inbox, label: "Inbox")
+                .overlay(alignment: .topTrailing) {
+                    if inboxCount > 0 { CountBadge(count: inboxCount).offset(x: -2, y: 3).allowsHitTesting(false) }
+                }
+                .accessibilityValue(inboxCount > 0 ? "\(inboxCount) waiting" : "Empty")
+            PlusButton(size: size, action: add)
+        }
+        .padding(4)
+        .background(.white.opacity(0.82), in: Capsule())
+        .background(.ultraThinMaterial, in: Capsule())
+        .overlay(Capsule().strokeBorder(Color(red: 60 / 255, green: 40 / 255, blue: 20 / 255).opacity(0.06)))
+        .shadow(color: Color(red: 60 / 255, green: 40 / 255, blue: 20 / 255).opacity(0.35), radius: 8, y: 6)
+    }
+
+    private func tool(_ p: Place, icon: MiraIcon, label: String) -> some View {
+        Button { go(p) } label: {
+            LineIcon(icon, size: 17)
+                .foregroundStyle(MiraTheme.ink)
+                .frame(width: size, height: size)
+                .background {
+                    if place == p {
+                        Circle().fill(MiraTheme.paper2).overlay(Circle().strokeBorder(MiraTheme.ink, lineWidth: 1.5))
+                    }
+                }
+                .contentShape(Circle())
+        }
+        .buttonStyle(PressScale())
+        .accessibilityLabel(label)
+    }
+}
+
+/// The amber count on the Inbox icon.
 struct CountBadge: View {
     let count: Int
     var body: some View {
         Text("\(count)")
-            .font(MiraTheme.Fonts.label)
-            .foregroundStyle(MiraTheme.accentInk)
-            .padding(.horizontal, 6)
-            .frame(height: 16)
-            .background(MiraTheme.accentSoft, in: Capsule())
+            .font(Font.custom("Inter", size: 9.5, relativeTo: .caption2).weight(.bold))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 4)
+            .frame(minWidth: 15, minHeight: 15)
+            .background(MiraTheme.accent, in: Capsule())
     }
 }
 
-/// The bottom bar: four words and the orb in the middle.
+/// The word bar: Today · Calendar · Mira · Vision · Library in italic serif, the current
+/// one under the highlighter.
 struct WordBar: View {
     @Binding var selection: Place
+    let size: CGFloat
+    let centred: Bool
 
     var body: some View {
-        HStack(spacing: 0) {
+        HStack(spacing: centred ? 56 : 0) {
             ForEach(Place.bar) { p in
-                Button {
-                    selection = p
-                } label: {
-                    Group {
-                        if p == .ask {
-                            Orb(size: selection == .ask ? 38 : 32)
-                        } else {
-                            Text(p.word)
-                                .font(selection == p ? MiraTheme.Fonts.bodyStrong : MiraTheme.Fonts.body)
-                                .foregroundStyle(selection == p ? MiraTheme.ink : MiraTheme.sub)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.85)
-                        }
+                let on = selection == p || (p == .today && selection == .notebook && !Device.isPad)
+                Button { selection = p } label: {
+                    HStack(spacing: 6) {
+                        if p == .ask { Orb(size: 14) }
+                        Text(p.word)
+                            .font(MiraTheme.Fonts.wordBar(size).weight(on ? .semibold : .regular))
+                            .foregroundStyle(on ? MiraTheme.ink : MiraTheme.sub)
+                            .padding(.horizontal, 3)
+                            .highlighter(on, opacity: 0.6)
+                            .lineLimit(1)
+                            .fixedSize()
                     }
-                    .frame(maxWidth: .infinity, minHeight: 50)
+                    .padding(.vertical, 4)
+                    .frame(maxWidth: centred ? nil : .infinity)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(p.word)
-                .accessibilityAddTraits(selection == p ? .isSelected : [])
+                .accessibilityLabel(p == .ask ? "Ask Mira" : p.word)
+                .accessibilityAddTraits(on ? [.isSelected, .isButton] : .isButton)
             }
         }
-        .padding(.horizontal, 6)
-        .background(MiraTheme.paper.ignoresSafeArea(edges: .bottom))
-        .overlay(alignment: .top) { Divider().overlay(MiraTheme.line) }
+        .padding(.horizontal, centred ? 0 : 14)
+        .padding(.top, centred ? 12 : 10)
+        .padding(.bottom, centred ? 8 : 4)
+        .frame(maxWidth: .infinity)
+        .background {
+            LinearGradient(stops: [.init(color: MiraTheme.paper.opacity(0.7), location: 0),
+                                   .init(color: MiraTheme.paper.opacity(0.96), location: 0.4)],
+                           startPoint: .top, endPoint: .bottom)
+                .background(.ultraThinMaterial)
+                .ignoresSafeArea(edges: .bottom)
+        }
+        .overlay(alignment: .top) {
+            Rectangle().fill(Color(red: 60 / 255, green: 40 / 255, blue: 20 / 255).opacity(0.06)).frame(height: 1)
+        }
     }
 }
 
-/// The left rail: the orb, the places, then Search, Inbox and Settings at the foot.
+/// The iPad's left rail in landscape: serif words with the highlighter, then Search, Inbox and
+/// Settings at the foot.
 struct WordRail: View {
     @Binding var selection: Place
     let inboxCount: Int
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            ForEach(Place.railWords) { word($0) }
-            Spacer()
-            ForEach(Place.tools) { word($0) }
+            ForEach(Place.bar) { word($0, size: 17) }
+            Spacer(minLength: 12)
+            ForEach(Place.tools) { word($0, size: 15) }
         }
-        .padding(.vertical, 24)
-        .padding(.horizontal, 18)
-        .frame(width: 150, alignment: .leading)
-        .background(MiraTheme.paper2.ignoresSafeArea())
+        .padding(EdgeInsets(top: 14, leading: 18, bottom: 22, trailing: 0))
+        .frame(width: 112, alignment: .leading)
+        .frame(maxHeight: .infinity, alignment: .top)
     }
 
-    private func word(_ p: Place) -> some View {
-        Button {
-            selection = p
-        } label: {
-            HStack(spacing: 6) {
-                if p == .ask { Orb(size: 18) }
-                if p == .notebook { Image(systemName: "pencil.tip").font(.system(size: 13, weight: .medium)) }
+    private func word(_ p: Place, size: CGFloat) -> some View {
+        let on = selection == p
+        return Button { selection = p } label: {
+            HStack(spacing: p == .ask ? 7 : 6) {
+                if p == .ask { Orb(size: 15) }
                 Text(p.word)
-                    .font(selection == p ? MiraTheme.Fonts.bodyStrong : MiraTheme.Fonts.body)
-                    .foregroundStyle(selection == p ? MiraTheme.ink : MiraTheme.sub)
-                if p == .inbox, inboxCount > 0 { CountBadge(count: inboxCount) }
+                    .font(MiraTheme.Fonts.serifItalic(size).weight(on ? .semibold : .regular))
+                    .foregroundStyle(on ? MiraTheme.ink : MiraTheme.sub)
+                    .highlighter(on, opacity: 0.6)
+                if p == .inbox, inboxCount > 0 {
+                    Text("\(inboxCount)")
+                        .font(Font.custom("Inter", size: 10, relativeTo: .caption2).weight(.bold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 5)
+                        .frame(height: 16)
+                        .background(MiraTheme.accent, in: Capsule())
+                }
             }
-            .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
+            .padding(.horizontal, 4)
+            .padding(.vertical, Place.tools.contains(p) ? 4 : 7)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityAddTraits(selection == p ? .isSelected : [])
+        .accessibilityLabel(p == .ask ? "Ask Mira" : p.word)
+        .accessibilityValue(p == .inbox && inboxCount > 0 ? "\(inboxCount) waiting" : "")
+        .accessibilityAddTraits(on ? [.isSelected, .isButton] : .isButton)
     }
 }
 
-/// The iPad's top bar: the Notebook | Mira switch in the middle, Search, Inbox and Settings on the right.
-struct PadHeader: View {
+/// The Mac's title bar: the wordmark, the places, Ask or search, Inbox, Add and the monogram.
+struct MacTitleBar: View {
     let place: Place
     let inboxCount: Int
-    let showTools: Bool
-    let switchTo: (_ toNotebook: Bool) -> Void
+    let name: String?
     let go: (Place) -> Void
+    let add: () -> Void
 
     var body: some View {
-        ZStack {
-            HStack {
-                Spacer()
-                if showTools { ToolButtons(place: place, inboxCount: inboxCount, go: go) }
+        HStack(spacing: 18) {
+            Text("mira")
+                .font(Font.custom("Fraunces", size: 22, relativeTo: .title2).italic().weight(.medium))
+                .foregroundStyle(MiraTheme.ink)
+                .padding(.leading, 4)
+            HStack(spacing: 2) {
+                ForEach([Place.notebook] + Place.bar) { p in
+                    let on = place == p
+                    Button { go(p) } label: {
+                        HStack(spacing: 6) {
+                            if p == .ask { Orb(size: 12) }
+                            Text(p.word)
+                                .font(Font.custom("Inter", size: 14, relativeTo: .body).weight(on ? .semibold : .medium))
+                        }
+                        .foregroundStyle(on ? MiraTheme.ink : MiraTheme.sub)
+                        .padding(.horizontal, 11)
+                        .frame(height: 32)
+                        .background {
+                            if on {
+                                RoundedRectangle(cornerRadius: 9, style: .continuous).fill(MiraTheme.card)
+                                    .shadow(color: Color(red: 60 / 255, green: 40 / 255, blue: 20 / 255).opacity(0.12), radius: 1.5, y: 1)
+                                    .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                        .strokeBorder(Color(red: 60 / 255, green: 40 / 255, blue: 20 / 255).opacity(0.05)))
+                            }
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(p == .ask ? "Ask Mira" : p.word)
+                    .accessibilityAddTraits(on ? [.isSelected, .isButton] : .isButton)
+                }
             }
-            NotebookMiraSwitch(onNotebook: place == .notebook, switchTo: switchTo)
+            Spacer(minLength: 0)
+            HStack(spacing: 8) {
+                Button { go(.search) } label: {
+                    HStack(spacing: 8) {
+                        OrbDot(size: 14)
+                        Text("Ask or search").frame(maxWidth: .infinity, alignment: .leading)
+                        Text("⌘K").font(Font.custom("Inter", size: 11, relativeTo: .caption).weight(.medium))
+                    }
+                    .font(Font.custom("Inter", size: 13, relativeTo: .callout))
+                    .foregroundStyle(place == .search ? MiraTheme.ink : MiraTheme.faint)
+                    .padding(.leading, 12)
+                    .padding(.trailing, 10)
+                    .frame(width: 200, height: 34)
+                    .background(MiraTheme.card, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        .strokeBorder(place == .search ? MiraTheme.ink : MiraTheme.line, lineWidth: place == .search ? 1.5 : 1))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Ask or search")
+                Button { go(.inbox) } label: {
+                    HStack(spacing: 7) {
+                        Text("Inbox")
+                        if inboxCount > 0 { CountBadge(count: inboxCount) }
+                    }
+                    .font(Font.custom("Inter", size: 13, relativeTo: .callout).weight(.medium))
+                    .foregroundStyle(MiraTheme.ink)
+                    .padding(.horizontal, 12)
+                    .frame(height: 34)
+                    .background(MiraTheme.card, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        .strokeBorder(place == .inbox ? MiraTheme.ink : MiraTheme.line, lineWidth: place == .inbox ? 1.5 : 1))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityValue(inboxCount > 0 ? "\(inboxCount) waiting" : "Empty")
+                Button(action: add) {
+                    HStack(spacing: 6) {
+                        LineIcon(.plus, size: 14)
+                        Text("Add")
+                    }
+                    .font(Font.custom("Inter", size: 13, relativeTo: .callout).weight(.semibold))
+                    .foregroundStyle(MiraTheme.paper)
+                    .padding(.horizontal, 14)
+                    .frame(height: 34)
+                    .background(MiraTheme.dark, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                }
+                .buttonStyle(PressScale())
+                .keyboardShortcut("n", modifiers: .command)
+                MonogramButton(name: name, size: 30, isOn: place == .settings) { go(.settings) }
+            }
         }
-        .padding(.horizontal, 16)
-        .frame(height: 52)
+        // Room for the window's own traffic lights.
+        .padding(.leading, 84)
+        .padding(.trailing, 16)
+        .frame(height: 56)
         .background(MiraTheme.paper)
-        .overlay(alignment: .bottom) { Divider().overlay(MiraTheme.line) }
-    }
-}
-
-/// Notebook | Mira: the two halves of the iPad app.
-struct NotebookMiraSwitch: View {
-    let onNotebook: Bool
-    let switchTo: (_ toNotebook: Bool) -> Void
-
-    var body: some View {
-        HStack(spacing: 2) {
-            half(isOn: onNotebook, label: "Notebook") {
-                Image(systemName: "pencil.tip").font(.system(size: 13, weight: .medium))
-            } action: { switchTo(true) }
-            half(isOn: !onNotebook, label: "Mira") {
-                Orb(size: 14)
-            } action: { switchTo(false) }
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(Color(red: 60 / 255, green: 40 / 255, blue: 20 / 255).opacity(0.06)).frame(height: 1)
         }
-        .padding(3)
-        .background(MiraTheme.paper2, in: Capsule())
-    }
-
-    private func half<Icon: View>(isOn: Bool, label: String, @ViewBuilder icon: () -> Icon,
-                                  action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 6) {
-                icon()
-                Text(label).font(isOn ? MiraTheme.Fonts.bodyStrong : MiraTheme.Fonts.body)
-            }
-            .foregroundStyle(isOn ? MiraTheme.ink : MiraTheme.sub)
-            .padding(.horizontal, 16)
-            .frame(height: 34)
-            .background(isOn ? MiraTheme.paper : .clear, in: Capsule())
-            .shadow(color: MiraTheme.ink.opacity(isOn ? 0.08 : 0), radius: 2, y: 1)
-            .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
-        .accessibilityAddTraits(isOn ? .isSelected : [])
+        #if os(macOS)
+        .gesture(WindowDragGesture())
+        #endif
     }
 }

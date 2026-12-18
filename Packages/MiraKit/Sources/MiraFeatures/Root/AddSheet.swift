@@ -1,0 +1,183 @@
+import SwiftUI
+import SwiftData
+import MiraCore
+import MiraModel
+import MiraDomain
+import MiraParse
+import MiraDesign
+
+/// "Add anything": write it the way you would say it. Mira shows what she heard as you type,
+/// and you can correct the kind before it's added (`core-sheets.js` add).
+struct AddAnythingSheet: View {
+    /// The day the sheet was opened from, if it was a day page other than today.
+    var day: LocalDay? = nil
+    @Environment(MiraSession.self) private var session
+    @Environment(\.dismiss) private var dismiss
+    @State private var text = ""
+    @State private var kindOverride: AddKind?
+    @State private var invalid = false
+    @FocusState private var focused: Bool
+
+    enum AddKind: String, CaseIterable, Identifiable {
+        case task, event, habit, note, project
+        var id: String { rawValue }
+        var label: String { rawValue.prefix(1).uppercased() + rawValue.dropFirst() }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SheetHeader("Add anything") { Text("Write it the way you would say it.") }
+            TextField("text zoya about thursday at 6pm…", text: $text, axis: .vertical)
+                .lineLimit(2...4)
+                .font(MiraTheme.Fonts.serif(18))
+                .foregroundStyle(MiraTheme.ink)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 14)
+                .background(MiraTheme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .strokeBorder(invalid ? MiraTheme.accent : focused ? MiraTheme.accent : MiraTheme.line,
+                                  lineWidth: focused || invalid ? 1.5 : 1))
+                .focused($focused)
+                .submitLabel(.done)
+                .onSubmit(save)
+                .onChange(of: text) { invalid = false; if text.isEmpty { kindOverride = nil } }
+                .padding(.top, 16)
+                .accessibilityLabel("What to add")
+            heard
+                .frame(minHeight: 38, alignment: .leading)
+                .padding(.top, 10)
+                .padding(.bottom, 6)
+            HStack(spacing: 8) {
+                Spacer()
+                Button("Not sure? Keep in Inbox", action: keepInInbox)
+                    .buttonStyle(MiraButtonStyle(kind: .link))
+                Button("Add", action: save)
+                    .buttonStyle(MiraButtonStyle(kind: .dark))
+                    .keyboardShortcut(.defaultAction)
+            }
+            .padding(.top, 12)
+        }
+        .miraSheet(.medium)
+        .onAppear { focused = true }
+    }
+
+    // MARK: What Mira heard
+
+    @ViewBuilder
+    private var heard: some View {
+        if let p = parsed {
+            HStack(alignment: .center, spacing: 10) {
+                Text("MIRA HEARD").font(Font.custom("Inter", size: 10.5, relativeTo: .caption2).weight(.bold))
+                    .tracking(1.4).foregroundStyle(MiraTheme.faint)
+                FlowLayout(spacing: 6) {
+                    ForEach(AddKind.allCases) { k in
+                        Button { kindOverride = k } label: {
+                            Chip(k.label, kind: k == kind(for: p) ? .on : .suggested)
+                        }
+                        .buttonStyle(PressScale())
+                        .accessibilityAddTraits(k == kind(for: p) ? .isSelected : [])
+                    }
+                    ForEach(details(p), id: \.self) { Chip($0, kind: .suggested).pop(on: true) }
+                }
+            }
+        } else {
+            HStack(alignment: .center, spacing: 10) {
+                Text("TRY").font(Font.custom("Inter", size: 10.5, relativeTo: .caption2).weight(.bold))
+                    .tracking(1.4).foregroundStyle(MiraTheme.faint)
+                FlowLayout(spacing: 6) {
+                    ForEach(["walk at 10am tomorrow", "ch 8 beats for the novel", "call mom friday"], id: \.self) { t in
+                        Button { text = t } label: { Chip(t) }.buttonStyle(PressScale())
+                    }
+                }
+            }
+        }
+    }
+
+    private var context: ParseContext {
+        let people = (try? session.commands.context.fetch(FetchDescriptor<Person>(predicate: #Predicate { $0.deletedAt == nil }))) ?? []
+        return ParseContext(pageDay: session.today, people: people.map(\.name),
+                            projects: session.queries.projects().map(\.title),
+                            habits: session.queries.habits().map(\.title))
+    }
+
+    private var parsed: ParsedLine? {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return t.isEmpty ? nil : RuleParser.parse(t, context: context)
+    }
+
+    private func kind(for p: ParsedLine) -> AddKind {
+        if let kindOverride { return kindOverride }
+        if p.repeatRule != nil && p.startMinute == nil { return .habit }
+        switch p.kind {
+        case .event: return .event
+        case .note: return .note
+        default: return .task
+        }
+    }
+
+    private func details(_ p: ParsedLine) -> [String] {
+        var out: [String] = []
+        if let m = p.startMinute { out.append(Labels.time(minute: m)) }
+        if let d = p.day { out.append(Labels.day(d, today: session.today).lowercasedFirstIfRelative) }
+        if let project = p.project { out.append(project) }
+        out += p.people
+        return out
+    }
+
+    // MARK: Saving
+
+    private func keepInInbox() {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { invalid = true; focused = true; return }
+        let d = EntryDraft(kind: .task, title: t, state: .inbox)
+        if let (_, undo) = try? session.commands.add(d) {
+            session.toasts.show(Undo("In your Inbox", revert: undo.revert))
+        }
+        dismiss()
+    }
+
+    private func save() {
+        guard let p = parsed else { invalid = true; focused = true; return }
+        let k = kind(for: p)
+        let title = p.title.isEmpty ? p.source : p.title
+        do {
+            switch k {
+            case .habit:
+                let (_, undo) = try session.commands.addHabit(title: title, rhythm: .daily)
+                session.toasts.show(Undo("Habit added", revert: undo.revert))
+            case .project:
+                let (_, undo) = try session.commands.addProject(title: p.source)
+                session.toasts.show(Undo("Project added", revert: undo.revert))
+            case .note:
+                let (_, undo) = try session.commands.addNote(title: title, body: p.detail ?? "", topic: p.topic)
+                session.toasts.show(Undo("Saved as a note", revert: undo.revert))
+            case .task, .event:
+                let onDay = p.day ?? (p.isAnytime && day == nil ? nil : (day ?? session.today))
+                var d = EntryDraft(kind: k == .event ? .event : .task, title: title, body: p.detail ?? "", day: onDay,
+                                   startMinute: p.startMinute ?? (k == .event ? 12 * 60 : nil),
+                                   durationMinutes: p.durationMinutes ?? (k == .event || p.startMinute != nil ? 60 : nil),
+                                   isAnytime: onDay == nil, repeatRule: p.repeatRule)
+                d.project = session.queries.projects().first { $0.title == p.project }
+                d.people = ((try? session.commands.context.fetch(FetchDescriptor<Person>(predicate: #Predicate { $0.deletedAt == nil }))) ?? [])
+                    .filter { p.people.contains($0.name) }
+                let (_, undo) = try session.commands.add(d)
+                session.toasts.show(Undo(message(for: d, eventWithoutTime: k == .event && p.startMinute == nil), revert: undo.revert))
+            }
+            dismiss()
+        } catch {
+            invalid = true
+        }
+    }
+
+    private func message(for d: EntryDraft, eventWithoutTime: Bool) -> String {
+        if eventWithoutTime { return "Added at 12 PM · tap to set the time" }
+        guard let day = d.day else { return "Added to Anytime" }
+        if day == session.today {
+            if let m = d.startMinute { return "Added to your schedule at \(Labels.time(minute: m))" }
+            return "Added to today"
+        }
+        let label = Labels.day(day, today: session.today)
+        return "Added to \(label.lowercasedFirstIfRelative)" + (d.startMinute.map { " at \(Labels.time(minute: $0))" } ?? "")
+    }
+}
+

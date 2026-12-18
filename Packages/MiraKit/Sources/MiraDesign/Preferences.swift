@@ -15,7 +15,7 @@ public struct Preferences: Codable, Equatable, Sendable {
     public var closeRitual = true
     /// When the close-out card replaces the start card, as minutes after midnight.
     public var closeFrom = 17 * 60
-    public var paper: Paper = .dot
+    public var paper: Paper = .lined
     public var handedness: Handedness = .right
     public var showMarks = true
     public var proactivity: Proactivity = .gentle
@@ -23,6 +23,9 @@ public struct Preferences: Codable, Equatable, Sendable {
     public var askReadsNotes = true
     public var askReadsPeople = true
     public var finishedOnboarding = false
+    /// The name Mira greets you by and shows on the monogram, from Sign in with Apple or Settings.
+    /// Optional so older saved preferences still decode.
+    public var name: String?
 
     public init() {}
 

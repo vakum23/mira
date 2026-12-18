@@ -1,0 +1,82 @@
+import SwiftUI
+
+/// The prototype's line icons (24 × 24, round stroke), drawn from its own path data.
+/// `components.js` IC and `library.js` TG. Circles and rects are written as arcs here.
+public enum MiraIcon: String, CaseIterable, Sendable {
+    case search, inbox, plus, pencil, chev, chevL, chevR, close, check, mic, camera, sun, moon, fog, gear, book, loop
+    case undo, redo, dots
+    // Notebook tools
+    case fountain, ballpoint, brush, highlighter, eraser, lasso, text, marks, type
+
+    struct Part { let d: String; var dash: [CGFloat] = []; var opacity: Double = 1 }
+
+    var parts: [Part] {
+        switch self {
+        case .search: return [Part(d: "M4.5 11a6.5 6.5 0 1 0 13 0a6.5 6.5 0 1 0 -13 0"), Part(d: "M16 16l4.5 4.5")]
+        case .inbox: return [Part(d: "M4 13l2.2-7.2A2 2 0 0 1 8.1 4.4h7.8a2 2 0 0 1 1.9 1.4L20 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"),
+                             Part(d: "M4 13h4.5l1.2 2.4h4.6L15.5 13H20")]
+        case .plus: return [Part(d: "M12 5v14M5 12h14")]
+        case .pencil: return [Part(d: "M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19z"), Part(d: "M14.5 6.5l3 3")]
+        case .chev: return [Part(d: "M6 9l6 6 6-6")]
+        case .chevL: return [Part(d: "M15 6l-6 6 6 6")]
+        case .chevR: return [Part(d: "M9 6l6 6-6 6")]
+        case .close: return [Part(d: "M6 6l12 12M18 6L6 18")]
+        case .check: return [Part(d: "M5 12.5l4.5 4.5L19 7.5")]
+        case .mic: return [Part(d: "M9 6a3 3 0 0 1 6 0v5a3 3 0 0 1-6 0z"), Part(d: "M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21")]
+        case .camera: return [Part(d: "M4 8h3l2-2.5h6L17 8h3v11H4z"), Part(d: "M8.5 13a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0")]
+        case .sun: return [Part(d: "M8 12a4 4 0 1 0 8 0a4 4 0 1 0-8 0"),
+                           Part(d: "M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4")]
+        case .moon: return [Part(d: "M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z")]
+        case .fog: return [Part(d: "M6.5 14a4 4 0 0 1 .3-8 5 5 0 0 1 9.6 1.4A3.2 3.2 0 0 1 17 14"), Part(d: "M4 17h16M7 20.5h10")]
+        case .gear: return [Part(d: "M9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0"),
+                            Part(d: "M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-2.7 1.1V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-2.7-1.1l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.6 1.6 0 0 0 3.6 15H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.1-2.7l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.6 1.6 0 0 0 9 4.6V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 2.7 1.1l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0 1.1 2.7H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1.3z")]
+        case .book: return [Part(d: "M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"), Part(d: "M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5")]
+        case .loop: return [Part(d: "M19 12a7 7 0 1 1-2.1-5M19 4v4h-4")]
+        case .undo: return [Part(d: "M9 14L4 9l5-5"), Part(d: "M4 9h10a6 6 0 0 1 0 12h-3")]
+        case .redo: return [Part(d: "M15 14l5-5-5-5"), Part(d: "M20 9H10a6 6 0 0 0 0 12h3")]
+        case .dots: return [Part(d: "M4.8 12a1.2 1.2 0 1 0 2.4 0a1.2 1.2 0 1 0-2.4 0M10.8 12a1.2 1.2 0 1 0 2.4 0a1.2 1.2 0 1 0-2.4 0M16.8 12a1.2 1.2 0 1 0 2.4 0a1.2 1.2 0 1 0-2.4 0")]
+        case .fountain: return [Part(d: "M12 3c2.6 3 4.6 5.6 4.6 8.6L12 21l-4.6-9.4C7.4 8.6 9.4 6 12 3z"), Part(d: "M12 11.5v4.5"),
+                                Part(d: "M11.1 10a.9.9 0 1 0 1.8 0a.9.9 0 1 0-1.8 0")]
+        case .ballpoint: return [Part(d: "M5 19l2.4-.7L18.6 7.1a1.9 1.9 0 0 0-2.7-2.7L4.7 15.6z"), Part(d: "M14.6 5.9l3.5 3.5")]
+        case .brush: return [Part(d: "M14.5 4l5.5 5.5-7 7-5.5-5.5z"), Part(d: "M7.5 11c-2.2.2-3 1.8-3 3.6 0 1.6-.8 2.7-1.5 3.4 3.2.6 6.6-.4 7.4-3.3")]
+        case .highlighter: return [Part(d: "M9.2 13.8L16.6 6.4l3 3-7.4 7.4"), Part(d: "M9.2 13.8l-2.7 2.7v2.5h2.6l3.1-2.2"),
+                                   Part(d: "M4 21h8", opacity: 0.55)]
+        case .eraser: return [Part(d: "M9 19.5h11"),
+                              Part(d: "M4.7 14.7l9-9a2 2 0 0 1 2.8 0l2.8 2.8a2 2 0 0 1 0 2.8L12.4 18.2a2 2 0 0 1-1.4.6H9.2a2 2 0 0 1-1.4-.6l-3.1-3.1a1 1 0 0 1 0-1.4z"),
+                              Part(d: "M9.3 10.2l5 5")]
+        case .lasso: return [Part(d: "M5 9.8C5 6.7 8.1 4.3 12 4.3s7 2.4 7 5.5-3.1 5.4-7 5.4c-1.2 0-2.3-.2-3.3-.6", dash: [2.4, 2.4]),
+                             Part(d: "M8.6 14.7c-1.6 1-1.2 3.3.8 3.8 1.5.4 1.4 1.9.2 2.4")]
+        case .text: return [Part(d: "M6 6.5h12M12 6.5V19M9.6 19h4.8")]
+        case .marks: return [Part(d: "M4 20l1-4L15.5 5.5a2.1 2.1 0 0 1 3 3L8 19z"), Part(d: "M13.5 7.5l3 3")]
+        case .type: return [Part(d: "M5.5 6h13a2.5 2.5 0 0 1 2.5 2.5v7a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 15.5v-7A2.5 2.5 0 0 1 5.5 6z"),
+                            Part(d: "M7 10h.01M10.5 10h.01M14 10h.01M17 10h.01M8 14h8")]
+        }
+    }
+}
+
+/// A line icon at a size, stroked in the current foreground style.
+public struct LineIcon: View {
+    let icon: MiraIcon
+    let size: CGFloat
+    let weight: CGFloat
+
+    /// `weight` is the stroke in the 24-unit box: 1.7 for the shell icons, 1.5 for the notebook tools.
+    public init(_ icon: MiraIcon, size: CGFloat = 16, weight: CGFloat = 1.7) {
+        self.icon = icon
+        self.size = size
+        self.weight = weight
+    }
+
+    public var body: some View {
+        ZStack {
+            ForEach(Array(icon.parts.enumerated()), id: \.offset) { _, part in
+                SVGPath(part.d)
+                    .stroke(style: StrokeStyle(lineWidth: weight * size / 24, lineCap: .round, lineJoin: .round,
+                                               dash: part.dash.map { $0 * size / 24 }))
+                    .opacity(part.opacity)
+            }
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+}

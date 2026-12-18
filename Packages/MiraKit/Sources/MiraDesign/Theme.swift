@@ -65,10 +65,26 @@ public enum MiraTheme {
     /// Fraunces for titles and numerals, Inter for UI text, Caveat for Mira's pencil notes only.
     /// Every style scales with Dynamic Type.
     public enum Fonts {
-        /// Page titles: "Thursday".
-        public static let display = Font.custom("Fraunces", size: 34, relativeTo: .largeTitle).weight(.regular)
-        /// Card titles.
-        public static let title = Font.custom("Fraunces", size: 22, relativeTo: .title2).weight(.regular)
+        /// Page titles: "Good afternoon, Vera". Italic, as every title in the prototype (`.ttl`).
+        public static let display = Font.custom("Fraunces", size: 34, relativeTo: .largeTitle).italic()
+        /// Card titles: Schedule, Today, Habits.
+        public static let title = Font.custom("Fraunces", size: 22, relativeTo: .title2).italic()
+        /// Sheet titles.
+        public static let sheetTitle = Font.custom("Fraunces", size: 26, relativeTo: .title).italic()
+        /// Section tabs: Day · Week · Month · Year.
+        public static let tab = Font.custom("Fraunces", size: 21, relativeTo: .title3).italic()
+        /// The iPad rail's words.
+        public static let rail = Font.custom("Fraunces", size: 17, relativeTo: .headline).italic()
+        /// The word bar: 17 on iPhone, 20 on iPad.
+        public static func wordBar(_ size: CGFloat) -> Font { Font.custom("Fraunces", size: size, relativeTo: .headline).italic() }
+        /// An italic serif line at any size, for titles inside rows and cards.
+        public static func serifItalic(_ size: CGFloat) -> Font { Font.custom("Fraunces", size: size, relativeTo: .body).italic() }
+        /// Upright serif at any size, for entry titles and numbers.
+        public static func serif(_ size: CGFloat) -> Font { Font.custom("Fraunces", size: size, relativeTo: .body) }
+        /// Small caps over a page or card: "THURSDAY · DECEMBER 17". Use with tracking(1.5).
+        public static let kicker = Font.custom("Inter", size: 11, relativeTo: .caption).weight(.semibold)
+        /// Quiet card meta: "1 of 5 done".
+        public static let meta = Font.custom("Inter", size: 12.5, relativeTo: .footnote)
         /// Italic section words, as in "in focus".
         public static let section = Font.custom("Fraunces", size: 22, relativeTo: .title2).italic()
         /// Big tracker numbers.
@@ -84,6 +100,8 @@ public enum MiraTheme {
 
         /// Mira's pencil notes. Never for the user's own words.
         public static let hand = Font.custom("Caveat", size: 18, relativeTo: .body).weight(.medium)
+        /// Caveat at any size: the user's handwriting on the page, or Mira's pencil.
+        public static func hand(_ size: CGFloat) -> Font { Font.custom("Caveat", size: size, relativeTo: .body).weight(.medium) }
     }
 
     // MARK: Shape and motion
@@ -92,12 +110,14 @@ public enum MiraTheme {
         public static let cardRadius: CGFloat = 22
         public static let smallRadius: CGFloat = 12
         public static let cardPadding = EdgeInsets(top: 18, leading: 20, bottom: 18, trailing: 20)
-        public static let chipHeight: CGFloat = 24
+        public static let chipHeight: CGFloat = 21
     }
 
     public enum Motion {
         /// The shared spring: quick, with a little overshoot.
         public static let spring = Animation.spring(response: 0.38, dampingFraction: 0.72)
+        /// The prototype's --spring curve: a quick overshoot for pops and presses.
+        public static let pop = Animation.timingCurve(0.2, 0.9, 0.3, 1.3, duration: 0.32)
         public static let ease = Animation.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.45)
     }
 }

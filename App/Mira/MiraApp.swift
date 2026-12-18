@@ -39,6 +39,8 @@ struct MiraApp: App {
             self._connections = State(initialValue: PreviewWorld.connections())
             // -MiraShowWelcome YES opens on the welcome steps instead, for testing them.
             session.preferences.finishedOnboarding = !UserDefaults.standard.bool(forKey: "MiraShowWelcome")
+            // The prototype's sample person.
+            if session.preferences.name == nil { session.preferences.name = "Vera" }
             return
         }
         #endif
@@ -84,6 +86,8 @@ struct MiraApp: App {
         #endif
         #if os(macOS)
         .defaultSize(width: 1280, height: 820)
+        // Mira draws its own title bar: wordmark, places, search, Inbox, Add.
+        .windowStyle(.hiddenTitleBar)
         .commands {
             CommandGroup(replacing: .newItem) {}
             CommandMenu("Go") {

@@ -1,0 +1,479 @@
+import SwiftUI
+import MiraCore
+
+// The prototype's shared pieces (Design/prototype/css/components.css, js/components.js):
+// highlighter words, section tabs, the segmented switch, the monogram, kind glyphs, the
+// pencil note, sheet chrome and the ink-in motion. Every screen builds from these.
+
+// MARK: - Highlighter
+
+/// The yellow highlighter stroke behind a selected word: a band from 58% to 90% of the line.
+public struct Highlighter: ViewModifier {
+    let isOn: Bool
+    var opacity: Double = 0.55
+    @Environment(\.colorScheme) private var scheme
+
+    public func body(content: Content) -> some View {
+        content.background {
+            if isOn {
+                GeometryReader { g in
+                    Rectangle()
+                        .fill(scheme == .dark ? Color(red: 200 / 255, green: 150 / 255, blue: 60 / 255).opacity(0.45)
+                                              : Color(red: 244 / 255, green: 206 / 255, blue: 120 / 255).opacity(opacity))
+                        .frame(height: g.size.height * 0.32)
+                        .offset(y: g.size.height * 0.58)
+                }
+                .transition(.opacity)
+            }
+        }
+    }
+}
+
+extension View {
+    /// The highlighter behind the current tab, rail word or key fact.
+    public func highlighter(_ isOn: Bool = true, opacity: Double = 0.55) -> some View {
+        modifier(Highlighter(isOn: isOn, opacity: opacity))
+    }
+}
+
+// MARK: - Section tabs
+
+/// Serif section words with the highlighter on the current one (`U.tabs`, `.tab`).
+public struct SectionTabs<Section: Hashable>: View {
+    let sections: [(Section, String)]
+    @Binding var selection: Section
+    let size: CGFloat
+
+    public init(_ sections: [(Section, String)], selection: Binding<Section>, size: CGFloat = 21) {
+        self.sections = sections
+        self._selection = selection
+        self.size = size
+    }
+
+    public var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 22) {
+            ForEach(sections, id: \.0) { section, label in
+                let on = selection == section
+                Button {
+                    withAnimation(MiraTheme.Motion.ease) { selection = section }
+                } label: {
+                    Text(label)
+                        .font(MiraTheme.Fonts.serifItalic(size).weight(on ? .medium : .regular))
+                        .foregroundStyle(on ? MiraTheme.ink : MiraTheme.faint)
+                        .padding(.horizontal, 2)
+                        .highlighter(on)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(on ? [.isSelected, .isButton] : .isButton)
+            }
+        }
+        .sensoryFeedback(.selection, trigger: selection)
+    }
+}
+
+// MARK: - Segmented switch
+
+/// The paper-2 capsule switch (`U.seg`): Planner | Mira, Agenda | Blocks | Journal.
+public struct MiraSegment<Value: Hashable>: View {
+    public struct Option {
+        let value: Value
+        let label: String
+        let icon: MiraIcon?
+        let orb: Bool
+        public init(_ value: Value, _ label: String, icon: MiraIcon? = nil, orb: Bool = false) {
+            self.value = value; self.label = label; self.icon = icon; self.orb = orb
+        }
+    }
+
+    let options: [Option]
+    @Binding var selection: Value
+    let small: Bool
+
+    public init(_ options: [Option], selection: Binding<Value>, small: Bool = false) {
+        self.options = options
+        self._selection = selection
+        self.small = small
+    }
+
+    @Namespace private var ns
+
+    public var body: some View {
+        HStack(spacing: 2) {
+            ForEach(Array(options.enumerated()), id: \.offset) { _, o in
+                let on = o.value == selection
+                Button {
+                    withAnimation(MiraTheme.Motion.spring) { selection = o.value }
+                } label: {
+                    HStack(spacing: small ? 5 : 7) {
+                        if o.orb { OrbDot(size: small ? 11 : 13) }
+                        else if let icon = o.icon { LineIcon(icon, size: 14) }
+                        Text(o.label)
+                            .font(Font.custom("Inter", size: small ? 13 : 14, relativeTo: .callout).weight(on ? .semibold : .medium))
+                    }
+                    .foregroundStyle(on ? MiraTheme.ink : MiraTheme.sub)
+                    .padding(.horizontal, small ? 11 : 18)
+                    .frame(height: small ? 28 : 34)
+                    .background {
+                        if on {
+                            Capsule().fill(MiraTheme.card)
+                                .shadow(color: Color(red: 60 / 255, green: 40 / 255, blue: 20 / 255).opacity(0.18), radius: 4, y: 2)
+                                .overlay(Capsule().strokeBorder(Color(red: 60 / 255, green: 40 / 255, blue: 20 / 255).opacity(0.05)))
+                                .matchedGeometryEffect(id: "seg", in: ns)
+                        }
+                    }
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(o.label)
+                .accessibilityAddTraits(on ? [.isSelected, .isButton] : .isButton)
+            }
+        }
+        .padding(small ? 3 : 4)
+        .background(MiraTheme.paper2, in: Capsule())
+        .overlay(Capsule().strokeBorder(Color(red: 60 / 255, green: 40 / 255, blue: 20 / 255).opacity(0.06)))
+        .sensoryFeedback(.selection, trigger: selection)
+    }
+}
+
+// MARK: - Monogram
+
+/// The user's initial on a golden coin. It opens Settings and rings while Settings is open.
+public struct Monogram: View {
+    let initial: String
+    let size: CGFloat
+    let isOn: Bool
+
+    public init(name: String?, size: CGFloat = 34, isOn: Bool = false) {
+        self.initial = name.flatMap { $0.trimmingCharacters(in: .whitespaces).first.map { String($0).uppercased() } } ?? ""
+        self.size = size
+        self.isOn = isOn
+    }
+
+    public var body: some View {
+        ZStack {
+            Circle().fill(RadialGradient(stops: [
+                .init(color: Color(red: 1, green: 0xF4 / 255, blue: 0xDE / 255), location: 0),
+                .init(color: Color(red: 0xF1 / 255, green: 0xD3 / 255, blue: 0x9E / 255), location: 0.6),
+                .init(color: Color(red: 0xD9 / 255, green: 0xA8 / 255, blue: 0x5A / 255), location: 1)
+            ], center: UnitPoint(x: 0.35, y: 0.3), startRadius: 0, endRadius: size * 0.75))
+            Circle().strokeBorder(Color(red: 160 / 255, green: 110 / 255, blue: 40 / 255).opacity(0.25), lineWidth: 1)
+            Text(initial)
+                .font(Font.custom("Fraunces", size: size * 0.44, relativeTo: .body).italic().weight(.semibold))
+                .foregroundStyle(Color(red: 0x5A / 255, green: 0x3A / 255, blue: 0x12 / 255))
+        }
+        .frame(width: size, height: size)
+        .shadow(color: Color(red: 160 / 255, green: 110 / 255, blue: 40 / 255).opacity(0.5), radius: 5, y: 4)
+        .padding(isOn ? 3.5 : 0)
+        .overlay { if isOn { Circle().strokeBorder(MiraTheme.ink, lineWidth: 1.5) } }
+    }
+}
+
+// MARK: - Kind glyphs
+
+/// The small ink glyph per kind (`U.glyph`): ● event, ▢ task, loop habit, ≡ routine.
+public struct KindGlyph: View {
+    public enum Kind: Sendable { case event, task, habit, routine }
+    let kind: Kind
+    let size: CGFloat
+
+    public init(_ kind: Kind, size: CGFloat = 10) {
+        self.kind = kind
+        self.size = size
+    }
+
+    public var body: some View {
+        Group {
+            switch kind {
+            case .event:
+                SVGPath("M1.8 5a3.2 3.2 0 1 0 6.4 0a3.2 3.2 0 1 0-6.4 0z", viewBox: CGRect(x: 0, y: 0, width: 10, height: 10))
+                    .fill().frame(width: size, height: size)
+            case .task:
+                RoundedRectangle(cornerRadius: (size + 1) * 2.2 / 11)
+                    .stroke(lineWidth: 1.3 * (size + 1) / 11)
+                    .padding((size + 1) / 11)
+                    .frame(width: size + 1, height: size + 1)
+            case .habit:
+                SVGPath("M10 6a4 4 0 1 1-1.2-2.85M10 1.6v2.6H7.4", viewBox: CGRect(x: 0, y: 0, width: 12, height: 12))
+                    .stroke(style: StrokeStyle(lineWidth: 1.3 * (size + 1) / 12, lineCap: .round, lineJoin: .round))
+                    .frame(width: size + 1, height: size + 1)
+            case .routine:
+                SVGPath("M2 3h8M2 6h8M2 9h5", viewBox: CGRect(x: 0, y: 0, width: 12, height: 12))
+                    .stroke(style: StrokeStyle(lineWidth: 1.3 * (size + 1) / 12, lineCap: .round))
+                    .frame(width: size + 1, height: size + 1)
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+// MARK: - Pencil
+
+/// Mira's pencil note in Caveat, amber ink (`.pencil`), optionally with a small pencil arrow.
+public struct PencilNote: View {
+    let text: String
+    let size: CGFloat
+    let arrow: Bool
+
+    public init(_ text: String, size: CGFloat = 18, arrow: Bool = false) {
+        self.text = text
+        self.size = size
+        self.arrow = arrow
+    }
+
+    public var body: some View {
+        HStack(alignment: .top, spacing: 4) {
+            if arrow {
+                SVGPath("M2 8c3-1 6-1 9 0M8 5l3 3-3 3", viewBox: CGRect(x: 0, y: 0, width: 14, height: 14))
+                    .stroke(style: StrokeStyle(lineWidth: 1.3, lineCap: .round, lineJoin: .round))
+                    .frame(width: 13, height: 13)
+                    .padding(.top, 4)
+            }
+            Text(text).font(MiraTheme.Fonts.hand(size)).lineSpacing(-2)
+        }
+        .foregroundStyle(MiraTheme.accentInk)
+    }
+}
+
+/// The small-caps kicker over a page or card.
+public struct Kicker: View {
+    let text: String
+    let color: Color
+    public init(_ text: String, color: Color = MiraTheme.sub) { self.text = text; self.color = color }
+    public var body: some View {
+        Text(text.uppercased()).font(MiraTheme.Fonts.kicker).tracking(1.5).foregroundStyle(color)
+    }
+}
+
+// MARK: - Sheets
+
+/// The top of every sheet: an italic serif title and a ✕ in a paper-2 circle at the top right.
+public struct SheetHeader<Sub: View>: View {
+    let title: String
+    let struck: Bool
+    let sub: Sub
+    @Environment(\.dismiss) private var dismiss
+
+    public init(_ title: String, struck: Bool = false, @ViewBuilder sub: () -> Sub = { EmptyView() }) {
+        self.title = title
+        self.struck = struck
+        self.sub = sub()
+    }
+
+    public var body: some View {
+        HStack(alignment: .top) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(title)
+                    .font(MiraTheme.Fonts.sheetTitle)
+                    .foregroundStyle(struck ? MiraTheme.pencil : MiraTheme.ink)
+                    .strikethrough(struck, color: MiraTheme.accent)
+                sub.font(Font.custom("Inter", size: 13.5, relativeTo: .callout)).foregroundStyle(MiraTheme.sub)
+            }
+            Spacer(minLength: 36)
+        }
+        .overlay(alignment: .topTrailing) { SheetClose() }
+    }
+}
+
+/// The ✕ that closes a sheet.
+public struct SheetClose: View {
+    @Environment(\.dismiss) private var dismiss
+    public init() {}
+    public var body: some View {
+        Button { dismiss() } label: {
+            LineIcon(.close, size: 16)
+                .foregroundStyle(MiraTheme.sub)
+                .frame(width: 30, height: 30)
+                .background(MiraTheme.paper2, in: Circle())
+        }
+        .buttonStyle(PressScale())
+        .accessibilityLabel("Close")
+        .keyboardShortcut(.cancelAction)
+    }
+}
+
+/// How big a centred sheet is on iPad and Mac: 440, 580 or 780 points wide.
+public enum SheetSize: Sendable {
+    case small, medium, large
+    var width: CGFloat { switch self { case .small: 440; case .medium: 580; case .large: 780 } }
+}
+
+extension View {
+    /// The prototype's sheet: card-warm paper, 26 pt corners centred on iPad and Mac, a bottom
+    /// sheet with a grabber and 28 pt corners on iPhone. Put it on the sheet's root view.
+    public func miraSheet(_ size: SheetSize = .medium) -> some View {
+        modifier(MiraSheetModifier(size: size))
+    }
+}
+
+private struct MiraSheetModifier: ViewModifier {
+    let size: SheetSize
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
+    func body(content: Content) -> some View {
+        #if os(macOS)
+        content
+            .padding(EdgeInsets(top: 28, leading: 30, bottom: 26, trailing: 30))
+            .frame(width: size.width)
+            .background(MiraTheme.cardWarm)
+        #else
+        if sizeClass == .compact {
+            content
+                .padding(EdgeInsets(top: 26, leading: 22, bottom: 40, trailing: 22))
+                .presentationBackground(MiraTheme.cardWarm)
+                .presentationCornerRadius(28)
+                .presentationDragIndicator(.visible)
+        } else {
+            content
+                .padding(EdgeInsets(top: 28, leading: 30, bottom: 26, trailing: 30))
+                .frame(width: size.width)
+                .presentationSizing(.fitted)
+                .presentationBackground(MiraTheme.cardWarm)
+                .presentationCornerRadius(26)
+        }
+        #endif
+    }
+}
+
+// MARK: - Motion
+
+/// Entries "ink in" from the left with a stagger (`inkin` .9 s, 0.08 s apart).
+private struct InkIn: ViewModifier {
+    let delay: Double
+    @State private var shown = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .mask(alignment: .leading) {
+                GeometryReader { g in
+                    Rectangle().frame(width: shown || reduceMotion ? g.size.width + 40 : 0)
+                }
+            }
+            .opacity(shown || reduceMotion ? 1 : 0.2)
+            .onAppear {
+                guard !shown else { return }
+                withAnimation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.9).delay(delay)) { shown = true }
+            }
+    }
+}
+
+/// Handwriting and Mira's pencil "write" in: a left-to-right reveal (`write` 1.3 s).
+private struct WriteIn: ViewModifier {
+    let delay: Double
+    let duration: Double
+    @State private var shown = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .mask(alignment: .leading) {
+                GeometryReader { g in
+                    Rectangle().frame(width: shown || reduceMotion ? g.size.width + 20 : 0)
+                }
+            }
+            .onAppear {
+                guard !shown else { return }
+                withAnimation(.easeOut(duration: duration).delay(delay)) { shown = true }
+            }
+    }
+}
+
+/// Ritual cards "rise": up 12 pt and fade in.
+private struct Rise: ViewModifier {
+    let delay: Double
+    @State private var shown = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(shown || reduceMotion ? 1 : 0)
+            .offset(y: shown || reduceMotion ? 0 : 12)
+            .onAppear {
+                guard !shown else { return }
+                withAnimation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.6).delay(delay)) { shown = true }
+            }
+    }
+}
+
+/// The "pop": scale .6 → 1.14 → 1 with a small rotate, when something is done.
+public struct PopEffect: ViewModifier {
+    let trigger: Bool
+    @State private var phase = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    public func body(content: Content) -> some View {
+        content
+            .scaleEffect(phase == 1 ? 0.6 : phase == 2 ? 1.14 : 1)
+            .rotationEffect(.degrees(phase == 1 ? -10 : phase == 2 ? 4 : 0))
+            .onChange(of: trigger) { _, new in
+                guard new, !reduceMotion else { return }
+                phase = 1
+                withAnimation(.easeOut(duration: 0.19)) { phase = 2 }
+                withAnimation(.easeOut(duration: 0.16).delay(0.19)) { phase = 0 }
+            }
+    }
+}
+
+extension View {
+    public func inkIn(index: Int = 0, base: Double = 0) -> some View { modifier(InkIn(delay: base + Double(index) * 0.08)) }
+    public func writeIn(delay: Double = 0, duration: Double = 1.3) -> some View { modifier(WriteIn(delay: delay, duration: duration)) }
+    public func rise(delay: Double = 0) -> some View { modifier(Rise(delay: delay)) }
+    /// Pops when `trigger` turns true.
+    public func pop(on trigger: Bool) -> some View { modifier(PopEffect(trigger: trigger)) }
+}
+
+// MARK: - Confetti
+
+/// A small burst of confetti: the day's list cleared, steps at goal.
+public struct Confetti: View {
+    let trigger: Int
+    @State private var bursts: [Int] = []
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private static let colors: [Color] = [
+        Color(red: 0xE9 / 255, green: 0xA8 / 255, blue: 0x4A / 255), Color(red: 0xE0 / 255, green: 0x6A / 255, blue: 0x9B / 255),
+        Color(red: 0x5E / 255, green: 0x97 / 255, blue: 0xE0 / 255), Color(red: 0x4F / 255, green: 0xA8 / 255, blue: 0x7E / 255),
+        Color(red: 0x87 / 255, green: 0x76 / 255, blue: 0xC9 / 255)
+    ]
+
+    public init(trigger: Int) { self.trigger = trigger }
+
+    public var body: some View {
+        ZStack {
+            ForEach(bursts, id: \.self) { b in
+                ForEach(0..<18, id: \.self) { i in
+                    ConfettiBit(color: Self.colors[i % Self.colors.count], index: i)
+                }
+                .id(b)
+            }
+        }
+        .allowsHitTesting(false)
+        .onChange(of: trigger) { _, t in
+            guard !reduceMotion else { return }
+            bursts.append(t)
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(1.6))
+                bursts.removeAll { $0 == t }
+            }
+        }
+    }
+}
+
+private struct ConfettiBit: View {
+    let color: Color
+    let index: Int
+    @State private var fallen = false
+    var body: some View {
+        let dx = CGFloat([40, -50, 10][index % 3]) + CGFloat(index * 7 % 30) - 15
+        let rot = Double([560, -480, 720][index % 3])
+        RoundedRectangle(cornerRadius: 1.5)
+            .fill(color)
+            .frame(width: 6, height: 9)
+            .offset(x: (fallen ? dx : 0) + CGFloat(index * 13 % 120) - 60, y: fallen ? 220 : -30)
+            .rotationEffect(.degrees(fallen ? rot : 0))
+            .opacity(fallen ? 0 : 1)
+            .onAppear {
+                withAnimation(.easeIn(duration: 1.2 + Double(index % 4) * 0.1).delay(Double(index % 6) * 0.03)) { fallen = true }
+            }
+    }
+}

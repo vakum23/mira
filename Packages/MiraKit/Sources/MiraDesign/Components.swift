@@ -69,35 +69,28 @@ public struct PageHeader<Section: Hashable, Actions: View>: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(MiraTheme.Fonts.display).foregroundStyle(MiraTheme.ink)
-                    if let subtitle {
-                        Text(subtitle).font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub)
-                    }
-                }
-                Spacer()
-                actions
-            }
-            if !sections.isEmpty {
-                HStack(spacing: 18) {
-                    ForEach(sections, id: \.0) { section, label in
-                        Button {
-                            withAnimation(MiraTheme.Motion.spring) { selection = section }
-                        } label: {
-                            Text(label)
-                                .font(selection == section ? MiraTheme.Fonts.bodyStrong : MiraTheme.Fonts.body)
-                                .foregroundStyle(selection == section ? MiraTheme.ink : MiraTheme.sub)
-                                .padding(.bottom, 4)
-                                .overlay(alignment: .bottom) {
-                                    if selection == section {
-                                        Capsule().fill(MiraTheme.accent).frame(height: 2)
-                                    }
-                                }
+            if sections.isEmpty {
+                HStack(alignment: .firstTextBaseline) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(title).font(MiraTheme.Fonts.display).foregroundStyle(MiraTheme.ink)
+                        if let subtitle {
+                            Text(subtitle).font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.sub)
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(selection == section ? .isSelected : [])
                     }
+                    Spacer()
+                    actions
+                }
+            } else {
+                // Places with tabs show the tabs as the header, never the place's name again.
+                HStack(alignment: .firstTextBaseline) {
+                    SectionTabs(sections, selection: $selection)
+                    Spacer()
+                    actions
+                }
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(title)
+                if let subtitle {
+                    Text(subtitle).font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.sub)
                 }
             }
         }
@@ -122,26 +115,29 @@ public struct Chip: View {
     let text: String
     let kind: ChipKind
     let systemImage: String?
+    let icon: MiraIcon?
 
-    public init(_ text: String, kind: ChipKind = .neutral, systemImage: String? = nil) {
+    public init(_ text: String, kind: ChipKind = .neutral, systemImage: String? = nil, icon: MiraIcon? = nil) {
         self.text = text
         self.kind = kind
         self.systemImage = systemImage
+        self.icon = icon
     }
 
     public var body: some View {
         HStack(spacing: 4) {
-            if let systemImage { Image(systemName: systemImage).imageScale(.small) }
+            if let icon { LineIcon(icon, size: 11) }
+            else if let systemImage { Image(systemName: systemImage).imageScale(.small) }
             Text(text).lineLimit(1)
         }
-        .font(kind == .suggested ? MiraTheme.Fonts.callout : MiraTheme.Fonts.caption)
+        .font(Font.custom("Inter", size: 11, relativeTo: .caption).weight(kind == .suggested ? .medium : .semibold))
         .foregroundStyle(foreground)
-        .padding(.horizontal, 9)
+        .padding(.horizontal, 8)
         .frame(minHeight: MiraTheme.Metrics.chipHeight)
         .background(background, in: Capsule())
         .overlay {
             if kind == .suggested {
-                Capsule().strokeBorder(MiraTheme.faint, style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                Capsule().strokeBorder(Color(red: 0xCD / 255, green: 0xBF / 255, blue: 0xAA / 255), style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
             }
         }
     }
@@ -207,7 +203,7 @@ public struct Check: View {
     let action: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    public init(isDone: Bool, size: CGFloat = 22, label: String? = nil, action: @escaping () -> Void) {
+    public init(isDone: Bool, size: CGFloat = 20, label: String? = nil, action: @escaping () -> Void) {
         self.isDone = isDone
         self.size = size
         self.label = label
@@ -227,8 +223,9 @@ public struct Check: View {
                     .padding(size * 0.27)
             }
             .frame(width: size, height: size)
+            .pop(on: isDone)
             .contentShape(Circle().inset(by: -10))
-            .animation(reduceMotion ? nil : MiraTheme.Motion.ease, value: isDone)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.45), value: isDone)
         }
         .buttonStyle(PressScale())
         .sensoryFeedback(.success, trigger: isDone) { _, new in new }
@@ -250,22 +247,17 @@ struct TickShape: Shape {
 
 // MARK: - Done stamp
 
-/// The quiet pencil stamp beside a finished item: "done 5:48".
+/// Mira's pencil under a finished item: "done at 12:40" (`U.doneAt`).
 public struct DoneStamp: View {
     let time: Date?
 
     public init(_ time: Date?) { self.time = time }
 
     public var body: some View {
-        Text(time.map { "done " + $0.formatted(date: .omitted, time: .shortened).lowercased() } ?? "done")
-            .font(MiraTheme.Fonts.label)
-            .textCase(.uppercase)
-            .tracking(0.6)
+        Text(time.map { "done at " + $0.formatted(.dateTime.hour(.defaultDigits(amPM: .omitted)).minute()) } ?? "done")
+            .font(MiraTheme.Fonts.hand(16))
             .foregroundStyle(MiraTheme.pencil)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(MiraTheme.pencil.opacity(0.6), lineWidth: 1))
-            .rotationEffect(.degrees(-3))
+            .writeIn(duration: 0.8)
     }
 }
 
@@ -363,26 +355,49 @@ public struct TrackerTile<Art: View>: View {
 
 // MARK: - Orb
 
-/// Mira's orb. It breathes slowly; it holds still with Reduce Motion.
+/// Mira's orb (`.orb`): a four-stop amber gradient with a soft 3 pt halo, breathing
+/// 1 → 1.07 over 4 s. It holds still with Reduce Motion.
 public struct Orb: View {
     let size: CGFloat
+    let breathes: Bool
     @State private var breathe = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    public init(size: CGFloat = 44) { self.size = size }
+    public init(size: CGFloat = 44, breathes: Bool = true) {
+        self.size = size
+        self.breathes = breathes
+    }
 
     public var body: some View {
         Circle()
-            .fill(RadialGradient(colors: [MiraTheme.accent2, MiraTheme.accent], center: .init(x: 0.35, y: 0.3),
-                                 startRadius: 1, endRadius: size * 0.7))
+            .fill(Orb.gradient(size))
             .frame(width: size, height: size)
-            .scaleEffect(breathe ? 1.06 : 0.96)
-            .shadow(color: MiraTheme.accent.opacity(breathe ? 0.45 : 0.2), radius: breathe ? 14 : 6)
+            .background(Circle().fill(Color(red: 232 / 255, green: 170 / 255, blue: 80 / 255).opacity(0.16)).padding(-3))
+            .scaleEffect(breathe ? 1.07 : 1)
             .onAppear {
-                guard !reduceMotion else { return }
-                withAnimation(.easeInOut(duration: 2.6).repeatForever(autoreverses: true)) { breathe = true }
+                guard breathes, !reduceMotion else { return }
+                withAnimation(.easeInOut(duration: 2).repeatForever(autoreverses: true)) { breathe = true }
             }
             .accessibilityLabel("Mira")
+    }
+
+    /// #FFF6E4 → #F3CB8A 38% → #DC9C45 72% → #B97A2A, lit from the top left.
+    public static func gradient(_ size: CGFloat) -> RadialGradient {
+        RadialGradient(stops: [
+            .init(color: Color(red: 1, green: 0xF6 / 255, blue: 0xE4 / 255), location: 0),
+            .init(color: Color(red: 0xF3 / 255, green: 0xCB / 255, blue: 0x8A / 255), location: 0.38),
+            .init(color: Color(red: 0xDC / 255, green: 0x9C / 255, blue: 0x45 / 255), location: 0.72),
+            .init(color: Color(red: 0xB9 / 255, green: 0x7A / 255, blue: 0x2A / 255), location: 1)
+        ], center: UnitPoint(x: 0.34, y: 0.3), startRadius: 0, endRadius: size * 0.78)
+    }
+}
+
+/// The still orb dot used inside switches and chips (`.orb-dot`).
+public struct OrbDot: View {
+    let size: CGFloat
+    public init(size: CGFloat = 13) { self.size = size }
+    public var body: some View {
+        Circle().fill(Orb.gradient(size)).frame(width: size, height: size).accessibilityHidden(true)
     }
 }
 

@@ -17,7 +17,7 @@ public final class ToastCenter {
 
     public private(set) var current: Toast?
     /// Seconds a toast stays up.
-    public var lifetime: Double = 5
+    public var lifetime: Double = 4.2
     private var timer: Task<Void, Never>?
 
     public init() {}
@@ -64,23 +64,33 @@ public final class ToastCenter {
 public struct ToastView: View {
     let toast: ToastCenter.Toast
     let undo: () -> Void
+    @Environment(\.colorScheme) private var scheme
 
     public var body: some View {
         HStack(spacing: 14) {
             Text(toast.message)
-                .font(MiraTheme.Fonts.calloutStrong)
-                .foregroundStyle(MiraTheme.onDark)
+                .font(Font.custom("Inter", size: 13.5, relativeTo: .callout))
+                .foregroundStyle(scheme == .dark ? Color(red: 0x2A / 255, green: 0x26 / 255, blue: 0x23 / 255)
+                                                 : Color(red: 0xF6 / 255, green: 0xF0 / 255, blue: 0xE6 / 255))
+                .lineLimit(1)
             if toast.undo != nil {
                 Button("Undo", action: undo)
-                    .font(MiraTheme.Fonts.calloutStrong)
-                    .foregroundStyle(MiraTheme.accent2)
-                    .buttonStyle(.plain)
+                    .font(Font.custom("Inter", size: 12.5, relativeTo: .callout).weight(.semibold))
+                    .foregroundStyle(scheme == .dark ? Color(red: 0x9A / 255, green: 0x64 / 255, blue: 0x20 / 255)
+                                                     : Color(red: 1, green: 0xD8 / 255, blue: 0x9A / 255))
+                    .padding(.horizontal, 12)
+                    .frame(height: 28)
+                    .background(scheme == .dark ? Color.black.opacity(0.08) : Color.white.opacity(0.12), in: Capsule())
+                    .buttonStyle(PressScale())
             }
         }
-        .padding(.horizontal, 18)
-        .frame(height: 44)
-        .background(MiraTheme.dark, in: Capsule())
-        .shadow(color: .black.opacity(0.25), radius: 20, y: 12)
+        .padding(.leading, 18)
+        .padding(.trailing, toast.undo != nil ? 12 : 18)
+        .padding(.vertical, 10)
+        // Always the dark pill in light themes, the light pill in dark ones (`.m-toast`).
+        .background(scheme == .dark ? Color(red: 0xF2 / 255, green: 0xEC / 255, blue: 0xE3 / 255)
+                                    : Color(red: 0x2B / 255, green: 0x23 / 255, blue: 0x20 / 255), in: Capsule())
+        .shadow(color: .black.opacity(0.5), radius: 20, y: 18)
         .accessibilityElement(children: .combine)
         .accessibilityAction(named: "Undo", undo)
     }
@@ -92,8 +102,8 @@ extension View {
         overlay(alignment: .bottom) {
             if let toast = center.current {
                 ToastView(toast: toast, undo: center.performUndo)
-                    .padding(.bottom, 24)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .padding(.bottom, 28)
+                    .transition(.offset(y: 16).combined(with: .opacity))
                     .id(toast.id)
             }
         }
@@ -144,7 +154,7 @@ public struct ConfirmSheet: View {
 
 /// Mira's buttons: dark, ghost, soft, accent and danger pills.
 public struct MiraButtonStyle: ButtonStyle {
-    public enum Kind: Sendable { case dark, ghost, soft, accent, danger }
+    public enum Kind: Sendable { case dark, ghost, soft, accent, danger, link }
     let kind: Kind
     /// Smaller pills, for rows that carry several actions.
     let small: Bool
@@ -156,14 +166,14 @@ public struct MiraButtonStyle: ButtonStyle {
 
     public func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(MiraTheme.Fonts.calloutStrong)
+            .font(Font.custom("Inter", size: small ? 12 : 13, relativeTo: .callout).weight(.semibold))
             .foregroundStyle(foreground)
-            .padding(.horizontal, small ? 12 : 16)
-            .frame(minHeight: small ? 30 : 36)
+            .padding(.horizontal, kind == .link ? 2 : small ? 10 : 15)
+            .frame(minHeight: kind == .link ? nil : small ? 26 : 34)
             .background(background, in: Capsule())
             .overlay { if kind == .ghost { Capsule().strokeBorder(MiraTheme.line) } }
-            .scaleEffect(configuration.isPressed ? 0.95 : 1)
-            .animation(MiraTheme.Motion.spring, value: configuration.isPressed)
+            .scaleEffect(configuration.isPressed ? 0.93 : 1)
+            .animation(MiraTheme.Motion.pop, value: configuration.isPressed)
     }
 
     private var foreground: Color {
@@ -171,13 +181,14 @@ public struct MiraButtonStyle: ButtonStyle {
         case .dark: return MiraTheme.onDark
         case .ghost, .soft: return MiraTheme.ink
         case .accent, .danger: return .white
+        case .link: return MiraTheme.accent
         }
     }
 
     private var background: Color {
         switch kind {
         case .dark: return MiraTheme.dark
-        case .ghost: return .clear
+        case .ghost, .link: return .clear
         case .soft: return MiraTheme.paper2
         case .accent: return MiraTheme.accent
         case .danger: return MiraTheme.danger
