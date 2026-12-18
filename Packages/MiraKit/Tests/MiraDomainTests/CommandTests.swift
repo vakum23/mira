@@ -157,6 +157,19 @@ struct CommandTests {
         #expect(item("church", on: sunday.adding(days: 7)) != nil)
     }
 
+    @Test func deletingOneDayOfARepeatKeepsTheSeries() throws {
+        let church = entry("church")
+        let sunday = LocalDay(iso: "2026-12-20")!
+        let undo = commands.deleteOccurrence(church, on: sunday)
+        #expect(undo.message == "Removed from this day")
+        #expect(item("church", on: sunday) == nil)
+        #expect(item("church", on: sunday.adding(days: 7)) != nil)
+        #expect(church.deletedAt == nil)
+        try undo.revert()
+        #expect(item("church", on: sunday) != nil)
+        #expect(commands.delete(church).message == "Deleted church · in Trash")
+    }
+
     @Test func moveToAnytime() {
         let dress = entry("wedding guest dress")
         _ = commands.move(dress, to: .anytime)

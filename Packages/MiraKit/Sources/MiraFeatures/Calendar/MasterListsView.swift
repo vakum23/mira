@@ -46,6 +46,7 @@ struct MasterListCard: View {
     @State private var title = ""
     @State private var editingIndex: Int?
     @State private var editText = ""
+    @State private var lineFailed = false
 
     var body: some View {
         Card {
@@ -71,7 +72,7 @@ struct MasterListCard: View {
             ForEach(Array(list.lines.enumerated()), id: \.offset) { index, text in
                 if editingIndex == index {
                     HStack(spacing: 8) {
-                        PlainField(placeholder: "Line", text: $editText, failed: false) { saveLine(index) }
+                        PlainField(placeholder: "Line", text: $editText, failed: lineFailed) { saveLine(index) }
                         Button("Save") { saveLine(index) }.buttonStyle(MiraButtonStyle(kind: .dark, small: true))
                     }
                 } else {
@@ -84,7 +85,7 @@ struct MasterListCard: View {
                     .contextMenu {
                         Button("Edit") { editText = text; editingIndex = index }
                         Button("Send to Anytime") { try? session.perform { try $0.sendToAnytime(lineAt: index, of: list) } }
-                        Button("Delete", role: .destructive) { session.perform { $0.deleteLine(at: index, of: list) } }
+                        Button("Delete", role: .destructive) { try? session.perform { try $0.deleteLine(at: index, of: list) } }
                     }
                 }
             }
@@ -99,7 +100,12 @@ struct MasterListCard: View {
     }
 
     private func saveLine(_ index: Int) {
-        if (try? session.perform({ try $0.editLine(at: index, of: list, to: editText) })) != nil { editingIndex = nil }
+        if (try? session.perform({ try $0.editLine(at: index, of: list, to: editText) })) != nil {
+            editingIndex = nil
+            lineFailed = false
+        } else {
+            lineFailed = true
+        }
     }
 }
 
@@ -122,6 +128,7 @@ struct PlainField: View {
                 RoundedRectangle(cornerRadius: MiraTheme.Metrics.smallRadius)
                     .stroke(failed ? MiraTheme.danger : MiraTheme.line)
             }
+            .shake(when: failed)
             .onSubmit(submit)
     }
 }

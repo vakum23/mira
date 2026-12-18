@@ -82,6 +82,7 @@ struct TypeInField: View {
             .frame(height: 30)
             .background(MiraTheme.paper2, in: RoundedRectangle(cornerRadius: 8))
             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(failed ? MiraTheme.danger : .clear))
+            .shake(when: failed)
             .onSubmit {
                 failed = !parse(text)
                 if !failed { text = "" }

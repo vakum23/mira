@@ -72,7 +72,7 @@ extension Commands {
     public func editLine(at index: Int, of list: MasterList, to text: String) throws -> Undo {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { throw DomainError.emptyTitle }
-        guard list.lines.indices.contains(index) else { return Undo("Saved") {} }
+        guard list.lines.indices.contains(index) else { throw DomainError.notFound }
         let before = list.lines
         list.lines[index] = t
         commit()
@@ -82,12 +82,12 @@ extension Commands {
         }
     }
 
-    public func deleteLine(at index: Int, of list: MasterList) -> Undo {
-        guard list.lines.indices.contains(index) else { return Undo("Deleted") {} }
+    public func deleteLine(at index: Int, of list: MasterList) throws -> Undo {
+        guard list.lines.indices.contains(index) else { throw DomainError.notFound }
         let before = list.lines
         list.lines.remove(at: index)
         commit()
-        return Undo("Deleted") { [self] in
+        return Undo("Line removed") { [self] in
             list.lines = before
             self.commit()
         }
@@ -96,8 +96,9 @@ extension Commands {
     /// Turns a list line into an Anytime task. The line stays on the list.
     public func sendToAnytime(lineAt index: Int, of list: MasterList) throws -> Undo {
         guard list.lines.indices.contains(index) else { throw DomainError.emptyTitle }
-        let (_, undo) = try add(EntryDraft(title: list.lines[index], isAnytime: true))
-        return Undo("Sent to Anytime", revert: undo.revert)
+        let line = list.lines[index]
+        let (_, undo) = try add(EntryDraft(title: line, isAnytime: true))
+        return Undo("\(line) · sent to Anytime", revert: undo.revert)
     }
 
     // MARK: Calendars

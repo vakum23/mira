@@ -38,6 +38,7 @@ struct AddAnythingSheet: View {
                 .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
                     .strokeBorder(invalid ? MiraTheme.accent : focused ? MiraTheme.accent : MiraTheme.line,
                                   lineWidth: focused || invalid ? 1.5 : 1))
+                .shake(when: invalid)
                 .focused($focused)
                 .submitLabel(.done)
                 .onSubmit(save)

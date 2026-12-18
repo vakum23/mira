@@ -138,12 +138,18 @@ public struct ConfirmSheet: View {
     let message: String?
     let confirmLabel: String
     let confirm: () -> Void
+    let secondaryLabel: String?
+    let secondary: (() -> Void)?
     @Environment(\.dismiss) private var dismiss
 
-    public init(title: String, message: String? = nil, confirmLabel: String, confirm: @escaping () -> Void) {
+    /// `secondaryLabel` adds a quieter second choice on the left, e.g. "Delete the whole series".
+    public init(title: String, message: String? = nil, confirmLabel: String,
+                secondaryLabel: String? = nil, secondary: (() -> Void)? = nil, confirm: @escaping () -> Void) {
         self.title = title
         self.message = message
         self.confirmLabel = confirmLabel
+        self.secondaryLabel = secondaryLabel
+        self.secondary = secondary
         self.confirm = confirm
     }
 
@@ -154,6 +160,10 @@ public struct ConfirmSheet: View {
                 Text(message).font(MiraTheme.Fonts.body).foregroundStyle(MiraTheme.sub)
             }
             HStack {
+                if let secondaryLabel, let secondary {
+                    Button(secondaryLabel) { dismiss(); secondary() }
+                        .buttonStyle(MiraButtonStyle(kind: .link, small: true))
+                }
                 Spacer()
                 Button("Cancel") { dismiss() }
                     .buttonStyle(MiraButtonStyle(kind: .ghost))
@@ -214,4 +224,35 @@ public struct MiraButtonStyle: ButtonStyle {
         case .danger: return MiraTheme.danger
         }
     }
+}
+
+// MARK: - Shake
+
+/// A short side-to-side shake when a field refuses what was typed (an empty name, a bad date).
+/// Respects Reduce Motion: then the red border alone says it.
+struct ShakeEffect: GeometryEffect {
+    var travel: CGFloat = 7
+    var animatableData: CGFloat
+    func effectValue(size: CGSize) -> ProjectionTransform {
+        ProjectionTransform(CGAffineTransform(translationX: travel * sin(animatableData * .pi * 4), y: 0))
+    }
+}
+
+private struct ShakeOnRefuse: ViewModifier {
+    let refused: Bool
+    @State private var shakes: CGFloat = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    func body(content: Content) -> some View {
+        content
+            .modifier(ShakeEffect(animatableData: shakes))
+            .onChange(of: refused) { _, now in
+                guard now, !reduceMotion else { return }
+                withAnimation(.linear(duration: 0.35)) { shakes += 1 }
+            }
+    }
+}
+
+extension View {
+    /// Shakes once each time `refused` turns true.
+    public func shake(when refused: Bool) -> some View { modifier(ShakeOnRefuse(refused: refused)) }
 }

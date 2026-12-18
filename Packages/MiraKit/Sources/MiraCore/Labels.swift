@@ -20,6 +20,11 @@ public enum Labels {
         return day.year == today.year ? base : "\(base), \(day.year)"
     }
 
+    /// `day(_:today:)` for the middle of a sentence: "today", "tomorrow", "yesterday", else "Fri, Dec 18".
+    public static func dayInSentence(_ day: LocalDay, today: LocalDay) -> String {
+        abs(today.days(until: day)) <= 1 ? self.day(day, today: today).lowercased() : self.day(day, today: today)
+    }
+
     /// "Dec 18", for birthdays and compact rows.
     public static func monthDay(_ day: LocalDay) -> String {
         "\(months[day.month - 1]) \(day.day)"

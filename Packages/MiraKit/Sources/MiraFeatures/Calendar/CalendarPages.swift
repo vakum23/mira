@@ -493,8 +493,11 @@ struct DueOnDayCard: View {
         var draft = EntryDraft(day: day)
         draft.title = t
         draft.kind = .task
-        try? session.perform { try $0.add(draft).1 }
+        if let (_, u) = try? session.commands.add(draft) {
+            session.show(Undo("\(t) · \(Labels.dayInSentence(day, today: session.today))", revert: u.revert))
+        }
         text = ""
+        focused = true   // keep typing the next one
     }
 }
 

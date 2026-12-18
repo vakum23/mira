@@ -84,10 +84,22 @@ public struct ItemEditor: View {
             Button("Cancel", role: .cancel) {}
         }
         .sheet(isPresented: $confirmDelete) {
-            ConfirmSheet(title: "Delete “\(draft.title)”?", message: "It goes to Trash. You can restore it from Settings.",
-                         confirmLabel: "Delete") {
-                if let entry { session.perform { $0.delete(entry) } }
-                dismiss()
+            if let entry, entry.isRepeating, let day = openedDay {
+                // A repeating item: only this day by default; the whole series is a separate, explicit choice.
+                ConfirmSheet(title: "Delete “\(draft.title)” \(day == today ? "today" : "on " + Labels.dayInSentence(day, today: today))?",
+                             message: "Only this day. The rest of the series stays.",
+                             confirmLabel: "Delete this day",
+                             secondaryLabel: "Delete the whole series",
+                             secondary: { session.perform { $0.delete(entry) }; dismiss() }) {
+                    session.perform { $0.deleteOccurrence(entry, on: day) }
+                    dismiss()
+                }
+            } else {
+                ConfirmSheet(title: "Delete “\(draft.title)”?", message: "It goes to Trash. You can restore it from Settings.",
+                             confirmLabel: "Delete") {
+                    if let entry { session.perform { $0.delete(entry) } }
+                    dismiss()
+                }
             }
         }
     }
@@ -104,9 +116,10 @@ public struct ItemEditor: View {
                 .focused($titleFocused)
                 .onSubmit(save)
                 .onChange(of: draft.title) { titleFlagged = false }
+                .shake(when: titleFlagged)
             Rectangle().fill(titleFlagged ? MiraTheme.danger : MiraTheme.line).frame(height: 1)
             if titleFlagged {
-                Text("Give it a title").font(MiraTheme.Fonts.caption).foregroundStyle(MiraTheme.danger)
+                Text("Add a title").font(MiraTheme.Fonts.caption).foregroundStyle(MiraTheme.danger)
             }
         }
     }

@@ -85,7 +85,9 @@ public struct CalendarView: View {
                 Group {
                     switch period {
                     case .day:
-                        DayPage(day: day, today: today, style: dayStyle, layout: layout, reader: reader,
+                        // A day with no page has no Journal view; show its agenda instead.
+                        DayPage(day: day, today: today,
+                                style: dayStyle == .journal && session.queries.page(on: day) == nil ? .agenda : dayStyle, layout: layout, reader: reader,
                                 open: open, add: { add(on: day) }, openDay: { go($0, .day) })
                     case .week:
                         WeekPage(start: day.startOfWeek(session.weekStart), today: today, style: weekStyle, layout: layout, reader: reader,

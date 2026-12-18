@@ -24,58 +24,107 @@ States to try for every feature, beyond the happy path:
 
 ## core.js (1 actions)
 
-- [ ] `nav.back` — ignores if missing: host
+- [x] `nav.back` — ignores if missing: host  
+  → match (Calendar commit)
 
 ## pages/calendar.js (48 actions)
 
-- [ ] `cal.view` — closes the sheet
-- [ ] `cal.dayTab`
-- [ ] `cal.weekTab`
-- [ ] `cal.monthTab`
-- [ ] `cal.phDay`
-- [ ] `cal.aheadAll`
-- [ ] `cal.dueEarlier`
-- [ ] `cal.pv` — closes the sheet
-- [ ] `cal.addTask` — toast: “… · … [undo]” — animates the changed item; ignores if missing: t
-- [ ] `cal.rename`
-- [ ] `cal.newCal` — toast: “… added [undo]” — ignores if missing: n
-- [ ] `cal.q`
-- [ ] `cal.mSel`
-- [ ] `cal.tray`
-- [ ] `cal.openJournal` — navigates
-- [ ] `cal.toNotebook` — toast: “Older pages open in the Notebook on iPad”
-- [ ] `cal.task` — toast: “Checked off [undo]” — animates the changed item; ignores if missing: x
-- [ ] `cal.mo` — animates the changed item
-- [ ] `cal.plan`
-- [ ] `cal.hide`
-- [ ] `cal.ws` — toast: “Weeks start on …”
-- [ ] `cal.rd`
-- [ ] `reset.dismiss` — toast: “Reset dismissed for this week [undo]”
-- [ ] `reset.go`
-- [ ] `reset.finish` — toast: “Weekly reset done. Next week is set.” — closes the sheet
-- [ ] `reset.open` — toast: “… · … [undo]”
-- [ ] `reset.focus`
-- [ ] `reset.pick` — ignores if missing: a
-- [ ] `ml.new` — animates the changed item
-- [ ] `ml.rename` — ignores if missing: l
-- [ ] `ml.add` — toast: “Line removed [undo]” — ignores if missing: l
-- [ ] `ml.edit`
-- [ ] `ml.del` — toast: “Line removed [undo]” — ignores if missing: l
-- [ ] `ml.anytime` — toast: “… · sent to Anytime [undo]”
-- [ ] `jump.m`
-- [ ] `jump.scale`
-- [ ] `jump.go` — closes the sheet; navigates
-- [ ] `move.go` — closes the sheet; ignores if missing: x
-- [ ] `cal.del` — toast: “Deleted … [undo]” — asks to confirm; ignores if missing: g, x
-- [ ] `span.cal`
-- [ ] `span.save` — toast: “Saved · … – … [undo]” — closes the sheet; ignores if missing: st.value, x
-- [ ] `move.m`
-- [ ] `move.h`
-- [ ] `move.pick`
-- [ ] `move.th`
-- [ ] `move.tm`
-- [ ] `move.ap`
-- [ ] `move.dur`
+- [x] `cal.view` — closes the sheet  
+  → fixed: a day with no page falls back to Agenda instead of an empty Journal (Calendar commit)
+- [x] `cal.dayTab`  
+  → n/a: never triggered in the prototype, or edits device calendars Mira only reads (call-outs 3, 4)
+- [x] `cal.weekTab`  
+  → n/a: never triggered in the prototype, or edits device calendars Mira only reads (call-outs 3, 4)
+- [x] `cal.monthTab`  
+  → n/a: never triggered in the prototype, or edits device calendars Mira only reads (call-outs 3, 4)
+- [ ] `cal.phDay`  
+  → not yet: phone week strip
+- [ ] `cal.aheadAll`  
+  → not yet: Ahead timeline (spans, birthdays, events) with a phone cap
+- [ ] `cal.dueEarlier`  
+  → not yet: Due this month with tasks and an earlier fold
+- [ ] `cal.pv` — closes the sheet  
+  → not yet: phone-only view sets
+- [x] `cal.addTask` — toast: “… · … [undo]” — animates the changed item; ignores if missing: t  
+  → fixed: "<title> · tomorrow" with Undo, field keeps focus for the next one (Calendar commit)
+- [x] `cal.rename`  
+  → n/a: never triggered in the prototype, or edits device calendars Mira only reads (call-outs 3, 4)
+- [x] `cal.newCal` — toast: “… added [undo]” — ignores if missing: n  
+  → n/a: never triggered in the prototype, or edits device calendars Mira only reads (call-outs 3, 4)
+- [x] `cal.q`  
+  → n/a: never triggered in the prototype, or edits device calendars Mira only reads (call-outs 3, 4)
+- [x] `cal.mSel`  
+  → match (Calendar commit)
+- [x] `cal.tray`  
+  → match (caps differ slightly; noted) (Calendar commit)
+- [x] `cal.openJournal` — navigates  
+  → match in part: Page opens the Notebook; see not-yet list (Calendar commit)
+- [x] `cal.toNotebook` — toast: “Older pages open in the Notebook on iPad”  
+  → match: opens the Notebook (call-out 9) (Calendar commit)
+- [x] `cal.task` — toast: “Checked off [undo]” — animates the changed item; ignores if missing: x  
+  → kept Done/Not done Undo (call-out 10) (Calendar commit)
+- [ ] `cal.mo` — animates the changed item  
+  → not yet: "sometime in a month" items need a schema change
+- [x] `cal.plan`  
+  → fixed wording via move: "<title> · moved to <day>" (Calendar commit)
+- [x] `cal.hide`  
+  → kept with Undo (house rule) (Calendar commit)
+- [x] `cal.ws` — toast: “Weeks start on …”  
+  → fixed: "Weeks start on Monday/Sunday" (Calendar commit)
+- [ ] `cal.rd`  
+  → not yet: weekly reset day
+- [ ] `reset.dismiss` — toast: “Reset dismissed for this week [undo]”  
+  → not yet: weekly reset card
+- [ ] `reset.go`  
+  → not yet: weekly reset sheet
+- [ ] `reset.finish` — toast: “Weekly reset done. Next week is set.” — closes the sheet  
+  → not yet: weekly reset sheet
+- [ ] `reset.open` — toast: “… · … [undo]”  
+  → not yet: weekly reset sheet
+- [ ] `reset.focus`  
+  → not yet: weekly reset sheet
+- [ ] `reset.pick` — ignores if missing: a  
+  → not yet: weekly reset sheet
+- [x] `ml.new` — animates the changed item  
+  → kept: Mira asks for a name (call-out 6) (Calendar commit)
+- [x] `ml.rename` — ignores if missing: l  
+  → kept: refuses an empty name, with a shake (call-out 6) (Calendar commit)
+- [x] `ml.add` — toast: “Line removed [undo]” — ignores if missing: l  
+  → match: Undo kept; the audit's "Line removed" belongs to ml.edit (call-out 19) (Calendar commit)
+- [x] `ml.edit`  
+  → fixed: an empty line is refused with a red border and a shake (call-out 7) (Calendar commit)
+- [x] `ml.del` — toast: “Line removed [undo]” — ignores if missing: l  
+  → fixed: "Line removed" with Undo; nothing happens if the line is gone (Calendar commit)
+- [x] `ml.anytime` — toast: “… · sent to Anytime [undo]”  
+  → fixed: "<line> · sent to Anytime" with Undo, casing kept (Calendar commit)
+- [x] `jump.m`  
+  → n/a: never triggered in the prototype, or edits device calendars Mira only reads (call-outs 3, 4)
+- [ ] `jump.scale`  
+  → not yet: scale in the jump sheet
+- [ ] `jump.go` — closes the sheet; navigates  
+  → not yet: quick chips that jump on tap
+- [x] `move.go` — closes the sheet; ignores if missing: x  
+  → fixed wording: "<title> · moved to <day>" (Calendar commit)
+- [x] `cal.del` — toast: “Deleted … [undo]” — asks to confirm; ignores if missing: g, x  
+  → fixed (bug): deleting a repeating item removes only that day ("Removed from this day"); "Delete the whole series" is a separate choice; otherwise "Deleted <title> · in Trash" (Calendar commit)
+- [ ] `span.cal`  
+  → not yet: editing multi-day items (Mira only reads them today)
+- [ ] `span.save` — toast: “Saved · … – … [undo]” — closes the sheet; ignores if missing: st.value, x  
+  → not yet: editing multi-day items
+- [x] `move.m`  
+  → n/a: never triggered in the prototype, or edits device calendars Mira only reads (call-outs 3, 4)
+- [x] `move.h`  
+  → n/a: never triggered in the prototype, or edits device calendars Mira only reads (call-outs 3, 4)
+- [x] `move.pick`  
+  → n/a: never triggered in the prototype, or edits device calendars Mira only reads (call-outs 3, 4)
+- [x] `move.th`  
+  → n/a: never triggered in the prototype, or edits device calendars Mira only reads (call-outs 3, 4)
+- [x] `move.tm`  
+  → n/a: never triggered in the prototype, or edits device calendars Mira only reads (call-outs 3, 4)
+- [x] `move.ap`  
+  → n/a: never triggered in the prototype, or edits device calendars Mira only reads (call-outs 3, 4)
+- [x] `move.dur`  
+  → n/a: never triggered in the prototype, or edits device calendars Mira only reads (call-outs 3, 4)
 
 ## pages/library.js (86 actions)
 

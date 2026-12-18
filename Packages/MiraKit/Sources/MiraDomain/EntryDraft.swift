@@ -105,4 +105,6 @@ public enum MoveTarget: Equatable, Sendable {
 public enum DomainError: Error, Equatable {
     case emptyTitle
     case notRepeating
+    /// The thing to change is gone (a list line deleted elsewhere, say).
+    case notFound
 }

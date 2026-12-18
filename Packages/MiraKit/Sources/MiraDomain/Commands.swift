@@ -122,8 +122,7 @@ public final class Commands {
         case .anytime: message = "Moved to Anytime"
         case .day(let d, _, _):
             // "Moved to today" when it comes to today; otherwise the toast names what moved.
-            let label = Labels.day(d, today: today())
-            let words = abs(today().days(until: d)) <= 1 ? label.lowercased() : label
+            let words = Labels.dayInSentence(d, today: today())
             message = d == today() ? "Moved to today" : "\(entry.title) · moved to \(words)"
         }
 
@@ -241,11 +240,24 @@ public final class Commands {
         return Undo.combined("Filed \(entries.count)", parts)
     }
 
+    /// Takes one day out of a repeating item; the rest of the series stays.
+    public func deleteOccurrence(_ entry: Entry, on day: LocalDay) -> Undo {
+        let occ = occurrence(of: entry, on: day)
+        let before = OccurrenceSnapshot(occ)
+        occ.isSkipped = true
+        occ.updatedAt = Date()
+        save()
+        return Undo("Removed from this day") { [self] in
+            before.apply(to: occ)
+            self.save()
+        }
+    }
+
     /// Moves an entry to Trash. The caller confirms first when the user asked to delete.
     public func delete(_ entry: Entry) -> Undo {
         entry.deletedAt = Date()
         save()
-        return Undo("Deleted") { [self] in
+        return Undo("Deleted \(entry.title) · in Trash") { [self] in
             entry.deletedAt = nil
             self.save()
         }

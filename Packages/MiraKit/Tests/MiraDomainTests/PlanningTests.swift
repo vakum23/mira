@@ -68,7 +68,7 @@ struct PlanningTests {
         #expect(list.lines == ["Middlemarch", "Song of Solomon"])
         try edit.revert()
         #expect(list.lines == ["Middlemarch", "Beloved"])
-        let del = commands.deleteLine(at: 0, of: list)
+        let del = try commands.deleteLine(at: 0, of: list)
         #expect(list.lines == ["Beloved"])
         try del.revert()
         #expect(list.lines == ["Middlemarch", "Beloved"])

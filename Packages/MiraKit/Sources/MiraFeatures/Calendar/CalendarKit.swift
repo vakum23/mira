@@ -401,7 +401,11 @@ struct CalendarsSheet: View {
                     .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
             }
             ChoiceRow(title: "Weeks start on", options: [(Weekday.monday, "Monday"), (Weekday.sunday, "Sunday")],
-                      selection: session.pref(\.weekStart))
+                      selection: Binding(get: { session.pref(\.weekStart).wrappedValue },
+                                         set: { w in
+                                             session.pref(\.weekStart).wrappedValue = w
+                                             session.toasts.show(message: "Weeks start on \(w == .monday ? "Monday" : "Sunday")")
+                                         }))
             Spacer(minLength: 0)
         }
         .padding(24)
