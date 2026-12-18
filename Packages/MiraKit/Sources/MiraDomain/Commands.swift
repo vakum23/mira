@@ -12,6 +12,9 @@ import MiraParse
 @MainActor
 public final class Commands {
     public let context: ModelContext
+    /// A context doesn't keep its container alive. Holding it here means work that outlives
+    /// the caller (an Undo, a replan after a nudge) never touches a store that's gone.
+    private let container: ModelContainer
     /// Today's date. Injected so tests and previews can pin "today" to Thu Dec 17.
     public var today: () -> LocalDay
 
@@ -20,6 +23,7 @@ public final class Commands {
 
     public init(context: ModelContext, today: @escaping () -> LocalDay = { LocalDay.today() }) {
         self.context = context
+        self.container = context.container
         self.today = today
     }
 
