@@ -4,95 +4,57 @@ import MiraModel
 import MiraDomain
 import MiraDesign
 
-/// The places in Mira's bar. Later phases add Calendar, Mira (the orb), Vision and Library.
+/// The places in Mira's bar. Phase 4 adds Mira (the orb) and Library, which holds the notebook.
 public enum Place: String, CaseIterable, Identifiable, Sendable {
-    case today, notebook, inbox
+    case today, calendar, vision, notebook, inbox
     public var id: String { rawValue }
 
     var word: String {
         switch self {
         case .today: return "Today"
+        case .calendar: return "Calendar"
+        case .vision: return "Vision"
         case .notebook: return "Notebook"
         case .inbox: return "Inbox"
         }
     }
+
+    /// Places in the word bar. Inbox sits apart, with its count.
+    static let bar: [Place] = [.today, .calendar, .vision, .notebook]
 }
 
 /// The app's frame.
 ///
-/// iPhone: a word bar along the bottom. iPad: a Notebook | Mira switch at the top, where
-/// Mira is Today and Inbox; in a wide window the notebook and Mira sit side by side.
+/// iPhone and iPad portrait: a bar of words along the bottom, with Inbox and its count.
+/// iPad landscape: a rail of words down the left, Inbox at the foot of the rail.
 public struct RootView: View {
     @Environment(MiraSession.self) private var session
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var place: Place = .today
-    @State private var side: Side = .mira
-
-    enum Side: Hashable { case notebook, mira }
 
     public init() {}
 
     public var body: some View {
-        Group {
-            if sizeClass == .compact {
-                phone
-            } else {
-                pad
+        GeometryReader { geo in
+            let rail = sizeClass != .compact && geo.size.width > geo.size.height && geo.size.width >= 1000
+            Group {
+                if rail {
+                    HStack(spacing: 0) {
+                        WordRail(selection: $place, inboxCount: inboxCount)
+                        Divider().overlay(MiraTheme.line)
+                        screen.frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
+                } else {
+                    VStack(spacing: 0) {
+                        screen.frame(maxWidth: .infinity, maxHeight: .infinity)
+                        WordBar(selection: $place, inboxCount: inboxCount)
+                    }
+                }
             }
         }
         .background(MiraTheme.paper.ignoresSafeArea())
         .toastHost(session.toasts)
-    }
-
-    // MARK: iPhone
-
-    private var phone: some View {
-        VStack(spacing: 0) {
-            screen(place)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            WordBar(places: Place.allCases, selection: $place, inboxCount: inboxCount)
-        }
-    }
-
-    // MARK: iPad
-
-    private var pad: some View {
-        GeometryReader { geo in
-            let wide = geo.size.width >= 1180
-            VStack(spacing: 0) {
-                HStack {
-                    if !wide {
-                        SectionTabs(selection: $side, tabs: [(.notebook, "Notebook"), (.mira, "Mira")])
-                            .frame(maxWidth: 260)
-                    }
-                    Spacer()
-                    if wide || side == .mira {
-                        SectionTabs(selection: miraPlace, tabs: [(.today, "Today"), (.inbox, inboxLabel)])
-                            .frame(maxWidth: 220)
-                    }
-                }
-                .padding(.horizontal, 28)
-                .padding(.top, 12)
-
-                if wide {
-                    HStack(spacing: 0) {
-                        NotebookView()
-                            .frame(width: geo.size.width * 0.5)
-                        Divider().overlay(MiraTheme.line)
-                        screen(miraPlace.wrappedValue)
-                    }
-                } else if side == .notebook {
-                    NotebookView()
-                } else {
-                    screen(miraPlace.wrappedValue)
-                }
-            }
-        }
-    }
-
-    /// On iPad the Mira side shows Today or Inbox; the notebook has its own side.
-    private var miraPlace: Binding<Place> {
-        Binding(get: { place == .notebook ? .today : place }, set: { place = $0 })
+        .environment(\.openPlace) { place = $0 }
     }
 
     private var inboxCount: Int {
@@ -100,45 +62,62 @@ public struct RootView: View {
         return session.queries.inbox().count
     }
 
-    private var inboxLabel: String { inboxCount > 0 ? "Inbox \(inboxCount)" : "Inbox" }
-
     @ViewBuilder
-    private func screen(_ place: Place) -> some View {
+    private var screen: some View {
         switch place {
         case .today: TodayView()
+        case .calendar: CalendarView()
+        case .vision: VisionView()
         case .notebook: NotebookView()
         case .inbox: InboxView()
         }
     }
 }
 
-/// iPhone's bar of plain words. The current place is ink, the rest are grey.
+extension EnvironmentValues {
+    /// Opens another place, for links such as "Sort the Inbox" or "Plan tomorrow".
+    @Entry var openPlace: (Place) -> Void = { _ in }
+}
+
+/// A word in the bar or rail. The current place is ink, the rest are grey.
+struct PlaceWord: View {
+    let place: Place
+    let isOn: Bool
+    let count: Int
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Text(place.word)
+                .font(isOn ? MiraTheme.Fonts.bodyStrong : MiraTheme.Fonts.body)
+                .foregroundStyle(isOn ? MiraTheme.ink : MiraTheme.sub)
+                .lineLimit(1)
+            if count > 0 {
+                Text("\(count)")
+                    .font(MiraTheme.Fonts.label)
+                    .foregroundStyle(MiraTheme.accentInk)
+                    .padding(.horizontal, 6)
+                    .frame(height: 16)
+                    .background(MiraTheme.accentSoft, in: Capsule())
+                    .accessibilityLabel("\(count) waiting")
+            }
+        }
+    }
+}
+
+/// The bottom bar of plain words.
 struct WordBar: View {
-    let places: [Place]
     @Binding var selection: Place
     let inboxCount: Int
 
     var body: some View {
         HStack(spacing: 0) {
-            ForEach(places) { p in
+            ForEach(Place.bar + [.inbox]) { p in
                 Button {
                     withAnimation(MiraTheme.Motion.spring) { selection = p }
                 } label: {
-                    HStack(spacing: 4) {
-                        Text(p.word)
-                            .font(selection == p ? MiraTheme.Fonts.bodyStrong : MiraTheme.Fonts.body)
-                            .foregroundStyle(selection == p ? MiraTheme.ink : MiraTheme.sub)
-                        if p == .inbox, inboxCount > 0 {
-                            Text("\(inboxCount)")
-                                .font(MiraTheme.Fonts.label)
-                                .foregroundStyle(MiraTheme.accentInk)
-                                .padding(.horizontal, 6)
-                                .frame(height: 16)
-                                .background(MiraTheme.accentSoft, in: Capsule())
-                        }
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 48)
-                    .contentShape(Rectangle())
+                    PlaceWord(place: p, isOn: selection == p, count: p == .inbox ? inboxCount : 0)
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(selection == p ? .isSelected : [])
@@ -147,5 +126,37 @@ struct WordBar: View {
         .padding(.horizontal, 8)
         .background(MiraTheme.paper.ignoresSafeArea(edges: .bottom))
         .overlay(alignment: .top) { Divider().overlay(MiraTheme.line) }
+    }
+}
+
+/// The left rail on iPad landscape: the places, then Inbox at the foot.
+struct WordRail: View {
+    @Binding var selection: Place
+    let inboxCount: Int
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Orb(size: 30)
+                .padding(.bottom, 18)
+            ForEach(Place.bar) { word($0) }
+            Spacer()
+            word(.inbox)
+        }
+        .padding(.vertical, 24)
+        .padding(.horizontal, 18)
+        .frame(width: 148, alignment: .leading)
+        .background(MiraTheme.paper2.ignoresSafeArea())
+    }
+
+    private func word(_ p: Place) -> some View {
+        Button {
+            withAnimation(MiraTheme.Motion.spring) { selection = p }
+        } label: {
+            PlaceWord(place: p, isOn: selection == p, count: p == .inbox ? inboxCount : 0)
+                .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selection == p ? .isSelected : [])
     }
 }

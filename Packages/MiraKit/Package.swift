@@ -3,7 +3,7 @@ import PackageDescription
 
 // MiraKit holds everything except the thin app targets.
 // Layers, each depending only on the ones below it:
-//   MiraFeatures → MiraDesign → MiraDomain → MiraModel → MiraCore
+//   MiraFeatures → MiraDesign / MiraServices → MiraDomain → MiraModel → MiraCore
 // MiraCore is plain Swift with no Apple-only frameworks, so its tests also run on Linux.
 let package = Package(
     name: "MiraKit",
@@ -18,6 +18,7 @@ let package = Package(
         .library(name: "MiraModel", targets: ["MiraModel"]),
         .library(name: "MiraDomain", targets: ["MiraDomain"]),
         .library(name: "MiraParse", targets: ["MiraParse"]),
+        .library(name: "MiraServices", targets: ["MiraServices"]),
         .library(name: "MiraDesign", targets: ["MiraDesign"]),
         .library(name: "MiraFeatures", targets: ["MiraFeatures"]),
         .library(name: "MiraPreviewData", targets: ["MiraPreviewData"]),
@@ -29,17 +30,19 @@ let package = Package(
         // Capture → recognised text → parsed lines. The rules are plain Swift (Linux-testable);
         // the on-device model and Vision live behind #if canImport.
         .target(name: "MiraParse", dependencies: ["MiraCore"]),
+        // EventKit, HealthKit and notifications, each behind a protocol with a fixed stand-in.
+        .target(name: "MiraServices", dependencies: ["MiraCore", "MiraModel", "MiraDomain"]),
         .target(
             name: "MiraDesign",
             dependencies: ["MiraCore", "MiraModel", "MiraDomain"],
             resources: [.process("Resources")]
         ),
-        .target(name: "MiraPreviewData", dependencies: ["MiraCore", "MiraModel", "MiraDomain"]),
-        .target(name: "MiraFeatures", dependencies: ["MiraCore", "MiraModel", "MiraDomain", "MiraDesign", "MiraPreviewData"]),
+        .target(name: "MiraPreviewData", dependencies: ["MiraCore", "MiraModel", "MiraDomain", "MiraServices"]),
+        .target(name: "MiraFeatures", dependencies: ["MiraCore", "MiraModel", "MiraDomain", "MiraParse", "MiraServices", "MiraDesign", "MiraPreviewData"]),
 
         .testTarget(name: "MiraCoreTests", dependencies: ["MiraCore"]),
         .testTarget(name: "MiraParseTests", dependencies: ["MiraCore", "MiraParse"]),
-        .testTarget(name: "MiraDomainTests", dependencies: ["MiraCore", "MiraModel", "MiraDomain", "MiraParse", "MiraPreviewData"]),
+        .testTarget(name: "MiraDomainTests", dependencies: ["MiraCore", "MiraModel", "MiraDomain", "MiraParse", "MiraServices", "MiraPreviewData"]),
     ],
     swiftLanguageModes: [.v6]
 )

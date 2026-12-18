@@ -2,14 +2,17 @@ import SwiftUI
 import MiraCore
 import MiraModel
 import MiraDomain
+import MiraServices
 import MiraDesign
 
 /// Today's living tracker widgets. Health-backed trackers read Apple Health when it's
-/// connected (phase 3); until then they show what was logged by hand.
+/// connected; otherwise they show what was logged by hand. Nothing from Health is stored.
 struct TrackersGrid: View {
     let today: LocalDay
     let columns: Int
     @Environment(MiraSession.self) private var session
+    @Environment(Connections.self) private var connections: Connections?
+    @State private var health: [HealthMetric: Double] = [:]
 
     var body: some View {
         let _ = session.revision
@@ -20,11 +23,29 @@ struct TrackersGrid: View {
             }
         }
         .miraEntrance(delay: 0.12)
+        .task(id: "\(today.iso)-\(session.revision)-\(connections?.revision ?? 0)") { await readHealth(trackers) }
+    }
+
+    private func readHealth(_ trackers: [Tracker]) async {
+        guard let source = connections?.health, source.isAvailable else { return }
+        var out: [HealthMetric: Double] = [:]
+        for t in trackers where t.readsHealth {
+            guard let metric = HealthMetric(tracker: t.kind) else { continue }
+            if let v = await source.value(metric, on: today) { out[metric] = v }
+        }
+        health = out
+    }
+
+    /// The day's value: Health's reading when there is one, else what was logged.
+    private func reading(of t: Tracker) -> Double {
+        let logged = t.total(on: today)
+        guard t.readsHealth, let metric = HealthMetric(tracker: t.kind), let h = health[metric] else { return logged }
+        return metric == .sleepMinutes ? h / 60 : h
     }
 
     @ViewBuilder
     private func tile(_ t: Tracker) -> some View {
-        let value = t.total(on: today)
+        let value = reading(of: t)
         switch t.kind {
         case .water:
             let goal = t.goal ?? 8

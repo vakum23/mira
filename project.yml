@@ -35,6 +35,8 @@ targets:
       - package: MiraKit
         product: MiraCore
       - package: MiraKit
+        product: MiraServices
+      - package: MiraKit
         product: MiraPreviewData
     info:
       path: App/Mira/Info.plist
@@ -45,6 +47,11 @@ targets:
         MiraAppGroup: $(MIRA_APP_GROUP)
         UIBackgroundModes:
           - remote-notification
+          - fetch
+        BGTaskSchedulerPermittedIdentifiers:
+          - app.mira.nudges
+        NSCalendarsFullAccessUsageDescription: Mira shows your calendar events beside your plans, and can add events you plan in Mira.
+        NSHealthShareUsageDescription: Mira reads your steps, sleep and mindful minutes for your trackers and habits.
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: true
         UISupportedInterfaceOrientations:

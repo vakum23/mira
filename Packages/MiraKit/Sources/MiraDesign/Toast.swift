@@ -146,15 +146,20 @@ public struct ConfirmSheet: View {
 public struct MiraButtonStyle: ButtonStyle {
     public enum Kind: Sendable { case dark, ghost, soft, accent, danger }
     let kind: Kind
+    /// Smaller pills, for rows that carry several actions.
+    let small: Bool
 
-    public init(kind: Kind = .dark) { self.kind = kind }
+    public init(kind: Kind = .dark, small: Bool = false) {
+        self.kind = kind
+        self.small = small
+    }
 
     public func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(MiraTheme.Fonts.calloutStrong)
             .foregroundStyle(foreground)
-            .padding(.horizontal, 16)
-            .frame(minHeight: 36)
+            .padding(.horizontal, small ? 12 : 16)
+            .frame(minHeight: small ? 30 : 36)
             .background(background, in: Capsule())
             .overlay { if kind == .ghost { Capsule().strokeBorder(MiraTheme.line) } }
             .scaleEffect(configuration.isPressed ? 0.95 : 1)

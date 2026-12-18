@@ -14,7 +14,7 @@ public struct Card<Content: View>: View {
     }
 
     public var body: some View {
-        content
+        VStack(alignment: .leading, spacing: 12) { content }
             .padding(MiraTheme.Metrics.cardPadding)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(warm ? MiraTheme.cardWarm : MiraTheme.card,

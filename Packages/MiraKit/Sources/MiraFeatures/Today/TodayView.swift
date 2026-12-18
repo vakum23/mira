@@ -15,6 +15,8 @@ public struct TodayView: View {
     @State private var section: Section = .plan
     @State private var editing: EditorTarget?
     @State private var moving: MovingItem?
+    /// The page's own width: on iPad Today can share the screen with the notebook.
+    @State private var width: CGFloat = 0
 
     enum Section: Hashable { case plan, todo, habits }
 
@@ -31,6 +33,8 @@ public struct TodayView: View {
                 header(today: today, minute: minute, queries: queries)
                 if sizeClass == .compact {
                     compact(today: today, minute: minute, queries: queries)
+                } else if width < 820 {
+                    narrow(today: today, minute: minute)
                 } else {
                     regular(today: today, minute: minute, queries: queries)
                 }
@@ -38,6 +42,7 @@ public struct TodayView: View {
             .padding(.horizontal, sizeClass == .compact ? 16 : 28)
             .padding(.vertical, 20)
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .background(MiraTheme.paper)
         .sheet(item: $editing) { target in
             EditorSheet(target: target)
@@ -65,6 +70,16 @@ public struct TodayView: View {
             HabitsCard(today: today)
             TrackersGrid(today: today, columns: 2)
         }
+    }
+
+    /// One column, for iPad when Today shares the screen with the notebook.
+    @ViewBuilder
+    private func narrow(today: LocalDay, minute: Int) -> some View {
+        RitualCard(today: today, minute: minute)
+        ScheduleCard(today: today, minute: minute, open: open)
+        TasksCard(today: today, open: open, move: { moving = MovingItem(item: $0) })
+        HabitsCard(today: today)
+        TrackersGrid(today: today, columns: 3)
     }
 
     @ViewBuilder

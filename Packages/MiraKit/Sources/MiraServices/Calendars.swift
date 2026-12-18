@@ -1,0 +1,149 @@
+import Foundation
+import MiraCore
+#if canImport(EventKit)
+import EventKit
+import CoreGraphics
+#endif
+
+/// A device calendar event, as Mira shows it. Events stay in EventKit; Mira never copies them.
+public struct CalendarEvent: Identifiable, Sendable, Equatable {
+    public var id: String
+    public var title: String
+    public var day: LocalDay
+    /// nil for all-day events.
+    public var startMinute: Int?
+    public var durationMinutes: Int?
+    public var calendarID: String
+    public var calendarTitle: String
+    /// The calendar's colour as #RRGGBB.
+    public var colorHex: String
+    /// Days after `day` an event runs on (0 for single-day).
+    public var extraDays: Int
+
+    public init(id: String, title: String, day: LocalDay, startMinute: Int?, durationMinutes: Int?,
+                calendarID: String, calendarTitle: String, colorHex: String, extraDays: Int = 0) {
+        self.id = id
+        self.title = title
+        self.day = day
+        self.startMinute = startMinute
+        self.durationMinutes = durationMinutes
+        self.calendarID = calendarID
+        self.calendarTitle = calendarTitle
+        self.colorHex = colorHex
+        self.extraDays = extraDays
+    }
+
+    public var isAllDay: Bool { startMinute == nil }
+
+    public func covers(_ d: LocalDay) -> Bool {
+        d >= day && day.days(until: d) <= extraDays
+    }
+}
+
+public struct DeviceCalendar: Identifiable, Sendable, Equatable {
+    public var id: String
+    public var title: String
+    public var colorHex: String
+    public var allowsWrites: Bool
+
+    public init(id: String, title: String, colorHex: String, allowsWrites: Bool) {
+        self.id = id
+        self.title = title
+        self.colorHex = colorHex
+        self.allowsWrites = allowsWrites
+    }
+}
+
+/// Where calendar events come from. The app uses EventKit; previews and tests use a fixed list.
+@MainActor
+public protocol CalendarSource: AnyObject {
+    var hasAccess: Bool { get }
+    func requestAccess() async -> Bool
+    func calendars() -> [DeviceCalendar]
+    func events(from start: LocalDay, through end: LocalDay) -> [CalendarEvent]
+    /// Creates an event and returns its identifier, for the entry's calendarItemID.
+    func createEvent(title: String, day: LocalDay, startMinute: Int, durationMinutes: Int, calendarID: String) throws -> String
+}
+
+/// A calendar source with fixed events, for previews and for people who say no to Calendar.
+@MainActor
+public final class FixedCalendarSource: CalendarSource {
+    public var stored: [CalendarEvent]
+    public var list: [DeviceCalendar]
+    public init(events: [CalendarEvent] = [], calendars: [DeviceCalendar] = []) {
+        self.stored = events
+        self.list = calendars
+    }
+    public var hasAccess: Bool { !list.isEmpty }
+    public func requestAccess() async -> Bool { hasAccess }
+    public func calendars() -> [DeviceCalendar] { list }
+    public func events(from start: LocalDay, through end: LocalDay) -> [CalendarEvent] {
+        stored.filter { e in e.day <= end && e.day.adding(days: e.extraDays) >= start }
+    }
+    public func createEvent(title: String, day: LocalDay, startMinute: Int, durationMinutes: Int, calendarID: String) throws -> String {
+        let id = UUID().uuidString
+        let cal = list.first { $0.id == calendarID }
+        stored.append(CalendarEvent(id: id, title: title, day: day, startMinute: startMinute, durationMinutes: durationMinutes,
+                                    calendarID: calendarID, calendarTitle: cal?.title ?? "", colorHex: cal?.colorHex ?? "#8A8A8A"))
+        return id
+    }
+}
+
+#if canImport(EventKit)
+/// Reads and writes the device's calendars through EventKit.
+@MainActor
+public final class EventKitCalendarSource: CalendarSource {
+    private let store = EKEventStore()
+    private let calendar = Calendar.current
+
+    public init() {}
+
+    public var hasAccess: Bool { EKEventStore.authorizationStatus(for: .event) == .fullAccess }
+
+    public func requestAccess() async -> Bool {
+        (try? await store.requestFullAccessToEvents()) ?? false
+    }
+
+    public func calendars() -> [DeviceCalendar] {
+        guard hasAccess else { return [] }
+        return store.calendars(for: .event).map {
+            DeviceCalendar(id: $0.calendarIdentifier, title: $0.title, colorHex: Self.hex($0.cgColor),
+                           allowsWrites: $0.allowsContentModifications)
+        }
+    }
+
+    public func events(from start: LocalDay, through end: LocalDay) -> [CalendarEvent] {
+        guard hasAccess else { return [] }
+        let from = start.date(calendar: calendar, minute: 0)
+        let to = end.adding(days: 1).date(calendar: calendar, minute: 0)
+        let predicate = store.predicateForEvents(withStart: from, end: to, calendars: nil)
+        return store.events(matching: predicate).map { e in
+            let day = LocalDay(e.startDate, calendar: calendar)
+            let endDay = LocalDay(e.endDate.addingTimeInterval(-1), calendar: calendar)
+            let comps = calendar.dateComponents([.hour, .minute], from: e.startDate)
+            let start = e.isAllDay ? nil : (comps.hour ?? 0) * 60 + (comps.minute ?? 0)
+            let duration = e.isAllDay ? nil : Int(e.endDate.timeIntervalSince(e.startDate) / 60)
+            return CalendarEvent(id: e.eventIdentifier ?? UUID().uuidString, title: e.title ?? "",
+                                 day: day, startMinute: start, durationMinutes: duration,
+                                 calendarID: e.calendar.calendarIdentifier, calendarTitle: e.calendar.title,
+                                 colorHex: Self.hex(e.calendar.cgColor), extraDays: max(0, day.days(until: endDay)))
+        }
+    }
+
+    public func createEvent(title: String, day: LocalDay, startMinute: Int, durationMinutes: Int, calendarID: String) throws -> String {
+        let event = EKEvent(eventStore: store)
+        event.title = title
+        event.startDate = day.date(calendar: calendar, minute: startMinute)
+        event.endDate = event.startDate.addingTimeInterval(TimeInterval(durationMinutes * 60))
+        event.calendar = store.calendar(withIdentifier: calendarID) ?? store.defaultCalendarForNewEvents
+        try store.save(event, span: .thisEvent)
+        return event.eventIdentifier
+    }
+
+    static func hex(_ color: CGColor?) -> String {
+        guard let c = color?.converted(to: CGColorSpace(name: CGColorSpace.sRGB)!, intent: .defaultIntent, options: nil),
+              let comps = c.components, comps.count >= 3 else { return "#8A8A8A" }
+        return String(format: "#%02X%02X%02X", Int(comps[0] * 255), Int(comps[1] * 255), Int(comps[2] * 255))
+    }
+}
+#endif

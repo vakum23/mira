@@ -119,16 +119,16 @@ struct InboxRow: View {
                         .buttonStyle(MiraButtonStyle(kind: .dark))
                 }
             } else {
-                FlowLayout(spacing: 8) {
-                    if let guess = entry.suggestion, !guess.isEmpty {
-                        Chip(guess, kind: .suggested)
-                    }
+                if let guess = entry.suggestion, !guess.isEmpty {
+                    Chip(guess, kind: .suggested)
+                }
+                HStack(spacing: 8) {
                     Button("Accept") { session.perform { $0.file(entry) } }
-                        .buttonStyle(MiraButtonStyle(kind: .dark))
+                        .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
                     Button("Change", action: change)
-                        .buttonStyle(MiraButtonStyle(kind: .soft))
+                        .buttonStyle(MiraButtonStyle(kind: .soft, small: true))
                     Button("Move", action: move)
-                        .buttonStyle(MiraButtonStyle(kind: .ghost))
+                        .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
                 }
             }
         }

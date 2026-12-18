@@ -1,8 +1,11 @@
 import SwiftUI
+import BackgroundTasks
 import SwiftData
 import MiraCore
 import MiraModel
 import MiraDesign
+import MiraDomain
+import MiraServices
 import MiraFeatures
 import MiraPreviewData
 
@@ -10,6 +13,9 @@ import MiraPreviewData
 struct MiraApp: App {
     private let container: ModelContainer
     @State private var session: MiraSession
+    @State private var connections: Connections
+    @Environment(\.scenePhase) private var scenePhase
+    static let refreshTask = "app.mira.nudges"
 
     init() {
         MiraFonts.register()
@@ -22,12 +28,25 @@ struct MiraApp: App {
             self._session = State(initialValue: MiraSession(context: container.mainContext,
                                                             today: { PreviewWorld.today },
                                                             minuteNow: { 14 * 60 + 20 }))
+            self._connections = State(initialValue: PreviewWorld.connections())
             return
         }
         #endif
         let container = Self.makeStore()
         self.container = container
-        self._session = State(initialValue: MiraSession(context: container.mainContext))
+        let session = MiraSession(context: container.mainContext)
+        self._session = State(initialValue: session)
+        self._connections = State(initialValue: Self.makeConnections(session))
+    }
+
+    /// The real device services. Each asks for access only when the user turns it on.
+    private static func makeConnections(_ session: MiraSession) -> Connections {
+        let scheduler = LocalNudgeScheduler()
+        let nudges = NudgeCoordinator(commands: session.commands, scheduler: scheduler, minuteNow: session.minuteNow)
+        scheduler.onAction = { action, subject, kind, _ in
+            if let undo = nudges.handle(action, subjectID: subject, kind: kind) { session.show(undo) }
+        }
+        return Connections(calendar: EventKitCalendarSource(), health: HealthKitSource(), nudges: nudges)
     }
 
     /// The real store, synced through iCloud when the build turns sync on.
@@ -53,7 +72,29 @@ struct MiraApp: App {
         WindowGroup {
             RootView()
                 .environment(session)
+                .environment(connections)
                 .modelContainer(container)
+                .onChange(of: session.revision) { replan() }
         }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { replan() }
+            if phase == .background { scheduleRefresh() }
+        }
+        .backgroundTask(.appRefresh(Self.refreshTask)) {
+            await connections.nudges?.replan()
+            await scheduleRefresh()
+        }
+    }
+
+    /// Plans nudges again after a change. Cheap: the planner is pure and the scheduler
+    /// only swaps what differs.
+    private func replan() {
+        Task { await connections.nudges?.replan() }
+    }
+
+    private func scheduleRefresh() {
+        let request = BGAppRefreshTaskRequest(identifier: Self.refreshTask)
+        request.earliestBeginDate = Date(timeIntervalSinceNow: 60 * 60)
+        try? BGTaskScheduler.shared.submit(request)
     }
 }
