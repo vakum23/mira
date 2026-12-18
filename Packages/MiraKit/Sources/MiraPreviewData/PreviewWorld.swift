@@ -1,0 +1,290 @@
+import Foundation
+import SwiftData
+import MiraCore
+import MiraModel
+import MiraDomain
+
+/// The prototype's world on Thursday, December 17, 2026, as Swift fixtures.
+///
+/// SwiftUI previews and tests seed an in-memory store with it, so previews match the
+/// prototype screen for screen. The data is the prototype's mock data (js/data.js and
+/// js/model.js): no money or body-weight data anywhere.
+@MainActor
+public enum PreviewWorld {
+    public static let today = LocalDay(iso: "2026-12-17")!
+
+    /// An in-memory container already filled with the Dec 17 world.
+    public static func makeContainer() -> ModelContainer {
+        let container = try! MiraStoreFactory.makeContainer(.preview)
+        seed(into: container.mainContext)
+        return container
+    }
+
+    /// Commands pinned to Dec 17.
+    public static func commands(_ context: ModelContext) -> Commands {
+        Commands(context: context, today: { today })
+    }
+
+    private static func day(_ offset: Int) -> LocalDay { today.adding(days: offset) }
+    private static func iso(_ s: String) -> LocalDay { LocalDay(iso: s)! }
+    private static func at(_ h: Double) -> Int { Int((h * 60).rounded()) }
+
+    public static func seed(into context: ModelContext) {
+        // Areas
+        let writing = Area(name: "Writing", sortOrder: 0)
+        let side = Area(name: "Side projects", sortOrder: 1)
+        [writing, side].forEach(context.insert)
+
+        // People
+        let zoya = Person(name: "Zoya", about: "friend · maybe co-hosting the club", birthday: MonthDay(month: 4, day: 3))
+        let maria = Person(name: "Maria", about: "friend from work", birthday: MonthDay(month: 8, day: 21))
+        let mom = Person(name: "Mom", about: "family", birthday: MonthDay(month: 1, day: 9))
+        [zoya, maria, mom].forEach(context.insert)
+
+        // Projects and milestones
+        func project(_ title: String, why: String, area: Area?, status: ProjectStatus, focus: Bool,
+                     deadline: String?, kind: DeadlineKind?) -> Project {
+            let p = Project(title: title, why: why, status: status, isFocus: focus)
+            p.area = area
+            p.deadline = deadline.map(iso)
+            p.deadlineKind = kind
+            context.insert(p)
+            return p
+        }
+        func milestone(_ p: Project, _ title: String, _ order: Int, due: String? = nil, tasks: [(String, Bool)]) -> Milestone {
+            let m = Milestone(title: title, order: order, day: due.map(iso))
+            m.project = p
+            context.insert(m)
+            for (i, t) in tasks.enumerated() {
+                let e = Entry(kind: .task, title: t.0)
+                e.project = p
+                e.milestone = m
+                e.status = t.1 ? .done : .open
+                e.sortOrder = Double(i)
+                context.insert(e)
+            }
+            return m
+        }
+
+        let club = project("social club", why: "a place for interest-based meetups, not partying", area: side,
+                           status: .active, focus: true, deadline: "2027-03-31", kind: .hard)
+        _ = milestone(club, "name and concept", 0, due: "2026-12-11",
+                      tasks: [("pick a name", true), ("write the one-pager", true), ("ask zoya to co-host", false)])
+        let venue = milestone(club, "find a venue", 1, due: "2027-02-15",
+                              tasks: [("visit three venues", false), ("compare capacity and dates", false)])
+        _ = milestone(club, "founding members", 2, due: "2027-03-01",
+                      tasks: [("list 40 people to invite", false), ("interest form", false), ("send the invites", false)])
+        _ = milestone(club, "first event", 3, due: "2027-03-31",
+                      tasks: [("pay the venue deposit", false), ("plan the book swap night", false), ("run of show", false)])
+
+        let stars = project("Of All the Stars", why: "finish the first draft", area: writing,
+                            status: .active, focus: true, deadline: "2027-06-30", kind: .soft)
+        _ = milestone(stars, "act one · chapters 1 to 6", 0,
+                      tasks: [("chapters 1 to 3", true), ("chapters 4 and 5", true), ("chapter 6 · 2,400 words", true)])
+        let actTwo = milestone(stars, "act two · chapters 7 to 12", 1, due: "2027-02-28",
+                               tasks: [("ch 8 beats", true), ("draft ch 8", false), ("chapters 9 to 12", false)])
+        _ = milestone(stars, "act three · chapters 13 to 24", 2, due: "2027-05-31",
+                      tasks: [("outline the ending", false), ("chapters 13 to 18", false), ("chapters 19 to 24", false)])
+
+        let pvl = project("Player vs. Love", why: "romance draft, slow and steady", area: writing,
+                          status: .paused, focus: false, deadline: nil, kind: nil)
+        _ = milestone(pvl, "act one", 0, tasks: [("chapters 1 to 3", true), ("outline act two", false)])
+
+        let trip = project("Puerto Rico trip", why: "warm week in January", area: nil,
+                           status: .active, focus: true, deadline: "2027-01-12", kind: .hard)
+        _ = milestone(trip, "flights", 0, tasks: [("book flights", true), ("passport still valid", true)])
+        let stay = milestone(trip, "stay", 1, due: "2026-12-31", tasks: [])
+        _ = milestone(trip, "packing list", 2, due: "2027-01-10",
+                      tasks: [("sunscreen and snorkel", false), ("download offline maps", false)])
+
+        let miraApp = project("Mira app", why: "the planner I actually want", area: side,
+                              status: .active, focus: false, deadline: nil, kind: nil)
+        let proto = milestone(miraApp, "prototype", 1, tasks: [("Vision pages", false)])
+        _ = milestone(miraApp, "Today design", 0, tasks: [("Studio direction", true), ("Stationery schedule", true)])
+
+        _ = project("learn to DJ", why: "", area: side, status: .someday, focus: false, deadline: nil, kind: nil)
+
+        // Today's schedule
+        func entry(_ title: String, kind: EntryKind = .task, day d: LocalDay? = today, at h: Double? = nil,
+                   for hours: Double? = nil, repeats: RepeatRule? = nil, done: Bool = false,
+                   project p: Project? = nil, milestone m: Milestone? = nil, body: String = "",
+                   people: [Person] = []) -> Entry {
+            let e = Entry(kind: kind, title: title, day: d, startMinute: h.map(at), durationMinutes: hours.map(at))
+            e.body = body
+            e.repeatRule = repeats
+            e.status = done ? .done : .open
+            e.doneAt = done ? Date() : nil
+            e.project = p
+            e.milestone = m
+            e.people = people
+            context.insert(e)
+            return e
+        }
+
+        let weekdays = RepeatRule.weekdays
+        _ = entry("work from home", kind: .event, day: iso("2026-12-14"), at: 9, for: 8, repeats: weekdays, body: "9 to 5")
+        _ = entry("team standup", kind: .event, day: iso("2026-12-14"), at: 10, for: 0.5, repeats: weekdays, body: "Zoom")
+        _ = entry("lunch", at: 12, for: 0.75, body: "anti-inflammatory")
+        _ = entry("design review", kind: .event, at: 14, for: 1, project: miraApp, milestone: proto, body: "service assistant")
+        _ = entry("sprint planning", kind: .event, at: 16, for: 0.5)
+        _ = entry("walk", at: 17.5, for: 0.5, body: "toward 15k")
+        _ = entry("bible study", kind: .event, day: iso("2026-12-17"), at: 18.25, for: 1.25,
+                  repeats: .weekly([.thursday]), body: "grace community")
+        _ = entry("draft ch 7", at: 20, for: 1, project: stars, milestone: actTwo, body: "of all the stars")
+
+        // Today's tasks
+        _ = entry("cat food for nebula", body: "petco is on your walk")
+        _ = entry("text zoya re: co-host", done: true, people: [zoya])
+        _ = entry("venue shortlist", project: club, milestone: venue, body: "3 saved in Library")
+        _ = entry("wedding guest dress")
+        _ = entry("mistakes log template", day: day(1))
+
+        // Anytime
+        let anytime = ["buy flight to bwi", "practice djing", "return library book", "restock sunscreen",
+                       "back up phone photos", "repot the monstera", "gift for mom", "renew renters insurance",
+                       "new running shoes", "book muay thai fight night", "thank-you card for kemi"]
+        for (i, t) in anytime.enumerated() {
+            let e = entry(t, day: nil, people: t.contains("mom") ? [mom] : [])
+            e.isAnytime = true
+            e.sortOrder = Double(i)
+        }
+        let airbnb = entry("confirm puerto rico airbnb", day: nil, project: trip, milestone: stay)
+        airbnb.isAnytime = true
+
+        // The rest of the week
+        _ = entry("muay thai", day: iso("2026-12-14"), at: 18, for: 1.5, repeats: .weekly([.monday]), body: "gym on 4th")
+        _ = entry("spanish class", kind: .event, day: iso("2026-12-16"), at: 19, for: 1, repeats: .weekly([.wednesday]))
+        _ = entry("farmers market", kind: .event, day: iso("2026-12-19"), at: 11, for: 1.5)
+        _ = entry("kemi’s dinner", kind: .event, day: iso("2026-12-19"), at: 20, for: 2)
+        _ = entry("church", kind: .event, day: iso("2026-12-20"), at: 10, for: 1.5, repeats: .weekly([.sunday]))
+        _ = entry("christmas eve", kind: .event, day: iso("2026-12-24"))
+        _ = entry("year review", kind: .event, day: iso("2026-12-31"))
+
+        // Inbox
+        let dj = entry("dj class saturday?", day: nil)
+        dj.state = .inbox
+        dj.suggestion = "event · Sat 2 PM"
+        let vet = entry("nebula vet in january", day: nil)
+        vet.state = .inbox
+        vet.suggestion = "task · January"
+
+        // Notes
+        func note(_ title: String, topic: String, _ text: String, project p: Project? = nil,
+                  pinned: Bool = false, people: [Person] = []) {
+            let e = entry(title, kind: .note, day: nil, project: p, body: text, people: people)
+            e.topic = topic
+            e.isPinned = pinned
+        }
+        note("Club book swap night", topic: "Ideas", "Everyone brings one book they loved and leaves with another.", project: club, pinned: true)
+        note("Ch 7 beats", topic: "Plans", "Arrival at the observatory. The protector lies. End on the second star.", project: stars)
+        note("What a good week feels like", topic: "Reflections", "Walks every day, one long writing night, phone off by 10.")
+        note("Packing for Puerto Rico", topic: "Lists", "sunscreen, linen shirt, snorkel, book", project: trip)
+        note("Zoya as co-host", topic: "Things to remember", "She has run supper clubs before. Ask about Thursdays.",
+             project: club, pinned: true, people: [zoya])
+
+        // Habits with a December history
+        func habit(_ title: String, _ rhythm: HabitRhythm, unit: String? = nil, source: HabitSource = .manual,
+                   order: Double, done: [Int], amount: Double = 1) -> Habit {
+            let h = Habit(title: title, rhythm: rhythm, unit: unit, source: source)
+            h.sortOrder = order
+            h.startedOn = iso("2026-11-01")
+            context.insert(h)
+            for d in done {
+                context.insert(HabitLog(day: LocalDay(year: 2026, month: 12, day: d)!, value: amount, habit: h))
+            }
+            return h
+        }
+        _ = habit("spanish lesson", .daily, order: 0, done: Array(1...16))
+        let vitamins = habit("vitamins", .daily, order: 1, done: Array(1...17))
+        _ = habit("bible study", .timesPerWeek(3), order: 2, done: [1, 3, 5, 8, 10, 12, 15])
+        _ = habit("walk 15k steps", .amountPerDay(15_000), unit: "steps", source: .health, order: 3,
+                  done: [14, 15, 16], amount: 15_400)
+        _ = habit("reading", .amountPerDay(20), unit: "pages", order: 4, done: [12, 13, 14, 15, 16], amount: 24)
+
+        // Routines
+        let morning = Routine(title: "morning routine", timeMinute: 7 * 60, steps: [
+            RoutineStep(title: "make the bed"),
+            RoutineStep(title: "vitamins", habitID: vitamins.id),
+            RoutineStep(title: "glass of water"),
+            RoutineStep(title: "ten minutes of bible"),
+        ])
+        let night = Routine(title: "night routine", timeMinute: 22 * 60, steps: [
+            RoutineStep(title: "tidy the desk"), RoutineStep(title: "skin care"),
+            RoutineStep(title: "lay out clothes"), RoutineStep(title: "read in bed"),
+        ])
+        [morning, night].forEach(context.insert)
+        vitamins.routine = morning
+
+        // Trackers on Today
+        func tracker(_ kind: TrackerKind, _ name: String, _ style: TrackerStyle, unit: String? = nil,
+                     goal: Double? = nil, order: Double, health: Bool = false, today value: Double? = nil,
+                     label: String? = nil) -> Tracker {
+            let t = Tracker(kind: kind, name: name, style: style, unit: unit, goal: goal)
+            t.sortOrder = order
+            t.readsHealth = health
+            context.insert(t)
+            if let value { context.insert(TrackerLog(day: today, value: value, label: label, tracker: t)) }
+            return t
+        }
+        _ = tracker(.mood, "mood", .faces, order: 0, today: 4, label: "calm")
+        _ = tracker(.water, "water", .count, unit: "glasses", goal: 8, order: 1, today: 5)
+        _ = tracker(.steps, "steps", .number, unit: "steps", goal: 15_000, order: 2, health: true)
+        _ = tracker(.sleep, "sleep", .number, unit: "hours", goal: 8, order: 3, health: true)
+        _ = tracker(.mindful, "mindful", .number, unit: "minutes", goal: 20, order: 4, health: true)
+        _ = tracker(.reading, "reading", .number, unit: "pages", order: 5, today: 10)
+        _ = tracker(.watching, "watching", .count, unit: "episodes", order: 6)
+        let countdown = tracker(.countdown, "New Year’s Day", .count, order: 7)
+        countdown.targetDay = iso("2027-01-01")
+
+        // Collections
+        func collection(_ title: String, _ style: CollectionStyle, order: Double,
+                        _ items: [(String, String, String, Int?)]) {
+            let c = LibraryCollection(title: title, style: style)
+            c.sortOrder = order
+            context.insert(c)
+            for (t, by, status, rating) in items {
+                let i = CollectionItem(title: t, creator: by, status: status, collection: c)
+                i.rating = rating
+                context.insert(i)
+            }
+        }
+        collection("Books", .shelf, order: 0, [
+            ("The Salt Orchard", "Ines Calloway", "in progress", nil),
+            ("A Glass of Rivers", "Noor Ade", "finished", 4),
+            ("Ember Year", "T. Okafor", "want to", nil),
+            ("Quiet Hours", "Lena Moss", "finished", 5),
+        ])
+        collection("Shows", .poster, order: 1, [
+            ("Harbor Lights", "season 1", "in progress", nil),
+            ("North Field", "season 2", "want to", nil),
+        ])
+        collection("Films", .poster, order: 2, [
+            ("Paper Moons", "2025", "finished", 4),
+            ("Low Tide", "2026", "want to", nil),
+        ])
+        collection("Games", .box, order: 3, [("Lanternfall", "Switch", "in progress", nil)])
+        collection("Recipes", .card, order: 4, [
+            ("Smoky jollof", "45 min", "finished", nil),
+            ("Turmeric lentil bowl", "25 min", "want to", nil),
+        ])
+        collection("Places", .stamp, order: 5, [
+            ("The Loft on 9th", "venue · Oakland", "want to", nil),
+            ("Garden Room", "venue · SF", "want to", nil),
+            ("Mercer Hall", "venue · Berkeley", "want to", nil),
+        ])
+
+        // Year › Lists
+        context.insert(MasterList(title: "2027 big things", lines: [
+            "land in Ghana", "first amateur Muay Thai fight", "finish Of All the Stars", "open the social club"]))
+        context.insert(MasterList(title: "places to go", lines: ["Lisbon", "Puerto Rico", "Accra", "Kyoto"]))
+        context.insert(MasterList(title: "learn this year", lines: ["DJing", "spanish to B1", "film photography"]))
+
+        // Today's ritual
+        let record = DayRecord(day: today)
+        record.intention = "protect the afternoon for design"
+        record.startedAt = Date()
+        context.insert(record)
+
+        try? context.save()
+    }
+}

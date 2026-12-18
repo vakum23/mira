@@ -1,0 +1,394 @@
+import Foundation
+import SwiftData
+import MiraCore
+import MiraModel
+
+/// The one write path. Every change the user makes goes through a command here,
+/// and every command returns an `Undo` for the toast.
+///
+/// Features, notifications, widgets and App Intents all call these same commands,
+/// so a task checked off from a nudge behaves exactly like one checked off on Today.
+@MainActor
+public final class Commands {
+    public let context: ModelContext
+    /// Today's date. Injected so tests and previews can pin "today" to Thu Dec 17.
+    public var today: () -> LocalDay
+
+    /// Entries removed by Empty Trash, waiting for the toast to close before they're gone for good.
+    private var pendingPurge: [Entry] = []
+
+    public init(context: ModelContext, today: @escaping () -> LocalDay = { LocalDay.today() }) {
+        self.context = context
+        self.today = today
+    }
+
+    private func save() {
+        try? context.save()
+    }
+
+    // MARK: Entries
+
+    /// Creates an entry from the Add sheet or the editor.
+    @discardableResult
+    public func add(_ draft: EntryDraft) throws -> (Entry, Undo) {
+        guard let title = draft.validTitle else { throw DomainError.emptyTitle }
+        let entry = Entry(kind: draft.kind, title: title)
+        context.insert(entry)
+        var d = draft
+        d.title = title
+        d.apply(to: entry)
+        entry.sortOrder = Date().timeIntervalSinceReferenceDate
+        save()
+        let message = entry.state == .inbox ? "Kept in Inbox" : "Added"
+        return (entry, Undo(message) { [weak self] in
+            self?.context.delete(entry)
+            self?.save()
+        })
+    }
+
+    /// Saves the editor's changes. For a repeating entry the user picks a scope:
+    /// "this day only" stores an override for `day`, "every time" changes the series.
+    public func save(_ entry: Entry, draft: EntryDraft, scope: RepeatScope = .everyTime, day: LocalDay? = nil) throws -> Undo {
+        guard let title = draft.validTitle else { throw DomainError.emptyTitle }
+        var d = draft
+        d.title = title
+
+        if entry.isRepeating, scope == .thisDayOnly, let day {
+            let occ = occurrence(of: entry, on: day)
+            let before = OccurrenceSnapshot(occ)
+            occ.titleOverride = title == entry.title ? nil : title
+            occ.startMinuteOverride = d.startMinute == entry.startMinute ? nil : d.startMinute
+            occ.durationOverride = d.durationMinutes == entry.durationMinutes ? nil : d.durationMinutes
+            if let newDay = d.day, newDay != day { occ.movedToDay = newDay }
+            occ.updatedAt = Date()
+            save()
+            return Undo("Saved for this day") { [weak self] in
+                before.apply(to: occ)
+                self?.save()
+            }
+        }
+
+        let before = EntryDraft(entry)
+        d.apply(to: entry)
+        save()
+        return Undo("Saved") { [weak self] in
+            before.apply(to: entry)
+            self?.save()
+        }
+    }
+
+    /// Checks or unchecks an entry. For a repeating entry, only `day` changes.
+    public func toggleDone(_ entry: Entry, on day: LocalDay? = nil) -> Undo {
+        if entry.isRepeating {
+            let occDay = day ?? today()
+            let occ = occurrence(of: entry, on: occDay)
+            let before = OccurrenceSnapshot(occ)
+            let done = occ.status != .done
+            occ.status = done ? .done : .open
+            occ.doneAt = done ? Date() : nil
+            save()
+            return Undo(done ? "Done" : "Not done") { [weak self] in
+                before.apply(to: occ)
+                self?.save()
+            }
+        }
+        let before = (entry.status, entry.doneAt)
+        let done = entry.status != .done
+        entry.status = done ? .done : .open
+        entry.doneAt = done ? Date() : nil
+        entry.updatedAt = Date()
+        save()
+        return Undo(done ? "Done" : "Not done") { [weak self] in
+            entry.status = before.0
+            entry.doneAt = before.1
+            self?.save()
+        }
+    }
+
+    /// Moves an entry to another day or to Anytime. Moving a repeating entry
+    /// "this day only" moves just that occurrence.
+    public func move(_ entry: Entry, to target: MoveTarget, scope: RepeatScope = .everyTime, from day: LocalDay? = nil) -> Undo {
+        let message: String
+        switch target {
+        case .anytime: message = "Moved to Anytime"
+        case .day(let d, _, _): message = "Moved to " + Labels.day(d, today: today())
+        }
+
+        if entry.isRepeating, scope == .thisDayOnly, let day {
+            let occ = occurrence(of: entry, on: day)
+            let before = OccurrenceSnapshot(occ)
+            switch target {
+            case .anytime:
+                occ.isSkipped = true
+            case let .day(d, start, duration):
+                occ.movedToDay = d == day ? nil : d
+                if let start { occ.startMinuteOverride = start }
+                if let duration { occ.durationOverride = duration }
+            }
+            occ.updatedAt = Date()
+            save()
+            return Undo(message) { [weak self] in
+                before.apply(to: occ)
+                self?.save()
+            }
+        }
+
+        let before = EntryDraft(entry)
+        var d = before
+        switch target {
+        case .anytime:
+            d.isAnytime = true
+            d.day = nil
+            d.startMinute = nil
+        case let .day(day, start, duration):
+            d.isAnytime = false
+            d.day = day
+            if let start { d.startMinute = start }
+            if let duration { d.durationMinutes = duration }
+        }
+        if d.state == .inbox { d.state = .filed }
+        d.apply(to: entry)
+        save()
+        return Undo(message) { [weak self] in
+            before.apply(to: entry)
+            self?.save()
+        }
+    }
+
+    /// Lets an item go: it leaves every list but isn't deleted. For a repeating entry, only `day`.
+    public func letGo(_ entry: Entry, on day: LocalDay? = nil) -> Undo {
+        if entry.isRepeating, let day {
+            let occ = occurrence(of: entry, on: day)
+            let before = OccurrenceSnapshot(occ)
+            occ.status = .letGo
+            save()
+            return Undo("Let go") { [weak self] in
+                before.apply(to: occ)
+                self?.save()
+            }
+        }
+        let before = entry.status
+        entry.status = .letGo
+        entry.updatedAt = Date()
+        save()
+        return Undo("Let go") { [weak self] in
+            entry.status = before
+            self?.save()
+        }
+    }
+
+    /// Files an Inbox entry as it stands.
+    public func file(_ entry: Entry) -> Undo {
+        entry.state = .filed
+        entry.suggestion = nil
+        save()
+        return Undo("Filed") { [weak self] in
+            entry.state = .inbox
+            self?.save()
+        }
+    }
+
+    /// Files every Inbox entry at once, with one Undo.
+    public func fileAll(_ entries: [Entry]) -> Undo {
+        let parts = entries.map { file($0) }
+        return Undo.combined("Filed \(entries.count)", parts)
+    }
+
+    /// Moves an entry to Trash. The caller confirms first when the user asked to delete.
+    public func delete(_ entry: Entry) -> Undo {
+        entry.deletedAt = Date()
+        save()
+        return Undo("Deleted") { [weak self] in
+            entry.deletedAt = nil
+            self?.save()
+        }
+    }
+
+    public func restore(_ entry: Entry) -> Undo {
+        let before = entry.deletedAt
+        entry.deletedAt = nil
+        save()
+        return Undo("Restored") { [weak self] in
+            entry.deletedAt = before
+            self?.save()
+        }
+    }
+
+    /// Empties Trash after the user confirms. The entries vanish from Trash at once,
+    /// but are only deleted for good when the toast closes, so Undo still works.
+    public func emptyTrash() -> Undo {
+        let items = Queries(context).trash()
+        pendingPurge.append(contentsOf: items)
+        for e in items { e.isPurging = true }
+        return Undo("Trash emptied") { [weak self] in
+            guard let self else { return }
+            for e in items { e.isPurging = false }
+            self.pendingPurge.removeAll { p in items.contains { $0 === p } }
+        }
+    }
+
+    /// Called when the Empty Trash toast closes without Undo.
+    public func commitPendingPurge() {
+        for e in pendingPurge { context.delete(e) }
+        pendingPurge.removeAll()
+        save()
+    }
+
+    // MARK: Projects
+
+    public func addProject(title: String, why: String = "", deadline: LocalDay? = nil,
+                           deadlineKind: DeadlineKind? = nil, area: Area? = nil) throws -> (Project, Undo) {
+        let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { throw DomainError.emptyTitle }
+        let p = Project(title: t, why: why)
+        p.deadline = deadline
+        p.deadlineKind = deadline == nil ? nil : (deadlineKind ?? .soft)
+        p.area = area
+        context.insert(p)
+        save()
+        return (p, Undo("Project added") { [weak self] in
+            self?.context.delete(p)
+            self?.save()
+        })
+    }
+
+    /// Changes a project's fields through a closure and returns an Undo that restores them.
+    public func update(_ project: Project, _ change: (Project) -> Void) -> Undo {
+        let before = ProjectSnapshot(project)
+        change(project)
+        if project.title.trimmingCharacters(in: .whitespaces).isEmpty { project.title = before.title }
+        project.updatedAt = Date()
+        save()
+        return Undo("Saved") { [weak self] in
+            before.apply(to: project)
+            self?.save()
+        }
+    }
+
+    public func delete(_ project: Project) -> Undo {
+        project.deletedAt = Date()
+        save()
+        return Undo("Project deleted") { [weak self] in
+            project.deletedAt = nil
+            self?.save()
+        }
+    }
+
+    public func addMilestone(_ title: String, to project: Project, day: LocalDay? = nil) throws -> (Milestone, Undo) {
+        let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { throw DomainError.emptyTitle }
+        let order = (project.orderedMilestones.last?.order ?? -1) + 1
+        let m = Milestone(title: t, order: order, day: day)
+        m.project = project
+        context.insert(m)
+        save()
+        return (m, Undo("Milestone added") { [weak self] in
+            self?.context.delete(m)
+            self?.save()
+        })
+    }
+
+    // MARK: Habits
+
+    /// Logs a check (or an amount) for `day`. Checking a done check-habit again unchecks it.
+    public func log(_ habit: Habit, on day: LocalDay, value: Double? = nil) -> Undo {
+        let existing = (habit.logs ?? []).filter { $0.dayISO == day.iso && $0.deletedAt == nil }
+        if value == nil, !habit.rhythm.isAmount, !existing.isEmpty {
+            for l in existing { l.deletedAt = Date() }
+            save()
+            return Undo("Not done") { [weak self] in
+                for l in existing { l.deletedAt = nil }
+                self?.save()
+            }
+        }
+        let log = HabitLog(day: day, value: value ?? 1, habit: habit)
+        context.insert(log)
+        save()
+        return Undo("Logged") { [weak self] in
+            self?.context.delete(log)
+            self?.save()
+        }
+    }
+
+    public func setPaused(_ habit: Habit, _ paused: Bool) -> Undo {
+        habit.isPaused = paused
+        save()
+        return Undo(paused ? "Paused" : "Resumed") { [weak self] in
+            habit.isPaused = !paused
+            self?.save()
+        }
+    }
+
+    /// Archives a habit. Its history stays.
+    public func archive(_ habit: Habit) -> Undo {
+        habit.archivedAt = Date()
+        save()
+        return Undo("Archived") { [weak self] in
+            habit.archivedAt = nil
+            self?.save()
+        }
+    }
+
+    // MARK: Trackers
+
+    public func log(_ tracker: Tracker, on day: LocalDay, value: Double, label: String? = nil) -> Undo {
+        let log = TrackerLog(day: day, value: value, label: label, tracker: tracker)
+        context.insert(log)
+        save()
+        return Undo("Logged") { [weak self] in
+            self?.context.delete(log)
+            self?.save()
+        }
+    }
+
+    // MARK: Helpers
+
+    /// The override record for one day of a repeating entry, made on first use.
+    func occurrence(of entry: Entry, on day: LocalDay) -> Occurrence {
+        if let existing = entry.occurrence(on: day) { return existing }
+        let occ = Occurrence(day: day, entry: entry)
+        context.insert(occ)
+        return occ
+    }
+}
+
+/// Everything on an occurrence, for Undo.
+@MainActor
+struct OccurrenceSnapshot {
+    let status: EntryStatus, doneAt: Date?, isSkipped: Bool
+    let title: String?, start: Int?, duration: Int?, movedTo: String?
+
+    init(_ o: Occurrence) {
+        status = o.status; doneAt = o.doneAt; isSkipped = o.isSkipped
+        title = o.titleOverride; start = o.startMinuteOverride; duration = o.durationOverride
+        movedTo = o.movedToDayISO
+    }
+
+    func apply(to o: Occurrence) {
+        o.status = status; o.doneAt = doneAt; o.isSkipped = isSkipped
+        o.titleOverride = title; o.startMinuteOverride = start; o.durationOverride = duration
+        o.movedToDayISO = movedTo
+        o.updatedAt = Date()
+    }
+}
+
+/// Everything editable on a project, for Undo.
+@MainActor
+struct ProjectSnapshot {
+    let title: String, why: String, doneMeans: String
+    let deadline: String?, deadlineKind: String?, status: String, isFocus: Bool
+    let links: [String], area: Area?
+
+    init(_ p: Project) {
+        title = p.title; why = p.why; doneMeans = p.doneMeans
+        deadline = p.deadlineISO; deadlineKind = p.deadlineKindRaw; status = p.statusRaw
+        isFocus = p.isFocus; links = p.links; area = p.area
+    }
+
+    func apply(to p: Project) {
+        p.title = title; p.why = why; p.doneMeans = doneMeans
+        p.deadlineISO = deadline; p.deadlineKindRaw = deadlineKind; p.statusRaw = status
+        p.isFocus = isFocus; p.links = links; p.area = area
+        p.updatedAt = Date()
+    }
+}

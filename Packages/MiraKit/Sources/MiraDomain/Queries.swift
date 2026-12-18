@@ -1,0 +1,194 @@
+import Foundation
+import SwiftData
+import MiraCore
+import MiraModel
+
+/// One entry as it appears on one day. For repeating entries this merges the series
+/// with any "this day only" override stored for that day.
+@MainActor
+public struct DayItem: Identifiable {
+    public let entry: Entry
+    public let day: LocalDay
+    public let occurrence: Occurrence?
+
+    public var id: String { "\(entry.id.uuidString)@\(day.iso)" }
+    public var isOccurrence: Bool { entry.isRepeating }
+
+    public var title: String { occurrence?.titleOverride ?? entry.title }
+    public var startMinute: Int? { occurrence?.startMinuteOverride ?? entry.startMinute }
+    public var durationMinutes: Int? { occurrence?.durationOverride ?? entry.durationMinutes }
+    public var status: EntryStatus { entry.isRepeating ? (occurrence?.status ?? .open) : entry.status }
+    public var isDone: Bool { status == .done }
+    public var kind: EntryKind { entry.kind }
+}
+
+/// Every screen reads the store through these. Counts, progress, streaks and
+/// "next step" are always computed here, never cached on a screen.
+@MainActor
+public struct Queries {
+    public let context: ModelContext
+
+    public init(_ context: ModelContext) {
+        self.context = context
+    }
+
+    // MARK: Days
+
+    /// Everything planned on `day`: timed items first by start time, then untimed in order.
+    /// Includes repeating entries that land on the day, and drops items let go.
+    public func items(on day: LocalDay) -> [DayItem] {
+        let iso = day.iso
+        let single = (try? context.fetch(FetchDescriptor<Entry>(predicate: #Predicate {
+            $0.deletedAt == nil && $0.dayISO == iso && $0.repeatData == nil && $0.stateRaw == "filed"
+        }))) ?? []
+
+        var out = single
+            .filter { $0.status != .letGo && $0.kind != .note }
+            .map { DayItem(entry: $0, day: day, occurrence: nil) }
+
+        for entry in repeatingEntries() {
+            guard let start = entry.day else { continue }
+            if RecurrenceEngine.occurs(entry.repeatRule, start: start, on: day) {
+                let occ = entry.occurrence(on: day)
+                if occ?.isSkipped == true || occ?.movedToDay != nil || occ?.status == .letGo { continue }
+                out.append(DayItem(entry: entry, day: day, occurrence: occ))
+            }
+            // Occurrences moved onto this day from another one.
+            for occ in entry.occurrences ?? [] where occ.movedToDayISO == iso && !occ.isSkipped && occ.status != .letGo {
+                if let from = occ.day { out.append(DayItem(entry: entry, day: from, occurrence: occ)) }
+            }
+        }
+        return out.sorted(by: Queries.dayOrder)
+    }
+
+    /// Timed items first, by start; then untimed by the order they were made.
+    static func dayOrder(_ a: DayItem, _ b: DayItem) -> Bool {
+        switch (a.startMinute, b.startMinute) {
+        case let (x?, y?): return x != y ? x < y : a.entry.createdAt < b.entry.createdAt
+        case (.some, nil): return true
+        case (nil, .some): return false
+        case (nil, nil):
+            return a.entry.sortOrder != b.entry.sortOrder
+                ? a.entry.sortOrder < b.entry.sortOrder
+                : a.entry.createdAt < b.entry.createdAt
+        }
+    }
+
+    /// Open tasks for `day` and done counts, as Today's header shows them.
+    public func taskCount(on day: LocalDay) -> (done: Int, total: Int) {
+        let tasks = items(on: day).filter { $0.kind == .task }
+        return (tasks.filter(\.isDone).count, tasks.count)
+    }
+
+    public func repeatingEntries() -> [Entry] {
+        (try? context.fetch(FetchDescriptor<Entry>(predicate: #Predicate {
+            $0.deletedAt == nil && $0.repeatData != nil && $0.stateRaw == "filed"
+        }))) ?? []
+    }
+
+    // MARK: Lists
+
+    public func inbox() -> [Entry] {
+        let descriptor = FetchDescriptor<Entry>(
+            predicate: #Predicate { $0.deletedAt == nil && $0.stateRaw == "inbox" },
+            sortBy: [SortDescriptor(\.createdAt)])
+        return (try? context.fetch(descriptor)) ?? []
+    }
+
+    public func anytime() -> [Entry] {
+        let descriptor = FetchDescriptor<Entry>(
+            predicate: #Predicate {
+                $0.deletedAt == nil && $0.isAnytime == true && $0.stateRaw == "filed" && $0.statusRaw == "open"
+            },
+            sortBy: [SortDescriptor(\.sortOrder), SortDescriptor(\.createdAt)])
+        return (try? context.fetch(descriptor)) ?? []
+    }
+
+    /// Notes, pinned first, newest first.
+    public func notes() -> [Entry] {
+        let descriptor = FetchDescriptor<Entry>(
+            predicate: #Predicate { $0.deletedAt == nil && $0.kindRaw == "note" && $0.stateRaw == "filed" },
+            sortBy: [SortDescriptor(\.createdAt, order: .reverse)])
+        let all = (try? context.fetch(descriptor)) ?? []
+        return all.filter(\.isPinned) + all.filter { !$0.isPinned }
+    }
+
+    /// Deleted entries, most recent first.
+    public func trash() -> [Entry] {
+        let descriptor = FetchDescriptor<Entry>(
+            predicate: #Predicate { $0.deletedAt != nil },
+            sortBy: [SortDescriptor(\.deletedAt, order: .reverse)])
+        return ((try? context.fetch(descriptor)) ?? []).filter { !$0.isPurging }
+    }
+
+    public func entries(about person: Person) -> [Entry] {
+        (person.entries ?? []).filter { $0.deletedAt == nil }.sorted { $0.createdAt > $1.createdAt }
+    }
+
+    // MARK: Projects
+
+    /// Projects in focus first, then by area order, then by title.
+    public func projects(status: ProjectStatus? = nil) -> [Project] {
+        let all = (try? context.fetch(FetchDescriptor<Project>(predicate: #Predicate { $0.deletedAt == nil }))) ?? []
+        return all
+            .filter { status == nil || $0.status == status }
+            .sorted {
+                if $0.isFocus != $1.isFocus { return $0.isFocus }
+                let a0 = $0.area?.sortOrder ?? .infinity, a1 = $1.area?.sortOrder ?? .infinity
+                if a0 != a1 { return a0 < a1 }
+                return $0.title.localizedStandardCompare($1.title) == .orderedAscending
+            }
+    }
+
+    public func tasks(of project: Project) -> [Entry] {
+        (project.entries ?? []).filter { $0.deletedAt == nil && $0.kind == .task }
+    }
+
+    public func progress(of project: Project) -> ProjectProgress {
+        ProjectProgress.compute(tasks(of: project).map { e in
+            ProgressTask(title: e.title, isDone: e.isDone, milestoneOrder: e.milestone?.order,
+                         order: Int(e.sortOrder), isLetGo: e.status == .letGo)
+        })
+    }
+
+    /// Project deadlines and dated milestones from `range`, soonest first.
+    public func deadlines(in range: ClosedRange<LocalDay>) -> [Deadline] {
+        var out: [Deadline] = []
+        for p in projects() where p.status != .done {
+            if let d = p.deadline, range.contains(d) {
+                out.append(Deadline(day: d, title: p.title, kind: p.deadlineKind ?? .soft, project: p, milestone: nil))
+            }
+            for m in p.orderedMilestones where !m.isDone {
+                if let d = m.day, range.contains(d) {
+                    out.append(Deadline(day: d, title: m.title, kind: .soft, project: p, milestone: m))
+                }
+            }
+        }
+        return out.sorted { $0.day < $1.day }
+    }
+
+    // MARK: Habits
+
+    public func habits(includeArchived: Bool = false) -> [Habit] {
+        let all = (try? context.fetch(FetchDescriptor<Habit>(
+            predicate: #Predicate { $0.deletedAt == nil },
+            sortBy: [SortDescriptor(\.sortOrder)]))) ?? []
+        return includeArchived ? all : all.filter { $0.archivedAt == nil }
+    }
+
+    public func stats(for habit: Habit, today: LocalDay, weekStart: Weekday = .monday) -> HabitStats {
+        HabitStats.compute(rhythm: habit.rhythm, logs: habit.valuesByDay, today: today,
+                           weekStart: weekStart, startedOn: habit.startedOn)
+    }
+}
+
+@MainActor
+public struct Deadline: Identifiable {
+    public let day: LocalDay
+    public let title: String
+    public let kind: DeadlineKind
+    public let project: Project
+    public let milestone: Milestone?
+
+    public var id: String { "\(project.id)-\(milestone?.id.uuidString ?? "p")" }
+}

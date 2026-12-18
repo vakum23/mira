@@ -4,11 +4,11 @@ import Foundation
 ///
 /// Every command that changes data returns one. `message` is the toast text,
 /// such as "Moved to Friday", and `revert` puts everything back.
-public struct Undo: Sendable {
+public struct Undo {
     public let message: String
-    public let revert: @MainActor @Sendable () throws -> Void
+    public let revert: @MainActor () throws -> Void
 
-    public init(_ message: String, revert: @escaping @MainActor @Sendable () throws -> Void) {
+    public init(_ message: String, revert: @escaping @MainActor () throws -> Void) {
         self.message = message
         self.revert = revert
     }

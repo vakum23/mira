@@ -44,6 +44,9 @@ public final class Entry {
     public var updatedAt: Date = Date()
     public var deletedAt: Date?
 
+    /// Hidden while an Empty Trash toast can still be undone. Never stored.
+    @Transient public var isPurging: Bool = false
+
     public var project: Project?
     public var milestone: Milestone?
     public var area: Area?
