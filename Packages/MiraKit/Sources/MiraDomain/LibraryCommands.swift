@@ -44,6 +44,35 @@ extension Queries {
             .sorted { $0.createdAt > $1.createdAt }
     }
 
+    /// Search inside one collection: title, creator or note contains the words, case and accents
+    /// ignored, newest first, at most `limit`. The store does the text match, so a collection of
+    /// thousands answers as fast as one of ten. `total` is how many matched before the limit.
+    public func searchItems(in collection: LibraryCollection, matching text: String, tag: String? = nil,
+                            limit: Int = 200) -> (items: [CollectionItem], total: Int) {
+        let q = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else {
+            let all = items(in: collection, tag: tag)
+            return (Array(all.prefix(limit)), all.count)
+        }
+        let cid = collection.id
+        var d = FetchDescriptor<CollectionItem>(
+            predicate: #Predicate { item in
+                item.deletedAt == nil && item.collection?.id == cid
+                    && (item.title.localizedStandardContains(q)
+                        || (item.creator.flatMap { $0.localizedStandardContains(q) } ?? false)
+                        || item.note.localizedStandardContains(q))
+            },
+            sortBy: [SortDescriptor(\.createdAt, order: .reverse)])
+        // Tags live in a list the store can't look inside, so that filter runs after the fetch.
+        if tag == nil {
+            let total = (try? context.fetchCount(d)) ?? 0
+            d.fetchLimit = limit
+            return ((try? context.fetch(d)) ?? [], total)
+        }
+        let hits = ((try? context.fetch(d)) ?? []).filter { $0.tags.contains(tag!) }
+        return (Array(hits.prefix(limit)), hits.count)
+    }
+
     /// How many of a collection's things have each of its tags, for the filter row.
     public func tagCounts(in collection: LibraryCollection) -> [String: Int] {
         var out: [String: Int] = [:]

@@ -100,6 +100,32 @@ struct TrackerAndCollectionTests {
         #expect(commands.remove(a).message == "Removed from Shelf two")
     }
 
+    @Test func searchingACollectionOfFiveThousandIsQuickAndExact() throws {
+        let (c, _) = try commands.addCollection(title: "Books", style: .shelf, tags: ["To be read", "Read"])
+        let (other, _) = try commands.addCollection(title: "Films", style: .shelf)
+        for i in 0..<5_000 {
+            let item = CollectionItem(title: "Book number \(i)", creator: i % 50 == 0 ? "Toni Morrison" : "Someone",
+                                      status: "", collection: c)
+            item.tags = i % 2 == 0 ? ["Read"] : ["To be read"]
+            context.insert(item)
+        }
+        _ = try commands.addItem("Beloved", creator: "Toni Morrison", to: other)
+        try context.save()
+        let clock = ContinuousClock()
+        var found: (items: [CollectionItem], total: Int) = ([], 0)
+        let took = clock.measure { found = queries.searchItems(in: c, matching: "morrison") }
+        #expect(found.total == 100)                // every 50th, and not the one in Films
+        #expect(found.items.count == 100)
+        #expect(took < .seconds(1))
+        #expect(queries.searchItems(in: c, matching: "MORRISON", tag: "Read").total == 100)   // 0, 50, 100… are even
+        #expect(queries.searchItems(in: c, matching: "book number", limit: 200).items.count == 200)
+        #expect(queries.searchItems(in: c, matching: "book number").total == 5_000)
+        #expect(queries.searchItems(in: c, matching: "nothing like this").total == 0)
+        let (gone, _) = try commands.addItem("Sula", creator: "Toni Morrison", to: c)
+        _ = commands.remove(gone)
+        #expect(queries.searchItems(in: c, matching: "sula").total == 0)
+    }
+
     @Test func reachingTheEndAsksOnce() throws {
         let (t, item, _) = try commands.trackThing(ThingPick(title: "Short one", type: .book, total: 100))
         let first = commands.logThing(t, amount: 60, on: today)

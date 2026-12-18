@@ -112,6 +112,7 @@ struct CollectionPage: View {
     @Environment(MiraSession.self) private var session
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var tag: String?
+    @State private var query = ""
     @State private var adding = false
     @State private var editing = false
     @State private var confirmDelete = false
@@ -121,7 +122,9 @@ struct CollectionPage: View {
     var body: some View {
         let kind = CollectionKind(collection)
         let all = session.queries.items(in: collection)
-        let items = CollectionStage.ordered(session.queries.items(in: collection, tag: tag))
+        let searching = !query.trimmingCharacters(in: .whitespaces).isEmpty
+        let found = searching ? session.queries.searchItems(in: collection, matching: query, tag: tag) : nil
+        let items = found?.items ?? CollectionStage.ordered(session.queries.items(in: collection, tag: tag))
         let counts = session.queries.tagCounts(in: collection)
         let cols = sizeClass == .compact ? 3 : max(4, min(8, Int(width / 125)))
         VStack(alignment: .leading, spacing: 18) {
@@ -148,7 +151,15 @@ struct CollectionPage: View {
                 }
                 .animation(MiraTheme.Motion.ease, value: tag)
             }
-            if items.isEmpty {
+            if all.count > 8 { searchField }
+            if let found, found.total > found.items.count {
+                Text("The newest \(found.items.count) of \(found.total). Add a word to narrow it.")
+                    .font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub)
+            }
+            if items.isEmpty, searching {
+                Text("Nothing in \(collection.title) for “\(query.trimmingCharacters(in: .whitespaces))”")
+                    .font(MiraTheme.Fonts.hand(20)).foregroundStyle(MiraTheme.pencil)
+            } else if items.isEmpty {
                 Text("Nothing here yet.").font(MiraTheme.Fonts.hand(20)).foregroundStyle(MiraTheme.pencil)
             }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16, alignment: .top), count: cols), alignment: .leading, spacing: 22) {
@@ -168,6 +179,24 @@ struct CollectionPage: View {
                 session.perform { $0.delete(collection) }
             }
         }
+    }
+
+    /// Finds things by title, who made them, or her note. Works with a tag chip on.
+    private var searchField: some View {
+        HStack(spacing: 8) {
+            LineIcon(.search, size: 14).foregroundStyle(MiraTheme.sub)
+            TextField("Search \(collection.title)", text: $query)
+                .font(MiraTheme.Fonts.body).foregroundStyle(MiraTheme.ink).textFieldStyle(.plain)
+                .autocorrectionDisabled()
+                .submitLabel(.search)
+            if !query.isEmpty {
+                Button { query = "" } label: { LineIcon(.close, size: 11).foregroundStyle(MiraTheme.faint) }
+                    .buttonStyle(.plain).accessibilityLabel("Clear search")
+            }
+        }
+        .padding(.horizontal, 12).frame(height: 38).frame(maxWidth: 420)
+        .background(MiraTheme.paper2, in: RoundedRectangle(cornerRadius: MiraTheme.Metrics.smallRadius))
+        .overlay(RoundedRectangle(cornerRadius: MiraTheme.Metrics.smallRadius).stroke(MiraTheme.line))
     }
 
     @ViewBuilder
