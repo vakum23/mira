@@ -266,7 +266,7 @@ struct ItemSheet: View {
     let item: CollectionItem
     @Environment(MiraSession.self) private var session
     @Environment(\.dismiss) private var dismiss
-    @State private var change: Commands.ItemChange?
+    @State private var change: MiraDomain.Commands.ItemChange?
     @State private var tags = ""
     @State private var confirmRemove = false
     @State private var failed = false
@@ -329,7 +329,7 @@ struct ItemSheet: View {
         }
         .background(MiraTheme.paper)
         .onAppear {
-            change = Commands.ItemChange(item)
+            change = MiraDomain.Commands.ItemChange(item)
             tags = item.tags.joined(separator: ", ")
         }
         .sheet(isPresented: $confirmRemove) {
@@ -340,7 +340,7 @@ struct ItemSheet: View {
         }
     }
 
-    private func binding(_ key: WritableKeyPath<Commands.ItemChange, String>) -> Binding<String> {
+    private func binding(_ key: WritableKeyPath<MiraDomain.Commands.ItemChange, String>) -> Binding<String> {
         Binding(get: { change?[keyPath: key] ?? "" }, set: { change?[keyPath: key] = $0 })
     }
 

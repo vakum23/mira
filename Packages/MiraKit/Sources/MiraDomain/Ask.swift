@@ -11,6 +11,7 @@ public enum ProposedAction: Equatable {
     case add(text: String)
 
     /// The words on the confirm button's card.
+    @MainActor
     public func label(queries: Queries, today: LocalDay) -> String {
         switch self {
         case .move(let id, let day):
@@ -235,7 +236,7 @@ public struct AskEngine {
 
 extension String {
     /// "Tomorrow" reads as "tomorrow" mid-sentence; dates stay as they are.
-    var lowercasedFirstIfRelative: String {
+    public var lowercasedFirstIfRelative: String {
         ["Today", "Tomorrow", "Yesterday"].contains(self) ? lowercased() : self
     }
 }
