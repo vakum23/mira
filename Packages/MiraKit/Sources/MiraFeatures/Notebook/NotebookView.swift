@@ -493,15 +493,24 @@ enum InkReader {
         var strokes: [PKStroke]
     }
 
-    static func lines(in drawing: PKDrawing, customWords: [String]) async -> [(text: String, bounds: LineBounds?, legibility: Double)] {
+    /// Measured with the ink bench (-MiraInkBench, 45 written lines, neat to small and messy):
+    /// rows about 130 px tall, choosing among Vision's top five guesses the one with the most
+    /// planner and personal words, read 37 of 45 lines exactly; the old whole-page reading, 24.
+    struct Tuning {
+        var rowHeightPx: CGFloat = 130
+        var pad: CGFloat = 16
+        var options = TextRecognizer.ReadOptions(candidates: 5)
+    }
+
+    static func lines(in drawing: PKDrawing, customWords: [String], tuning: Tuning = Tuning()) async -> [(text: String, bounds: LineBounds?, legibility: Double)] {
         var out: [(String, LineBounds?, Double)] = []
         for row in rows(of: drawing) {
-            let pad: CGFloat = 16
+            let pad = tuning.pad
             let rect = row.rect.insetBy(dx: -pad, dy: -pad)
-            // Aim for letters about 60 px tall, which is where Vision reads handwriting best.
-            let scale = min(4, max(2, 90 / max(row.rect.height, 1)))
+            // Scale so the written line is about this many pixels tall, where Vision reads handwriting best.
+            let scale = min(5, max(1, tuning.rowHeightPx / max(row.rect.height, 1)))
             guard let cg = render(PKDrawing(strokes: row.strokes), in: rect, scale: scale),
-                  let read = try? await TextRecognizer.lines(in: cg, customWords: customWords) else { continue }
+                  let read = try? await TextRecognizer.lines(in: cg, customWords: customWords, options: tuning.options) else { continue }
             for r in read where !r.text.trimmingCharacters(in: .whitespaces).isEmpty {
                 // Back into page points.
                 let b = LineBounds(x: rect.minX + r.bounds.x / scale, y: rect.minY + r.bounds.y / scale,

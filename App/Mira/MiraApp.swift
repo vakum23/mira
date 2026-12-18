@@ -23,6 +23,17 @@ struct MiraApp: App {
     init() {
         MiraFonts.register()
         #if DEBUG
+        #if os(iOS)
+        // -MiraInkBench YES: write sample lines as ink, read them every way, log the scores.
+        if UserDefaults.standard.bool(forKey: "MiraInkBench") {
+            Task { @MainActor in
+                let report = await InkBench.run()
+                let url = FileManager.default.temporaryDirectory.appendingPathComponent("inkbench.txt")
+                try? report.write(to: url, atomically: true, encoding: .utf8)
+                NSLog("MiraInkBench done: %@", url.path)
+            }
+        }
+        #endif
         // -MiraInitCloudKitSchema YES: push the record types to CloudKit Development, then carry on.
         if UserDefaults.standard.bool(forKey: "MiraInitCloudKitSchema"), let id = SharedStore.setting("MiraCloudKitContainer") {
             do {

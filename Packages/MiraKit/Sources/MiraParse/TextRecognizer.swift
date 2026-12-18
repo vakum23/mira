@@ -31,30 +31,67 @@ public enum TextRecognizer {
         "am", "pm", "noon", "every", "morning", "evening", "re:", "w/",
     ]
 
+    /// How to read: the settings the handwriting bench compares.
+    public struct ReadOptions: Sendable {
+        public var languageCorrection = true
+        /// Pin to US English rather than letting Vision guess the language.
+        public var pinned = true
+        public var useCustomWords = true
+        /// Look at this many of Vision's guesses per piece and keep the one with the most
+        /// planner and personal words (Vision's own order breaks ties).
+        public var candidates = 1
+        /// Join pieces that share a line.
+        public var join = true
+        public init(languageCorrection: Bool = true, pinned: Bool = true, useCustomWords: Bool = true, candidates: Int = 1, join: Bool = true) {
+            self.join = join
+            self.languageCorrection = languageCorrection
+            self.pinned = pinned
+            self.useCustomWords = useCustomWords
+            self.candidates = candidates
+        }
+    }
+
     /// Lines in reading order, top to bottom.
     ///
     /// Vision often splits one handwritten line into several pieces ("call the vet" and "today");
     /// pieces that share a line are joined left to right. `customWords` (people, projects, habits)
     /// steer the language correction towards the user's own words.
     @available(iOS 18, macOS 15, *)
-    public static func lines(in image: CGImage, customWords: [String] = []) async throws -> [RecognizedLine] {
+    public static func lines(in image: CGImage, customWords: [String] = [], options: ReadOptions = ReadOptions()) async throws -> [RecognizedLine] {
         var request = RecognizeTextRequest()
         request.recognitionLevel = .accurate
-        request.usesLanguageCorrection = true
-        request.automaticallyDetectsLanguage = false
-        request.recognitionLanguages = [Locale.Language(identifier: "en-US")]
-        request.customWords = Array(Set(plannerWords + customWords.flatMap { $0.split(separator: " ").map(String.init) + [$0] }))
+        request.usesLanguageCorrection = options.languageCorrection
+        let words = Array(Set(plannerWords + customWords.flatMap { $0.split(separator: " ").map(String.init) + [$0] }))
+        if options.pinned {
+            request.automaticallyDetectsLanguage = false
+            request.recognitionLanguages = [Locale.Language(identifier: "en-US")]
+        }
+        if options.useCustomWords { request.customWords = words }
+        let known = Set(words.map { $0.lowercased() })
         let observations = try await request.perform(on: image)
         let w = Double(image.width), h = Double(image.height)
         let pieces = observations
             .compactMap { obs -> RecognizedLine? in
-                guard let top = obs.topCandidates(1).first else { return nil }
+                let guesses = obs.topCandidates(max(1, options.candidates))
+                guard let top = best(guesses.map { ($0.string, Double($0.confidence)) }, known: known) else { return nil }
                 let r = obs.boundingBox.cgRect
                 // Vision's normalised rects have a bottom-left origin.
                 let bounds = LineBounds(x: r.minX * w, y: (1 - r.maxY) * h, width: r.width * w, height: r.height * h)
-                return RecognizedLine(text: top.string, bounds: bounds, confidence: Double(top.confidence))
+                return RecognizedLine(text: top.0, bounds: bounds, confidence: top.1)
             }
-        return joinPieces(pieces)
+        return options.join ? joinPieces(pieces) : pieces.sorted { $0.bounds.y < $1.bounds.y }
+    }
+
+    /// Of Vision's guesses, in its own order, the first with the most known words.
+    static func best(_ guesses: [(String, Double)], known: Set<String>) -> (String, Double)? {
+        func score(_ s: String) -> Int {
+            s.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber && $0 != ":" && $0 != "/" })
+                .filter { known.contains(String($0)) }.count
+        }
+        var pick: (String, Double)?
+        var top = -1
+        for g in guesses where score(g.0) > top { pick = g; top = score(g.0) }
+        return pick
     }
 
     /// Joins pieces whose middles sit within each other's height into one line, left to right.
