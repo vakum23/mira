@@ -235,8 +235,9 @@ public struct Check: View {
     }
 }
 
-struct TickShape: Shape {
-    func path(in r: CGRect) -> Path {
+public struct TickShape: Shape {
+    public init() {}
+    public func path(in r: CGRect) -> Path {
         var p = Path()
         p.move(to: CGPoint(x: r.minX, y: r.midY + r.height * 0.05))
         p.addLine(to: CGPoint(x: r.minX + r.width * 0.36, y: r.maxY - r.height * 0.1))

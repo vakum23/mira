@@ -80,7 +80,9 @@ public struct RootView: View {
     @State private var keyboardUp = false
 
     public init() {
-        _place = State(initialValue: Device.isPad ? .notebook : .today)
+        // -MiraOpen <place> opens on one place, for screenshots and UI tests.
+        let opened = UserDefaults.standard.string(forKey: "MiraOpen").flatMap(Place.init(rawValue:))
+        _place = State(initialValue: opened ?? (Device.isPad ? .notebook : .today))
     }
 
     public var body: some View {

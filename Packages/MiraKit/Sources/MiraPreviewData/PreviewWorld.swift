@@ -239,8 +239,13 @@ public enum PreviewWorld {
         _ = tracker(.steps, "steps", .number, unit: "steps", goal: 15_000, order: 2, health: true)
         _ = tracker(.sleep, "sleep", .number, unit: "hours", goal: 8, order: 3, health: true)
         _ = tracker(.mindful, "mindful", .number, unit: "minutes", goal: 20, order: 4, health: true)
-        _ = tracker(.reading, "reading", .number, unit: "pages", order: 5, today: 10)
-        _ = tracker(.watching, "watching", .count, unit: "episodes", order: 6)
+        let reading = tracker(.reading, "reading", .number, unit: "pages", goal: 320, order: 5, today: 10)
+        context.insert(TrackerLog(day: day(-1), value: 24, label: nil, tracker: reading))
+        context.insert(TrackerLog(day: day(-6), value: 108, label: nil, tracker: reading))
+        let watching = tracker(.watching, "watching", .count, unit: "episodes", goal: 8, order: 6)
+        for (offset, n) in [(-9, 1.0), (-5, 2.0), (-2, 1.0)] {
+            context.insert(TrackerLog(day: day(offset), value: n, label: nil, tracker: watching))
+        }
         let countdown = tracker(.countdown, "New Year’s Day", .count, order: 7)
         countdown.targetDay = iso("2027-01-01")
 
@@ -254,6 +259,8 @@ public enum PreviewWorld {
                 let i = CollectionItem(title: t, creator: by, status: status, collection: c)
                 i.rating = rating
                 context.insert(i)
+                if t == "The Salt Orchard" { reading.itemID = i.id }
+                if t == "Harbor Lights" { watching.itemID = i.id }
             }
         }
         collection("Books", .shelf, order: 0, [
@@ -299,9 +306,14 @@ public enum PreviewWorld {
             context.insert(p)
             guard parsed else { return }
             p.parsedAt = date.addingTimeInterval(20 * 60)
+            let dayISO = p.dayISO
+            let sameDay = (try? context.fetch(FetchDescriptor<Entry>(predicate: #Predicate { $0.dayISO == dayISO }))) ?? []
             for (i, l) in lines.enumerated() {
                 let c = CaptureLine(text: l.0, order: i, page: p)
                 c.mark = l.2.isEmpty ? l.1 : l.1 + "\n" + l.2
+                // Tie the line to the entry it became, so Mira's note can sit beside it on the schedule.
+                let text = l.0.lowercased()
+                c.entry = sameDay.filter { text.contains($0.title.lowercased()) }.max { $0.title.count < $1.title.count }
                 context.insert(c)
             }
         }
@@ -360,7 +372,7 @@ public enum PreviewWorld {
         // Today's ritual
         let record = DayRecord(day: today)
         record.intention = "protect the afternoon for design"
-        record.startedAt = Date()
+        record.startedAt = date("2026-12-17 08:12")
         context.insert(record)
 
         try? context.save()

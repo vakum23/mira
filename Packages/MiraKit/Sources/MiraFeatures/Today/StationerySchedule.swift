@@ -1,0 +1,487 @@
+import SwiftUI
+import MiraCore
+import MiraDesign
+
+/// One line on the schedule page.
+struct SchedEntry: Identifiable, Equatable {
+    enum Glyph: Equatable { case event, task, routine, loop }
+    let id: String
+    let title: String
+    var sub: String? = nil
+    let start: Int
+    let duration: Int
+    let glyph: Glyph
+    var done = false
+    var movedTo: String? = nil
+    var end: Int { start + duration }
+}
+
+/// The Stationery schedule, alive (prototype `U.schedule`, `css/schedule.css`): a printed planner
+/// day page with big serif hours, a ruled hour and a dotted half hour, entries written on the
+/// lines with an ink glyph per kind, brackets in the gutter that fill as time passes, free time in
+/// pencil, WORK · 9 TO 5, sunset, Mira's pencil behind a pink margin rule, and a hand-drawn now
+/// line with a glowing bead and a "now 2:20" tag. Past entries keep their ink; only the time softens.
+struct StationerySchedule: View {
+    let entries: [SchedEntry]
+    /// Minutes after midnight, or nil when the page isn't today.
+    let now: Int?
+    var from = 7
+    var to = 23
+    var hourHeight: CGFloat = 46
+    var gutter: CGFloat = 58
+    /// The margin column for Mira's notes; 0 puts each note on its entry's line (iPhone).
+    var marginWidth: CGFloat = 138
+    var compact = false
+    /// Morning entries before this hour fold into one "Earlier" line.
+    var foldBefore: Int? = nil
+    var sunset: Int? = nil
+    var work: ClosedRange<Int>? = nil
+    var notes: [(minute: Int, text: String)] = []
+    var toggle: (SchedEntry) -> Void = { _ in }
+    var open: (SchedEntry) -> Void = { _ in }
+
+    @State private var unfold = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var sorted: [SchedEntry] { entries.sorted { $0.start < $1.start } }
+    private var folded: [SchedEntry] {
+        guard let foldBefore, !unfold else { return [] }
+        return sorted.filter { $0.end <= foldBefore * 60 }
+    }
+    private var firstHour: Int {
+        guard let foldBefore, !folded.isEmpty else { return from }
+        let later = sorted.filter { $0.end > foldBefore * 60 }.map { $0.start / 60 }
+        return ([max(from, foldBefore)] + later).min() ?? from
+    }
+    private var visible: [SchedEntry] { sorted.filter { $0.start >= firstHour * 60 - 1 } }
+    private var margin: CGFloat { marginWidth > 0 ? max(120, marginWidth) : 0 }
+    private var right: CGFloat { margin > 0 ? margin + 14 : 8 }
+    private var textX: CGFloat { gutter + 22 }
+
+    private func y(_ minute: Int) -> CGFloat { CGFloat(minute - firstHour * 60) / 60 * hourHeight }
+    private func y(_ minute: Double) -> CGFloat { CGFloat(minute - Double(firstHour * 60)) / 60 * hourHeight }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if !folded.isEmpty || (unfold && foldBefore != nil) { foldLine }
+            GeometryReader { geo in
+                page(width: geo.size.width)
+            }
+            .frame(height: CGFloat(to - firstHour) * hourHeight)
+            .padding(.top, 14)
+            .padding(.bottom, 6)
+        }
+        .animation(MiraTheme.Motion.spring, value: unfold)
+    }
+
+    private var foldLine: some View {
+        Button { unfold.toggle() } label: {
+            HStack(spacing: 7) {
+                LineIcon(unfold ? .chev : .check, size: 12)
+                Text(unfold ? "Hide earlier" : "Earlier").font(Font.custom("Inter", size: 12, relativeTo: .caption).weight(.semibold))
+                Text(sorted.filter { $0.end <= (foldBefore ?? 0) * 60 }.map(\.title).joined(separator: " · "))
+                    .font(MiraTheme.Fonts.serifItalic(13)).foregroundStyle(MiraTheme.faint).lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(MiraTheme.sub)
+            .padding(.horizontal, 2)
+            .padding(.top, 2)
+            .padding(.bottom, 8)
+            .overlay(alignment: .bottom) {
+                Line().stroke(MiraTheme.line, style: StrokeStyle(lineWidth: 1, dash: [3, 3])).frame(height: 1)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: The page
+
+    @ViewBuilder
+    private func page(width w: CGFloat) -> some View {
+        let lanes = laneMap()
+        ZStack(alignment: .topLeading) {
+            hours(width: w)
+            if let work { workMarks(work, width: w) }
+            freeGaps(width: w)
+            if let sunset, !compact, sunset >= firstHour * 60, sunset < to * 60 {
+                Text("sunset \(Labels.time(minute: sunset, withPeriod: false))")
+                    .font(MiraTheme.Fonts.hand(15)).foregroundStyle(MiraTheme.faint)
+                    .frame(width: w - right - 8, alignment: .trailing)
+                    .offset(y: y(sunset) - 9)
+            }
+            ForEach(visible) { e in
+                if e.duration >= 45 {
+                    Bracket(fill: fill(e), finished: isFinished(e))
+                        .frame(width: 8, height: max(8, y(e.end) - y(e.start)))
+                        .offset(x: gutter + 8 + CGFloat(lanes[e.id]?.lane ?? 0) * 9, y: y(e.start))
+                }
+            }
+            ForEach(Array(visible.enumerated()), id: \.element.id) { i, e in
+                entry(e, index: i, lanes: lanes, width: w)
+            }
+            if margin > 0 {
+                Rectangle().fill(MiraTheme.margin).frame(width: 1.5, height: CGFloat(to - firstHour) * hourHeight + 12)
+                    .offset(x: w - margin, y: -6)
+                marginNotes(width: w)
+            }
+            if let now, now >= firstHour * 60, now < to * 60 { nowMarker(now, width: w) }
+        }
+        .frame(width: w, alignment: .topLeading)
+    }
+
+    private func hours(width w: CGFloat) -> some View {
+        ForEach(firstHour...to, id: \.self) { hr in
+            ZStack(alignment: .topLeading) {
+                HStack(alignment: .firstTextBaseline, spacing: 2) {
+                    Text("\((hr + 11) % 12 + 1)").font(MiraTheme.Fonts.serif(compact ? 17 : 19))
+                        .foregroundStyle(MiraTheme.ink).monospacedDigit()
+                    Text(hr < 12 || hr >= 24 ? "AM" : "PM").font(Font.custom("Inter", size: 8.5, relativeTo: .caption2).weight(.semibold))
+                        .tracking(0.7).foregroundStyle(MiraTheme.faint).baselineOffset(6)
+                }
+                .frame(width: gutter - 10, alignment: .trailing)
+                .offset(y: -4)
+                Rectangle().fill(MiraTheme.rule).frame(width: max(0, w - right - gutter), height: 1).offset(x: gutter)
+                if hr < to {
+                    Line().stroke(MiraTheme.ruleDot, style: StrokeStyle(lineWidth: 1, dash: [1, 2.5]))
+                        .frame(width: max(0, w - right - textX), height: 1)
+                        .offset(x: textX, y: hourHeight / 2)
+                }
+            }
+            .offset(y: y(hr * 60))
+        }
+    }
+
+    @ViewBuilder
+    private func workMarks(_ work: ClosedRange<Int>, width w: CGFloat) -> some View {
+        let label = Text("WORK · \(Labels.time(minute: work.lowerBound).replacingOccurrences(of: " AM", with: "").replacingOccurrences(of: " PM", with: "")) TO \(Labels.time(minute: work.upperBound).replacingOccurrences(of: " AM", with: "").replacingOccurrences(of: " PM", with: ""))")
+        if work.lowerBound >= firstHour * 60 {
+            label.font(Font.custom("Inter", size: compact ? 8 : 9, relativeTo: .caption2).weight(.semibold)).tracking(compact ? 1 : 1.4)
+                .foregroundStyle(Color(miraHex: "#A88F6A"))
+                .frame(width: w - right - 8, alignment: .trailing)
+                .offset(y: y(work.lowerBound) + 5)
+        }
+        if work.upperBound > firstHour * 60, work.upperBound < to * 60 {
+            Line().stroke(Color(miraHex: "#A88F6A").opacity(0.45), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                .frame(width: max(0, w - right - textX), height: 1)
+                .offset(x: textX, y: y(work.upperBound))
+            if abs((now ?? -999) - work.upperBound) >= Int(24 / hourHeight * 60) {
+                Text("WORK ENDS").font(Font.custom("Inter", size: 9, relativeTo: .caption2).weight(.semibold)).tracking(1.4)
+                    .foregroundStyle(Color(miraHex: "#A88F6A"))
+                    .offset(x: textX + 41, y: y(work.upperBound) + 3)
+            }
+        }
+    }
+
+    /// "free · 2h 30m" in pencil, just above the entry that ends the gap.
+    private func freeGaps(width w: CGFloat) -> some View {
+        let gaps: [(Int, Int)] = {
+            var out: [(Int, Int)] = []
+            var cur = visible.first?.start ?? 0
+            for (i, e) in visible.enumerated() {
+                if i > 0, e.start - cur >= 59 { out.append((e.start, e.start - cur)) }
+                cur = max(cur, e.end)
+            }
+            return out
+        }()
+        return ForEach(gaps, id: \.0) { at, len in
+            Text("free · \(Labels.duration(minutes: len))")
+                .font(MiraTheme.Fonts.hand(compact ? 16 : 17)).foregroundStyle(MiraTheme.pencil2)
+                .frame(width: w - right - 10, alignment: .trailing)
+                .offset(y: y(at) - 24)
+        }
+    }
+
+    // MARK: Entries
+
+    private func isFinished(_ e: SchedEntry) -> Bool { e.done || (now.map { e.end <= $0 } ?? false) }
+    private func fill(_ e: SchedEntry) -> Double {
+        guard let now else { return 0 }
+        if e.end <= now { return 1 }
+        if e.start <= now { return Double(now - e.start) / Double(max(1, e.duration)) }
+        return 0
+    }
+
+    private func laneMap() -> [String: (lane: Int, of: Int)] {
+        var out: [String: (Int, Int)] = [:]
+        var cluster: [SchedEntry] = []
+        var end = -1
+        func flush() {
+            var ends: [Int] = []
+            var lane: [String: Int] = [:]
+            for x in cluster {
+                var l = ends.firstIndex { $0 <= x.start } ?? -1
+                if l < 0 { l = ends.count; ends.append(0) }
+                ends[l] = x.start + max(x.duration, 30)
+                lane[x.id] = l
+            }
+            for x in cluster { out[x.id] = (lane[x.id] ?? 0, ends.count) }
+            cluster = []
+        }
+        for x in visible {
+            if x.start >= end, !cluster.isEmpty { flush() }
+            cluster.append(x)
+            end = max(end, x.start + max(x.duration, 30))
+        }
+        if !cluster.isEmpty { flush() }
+        return out
+    }
+
+    @ViewBuilder
+    private func entry(_ e: SchedEntry, index i: Int, lanes: [String: (lane: Int, of: Int)], width w: CGFloat) -> some View {
+        let ln = lanes[e.id] ?? (0, 1)
+        let full = w - textX - right - 6
+        let (x, width): (CGFloat, CGFloat) = {
+            if ln.of < 2 { return (textX, full) }
+            if compact { return (textX + CGFloat(ln.lane) * 22, full - CGFloat(ln.lane) * 22) }
+            return (textX + full * CGFloat(ln.lane) / CGFloat(ln.of), full / CGFloat(ln.of) - 8)
+        }()
+        let isNow = now.map { e.start <= $0 && e.end > $0 } ?? false
+        let nextIndex = now.flatMap { n in visible.firstIndex { $0.start > n } }
+        let isNext = nextIndex == i
+        let long = e.duration >= 45
+        let room = i + 1 < visible.count ? y(visible[i + 1].start) - y(e.start) : 99
+        let inline = margin == 0 ? notesFor(e) : []
+        let fin = isFinished(e)
+
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: ln.of > 1 ? 6 : 9) {
+                Text(Labels.time(minute: e.start, withPeriod: false))
+                    .font(Font.custom("Inter", size: 11, relativeTo: .caption).weight(.semibold)).monospacedDigit()
+                    .foregroundStyle(fin ? MiraTheme.faint : MiraTheme.sub)
+                    .frame(width: 32, alignment: .leading)
+                glyph(e)
+                Button { open(e) } label: {
+                    Text(e.title).font(MiraTheme.Fonts.serif(compact ? 15 : 15.5))
+                        .foregroundStyle(e.done ? MiraTheme.sub : MiraTheme.ink)
+                        .strikethrough(e.done, color: MiraTheme.ink.opacity(0.55))
+                        .lineLimit(1)
+                }
+                .buttonStyle(.plain)
+                if !long, room < 38, inline.isEmpty { pencilNotes(e, isNow: isNow, isNext: isNext) }
+                if let first = inline.first {
+                    Text(first).font(MiraTheme.Fonts.hand(17)).foregroundStyle(MiraTheme.accentInk).lineLimit(2)
+                } else if let sub = e.sub, !compact, ln.of < 2 {
+                    Text(sub).font(MiraTheme.Fonts.serifItalic(13)).foregroundStyle(MiraTheme.faint).lineLimit(1)
+                }
+            }
+            .frame(minHeight: 22)
+            .padding(.horizontal, isNow ? 4 : 0)
+            .background {
+                if isNow {
+                    RoundedRectangle(cornerRadius: 7).fill(MiraTheme.cardWarm).padding(-4)
+                        .shadow(color: Color(red: 90 / 255, green: 60 / 255, blue: 20 / 255).opacity(0.35), radius: 6, y: 4)
+                }
+            }
+            .fixedSize(horizontal: isNow, vertical: false)
+            if long || room >= 38 {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    if long, !compact, ln.of < 2 {
+                        Text("\(Labels.time(minute: e.start, withPeriod: false))–\(Labels.time(minute: e.end, withPeriod: false))")
+                            .font(Font.custom("Inter", size: 11, relativeTo: .caption).weight(.medium)).tracking(0.2)
+                            .foregroundStyle(MiraTheme.faint)
+                    }
+                    pencilNotes(e, isNow: isNow, isNext: isNext)
+                }
+                .padding(.leading, 41)
+                .frame(minHeight: 18)
+            }
+        }
+        .padding(.top, 3)
+        .frame(width: max(40, width), alignment: .leading)
+        .offset(x: x, y: y(e.start))
+        .accessibilityElement(children: .contain)
+    }
+
+    @ViewBuilder
+    private func pencilNotes(_ e: SchedEntry, isNow: Bool, isNext: Bool) -> some View {
+        if let moved = e.movedTo {
+            Text("→ \(moved)").font(MiraTheme.Fonts.hand(18)).foregroundStyle(MiraTheme.accentInk)
+        }
+        if isNow, let now {
+            let left = e.end - now
+            Text(left < 60 ? "\(left) min left" : "\(Labels.duration(minutes: left)) left")
+                .font(MiraTheme.Fonts.hand(18)).foregroundStyle(MiraTheme.accent)
+                .padding(.horizontal, 6).padding(.top, 1).padding(.bottom, 2)
+                .background(MiraTheme.cardWarm, in: RoundedRectangle(cornerRadius: 4))
+                .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(MiraTheme.accent.opacity(0.18)))
+                .rotationEffect(.degrees(-1.2))
+                .fixedSize()
+        }
+        if isNext, let now {
+            Text("in \(Labels.duration(minutes: e.start - now))").font(MiraTheme.Fonts.hand(18)).foregroundStyle(Color(miraHex: "#9C8A72"))
+                .fixedSize()
+        }
+    }
+
+    @ViewBuilder
+    private func glyph(_ e: SchedEntry) -> some View {
+        switch e.glyph {
+        case .task:
+            Button { toggle(e) } label: {
+                TaskBox(done: e.done).frame(width: 17, height: 17).contentShape(Rectangle())
+            }
+            .buttonStyle(PressScale())
+            .accessibilityLabel(e.done ? "Mark \(e.title) not done" : "Mark \(e.title) done")
+            .sensoryFeedback(.impact(weight: .light), trigger: e.done)
+        case .loop:
+            Button { toggle(e) } label: {
+                LoopGlyph(done: e.done).frame(width: 17, height: 17).contentShape(Rectangle())
+            }
+            .buttonStyle(PressScale())
+            .accessibilityLabel(e.done ? "Undo \(e.title)" : "Log \(e.title)")
+            .sensoryFeedback(.impact(weight: .light), trigger: e.done)
+        case .routine:
+            KindGlyph(.routine, size: 10).foregroundStyle(MiraTheme.ink).frame(width: 10)
+        case .event:
+            KindGlyph(.event, size: 10).foregroundStyle(MiraTheme.ink).frame(width: 10)
+        }
+    }
+
+    // MARK: Margin and now
+
+    private func notesFor(_ e: SchedEntry) -> [String] {
+        notes.filter { n in
+            let best = visible.min { abs($0.start - n.minute) + ($0.start > n.minute + 18 ? 30 : 0) < abs($1.start - n.minute) + ($1.start > n.minute + 18 ? 30 : 0) }
+            return best?.id == e.id
+        }.map(\.text)
+    }
+
+    private func marginNotes(width w: CGFloat) -> some View {
+        let fs: CGFloat = compact ? 17 : 18
+        let lh = fs * 1.05, cw = fs * 0.42, wpx = margin - 16
+        var floor: CGFloat = -1
+        let nowY = now.map { y($0) }
+        let placed: [(String, CGFloat)] = notes.filter { $0.minute >= firstHour * 60 }.map { n in
+            var px = max(y(n.minute), floor)
+            let hgt = ceil(CGFloat(n.text.count) * cw / wpx) * lh
+            if let nowY, px < nowY + 14, px + hgt > nowY - 12 { px = nowY + 14 }
+            floor = px + hgt + 8
+            return (n.text, px)
+        }
+        return ForEach(Array(placed.enumerated()), id: \.offset) { i, p in
+            PencilNote(p.0, size: fs, arrow: true)
+                .frame(width: wpx + 17, alignment: .leading)
+                .writeIn(delay: 1.2 + Double(i) * 0.35, duration: 1.1)
+                .offset(x: w - wpx - 17, y: p.1 - 4)
+        }
+    }
+
+    @ViewBuilder
+    private func nowMarker(_ now: Int, width w: CGFloat) -> some View {
+        let ny = y(now)
+        let lineEnd = margin > 0 ? w - margin : w
+        NowLine().stroke(MiraTheme.accent, style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
+            .frame(width: max(0, lineEnd - gutter), height: 6)
+            .offset(x: gutter, y: ny - 3)
+        GlowBead().offset(x: gutter + 7 - 5.5, y: ny - 5.5)
+        NowTag(minute: now, inside: margin == 0)
+            .fixedSize()
+            .alignmentGuide(.leading) { d in margin == 0 ? d.width - w + 4 : -(w - margin - 1) }
+            .offset(y: ny - 9)
+    }
+}
+
+// MARK: - Pieces
+
+private struct Line: Shape {
+    func path(in r: CGRect) -> Path { Path { p in p.move(to: CGPoint(x: 0, y: r.midY)); p.addLine(to: CGPoint(x: r.maxX, y: r.midY)) } }
+}
+
+/// The hand-drawn now line: a faint wobble, not a ruler line.
+private struct NowLine: Shape {
+    func path(in r: CGRect) -> Path {
+        let sx = r.width / 1000
+        var p = Path()
+        p.move(to: CGPoint(x: 0, y: 3))
+        p.addCurve(to: CGPoint(x: 600 * sx, y: 2.6), control1: CGPoint(x: 200 * sx, y: 2), control2: CGPoint(x: 400 * sx, y: 4))
+        p.addCurve(to: CGPoint(x: 1000 * sx, y: 3), control1: CGPoint(x: 800 * sx, y: 1.2), control2: CGPoint(x: 900 * sx, y: 3.4))
+        return p
+    }
+}
+
+private struct GlowBead: View {
+    @State private var on = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    var body: some View {
+        Circle().fill(MiraTheme.accent).frame(width: 11, height: 11)
+            .background(Circle().fill(MiraTheme.accent.opacity(on ? 0.08 : 0.18)).padding(on ? -7 : -3))
+            .shadow(color: MiraTheme.accent.opacity(on ? 0.35 : 0.25), radius: on ? 9 : 5)
+            .onAppear {
+                guard !reduceMotion, !MiraTheme.Motion.still else { return }
+                withAnimation(.easeInOut(duration: 1.3).repeatForever(autoreverses: true)) { on = true }
+            }
+            .accessibilityHidden(true)
+    }
+}
+
+private struct NowTag: View {
+    let minute: Int
+    let inside: Bool
+    var body: some View {
+        HStack(spacing: 4) {
+            ZStack {
+                Circle().stroke(.white.opacity(0.45), lineWidth: 1.4)
+                Capsule().fill(.white).frame(width: 1.4, height: 4).offset(y: -2)
+            }
+            .frame(width: 10, height: 10)
+            Text("now \(Labels.time(minute: minute, withPeriod: false))")
+                .font(Font.custom("Inter", size: 11, relativeTo: .caption).weight(.bold)).monospacedDigit()
+        }
+        .foregroundStyle(.white)
+        .padding(.leading, 6).padding(.trailing, 8).padding(.vertical, 2)
+        .background(MiraTheme.accent, in: UnevenRoundedRectangle(topLeadingRadius: inside ? 10 : 0, bottomLeadingRadius: inside ? 10 : 0,
+                                                                bottomTrailingRadius: 10, topTrailingRadius: 10))
+        .shadow(color: Color(red: 160 / 255, green: 100 / 255, blue: 20 / 255).opacity(0.5), radius: 7, y: 6)
+        .accessibilityLabel("Now, \(Labels.time(minute: minute))")
+    }
+}
+
+/// The gutter bracket: fills with ink as time passes and closes when the entry is over.
+private struct Bracket: View {
+    let fill: Double
+    let finished: Bool
+    var body: some View {
+        GeometryReader { g in
+            let h = g.size.height
+            ZStack(alignment: .topLeading) {
+                Rectangle().fill(Color(miraHex: "#CFC7BB")).frame(width: 1.2, height: max(0, h - 6)).offset(x: 3, y: 3)
+                Rectangle().fill(finished ? MiraTheme.pencil : MiraTheme.ink).frame(width: 1.6, height: max(0, (h - 6) * fill)).offset(x: 3, y: 3)
+                Rectangle().fill(finished ? MiraTheme.pencil : MiraTheme.ink).frame(width: 8, height: 1.2).offset(y: 2)
+                Rectangle().fill(MiraTheme.pencil).frame(width: 8, height: 1.2).offset(y: h - 3).opacity(finished ? 1 : 0)
+            }
+            .animation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 1), value: fill)
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// The task box on the schedule; its tick draws itself.
+private struct TaskBox: View {
+    let done: Bool
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 2.6 * 15 / 14).stroke(MiraTheme.ink, lineWidth: 1.4).padding(1.5 * 15 / 14)
+            SVGPath("M3.6 7.4l2.4 2.4L11.6 3", viewBox: CGRect(x: 0, y: 0, width: 14, height: 14))
+                .trim(from: 0, to: done ? 1 : 0)
+                .stroke(MiraTheme.ink, style: StrokeStyle(lineWidth: 2.1, lineCap: .round, lineJoin: .round))
+                .animation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.5), value: done)
+        }
+        .frame(width: 15, height: 15)
+    }
+}
+
+/// A repeating session (a walk, lunch): the loop fills in when it's logged.
+private struct LoopGlyph: View {
+    let done: Bool
+    var body: some View {
+        ZStack {
+            Circle().trim(from: 0, to: done ? 1 : 0).stroke(MiraTheme.ink, lineWidth: 6.8 * 17 / 16)
+                .rotationEffect(.degrees(-90)).frame(width: 6.8 * 17 / 16, height: 6.8 * 17 / 16)
+                .animation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.8), value: done)
+            SVGPath("M13 8a5 5 0 1 1-1.5-3.6M13 2.2v3h-3", viewBox: CGRect(x: 0, y: 0, width: 16, height: 16))
+                .stroke(MiraTheme.ink, style: StrokeStyle(lineWidth: 1.4, lineCap: .round, lineJoin: .round))
+        }
+        .frame(width: 17, height: 17)
+    }
+}

@@ -107,7 +107,7 @@ public struct CalendarView: View {
                 arrow("chevron.left", label: "Previous") { step(-1, from: day) }
                 arrow("chevron.right", label: "Next") { step(1, from: day) }
             }
-            SectionTabs(selection: $period, tabs: [(.day, "Day"), (.week, "Week"), (.month, "Month"), (.year, "Year")])
+            SectionTabs([(.day, "Day"), (.week, "Week"), (.month, "Month"), (.year, "Year")], selection: $period)
         }
         .miraEntrance()
     }

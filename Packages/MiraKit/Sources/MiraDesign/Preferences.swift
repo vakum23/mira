@@ -28,6 +28,10 @@ public struct Preferences: Codable, Equatable, Sendable {
     public var name: String?
     /// The Apple ID user identifier from Sign in with Apple. Optional so older preferences decode.
     public var appleUserID: String?
+    /// Working hours, as minutes after midnight, drawn as WORK · 9 TO 5 on the schedule.
+    /// Nil until set in Settings, so nothing is drawn. Optional so older preferences decode.
+    public var workStart: Int?
+    public var workEnd: Int?
 
     public init() {}
 

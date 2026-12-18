@@ -41,6 +41,10 @@ struct MiraApp: App {
             session.preferences.finishedOnboarding = !UserDefaults.standard.bool(forKey: "MiraShowWelcome")
             // The prototype's sample person.
             if session.preferences.name == nil { session.preferences.name = "Vera" }
+            if session.preferences.workStart == nil {
+                session.preferences.workStart = 9 * 60
+                session.preferences.workEnd = 17 * 60
+            }
             return
         }
         #endif
@@ -58,7 +62,7 @@ struct MiraApp: App {
         scheduler.onAction = { action, subject, kind, _ in
             if let undo = nudges.handle(action, subjectID: subject, kind: kind) { session.show(undo) }
         }
-        return Connections(calendar: EventKitCalendarSource(), health: HealthKitSource(), nudges: nudges)
+        return Connections(calendar: EventKitCalendarSource(), health: HealthKitSource(), nudges: nudges, sky: WeatherSkySource())
     }
 
     /// The real store, shared with widgets and intents, synced through iCloud when the build turns sync on.

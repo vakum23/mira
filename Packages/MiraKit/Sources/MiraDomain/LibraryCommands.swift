@@ -27,6 +27,16 @@ extension Queries {
             predicate: #Predicate { $0.deletedAt == nil }, sortBy: [SortDescriptor(\.sortOrder)]))) ?? []
     }
 
+    /// One collection item, as a tracker or a link names it.
+    public func collectionItem(id: UUID) -> CollectionItem? {
+        (try? context.fetch(FetchDescriptor<CollectionItem>(predicate: #Predicate { $0.id == id && $0.deletedAt == nil })))?.first
+    }
+
+    /// A tracker's running total over every day up to and including `day` (pages read, episodes watched).
+    public func runningTotal(of tracker: Tracker, through day: LocalDay) -> Double {
+        (tracker.logs ?? []).filter { $0.deletedAt == nil && $0.dayISO <= day.iso }.reduce(0) { $0 + $1.value }
+    }
+
     /// A collection's items, optionally with one status, newest first.
     public func items(in collection: LibraryCollection, status: String? = nil) -> [CollectionItem] {
         (collection.items ?? [])
@@ -36,6 +46,37 @@ extension Queries {
 }
 
 extension Commands {
+    /// Puts a tracker on Today, after the others.
+    public func addTracker(_ kind: TrackerKind, name: String? = nil) -> (Tracker, Undo) {
+        let defaults: [TrackerKind: (String, TrackerStyle, String?, Double?, Bool)] = [
+            .mood: ("mood", .faces, nil, nil, false), .water: ("water", .count, "glasses", 8, false),
+            .steps: ("steps", .number, "steps", 10_000, true), .sleep: ("sleep", .number, "hours", 8, true),
+            .mindful: ("mindful", .number, "minutes", 10, true), .reading: ("reading", .number, "pages", 300, false),
+            .watching: ("watching", .count, "episodes", 8, false), .countdown: ("countdown", .count, nil, nil, false),
+            .custom: ("tracker", .count, nil, nil, false),
+        ]
+        let d = defaults[kind] ?? ("tracker", .count, nil, nil, false)
+        let t = Tracker(kind: kind, name: name ?? d.0, style: d.1, unit: d.2, goal: d.3)
+        t.readsHealth = d.4
+        t.sortOrder = (Queries(context).trackers().map(\.sortOrder).max() ?? 0) + 1
+        context.insert(t)
+        commitLibrary()
+        return (t, Undo("Added \(t.name)") { [self] in
+            t.deletedAt = Date()
+            self.commitLibrary()
+        })
+    }
+
+    /// Takes a tracker off Today. Its history stays, so Undo brings it back whole.
+    public func remove(_ tracker: Tracker) -> Undo {
+        tracker.deletedAt = Date()
+        commitLibrary()
+        return Undo("Removed \(tracker.name)") { [self] in
+            tracker.deletedAt = nil
+            self.commitLibrary()
+        }
+    }
+
     private func commitLibrary() { try? context.save() }
 
     // MARK: Notes

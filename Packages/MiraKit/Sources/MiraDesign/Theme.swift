@@ -82,6 +82,8 @@ public enum MiraTheme {
         /// Upright serif at any size, for entry titles and numbers.
         public static func serif(_ size: CGFloat) -> Font { Font.custom("Fraunces", size: size, relativeTo: .body) }
         /// Small caps over a page or card: "THURSDAY · DECEMBER 17". Use with tracking(1.5).
+        /// Inter at any size, for the small numbers and labels the prototype sizes by hand.
+        public static func inter(_ size: CGFloat) -> Font { Font.custom("Inter", size: size, relativeTo: .footnote) }
         public static let kicker = Font.custom("Inter", size: 11, relativeTo: .caption).weight(.semibold)
         /// Quiet card meta: "1 of 5 done".
         public static let meta = Font.custom("Inter", size: 12.5, relativeTo: .footnote)

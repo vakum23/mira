@@ -57,6 +57,7 @@ targets:
           - app.mira.nudges
         NSCalendarsFullAccessUsageDescription: Mira shows your calendar events beside your plans, and can add events you plan in Mira.
         NSHealthShareUsageDescription: Mira reads your steps, sleep and mindful minutes for your trackers and habits.
+        NSLocationWhenInUseUsageDescription: Mira uses your rough location for the weather and today's sunset on Today.
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: true
         UISupportedInterfaceOrientations:
@@ -138,6 +139,7 @@ targets:
         MiraCloudKitContainer: $(MIRA_CLOUDKIT_CONTAINER)
         MiraAppGroup: $(MIRA_APP_GROUP)
         NSCalendarsFullAccessUsageDescription: Mira shows your calendar events beside your plans, and can add events you plan in Mira.
+        NSLocationUsageDescription: Mira uses your rough location for the weather and today's sunset on Today.
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(MIRA_BUNDLE_ID)

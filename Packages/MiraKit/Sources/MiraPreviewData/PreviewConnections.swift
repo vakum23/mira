@@ -22,6 +22,8 @@ extension PreviewWorld {
                           calendarID: home.id, calendarTitle: home.title, colorHex: home.colorHex, extraDays: 4),
         ]
         return Connections.fixed(events: events, calendars: [home, work, birthdays],
-                                 health: [.steps: 9_840, .sleepMinutes: 7 * 60 + 25, .mindfulMinutes: 12])
+                                 health: [.steps: 9_240, .sleepMinutes: 7 * 60 + 12, .mindfulMinutes: 12],
+                                 sky: SkyReading(temperature: 57, summary: "Clear and bright", symbol: .sun,
+                                                 sunrise: 7 * 60 + 19, sunset: 16 * 60 + 53))
     }
 }
