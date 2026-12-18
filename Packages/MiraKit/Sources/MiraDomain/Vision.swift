@@ -6,6 +6,23 @@ import MiraModel
 extension Commands {
     private func commitVision() { try? context.save() }
 
+    // MARK: Subtasks
+
+    /// Ticks or unticks one subtask of a task.
+    public func toggleSubtask(_ id: UUID, of entry: Entry) -> Undo {
+        let before = entry.subtasks
+        var subs = before
+        guard let i = subs.firstIndex(where: { $0.id == id }) else { return Undo("") {} }
+        subs[i].isDone.toggle()
+        entry.subtasks = subs
+        entry.updatedAt = Date()
+        commitVision()
+        return Undo(subs[i].isDone ? "Done" : "Not done") { [self] in
+            entry.subtasks = before
+            commitVision()
+        }
+    }
+
     // MARK: Routines
 
     /// A new routine with its steps; blank steps are dropped. An empty name is refused.

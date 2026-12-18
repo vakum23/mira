@@ -18,6 +18,29 @@ struct PlanningTests {
     var queries: Queries { Queries(context) }
     let today = PreviewWorld.today
 
+    @Test func subtaskTickAndUndo() throws {
+        var d = EntryDraft(title: "visit venues")
+        d.subtasks = [Subtask(title: "the loft"), Subtask(title: "garden room")]
+        let (e, _) = try commands.add(d)
+        let id = e.subtasks[1].id
+        let undo = commands.toggleSubtask(id, of: e)
+        #expect(e.subtasks.map(\.isDone) == [false, true])
+        try undo.revert()
+        #expect(e.subtasks.allSatisfy { !$0.isDone })
+    }
+
+    @Test func monthsMetCountsDueDaysSinceStart() throws {
+        let (h, _) = try commands.addHabit(title: "stretch", rhythm: .daily)
+        h.startedOn = today.adding(days: -3)
+        _ = commands.log(h, on: today.adding(days: -1))
+        _ = commands.log(h, on: today.adding(days: -2))
+        let months = queries.monthsMet(of: h, today: today)
+        #expect(months.first?.met == 2)
+        #expect(months.first?.days == min(4, today.day))
+        #expect(months.first?.isCurrent == true)
+        #expect(months.count <= 2)
+    }
+
     @Test func routinesAddEditKeepTicksAndUndo() throws {
         let (r, undoAdd) = try commands.addRoutine(title: "  evening wind-down ", timeMinute: 21 * 60, steps: ["tea", " ", "stretch"])
         #expect(r.title == "evening wind-down")

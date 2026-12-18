@@ -69,3 +69,5 @@ Glance pane (the day beside the page while writing, landscape) is in the hand-of
 - [x] F2 Vision projects: Focus | Areas, status filter with counts, Find a project, round +, In focus cards (% ring, area, deadline pace, why, tickable next), Everything else by area with chips, bars and finished dates.
 - [x] F4 Vision habits: "1 of N today", Today | Week | Month, Add a tracker, New habit, habit cards with rings, streaks and log pills (Log it, Log one, +10 pages, done at … · Undo, rest days); Routines with step ticks, Run it, Edit (new routine editor and commands).
 - [x] F7 Vision anytime: "12 to do", Mira's order | Newest | By project, Add, serif rows with project and Mira's pencil hint, This week card.
+- [x] F3 Project page: area kicker, italic title, status / deadline / In focus / Edit pills, % ring, Why and Done means, milestones on a timeline (current one glows), tasks with subtasks to tick, ON TODAY, add a task, next step card, notes filed to the project with a write box, Linked.
+- [x] F5 Habit page: rhythm kicker, streak, Edit · Pause · Archive, Today ring with Log it, This week pips, the month as a line, History by month (new monthsMet query).

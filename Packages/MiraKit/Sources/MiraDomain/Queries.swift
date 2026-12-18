@@ -193,6 +193,22 @@ public struct Queries {
         return includeArchived ? all : all.filter { $0.archivedAt == nil }
     }
 
+    /// Days a habit was met, month by month, newest first: this month counts up to today.
+    /// `days` counts only the days it was due (all days for a daily or weekly-count habit).
+    public func monthsMet(of habit: Habit, today: LocalDay, count: Int = 4) -> [HabitMonth] {
+        let values = habit.valuesByDay
+        let goal = habit.rhythm.dailyGoal
+        let start = habit.startedOn ?? values.keys.min() ?? today
+        return (0..<count).compactMap { i -> HabitMonth? in
+            guard let first = today.firstOfMonth.adding(months: -i) else { return nil }
+            let len = i == 0 ? today.day : LocalDay.daysIn(month: first.month, year: first.year)
+            guard i == 0 || first.adding(days: len - 1) >= start else { return nil }
+            let days = (0..<len).map { first.adding(days: $0) }.filter { $0 >= start && habit.rhythm.isScheduled(on: $0) }
+            let met = days.filter { (values[$0] ?? 0) >= goal }
+            return HabitMonth(first: first, met: met.count, days: days.count, metDays: Set(met.map(\.day)), isCurrent: i == 0)
+        }
+    }
+
     public func stats(for habit: Habit, today: LocalDay, weekStart: Weekday = .monday) -> HabitStats {
         HabitStats.compute(rhythm: habit.rhythm, logs: habit.valuesByDay, today: today,
                            weekStart: weekStart, startedOn: habit.startedOn)
@@ -207,4 +223,13 @@ public struct Deadline: Identifiable {
     public let milestone: Milestone?
 
     public var id: String { "\(project.id)-\(milestone?.id.uuidString ?? "p")" }
+}
+
+public struct HabitMonth: Identifiable {
+    public let first: LocalDay
+    public let met: Int
+    public let days: Int
+    public let metDays: Set<Int>
+    public let isCurrent: Bool
+    public var id: Int { first.monthsSinceEpoch }
 }
