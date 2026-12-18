@@ -65,8 +65,8 @@ public struct InboxView: View {
                     }
                 }
             }
-            .frame(maxWidth: 720)
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: 720, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, sizeClass == .compact ? 16 : 28)
             .padding(.vertical, 20)
         }
