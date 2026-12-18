@@ -194,3 +194,63 @@ extension Queries {
 extension Page {
     public var day: LocalDay? { LocalDay(iso: dayISO) }
 }
+
+extension Commands {
+    /// The notebook page for `day`, made on first use.
+    public func page(for day: LocalDay) -> Page {
+        if let p = Queries(context).page(on: day) { return p }
+        let p = Page(day: day)
+        context.insert(p)
+        try? context.save()
+        return p
+    }
+
+    /// Saves ink as the user writes. Ink has its own undo in the canvas, so no toast.
+    public func setDrawing(_ data: Data, on page: Page) {
+        guard page.drawing != data else { return }
+        page.drawing = data
+        page.updatedAt = Date()
+        try? context.save()
+    }
+
+    /// Adds a typed line to the page, for iPhone, Mac and anyone without a Pencil.
+    public func appendLine(_ text: String, to page: Page) -> Undo {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let before = page.typedText
+        page.typedText = [before, t].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: "\n")
+        page.updatedAt = Date()
+        try? context.save()
+        return Undo("Line added") { [weak self] in
+            page.typedText = before
+            try? self?.context.save()
+        }
+    }
+
+    /// Moves a page to Trash. Its items stay unless `deleteItems` is true.
+    public func delete(_ page: Page, deleteItems: Bool) -> Undo {
+        let now = Date()
+        page.deletedAt = now
+        let items = deleteItems ? (page.lines ?? []).compactMap(\.entry).filter { $0.deletedAt == nil } : []
+        for e in items { e.deletedAt = now }
+        try? context.save()
+        return Undo("Page deleted") { [weak self] in
+            page.deletedAt = nil
+            for e in items { e.deletedAt = nil }
+            try? self?.context.save()
+        }
+    }
+}
+
+extension Page {
+    /// True when the page changed after its last parse, which lights the amber dot on Parse.
+    public var hasUnparsedChanges: Bool {
+        guard drawing != nil || !(typedText ?? "").isEmpty else { return false }
+        guard let parsedAt else { return true }
+        return updatedAt > parsedAt
+    }
+
+    /// Typed lines, in order.
+    public var typedLines: [String] {
+        (typedText ?? "").split(separator: "\n").map(String.init).filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+    }
+}

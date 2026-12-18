@@ -2,6 +2,7 @@ import Foundation
 import SwiftData
 import MiraCore
 import MiraModel
+import MiraParse
 
 /// The one write path. Every change the user makes goes through a command here,
 /// and every command returns an `Undo` for the toast.
@@ -183,13 +184,47 @@ public final class Commands {
 
     /// Files an Inbox entry as it stands.
     public func file(_ entry: Entry) -> Undo {
+        let suggestion = entry.suggestion
         entry.state = .filed
         entry.suggestion = nil
         save()
         return Undo("Filed") { [weak self] in
             entry.state = .inbox
+            entry.suggestion = suggestion
             self?.save()
         }
+    }
+
+    /// Replaces an Inbox line's words (an illegible line typed out, say), reads them again
+    /// with the rules, and files the result. One Undo puts the line back as it was.
+    public func retype(_ entry: Entry, as text: String) throws -> Undo {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { throw DomainError.emptyTitle }
+        let queries = Queries(context)
+        let people = (try? context.fetch(FetchDescriptor<Person>(predicate: #Predicate { $0.deletedAt == nil }))) ?? []
+        let pageDay = entry.sourceLine?.page?.day ?? today()
+        let p = RuleParser.parse(trimmed, context: ParseContext(
+            pageDay: pageDay, people: people.map(\.name),
+            projects: queries.projects().map(\.title), habits: queries.habits().map(\.title)))
+        var d = EntryDraft(entry)
+        switch p.kind {
+        case .event: d.kind = .event
+        case .note: d.kind = .note
+        default: d.kind = .task
+        }
+        d.title = p.title.isEmpty ? trimmed : p.title
+        d.body = p.detail ?? d.body
+        d.day = p.day
+        d.startMinute = p.startMinute
+        d.durationMinutes = p.durationMinutes ?? (p.startMinute == nil ? nil : 60)
+        d.isAnytime = p.isAnytime && d.kind != .note
+        d.repeatRule = p.repeatRule
+        d.topic = p.topic
+        if let name = p.project { d.project = queries.projects().first { $0.title == name } }
+        d.people = people.filter { p.people.contains($0.name) }
+        let edit = try save(entry, draft: d)
+        let filed = file(entry)
+        return Undo.combined("Filed", [edit, filed])
     }
 
     /// Files every Inbox entry at once, with one Undo.

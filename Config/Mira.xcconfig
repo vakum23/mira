@@ -5,4 +5,10 @@
 MIRA_BUNDLE_ID = app.mira.Mira
 DEVELOPMENT_TEAM =
 
+// iCloud sync and the App Group are off until Local.xcconfig turns them on, because both
+// need your team. With them off the app keeps everything on this device.
+MIRA_CLOUDKIT_CONTAINER =
+MIRA_APP_GROUP =
+MIRA_ENTITLEMENTS =
+
 #include? "Local.xcconfig"

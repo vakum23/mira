@@ -84,5 +84,29 @@ struct FilingTests {
         #expect(mood.latest(on: today)?.label == "hopeful")
         #expect((page.lines ?? []).contains { $0.mark == "habit · day 17" })
     }
+
+    @Test func typingOutAnIllegibleLineFilesItAndUndoPutsItBack() throws {
+        let (_, summary, _) = file(["~~ scrawl ~~"], legibility: 0.1)
+        #expect(summary.inInbox == 1)
+        let entry = try #require(Queries(context).inbox().first { $0.suggestion == "illegible" })
+        let commands = PreviewWorld.commands(context)
+        let undo = try commands.retype(entry, as: "call the vet friday at 10am")
+        #expect(entry.state == .filed)
+        #expect(entry.title.lowercased().contains("vet"))
+        #expect(entry.day == today.adding(days: 1))
+        #expect(entry.startMinute == 600)
+        try undo.revert()
+        #expect(entry.state == .inbox)
+        #expect(entry.suggestion == "illegible")
+        #expect(entry.day == nil)
+    }
+
+    @Test func typingNothingIsRefused() throws {
+        _ = file(["~~ scrawl ~~"], legibility: 0.1)
+        let entry = try #require(Queries(context).inbox().first { $0.suggestion == "illegible" })
+        #expect(throws: DomainError.emptyTitle) {
+            try PreviewWorld.commands(context).retype(entry, as: "   ")
+        }
+    }
 }
 #endif

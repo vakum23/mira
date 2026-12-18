@@ -210,6 +210,8 @@ public final class DayRecord {
     public var closedAt: Date?
     public var closeNote: String = ""
     public var dismissedStart: Bool = false
+    /// Routine steps checked off on this day, by step id.
+    public var doneStepIDs: [String] = []
     public var deletedAt: Date?
 
     public init(day: LocalDay) {

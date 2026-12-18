@@ -3,3 +3,9 @@
 DEVELOPMENT_TEAM = ABCDE12345
 // Bundle IDs must be unique on the App Store. Change this if app.mira.Mira is taken.
 MIRA_BUNDLE_ID = app.mira.Mira
+
+// iCloud sync. Uncomment all three once your team is set. Xcode registers the container
+// and the group the first time it signs (Signing & Capabilities shows them).
+// MIRA_CLOUDKIT_CONTAINER = iCloud.app.mira.Mira
+// MIRA_APP_GROUP = group.app.mira.Mira
+// MIRA_ENTITLEMENTS = App/Mira/MiraSync.entitlements

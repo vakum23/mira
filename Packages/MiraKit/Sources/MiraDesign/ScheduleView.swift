@@ -56,6 +56,8 @@ public struct ScheduleView: View {
     private let fullHour: CGFloat = 58
     private let emptyHour: CGFloat = 20
     private let gutter: CGFloat = 46
+    /// Room on the right for Mira's pencil notes, so they never sit on a block.
+    private var margin: CGFloat { notes.isEmpty ? 0 : 120 }
 
     public init(blocks: [ScheduleBlock], now: Int? = nil, notes: [(minute: Int, text: String)] = [],
                 onToggle: @escaping (ScheduleBlock) -> Void = { _ in },
@@ -123,12 +125,24 @@ public struct ScheduleView: View {
                     .accessibilityLabel("\(b.title), \(Labels.time(minute: b.startMinute)) to \(Labels.time(minute: b.endMinute))")
             }
 
+            // Now, drawn under the blocks so it never crosses a title
+            if let now, hours.contains(now / 60) {
+                HStack(spacing: 0) {
+                    Circle().fill(MiraTheme.accent).frame(width: 7, height: 7)
+                    Rectangle().fill(MiraTheme.accent).frame(height: 1.5)
+                }
+                .padding(.leading, gutter - 4)
+                .offset(y: y(now) - 3.5)
+                .accessibilityLabel("Now, \(Labels.time(minute: now))")
+            }
+
             // Blocks
             ForEach(blocks.filter { !$0.isBand }) { b in
                 BlockRow(block: b, isNow: now.map { b.startMinute <= $0 && $0 < b.endMinute } == true,
                          onToggle: { onToggle(b) })
                     .frame(height: max(26, y(b.endMinute) - y(b.startMinute) - 3), alignment: .top)
                     .padding(.leading, gutter + 4)
+                    .padding(.trailing, margin)
                     .offset(y: y(b.startMinute) + 1)
                     .contentShape(Rectangle())
                     .onTapGesture { onOpen(b) }
@@ -139,21 +153,13 @@ public struct ScheduleView: View {
                 Text(n.text)
                     .font(MiraTheme.Fonts.hand)
                     .foregroundStyle(MiraTheme.accentInk)
+                    .lineLimit(2)
+                    .frame(width: margin - 8, alignment: .leading)
                     .frame(maxWidth: .infinity, alignment: .trailing)
                     .offset(y: y(n.minute) - 4)
                     .allowsHitTesting(false)
             }
 
-            // Now
-            if let now, hours.contains(now / 60) {
-                HStack(spacing: 0) {
-                    Circle().fill(MiraTheme.accent).frame(width: 7, height: 7)
-                    Rectangle().fill(MiraTheme.accent).frame(height: 1.5)
-                }
-                .padding(.leading, gutter - 4)
-                .offset(y: y(now) - 3.5)
-                .accessibilityLabel("Now, \(Labels.time(minute: now))")
-            }
         }
         .frame(height: totalHeight, alignment: .topLeading)
         .frame(maxWidth: .infinity, alignment: .leading)

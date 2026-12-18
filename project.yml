@@ -41,6 +41,10 @@ targets:
       properties:
         CFBundleDisplayName: Mira
         UILaunchScreen: {}
+        MiraCloudKitContainer: $(MIRA_CLOUDKIT_CONTAINER)
+        MiraAppGroup: $(MIRA_APP_GROUP)
+        UIBackgroundModes:
+          - remote-notification
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: true
         UISupportedInterfaceOrientations:
@@ -55,6 +59,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: $(MIRA_BUNDLE_ID)
         TARGETED_DEVICE_FAMILY: "1,2"
         CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_ENTITLEMENTS: $(MIRA_ENTITLEMENTS)
 schemes:
   Mira:
     build:
@@ -64,4 +69,8 @@ schemes:
       gatherCoverageData: true
       targets:
         - package: MiraKit/MiraCoreTests
+        - package: MiraKit/MiraParseTests
         - package: MiraKit/MiraDomainTests
+    run:
+      commandLineArguments:
+        "-MiraPreviewWorld YES": false
