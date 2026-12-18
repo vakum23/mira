@@ -795,6 +795,16 @@ struct NudgeSettingsPage: View {
             .background(MiraTheme.paper2, in: RoundedRectangle(cornerRadius: 14))
             .accessibilityLabel("A nudge looks like this")
         }
+        SettingsCard(title: "Mira noticed") {
+            Text("One line on Today, on days something stands out. Every number in it comes from what you logged.")
+                .font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub)
+            ForEach(Noticing.Kind.allCases, id: \.self) { k in
+                SwitchRow(title: k.label, detail: nil, isOn: Binding(
+                    get: { !settings.noticedOffKinds.contains(k) },
+                    set: { on in if on { settings.noticedOffKinds.remove(k) } else { settings.noticedOffKinds.insert(k) } }))
+            }
+            SwitchRow(title: "Also as a notification", detail: "At 12:30, never in quiet hours", isOn: kind(.noticed))
+        }
         .onChange(of: settings) { _, new in
             if let nudges = connections?.nudges { nudges.settings = new } else { NudgePreferences.save(new) }
         }

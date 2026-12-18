@@ -272,7 +272,11 @@ public enum PreviewWorld {
             return t
         }
         _ = tracker(.mood, "mood", .faces, order: 0, today: 4, label: "calm")
-        _ = tracker(.water, "water", .count, unit: "glasses", goal: 8, order: 1, today: 5)
+        let water = tracker(.water, "water", .count, unit: "glasses", goal: 8, order: 1, today: 5)
+        // A good week of water, so "Mira noticed" has something real to say.
+        for (offset, n) in [(-7, 8.0), (-6, 9.0), (-5, 5.0), (-4, 8.0), (-3, 8.0), (-2, 10.0), (-1, 6.0)] {
+            context.insert(TrackerLog(day: day(offset), value: n, label: nil, tracker: water))
+        }
         _ = tracker(.steps, "steps", .number, unit: "steps", goal: 15_000, order: 2, health: true)
         _ = tracker(.sleep, "sleep", .number, unit: "hours", goal: 8, order: 3, health: true)
         _ = tracker(.mindful, "mindful", .number, unit: "minutes", goal: 20, order: 4, health: true)
@@ -435,7 +439,7 @@ public enum PreviewWorld {
             let place = e.project.map { " in \($0.title)" } ?? ""
             let why = e.project != nil ? "It names \(e.project!.title)"
                 : e.startMinute != nil ? "You wrote a time"
-                : line.text.contains("!!") ? "You wrote it twice as loud" : "It reads like a thing to do"
+                : line.text.contains("!!") ? "You wrote it with “!!”" : "It reads like a thing to do"
             let a = MiraAction(.filed, what: "Filed “\(e.title)” as \(what)\(place)", why: why, targetID: e.id)
             a.at = Date().addingTimeInterval(-Double(4 - i) * 600)
             context.insert(a)

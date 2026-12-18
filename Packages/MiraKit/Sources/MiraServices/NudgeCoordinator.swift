@@ -14,6 +14,14 @@ public enum NudgePreferences {
         return s
     }
 
+    /// The week's first day from the app's preferences, so the notification and Today agree.
+    public static func weekStart(_ defaults: UserDefaults = .standard) -> Weekday {
+        struct Only: Decodable { var weekStart: Weekday? }
+        guard let data = defaults.data(forKey: "mira.preferences"),
+              let p = try? JSONDecoder().decode(Only.self, from: data) else { return .monday }
+        return p.weekStart ?? .monday
+    }
+
     public static func save(_ settings: NudgeSettings, _ defaults: UserDefaults = .standard) {
         defaults.set(try? JSONEncoder().encode(settings), forKey: key)
     }
@@ -41,10 +49,13 @@ public final class NudgeCoordinator {
     /// What would be scheduled now. Also used by Settings to preview the day.
     public func plan(shownToday: Int = 0) -> [PlannedNudge] {
         let today = commands.today()
-        let inputs = Queries(commands.context).nudgeInputs(today: today)
+        let queries = Queries(commands.context)
+        let inputs = queries.nudgeInputs(today: today)
+        let noticed = settings.enabled.contains(.noticed)
+            ? queries.noticed(today: today, weekStart: NudgePreferences.weekStart(), off: settings.noticedOffKinds) : nil
         return NudgePlanner.plan(today: today, minuteNow: minuteNow(), settings: settings,
                                  timed: inputs.timed, projects: inputs.projects, anytime: inputs.anytime,
-                                 alreadyShownToday: shownToday)
+                                 noticed: noticed, alreadyShownToday: shownToday)
     }
 
     public func replan() async {

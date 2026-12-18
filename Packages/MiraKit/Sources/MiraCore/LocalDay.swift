@@ -156,6 +156,11 @@ public enum Weekday: Int, CaseIterable, Codable, Sendable, Comparable {
         ["M", "T", "W", "T", "F", "S", "S"][rawValue]
     }
 
+    /// "Thursday".
+    public var fullName: String {
+        ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"][rawValue]
+    }
+
     /// Days of the week in display order for a week starting on `start`.
     public static func ordered(from start: Weekday) -> [Weekday] {
         (0..<7).map { Weekday(rawValue: (start.rawValue + $0) % 7)! }

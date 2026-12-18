@@ -1,0 +1,41 @@
+import SwiftUI
+import MiraCore
+import MiraDomain
+import MiraDesign
+import MiraServices
+
+/// "Mira noticed": at most one line a day, from her own numbers. Shows nothing on most days.
+/// The × hides it until tomorrow; Settings › Nudges turns each kind off.
+struct NoticedLine: View {
+    let today: LocalDay
+    @Environment(MiraSession.self) private var session
+    @AppStorage("mira.noticedHidden") private var hiddenOn = ""
+
+    var body: some View {
+        let _ = session.revision
+        if hiddenOn != today.iso,
+           let n = session.queries.noticed(today: today, weekStart: session.weekStart,
+                                           off: NudgePreferences.load().noticedOffKinds) {
+            HStack(alignment: .top, spacing: 10) {
+                Orb(size: 16, breathes: false).padding(.top, 2)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Mira noticed").font(MiraTheme.Fonts.inter(11).weight(.semibold))
+                        .foregroundStyle(MiraTheme.accentInk).textCase(.uppercase).tracking(0.6)
+                    Text(n.text).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 8)
+                Button { withAnimation(MiraTheme.Motion.ease) { hiddenOn = today.iso } } label: {
+                    LineIcon(.close, size: 11).foregroundStyle(MiraTheme.faint).frame(width: 28, height: 28)
+                }
+                .buttonStyle(.plain).accessibilityLabel("Hide until tomorrow")
+            }
+            .padding(.horizontal, 16).padding(.vertical, 12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(MiraTheme.accent2.opacity(0.14), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(MiraTheme.accent2.opacity(0.35)))
+            .accessibilityElement(children: .combine)
+            .transition(.opacity)
+        }
+    }
+}

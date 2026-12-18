@@ -98,6 +98,7 @@ public struct TodayView: View {
                 .frame(maxWidth: 548)
             VStack(spacing: 18) {
                 RitualCard(today: today, minute: minute)
+                NoticedLine(today: today)
                 tasks(today)
                 HabitsCard(today: today)
             }
@@ -118,6 +119,7 @@ public struct TodayView: View {
                 .frame(maxWidth: 540)
             VStack(spacing: 18) {
                 RitualCard(today: today, minute: minute)
+                NoticedLine(today: today)
                 tasks(today)
                 HabitsCard(today: today)
                 FromYourPage(today: today, max: 4)
@@ -132,6 +134,7 @@ public struct TodayView: View {
     private func padP(today: LocalDay, minute: Int) -> some View {
         VStack(spacing: 16) {
             RitualCard(today: today, minute: minute)
+            NoticedLine(today: today)
             schedule(today, minute, hourHeight: 46, margin: 150, fold: eveningFold(minute))
         }
         HStack(alignment: .top, spacing: 16) {
@@ -158,6 +161,7 @@ public struct TodayView: View {
                 if (phase == .morning && record?.startedAt == nil && record?.dismissedStart != true) || phase == .evening {
                     RitualCard(today: today, minute: minute)
                 }
+                NoticedLine(today: today)
                 schedule(today, minute, hourHeight: 52, margin: 0, fold: max(7, minute / 60 - 1), compact: true, gutter: 44)
             case .todo:
                 if phase != .evening, record?.startedAt != nil || record?.dismissedStart == true {

@@ -8,6 +8,8 @@ public enum NudgeKind: String, Codable, Sendable, CaseIterable {
     case pacing
     /// Something has sat in Anytime for a while.
     case resurfacing
+    /// "Mira noticed": the day's one line, as a notification too.
+    case noticed
 }
 
 /// The user's nudge settings.
@@ -25,6 +27,15 @@ public struct NudgeSettings: Codable, Equatable, Sendable {
     public var resurfacingMinute: Int
     /// How long an Anytime item sits untouched before Mira brings it back up.
     public var resurfaceAfterDays: Int
+    /// When "Mira noticed" goes out. Optional so older settings decode; nil is 12:30 PM.
+    public var noticedMinute: Int?
+    /// The kinds of "Mira noticed" she turned off, by raw value. Optional so older settings decode.
+    public var noticedOff: [String]?
+
+    public var noticedOffKinds: Set<Noticing.Kind> {
+        get { Set((noticedOff ?? []).compactMap(Noticing.Kind.init(rawValue:))) }
+        set { noticedOff = newValue.map(\.rawValue).sorted() }
+    }
 
     public init(enabled: Set<NudgeKind> = Set(NudgeKind.allCases), quietStart: Int = 22 * 60, quietEnd: Int = 7 * 60,
                 dailyMaximum: Int = 6, reminderLead: Int = 10, pacingMinute: Int = 9 * 60,
@@ -138,7 +149,7 @@ public enum NudgePlanner {
 
     public static func plan(today: LocalDay, minuteNow: Int, settings: NudgeSettings,
                             timed: [TimedItem], projects: [PacedProject], anytime: [ResurfaceCandidate],
-                            alreadyShownToday: Int = 0) -> [PlannedNudge] {
+                            noticed: Noticing? = nil, alreadyShownToday: Int = 0) -> [PlannedNudge] {
         var out: [PlannedNudge] = []
 
         func isFuture(_ day: LocalDay, _ minute: Int) -> Bool {
@@ -188,8 +199,17 @@ public enum NudgePlanner {
             }
         }
 
-        // The daily maximum: reminders win, then pacing, then resurfacing; earlier wins within a kind.
-        let priority: [NudgeKind: Int] = [.reminder: 0, .pacing: 1, .resurfacing: 2]
+        // Mira noticed: today only (tomorrow's line isn't known yet), never in quiet hours.
+        if settings.enabled.contains(.noticed), let n = noticed {
+            let minute = settings.noticedMinute ?? (12 * 60 + 30)
+            if minute > minuteNow, !settings.isQuiet(minute) {
+                out.append(PlannedNudge(id: "noticed.\(today.iso)", kind: .noticed, day: today, minute: minute,
+                                        title: "Mira noticed", body: n.text, subjectID: n.kind.rawValue, offersActions: false))
+            }
+        }
+
+        // The daily maximum: reminders win, then pacing, then resurfacing, then noticed; earlier wins within a kind.
+        let priority: [NudgeKind: Int] = [.reminder: 0, .pacing: 1, .resurfacing: 2, .noticed: 3]
         out.sort { a, b in
             if a.day != b.day { return a.day < b.day }
             if priority[a.kind]! != priority[b.kind]! { return priority[a.kind]! < priority[b.kind]! }

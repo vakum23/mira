@@ -82,7 +82,7 @@ public final class LocalNudgeScheduler: NSObject, NudgeScheduler, UNUserNotifica
             content.categoryIdentifier = switch n.kind {
             case .reminder: n.offersActions ? Self.taskCategory : Self.plainCategory
             case .resurfacing: Self.resurfaceCategory
-            case .pacing: Self.plainCategory
+            case .pacing, .noticed: Self.plainCategory
             }
             content.userInfo = ["subject": n.subjectID, "kind": n.kind.rawValue, "day": n.day.iso]
             var when = DateComponents()
@@ -136,6 +136,7 @@ extension NudgeKind {
         case .reminder: return "reminder."
         case .pacing: return "pacing."
         case .resurfacing: return "resurface."
+        case .noticed: return "noticed."
         }
     }
 }

@@ -135,3 +135,22 @@ struct LearningTests {
     }
 }
 #endif
+
+#if canImport(SwiftData)
+@MainActor
+@Suite("Mira noticed on the sample day")
+struct NoticedSampleTests {
+    let container = PreviewWorld.makeContainer()
+
+    @Test func theSampleWeekOfWaterIsNoticedFromItsLogs() {
+        let q = Queries(container.mainContext)
+        let input = q.noticingInput(today: PreviewWorld.today)
+        let water = input.goals.first { $0.name == "water" }
+        #expect(water?.lastDays == [8, 9, 5, 8, 8, 10, 6])
+        #expect(!input.goals.contains { $0.name == "reading" })   // a book's pages aren't a daily goal
+        #expect(q.noticed(today: PreviewWorld.today, off: [.streak, .finished, .sleepMood])?.text
+                == "Water: goal met 5 of the last 7 days.")
+        #expect(q.noticed(today: PreviewWorld.today, off: Set(Noticing.Kind.allCases)) == nil)
+    }
+}
+#endif
