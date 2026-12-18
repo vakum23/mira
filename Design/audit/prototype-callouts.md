@@ -29,3 +29,14 @@ wrong, and what Mira could do instead.
 | 17 | Notes (`nt.rename`) | Renaming to an existing topic merges the two silently | Surprising | Say so, or refuse | |
 | 18 | Notes / collections (`nt.pin`, `cl.rate`, `cl.made`) | No Undo or no feedback, unlike every other change | Inconsistent | Mira gives Undo | |
 | 19 | behaviours.md itself | A few rows are misattributed by the script (`ml.add` "Line removed", `nb.addInk` "Nothing new to parse", `cl.untag` shake, `cl.delCol` "Added to") | Misleading checklist | Corrected in the notes under those rows | |
+| 20 | Inbox (`ib.fold`) | The button says "File these" but only folds the list | The label promises filing | Either file them, or call it "Hide these" | |
+| 21 | Settings (`tr.*`, `trash.*`) | Two different Trash screens, with different caps and copy | Two places for one thing | One Trash, in Settings › Data (Mira has one) | |
+| 22 | Settings (`set.hour`, `set.week`, `set.reset`) | Controls that change nothing | Dead in the mock-up | Wire them to real settings or drop them | |
+| 23 | Pickers (`pk.*`) | Custom wheels and steppers | You chose Apple's time wheel on Dec 18 | Keep Apple's wheel (Mira does) | |
+| 24 | Inbox (`ib.typed`) | An empty "Type it" files a demo line | Mock-up shortcut | Do nothing on empty (Mira does) | |
+| 25 | Onboarding (`ob.sign`) | Welcome won't go on without Sign in with Apple | Blocks people who don't want an account | Make sign-in optional (Mira does) | |
+| 26 | Settings (`set.contacts`, `set.signout`) | "Import" / "Log out" in mixed case and words | Doesn't match the rest | "Birthdays from Contacts" / "Sign out" | |
+| 27 | Confirm sheets | The danger button has focus, so Return deletes | Easy to delete by accident | Focus Cancel (Mira does) | |
+| 28 | Edit sheet (`edit.kind`) | Only Task or Event | Habits, notes and projects can't be made here | Offer the same choices as Add | |
+| 29 | Calendar (`cal.del`) | Deleting a repeat from one day deletes the whole series | Surprising and hard to spot | Only that day, with "Delete the whole series" as its own choice (fixed in d3b8c7c as a bug) | |
+| 30 | behaviours.md itself | The script pinned some actions to the wrong screen (`set.week` under Calendar, `ob.sign` under Settings) | Misleading checklist | Noted under those rows | |
