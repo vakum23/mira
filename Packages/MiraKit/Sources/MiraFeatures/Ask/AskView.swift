@@ -188,12 +188,20 @@ enum AskPhraser {
     static func phrase(question: String, facts: [String]) async -> String? {
         #if canImport(FoundationModels)
         guard SystemLanguageModel.default.isAvailable else { return nil }
+        // Lists keep the rules' own words. In testing, the on-device model summed up eight open
+        // items as "nothing left to do", so it only rewords single-fact answers.
+        guard facts.count == 1 else { return nil }
+        // The model writes only the opening sentence. The facts are added back word for word,
+        // so it can never drop a time or invent an item.
         let session = LanguageModelSession(instructions: """
-            You are Mira, a calm planner. Answer the question in one or two short sentences of plain words, \
-            then list the facts as given. Use only these facts. Never add items, times or dates.
+            You are Mira, a calm planner talking to the user. Write one short sentence of plain words \
+            that answers the question, addressing the user as "you". Do not list the items, and never \
+            mention items, times or dates that are not in the facts.
             """)
         let prompt = "Question: \(question)\nFacts:\n" + facts.map { "- \($0)" }.joined(separator: "\n")
-        return try? await session.respond(to: prompt).content
+        guard let lead = try? await session.respond(to: prompt).content
+            .trimmingCharacters(in: .whitespacesAndNewlines), !lead.isEmpty else { return nil }
+        return lead + "\n" + facts.map { "• \($0)" }.joined(separator: "\n")
         #else
         return nil
         #endif
