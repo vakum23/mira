@@ -12,7 +12,7 @@ public enum Place: String, CaseIterable, Identifiable, Sendable {
     case today, calendar, ask, vision, library, inbox, search, settings
     public var id: String { rawValue }
 
-    var word: String {
+    public var word: String {
         switch self {
         case .today: return "Today"
         case .calendar: return "Calendar"
@@ -25,7 +25,17 @@ public enum Place: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    static let bar: [Place] = [.today, .calendar, .ask, .vision, .library]
+    public static let bar: [Place] = [.today, .calendar, .ask, .vision, .library]
+
+    /// Posted with a place's raw value to open it, from menus and intents.
+    public static let openNotification = Notification.Name("mira.openPlace")
+
+    /// Opens a place from outside the view tree, such as the Mac's Go menu.
+    @MainActor public static func open(_ place: Place) {
+        NotificationCenter.default.post(name: openNotification, object: place.rawValue)
+    }
+
+    public var menuTitle: String { self == .ask ? "Ask Mira" : word }
     static let tools: [Place] = [.search, .inbox, .settings]
 }
 
@@ -78,8 +88,12 @@ public struct RootView: View {
         #else
         .sheet(isPresented: $onboarding) { OnboardingView { onboarding = false } }
         #endif
+        .onReceive(NotificationCenter.default.publisher(for: Place.openNotification)) { note in
+            if let raw = note.object as? String, let p = Place(rawValue: raw) { go(p) }
+        }
+        #if !os(macOS)
         .background {
-            // Keyboard: ⌘K search, ⌘1 to ⌘5 the places.
+            // Keyboard: ⌘K search, ⌘1 to ⌘5 the places. On the Mac these live in the Go menu.
             Group {
                 Button("") { go(.search) }.keyboardShortcut("k", modifiers: .command)
                 ForEach(Array(Place.bar.enumerated()), id: \.offset) { i, p in
@@ -89,6 +103,7 @@ public struct RootView: View {
             .opacity(0)
             .accessibilityHidden(true)
         }
+        #endif
     }
 
     private var placeBinding: Binding<Place> {
@@ -109,7 +124,7 @@ public struct RootView: View {
     @ViewBuilder
     private func content(showTools: Bool) -> some View {
         VStack(spacing: 0) {
-            if showTools || Place.tools.contains(place) {
+            if showTools {
                 HStack(spacing: 14) {
                     if Place.tools.contains(place) {
                         Button { go(previous) } label: {

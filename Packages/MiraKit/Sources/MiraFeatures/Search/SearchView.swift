@@ -64,7 +64,11 @@ public struct SearchView: View {
             .padding(.vertical, 20)
         }
         .background(MiraTheme.paper)
-        .onAppear { focused = true }
+        .task {
+            // A beat after the page appears, so focus lands on the Mac too (⌘K).
+            try? await Task.sleep(for: .milliseconds(200))
+            focused = true
+        }
         .sheet(item: $editing) { EditorSheet(target: $0) }
     }
 

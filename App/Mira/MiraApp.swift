@@ -80,6 +80,16 @@ struct MiraApp: App {
         .defaultSize(width: 1280, height: 820)
         .commands {
             CommandGroup(replacing: .newItem) {}
+            CommandMenu("Go") {
+                ForEach(Array(Place.bar.enumerated()), id: \.offset) { i, p in
+                    Button(p.menuTitle) { Place.open(p) }
+                        .keyboardShortcut(KeyEquivalent(Character("\(i + 1)")), modifiers: .command)
+                }
+                Divider()
+                Button("Search") { Place.open(.search) }.keyboardShortcut("k", modifiers: .command)
+                Button("Inbox") { Place.open(.inbox) }.keyboardShortcut("i", modifiers: [.command, .shift])
+                Button("Settings…") { Place.open(.settings) }.keyboardShortcut(",", modifiers: .command)
+            }
         }
         #endif
     }

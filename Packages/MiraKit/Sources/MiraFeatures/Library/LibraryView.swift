@@ -111,6 +111,9 @@ struct NotebookOverview: View {
             }
         }
         .buttonStyle(PressScale())
+        if pages.filter({ $0 != today }).isEmpty {
+            Text("Pages you write show here, by month.").font(MiraTheme.Fonts.hand).foregroundStyle(MiraTheme.pencil)
+        }
         let months = Dictionary(grouping: pages) { $0.monthsSinceEpoch }.sorted { $0.key > $1.key }
         ForEach(months, id: \.key) { _, days in
             Card {
