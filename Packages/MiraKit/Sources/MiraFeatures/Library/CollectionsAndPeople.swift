@@ -23,6 +23,9 @@ struct CoverView: View {
                     .font(MiraTheme.Fonts.caption)
                     .foregroundStyle(MiraTheme.sub)
                     .multilineTextAlignment(.center)
+                    // Shrink long titles rather than split a word across lines.
+                    .lineLimit(3)
+                    .minimumScaleFactor(0.6)
                     .padding(6)
             }
         }
