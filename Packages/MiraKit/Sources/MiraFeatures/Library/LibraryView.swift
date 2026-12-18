@@ -67,7 +67,7 @@ public struct LibraryView: View {
                         PersonPage(person: p, openNote: { detail = .note($0) })
                     default:
                         switch section {
-                        case .notebook: NotebookOverview(open: { detail = .page($0) })
+                        case .notebook: NotebookOverview(open: { detail = .page($0) }, openNotebook: { detail = .page(nil) }, newPage: newPage)
                         case .notes: NotesList(byTopic: notesByTopic, open: { detail = .note($0) })
                         case .collections: CollectionsList(open: { detail = .collection($0) })
                         case .people: PeopleList(open: { detail = .person($0) })
@@ -105,14 +105,7 @@ public struct LibraryView: View {
         let compact = sizeClass == .compact
         switch section {
         case .notebook:
-            HStack(spacing: 10) {
-                Button { newPage() } label: { HStack(spacing: 6) { LineIcon(.plus, size: 13); Text("New page") } }
-                    .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
-                if !compact {
-                    Button { detail = .page(nil) } label: { HStack(spacing: 6) { LineIcon(.pencil, size: 13); Text("Open notebook") } }
-                        .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
-                }
-            }
+            if !compact { NotebookButtons(openNotebook: { detail = .page(nil) }, newPage: newPage) }
         case .notes:
             HStack(spacing: 10) {
                 MiraSegment([.init(true, "By topic"), .init(false, "By date")], selection: $notesByTopic, small: true).fixedSize()
@@ -155,8 +148,24 @@ public struct LibraryView: View {
 // MARK: - Notebook overview
 
 /// "14 pages · 1 not parsed", search your handwriting, then every page as a small thumbnail by month.
+/// New page and Open notebook.
+struct NotebookButtons: View {
+    let openNotebook: () -> Void
+    let newPage: () -> Void
+    var body: some View {
+        HStack(spacing: 10) {
+            Button(action: newPage) { HStack(spacing: 6) { LineIcon(.plus, size: 13); Text("New page") } }
+                .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
+            Button(action: openNotebook) { HStack(spacing: 6) { LineIcon(.pencil, size: 13); Text("Open notebook") } }
+                .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
+        }
+    }
+}
+
 struct NotebookOverview: View {
     let open: (UUID) -> Void
+    var openNotebook: () -> Void = {}
+    var newPage: () -> Void = {}
     @Environment(MiraSession.self) private var session
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var query = ""
@@ -175,6 +184,9 @@ struct NotebookOverview: View {
             }
             .font(MiraTheme.Fonts.inter(13.5))
             .padding(.top, -8)
+            if sizeClass == .compact {
+                HStack { Spacer(); NotebookButtons(openNotebook: openNotebook, newPage: newPage) }
+            }
             HStack(spacing: 10) {
                 LineIcon(.search, size: 16).foregroundStyle(MiraTheme.sub)
                 TextField("Search your handwriting", text: $query)
@@ -200,12 +212,50 @@ struct NotebookOverview: View {
                     }
                     .padding(.top, 6)
                 }
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 18, alignment: .top), count: cols), alignment: .leading, spacing: 22) {
-                    ForEach(group) { p in tile(p) }
+                if sizeClass == .compact {
+                    VStack(spacing: 0) { ForEach(group) { p in phoneRow(p) } }
+                } else {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 18, alignment: .top), count: cols), alignment: .leading, spacing: 22) {
+                        ForEach(group) { p in tile(p) }
+                    }
                 }
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+    }
+
+    private func pageLabel(_ p: Page) -> String {
+        let day = LocalDay(iso: p.dayISO)
+        let date = day.map { "\($0.weekdayName), \(Labels.shortMonthName($0.month)) \($0.day)" } ?? "Page"
+        return [date, p.heading, p.hasUnparsedChanges ? "not parsed" : nil].compactMap { $0 }.joined(separator: ", ")
+    }
+
+    private func phoneRow(_ p: Page) -> some View {
+        let day = LocalDay(iso: p.dayISO)
+        return Button { open(p.id) } label: {
+            HStack(spacing: 14) {
+                PageThumbnail(page: p).frame(width: 46, height: 60)
+                VStack(alignment: .leading, spacing: 2) {
+                    if let day {
+                        Text("\(day.weekdayName.prefix(3)), \(Labels.shortMonthName(day.month)) \(day.day) · \(p.createdAt.formatted(date: .omitted, time: .shortened))")
+                            .font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
+                    }
+                    if let h = p.heading { Text(h).font(MiraTheme.Fonts.hand(19)).foregroundStyle(Color.miraNavy).lineLimit(1) }
+                }
+                Spacer()
+                if p.hasUnparsedChanges {
+                    HStack(spacing: 5) { Circle().fill(MiraTheme.accent).frame(width: 6, height: 6); Text("Parse").font(MiraTheme.Fonts.hand(17)).underline() }
+                        .foregroundStyle(MiraTheme.accentInk)
+                }
+            }
+            .padding(.vertical, 8)
+            .overlay(alignment: .top) { Rectangle().fill(MiraTheme.line).frame(height: 1) }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(pageLabel(p))
+        .accessibilityAddTraits(.isButton)
     }
 
     private func tile(_ p: Page) -> some View {

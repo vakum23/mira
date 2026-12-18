@@ -5,71 +5,68 @@ import MiraModel
 import MiraDomain
 import MiraDesign
 
-/// Inbox: lines Mira wasn't sure about. Each shows Mira's guess as a chip.
-/// Accept files it as guessed, Change opens the editor, and lines Mira couldn't read
-/// get a field to type them out. Every action has an Undo.
+/// Inbox (prototype `/inbox`): lines Mira wasn't sure about, each as its own card: not sure how to
+/// file (with Mira's guess), a possible duplicate (Merge or Keep both), couldn't read this (type
+/// it), couldn't file. Beside them, what Mira filed today and the older unsorted lines.
+/// Every action has an Undo.
 public struct InboxView: View {
     @Environment(MiraSession.self) private var session
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var editing: EditorTarget?
     @State private var moving: Entry?
+    @State private var tab: Tab = .waiting
+    @State private var width: CGFloat = 1000
+
+    enum Tab: Hashable { case waiting, filed, unsorted }
 
     public init() {}
 
     public var body: some View {
         let _ = session.revision
-        let items = session.queries.inbox()
-
+        let all = session.queries.inbox()
+        let weekAgo = session.today.adding(days: -7)
+        let waiting = all.filter { LocalDay($0.createdAt) >= weekAgo }
+        let older = all.filter { LocalDay($0.createdAt) < weekAgo }
+        let wide = width >= 900
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                HStack(alignment: .firstTextBaseline) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Inbox")
-                            .font(MiraTheme.Fonts.display)
-                            .foregroundStyle(MiraTheme.ink)
-                        if !items.isEmpty {
-                            Text(items.count == 1 ? "1 line to sort" : "\(items.count) lines to sort")
-                                .font(MiraTheme.Fonts.callout)
-                                .foregroundStyle(MiraTheme.sub)
-                        }
+            VStack(alignment: .leading, spacing: 16) {
+                HStack(alignment: .bottom) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Inbox").font(MiraTheme.Fonts.serifItalic(34)).foregroundStyle(MiraTheme.ink)
+                        Text(waiting.isEmpty ? "All sorted" : "\(waiting.count) waiting").font(MiraTheme.Fonts.inter(13.5)).foregroundStyle(MiraTheme.sub)
                     }
                     Spacer()
-                    let readable = items.filter { $0.suggestion != "illegible" }
+                    let readable = waiting.filter { $0.suggestion != nil && $0.suggestion != "illegible" }
                     if readable.count > 1 {
-                        Button("File all") {
-                            session.perform { $0.fileAll(readable) }
+                        Button { session.perform { $0.fileAll(readable) } } label: {
+                            HStack(spacing: 6) { LineIcon(.check, size: 12); Text("Accept every guess") }
                         }
-                        .buttonStyle(MiraButtonStyle(kind: .dark))
+                        .buttonStyle(MiraButtonStyle(kind: .soft, small: true))
                     }
                 }
-                .miraEntrance()
-
-                if items.isEmpty {
-                    Text("All sorted.")
-                        .font(MiraTheme.Fonts.hand)
-                        .foregroundStyle(MiraTheme.pencil)
-                        .padding(.top, 24)
-                        .frame(maxWidth: .infinity)
+                if !wide {
+                    SectionTabs([(Tab.waiting, "Waiting · \(waiting.count)"), (.filed, "Filed"), (.unsorted, "Unsorted")], selection: $tab)
+                }
+                if wide {
+                    HStack(alignment: .top, spacing: 18) {
+                        waitingList(waiting).frame(maxWidth: .infinity)
+                        VStack(spacing: 18) { FiledTodayCard(); UnsortedCard(entries: older) }.frame(width: 260)
+                    }
                 } else {
-                    Card {
-                        VStack(spacing: 0) {
-                            ForEach(items) { entry in
-                                InboxRow(entry: entry,
-                                         change: { editing = EditorTarget(mode: .edit(entry, day: entry.day)) },
-                                         move: { moving = entry })
-                                if entry.id != items.last?.id {
-                                    Divider().overlay(MiraTheme.line)
-                                }
-                            }
-                        }
+                    switch tab {
+                    case .waiting: waitingList(waiting)
+                    case .filed: FiledTodayCard()
+                    case .unsorted: UnsortedCard(entries: older)
                     }
                 }
             }
-            .frame(maxWidth: 720, alignment: .leading)
+            .frame(maxWidth: 1180, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, sizeClass == .compact ? 16 : 28)
             .padding(.vertical, 20)
+            .padding(.bottom, 60)
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .background(MiraTheme.paper)
         .sheet(item: $editing) { EditorSheet(target: $0) }
         .sheet(item: $moving) { entry in
@@ -81,62 +78,198 @@ public struct InboxView: View {
             }
         }
     }
+
+    @ViewBuilder
+    private func waitingList(_ items: [Entry]) -> some View {
+        if items.isEmpty {
+            VStack(spacing: 8) {
+                Orb(size: 44)
+                Text("All sorted.").font(MiraTheme.Fonts.hand(22)).foregroundStyle(MiraTheme.pencil)
+            }
+            .frame(maxWidth: .infinity).padding(.vertical, 40)
+        } else {
+            VStack(spacing: 14) {
+                ForEach(Array(items.enumerated()), id: \.element.id) { i, entry in
+                    InboxCard(entry: entry, first: i == 0,
+                              change: { moving = entry },
+                              edit: { editing = EditorTarget(mode: .edit(entry, day: entry.day), direct: true) })
+                        .transition(.asymmetric(insertion: .opacity, removal: .move(edge: .leading).combined(with: .opacity)))
+                }
+            }
+            .animation(MiraTheme.Motion.pop, value: items.map(\.id))
+        }
+    }
 }
 
-/// One Inbox line: what was written, Mira's guess, and the actions.
-struct InboxRow: View {
+/// One line to sort, as a card in the way that fits it.
+struct InboxCard: View {
     let entry: Entry
+    let first: Bool
     let change: () -> Void
-    let move: () -> Void
+    let edit: () -> Void
     @Environment(MiraSession.self) private var session
     @State private var typed = ""
     @State private var failed = false
+    @State private var typing = false
 
-    private var illegible: Bool { entry.suggestion == "illegible" }
+    enum Kind { case notSure, duplicate(Entry), illegible, couldntFile }
+
+    private var kind: Kind {
+        if entry.suggestion == "illegible" { return .illegible }
+        if let twin = duplicate { return .duplicate(twin) }
+        if entry.suggestion == nil || entry.suggestion?.isEmpty == true { return .couldntFile }
+        return .notSure
+    }
+
+    /// An open item this line starts with the same words as, such as "venue shortlist, 3 max".
+    private var duplicate: Entry? {
+        let mine = entry.title.lowercased()
+        let dayItems: [Entry] = session.queries.items(on: session.today).map(\.entry)
+        let open: [Entry] = session.queries.anytime() + dayItems
+        for e in open where e.id != entry.id && e.status == .open && e.title.count > 6 {
+            if mine.hasPrefix(e.title.lowercased()) { return e }
+        }
+        return nil
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(entry.sourceLine?.text ?? entry.title)
-                .font(illegible ? MiraTheme.Fonts.hand : MiraTheme.Fonts.body)
-                .foregroundStyle(illegible ? MiraTheme.pencil : MiraTheme.ink)
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-            if illegible {
-                HStack(spacing: 8) {
-                    TextField("Type it out", text: $typed)
-                        .font(MiraTheme.Fonts.body)
-                        .foregroundStyle(MiraTheme.ink)
-                        .textFieldStyle(.plain)
-                        .padding(.horizontal, 12)
-                        .frame(height: 36)
-                        .background(MiraTheme.paper2, in: RoundedRectangle(cornerRadius: MiraTheme.Metrics.smallRadius))
-                        .overlay {
-                            RoundedRectangle(cornerRadius: MiraTheme.Metrics.smallRadius)
-                                .stroke(failed ? MiraTheme.danger : MiraTheme.line)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Text(label).font(MiraTheme.Fonts.inter(10.5).weight(.bold)).tracking(1.4).foregroundStyle(MiraTheme.accentInk)
+                if let from = source {
+                    HStack(spacing: 4) { LineIcon(.pencil, size: 10); Text(from) }.font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint)
+                }
+                Spacer()
+                Button { session.perform { $0.delete(entry) } } label: { LineIcon(.close, size: 12).foregroundStyle(MiraTheme.faint) }
+                    .buttonStyle(.plain).accessibilityLabel("Dismiss \(entry.title)")
+            }
+            switch kind {
+            case .notSure:
+                hand(entry.sourceLine?.text ?? entry.title)
+                guess
+                if let why = entry.sourceLine?.marginNote { Text(why).font(MiraTheme.Fonts.hand(17)).foregroundStyle(MiraTheme.accentInk) }
+                HStack(spacing: 8) { acceptButton; changeButton; editLink }
+            case .duplicate(let twin):
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("NEW").font(MiraTheme.Fonts.inter(9.5).weight(.semibold)).tracking(1.2).foregroundStyle(MiraTheme.faint)
+                        Text(entry.title).font(MiraTheme.Fonts.hand(19)).foregroundStyle(Color.miraNavy)
+                    }
+                    .padding(12).background(MiraTheme.paper2, in: RoundedRectangle(cornerRadius: 12))
+                    Text("≈").font(MiraTheme.Fonts.serif(18)).foregroundStyle(MiraTheme.faint)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("ALREADY HAVE").font(MiraTheme.Fonts.inter(9.5).weight(.semibold)).tracking(1.2).foregroundStyle(MiraTheme.faint)
+                        HStack(spacing: 6) {
+                            RoundedRectangle(cornerRadius: 3).strokeBorder(MiraTheme.ink, lineWidth: 1.4).frame(width: 12, height: 12)
+                            Text(twin.title).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
                         }
-                        .onSubmit(retype)
-                    Button("File", action: retype)
-                        .buttonStyle(MiraButtonStyle(kind: .dark))
-                }
-            } else {
-                if let guess = entry.suggestion, !guess.isEmpty {
-                    Chip(guess, kind: .suggested)
+                        if let p = twin.project {
+                            Text(p.title).font(MiraTheme.Fonts.inter(10.5).weight(.semibold)).foregroundStyle(MiraTheme.chipInk)
+                                .padding(.horizontal, 8).padding(.vertical, 2).background(MiraTheme.chip, in: Capsule())
+                        }
+                    }
+                    .padding(12).background(MiraTheme.paper2, in: RoundedRectangle(cornerRadius: 12))
                 }
                 HStack(spacing: 8) {
-                    Button("Accept") { session.perform { $0.file(entry) } }
+                    Button { session.perform { $0.delete(entry) } } label: { HStack(spacing: 5) { LineIcon(.check, size: 11); Text("Merge") } }
                         .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
-                    Button("Change", action: change)
-                        .buttonStyle(MiraButtonStyle(kind: .soft, small: true))
-                    Button("Move", action: move)
-                        .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
+                    Button("Keep both") { session.perform { $0.file(entry) } }.buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
+                }
+            case .illegible:
+                InboxScribble().stroke(Color.miraNavy, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+                    .frame(width: 170, height: 30)
+                if typing {
+                    HStack(spacing: 8) {
+                        PlainField(placeholder: "Type it out", text: $typed, failed: failed, submit: retype)
+                        Button("File", action: retype).buttonStyle(MiraButtonStyle(kind: .dark, small: true))
+                    }
+                } else {
+                    HStack(spacing: 8) {
+                        Button { typing = true } label: { HStack(spacing: 5) { LineIcon(.pencil, size: 11); Text("Type it") } }
+                            .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
+                        Button("Let it go") { session.perform { $0.delete(entry) } }.buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
+                    }
+                }
+            case .couldntFile:
+                Text(entry.title).font(MiraTheme.Fonts.serif(18)).foregroundStyle(MiraTheme.ink)
+                Text(hint).font(MiraTheme.Fonts.hand(17)).foregroundStyle(MiraTheme.accentInk)
+                HStack(spacing: 8) {
+                    Button(action: change) { HStack(spacing: 5) { LineIcon(.pencil, size: 11); Text("File it") } }
+                        .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
+                    editLink
                 }
             }
         }
-        .padding(.vertical, 12)
-        .contextMenu {
-            Button("Delete", role: .destructive) { session.perform { $0.delete(entry) } }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(MiraTheme.card, in: RoundedRectangle(cornerRadius: MiraTheme.Metrics.cardRadius))
+        .overlay(alignment: .leading) {
+            if first { UnevenRoundedRectangle(topLeadingRadius: 18, bottomLeadingRadius: 18).fill(MiraTheme.accent).frame(width: 3) }
         }
+        .shadow(color: Color(red: 0.35, green: 0.24, blue: 0.08).opacity(0.07), radius: 10, y: 6)
         .accessibilityElement(children: .contain)
+    }
+
+    private var label: String {
+        switch kind {
+        case .notSure: return "NOT SURE HOW TO FILE"
+        case .duplicate: return "POSSIBLE DUPLICATE"
+        case .illegible: return "COULDN’T READ THIS"
+        case .couldntFile: return "COULDN’T FILE"
+        }
+    }
+
+    /// Mira's question when she has no guess: a person named in it makes it "a note about Maria, or a task?".
+    private var hint: String {
+        let people = session.queries.people(today: session.today)
+        if let p = people.first(where: { entry.title.lowercased().contains($0.name.lowercased()) }) {
+            return "a note about \(p.name), or a task?"
+        }
+        return "a task, an event or a note?"
+    }
+
+    private var source: String? {
+        guard let p = entry.sourceLine?.page, let d = LocalDay(iso: p.dayISO) else { return nil }
+        let today = session.today
+        if d == today { return "from today’s page" }
+        if d.days(until: today) < 7 { return "from \(d.weekdayName)’s page" }
+        return "from your page of \(Labels.shortMonthName(d.month)) \(d.day)"
+    }
+
+    private func hand(_ t: String) -> some View {
+        Text(t).font(MiraTheme.Fonts.hand(23)).foregroundStyle(Color.miraNavy)
+    }
+
+    @ViewBuilder
+    private var guess: some View {
+        if let g = entry.suggestion, !g.isEmpty {
+            HStack(spacing: 10) {
+                Text("MIRA’S GUESS").font(MiraTheme.Fonts.inter(10).weight(.semibold)).tracking(1.3).foregroundStyle(MiraTheme.faint)
+                HStack(spacing: 6) {
+                    if g.hasPrefix("event") { Circle().fill(MiraTheme.ink).frame(width: 6, height: 6) }
+                    else { RoundedRectangle(cornerRadius: 2.5).strokeBorder(MiraTheme.ink, lineWidth: 1.3).frame(width: 10, height: 10) }
+                    Text(g).font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.ink)
+                }
+                .padding(.horizontal, 10).frame(height: 26)
+                .overlay(Capsule().strokeBorder(MiraTheme.faint, style: StrokeStyle(lineWidth: 1, dash: [3, 3])))
+            }
+        }
+    }
+
+    private var acceptButton: some View {
+        Button { session.perform { $0.file(entry) } } label: { HStack(spacing: 5) { LineIcon(.check, size: 11); Text("Accept") } }
+            .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
+            .accessibilityLabel("Accept")
+            .accessibilityIdentifier("Accept")
+    }
+
+    private var changeButton: some View {
+        Button(action: change) { HStack(spacing: 5) { LineIcon(.pencil, size: 11); Text("Change") } }
+            .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
+    }
+
+    private var editLink: some View {
+        Button("Edit…", action: edit).font(MiraTheme.Fonts.inter(12.5).weight(.semibold)).foregroundStyle(MiraTheme.accentInk).buttonStyle(.plain)
     }
 
     private func retype() {
@@ -146,6 +279,102 @@ struct InboxRow: View {
             failed = false
         } catch {
             failed = true
+        }
+    }
+}
+
+/// A pencil scribble for a line Mira couldn't read.
+struct InboxScribble: Shape {
+    func path(in r: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: r.minX, y: r.midY + 6))
+        let n = 9
+        for i in 1...n {
+            let x = r.minX + r.width * CGFloat(i) / CGFloat(n)
+            let y = r.midY + (i % 2 == 0 ? 8 : -10) * (i % 3 == 0 ? 0.6 : 1)
+            p.addQuadCurve(to: CGPoint(x: x, y: y), control: CGPoint(x: x - r.width / CGFloat(n) / 2, y: i % 2 == 0 ? r.minY : r.maxY))
+        }
+        return p
+    }
+}
+
+/// "Filed today": a ring with the count and each line Mira filed, with where it went.
+struct FiledTodayCard: View {
+    @Environment(MiraSession.self) private var session
+    var body: some View {
+        let filed = session.queries.recentFilings(since: session.today)
+        Card {
+            Text("Filed today").font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink)
+            ZStack {
+                Circle().stroke(MiraTheme.line, lineWidth: 3)
+                Circle().trim(from: 0, to: filed.isEmpty ? 0 : 0.85).stroke(MiraTheme.ink, style: StrokeStyle(lineWidth: 3, lineCap: .round)).rotationEffect(.degrees(-90))
+                VStack(spacing: 0) {
+                    Text("\(filed.count)").font(MiraTheme.Fonts.serif(24)).foregroundStyle(MiraTheme.ink)
+                    Text("filed").font(MiraTheme.Fonts.inter(9.5)).foregroundStyle(MiraTheme.sub)
+                }
+            }
+            .frame(width: 56, height: 56).padding(.vertical, 6)
+            if filed.isEmpty {
+                Text("Nothing filed yet today.").font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
+            }
+            ForEach(Array(filed.prefix(8).enumerated()), id: \.offset) { _, f in
+                HStack(alignment: .top, spacing: 10) {
+                    LineIcon(.check, size: 11).foregroundStyle(MiraTheme.faint).padding(.top, 3)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(f.text).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                        Text(f.filedTo).font(MiraTheme.Fonts.inter(11)).foregroundStyle(MiraTheme.faint).lineLimit(1)
+                    }
+                }
+                .padding(.vertical, 6)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .overlay(alignment: .top) { Rectangle().fill(MiraTheme.line).frame(height: 1) }
+            }
+        }
+    }
+}
+
+/// Older lines still waiting, with how long, "File these", and notes kept under Inbox.
+struct UnsortedCard: View {
+    let entries: [Entry]
+    @Environment(MiraSession.self) private var session
+    var body: some View {
+        let notes = session.queries.notes().filter { $0.topic == "Inbox" }
+        Card {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text("Unsorted").font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink)
+                if !entries.isEmpty { Text("\(entries.count) older").font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.faint) }
+            }
+            if entries.isEmpty && notes.isEmpty {
+                Text("Nothing older is waiting.").font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
+            }
+            ForEach(entries) { e in
+                HStack {
+                    Text(e.title).font(e.title.hasSuffix("?") ? MiraTheme.Fonts.hand(19) : MiraTheme.Fonts.serif(15))
+                        .foregroundStyle(e.title.hasSuffix("?") ? Color.miraNavy : MiraTheme.ink).lineLimit(1)
+                    Spacer()
+                    Text("\(LocalDay(e.createdAt).days(until: session.today)) days").font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub)
+                }
+                .padding(.vertical, 3)
+            }
+            if !entries.isEmpty {
+                Button("File these") { session.perform { $0.fileAll(entries) } }
+                    .font(MiraTheme.Fonts.inter(12).weight(.semibold)).foregroundStyle(MiraTheme.ink)
+                    .padding(.horizontal, 11).frame(height: 26).background(MiraTheme.chip, in: Capsule()).buttonStyle(PressScale())
+            }
+            ForEach(notes) { n in
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 5) { LineIcon(.book, size: 11); Text("UNSORTED NOTE").font(MiraTheme.Fonts.inter(9.5).weight(.semibold)).tracking(1.2) }
+                        .foregroundStyle(MiraTheme.faint)
+                    ForEach(Array(n.body.split(separator: "\n").enumerated()), id: \.offset) { _, l in
+                        Text(String(l)).font(MiraTheme.Fonts.hand(18)).foregroundStyle(Color.miraNavy)
+                    }
+                }
+                .padding(EdgeInsets(top: 12, leading: 20, bottom: 12, trailing: 12))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(MiraTheme.cardWarm, in: RoundedRectangle(cornerRadius: 12))
+                .overlay(alignment: .leading) { Rectangle().fill(MiraTheme.margin.opacity(0.6)).frame(width: 1).padding(.leading, 10) }
+                .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(MiraTheme.line))
+            }
         }
     }
 }

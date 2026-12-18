@@ -182,11 +182,12 @@ struct CommandTests {
     }
 
     @Test func inboxFileAll() throws {
-        #expect(queries.inbox().count == 2)
+        let count = queries.inbox().count
+        #expect(count == 7)
         let undo = commands.fileAll(queries.inbox())
         #expect(queries.inbox().isEmpty)
         try undo.revert()
-        #expect(queries.inbox().count == 2)
+        #expect(queries.inbox().count == count)
     }
 
     @Test func projectProgressIsDerived() throws {

@@ -288,7 +288,7 @@ public struct SheetClose: View {
         }
         .buttonStyle(PressScale())
         .accessibilityLabel("Close")
-        .keyboardShortcut(.cancelAction)
+        .miraShortcut(.cancelAction)
     }
 }
 
@@ -309,6 +309,7 @@ extension View {
 private struct MiraSheetModifier: ViewModifier {
     let size: SheetSize
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @State private var fitted: CGFloat = 0
 
     func body(content: Content) -> some View {
         #if os(macOS)
@@ -318,8 +319,14 @@ private struct MiraSheetModifier: ViewModifier {
             .background(MiraTheme.cardWarm)
         #else
         if sizeClass == .compact {
+            // A bottom sheet as tall as what it holds (prototype `.sheet` on phone), never centred
+            // in a full-height page; taller content gets the large detent and scrolls.
             content
                 .padding(EdgeInsets(top: 26, leading: 22, bottom: 40, trailing: 22))
+                .fixedSize(horizontal: false, vertical: true)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { fitted = $0 }
+                .frame(maxHeight: .infinity, alignment: .top)
+                .presentationDetents(fitted > 0 ? [.height(fitted + 12), .large] : [.large])
                 .presentationBackground(MiraTheme.cardWarm)
                 .presentationCornerRadius(28)
                 .presentationDragIndicator(.visible)
@@ -508,5 +515,32 @@ public struct BreathDot: View {
                 withAnimation(.easeInOut(duration: 1.3).repeatForever(autoreverses: true)) { on = true }
             }
             .accessibilityHidden(true)
+    }
+}
+
+// MARK: - Watch-safe modifiers
+
+/// Escape or Return, for sheets' buttons.
+public enum MiraShortcut { case cancelAction, defaultAction }
+
+extension View {
+    /// A keyboard shortcut where there is a keyboard; nothing on the Watch.
+    @ViewBuilder
+    public func miraShortcut(_ shortcut: MiraShortcut) -> some View {
+        #if os(watchOS)
+        self
+        #else
+        self.keyboardShortcut(shortcut == .cancelAction ? .cancelAction : .defaultAction)
+        #endif
+    }
+
+    /// Sheet heights where sheets have detents; nothing on the Watch.
+    @ViewBuilder
+    public func miraDetents(_ detents: Set<PresentationDetent>) -> some View {
+        #if os(watchOS)
+        self
+        #else
+        self.presentationDetents(detents)
+        #endif
     }
 }

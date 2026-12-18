@@ -101,8 +101,10 @@ public struct RootView: View {
                     phoneShell
                 }
             }
+            // A new theme or accent redraws everything in its colours; the place you are on stays.
+            .id(session.preferences.themeKey)
         }
-        .background(MiraTheme.paper.ignoresSafeArea())
+        .background(MiraTheme.paper.ignoresSafeArea().id(session.preferences.themeKey))
         #if os(iOS)
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardUp = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardUp = false }

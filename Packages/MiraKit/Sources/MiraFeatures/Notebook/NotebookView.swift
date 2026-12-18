@@ -21,6 +21,7 @@ public struct NotebookView: View {
     @FocusState private var typing: Bool
     @State private var parsing = false
     @State private var chip: ParseChip?
+    @State private var speaking = false
     @State private var pop: UUID?
     @State private var showMore = false
     @State private var confirmDelete = false
@@ -29,6 +30,7 @@ public struct NotebookView: View {
     @State private var ink = InkState()
     @State private var toolPop = false
     @State private var parsedTick = 0
+    @State private var review: ReviewBatch?
     @Environment(\.horizontalSizeClass) private var sizeClass
     #if canImport(PencilKit) && os(iOS)
     @State private var canvas = PKCanvasView()
@@ -69,7 +71,8 @@ public struct NotebookView: View {
                         undo: undoInk, redo: redoInk,
                         type: { typing = true },
                         parse: { Task { await parse(page) } },
-                        more: { showMore = true })
+                        more: { showMore = true },
+                        speak: { speaking = true })
             ScrollView {
                 sheet(page)
                     .padding(.horizontal, layout.sheetInset)
@@ -90,6 +93,20 @@ public struct NotebookView: View {
             if let page { DeletePageSheet(page: page, onlyPage: pages.count < 2) { pageID = nil } }
         }
         .sheet(item: $editing) { EditorSheet(target: $0) }
+        .sheet(isPresented: $speaking) {
+            VoiceCaptureSheet(ontoPage: { said in
+                let p = page ?? session.commands.page(for: session.today)
+                if pageID == nil { pageID = p.id }
+                for line in said { _ = session.commands.appendLine(line, to: p) }
+                session.changed()
+            })
+        }
+        .sheet(item: $review) { batch in
+            ParseReviewSheet(batch: batch) { lines in
+                let (summary, undo) = session.commands.file(lines, on: batch.page)
+                finishParse(summary, undo)
+            }
+        }
         .sensoryFeedback(.success, trigger: parsedTick)
     }
 
@@ -134,7 +151,8 @@ public struct NotebookView: View {
                     if pageID == nil { pageID = p.id }
                     session.commands.setDrawing(data, on: p)
                 }
-                .allowsHitTesting(ink.tool != .text)
+                .allowsHitTesting(ink.tool != .text && ink.tool != .lasso)
+                if ink.tool == .lasso { LassoLayer(canvas: canvas) }
             }
             #endif
             if session.showMarks, layout != .phone, let page {
@@ -361,14 +379,25 @@ public struct NotebookView: View {
         guard let page, page.hasUnparsedChanges else { return }
         parsing = true
         defer { parsing = false }
-        let (summary, undo) = await PageParser.parse(page, day: page.day ?? session.today, session: session)
+        let lines = await PageParser.read(page, day: page.day ?? session.today, session: session)
+        if session.preferences.firstWeekReview == true, !lines.isEmpty {
+            review = ReviewBatch(page: page, lines: lines)
+            return
+        }
+        let (summary, undo) = session.commands.file(lines, on: page, gate: ParsePipeline().gate)
+        finishParse(summary, undo)
+    }
+
+    private func finishParse(_ summary: FileSummary, _ undo: Undo) {
         lastParse = undo
         session.changed()
         parsedTick += 1
         let c = ParseChip(text: summary.label)
         withAnimation(MiraTheme.Motion.spring) { chip = c }
-        try? await Task.sleep(for: .seconds(5.2))
-        if chip == c { withAnimation(MiraTheme.Motion.ease) { chip = nil } }
+        Task {
+            try? await Task.sleep(for: .seconds(5.2))
+            if chip == c { withAnimation(MiraTheme.Motion.ease) { chip = nil } }
+        }
     }
 
     private func undoParse() {
@@ -443,10 +472,30 @@ extension NotebookView {
 
 // MARK: - Parse
 
+/// Resumes a continuation with whichever answer comes first, and ignores the rest.
+final class ResumeOnce<T: Sendable>: @unchecked Sendable {
+    private var continuation: CheckedContinuation<T, Never>?
+    private let lock = NSLock()
+    init(_ c: CheckedContinuation<T, Never>) { continuation = c }
+    func resume(_ value: T) {
+        lock.lock()
+        let c = continuation
+        continuation = nil
+        lock.unlock()
+        c?.resume(returning: value)
+    }
+}
+
 /// Reads a page (text lines and ink) and files each line, with one Undo for the lot.
 @MainActor
 enum PageParser {
     static func parse(_ page: Page, day: LocalDay, session: MiraSession) async -> (FileSummary, Undo) {
+        let lines = await read(page, day: day, session: session)
+        return session.commands.file(lines, on: page, gate: ParsePipeline().gate)
+    }
+
+    /// Reads the page's typed lines and ink, and Mira's guess for each, without filing anything.
+    static func read(_ page: Page, day: LocalDay, session: MiraSession) async -> [LineToFile] {
         var lines: [(text: String, bounds: LineBounds?, legibility: Double)] = page.typedLines.map { ($0, nil, 1) }
         #if canImport(PencilKit) && os(iOS)
         if let data = page.drawing, let drawing = try? PKDrawing(data: data), !drawing.strokes.isEmpty {
@@ -467,17 +516,40 @@ enum PageParser {
         }
         #endif
 
+        // Lines already filed from this page are skipped: leave them out before reading, so Parse
+        // only spends time (and the on-device model) on what's new.
+        let filed = Set((page.lines ?? []).map { $0.text.lowercased() })
+        lines = lines.filter { !filed.contains($0.text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()) }
+
         let context = parseContext(day: day, session: session)
         let pipeline = ParsePipeline()
-        var toFile: [LineToFile] = []
-        for line in lines {
-            var parsed = RuleParser.parse(line.text, context: context)
-            if parsed.needsModel && pipeline.refiner.isAvailable {
-                parsed = await pipeline.refiner.refine(parsed, context: context)
+        // Rules first; the lines they're unsure of go to the on-device model all at once, each
+        // time-boxed, so a page reads in seconds whatever its length.
+        var parsedLines = lines.map { RuleParser.parse($0.text, context: context) }
+        if pipeline.refiner.isAvailable {
+            let refiner = pipeline.refiner
+            await withTaskGroup(of: (Int, ParsedLine).self) { group in
+                for (i, p) in parsedLines.enumerated() where p.needsModel {
+                    group.addTask { (i, await refined(p, by: refiner, context: context)) }
+                }
+                for await (i, p) in group { parsedLines[i] = p }
             }
-            toFile.append(LineToFile(parsed: parsed, bounds: line.bounds, legibility: line.legibility))
         }
-        return session.commands.file(toFile, on: page, gate: pipeline.gate)
+        let toFile = zip(lines, parsedLines).map { line, parsed in
+            LineToFile(parsed: parsed, bounds: line.bounds, legibility: line.legibility)
+        }
+        return toFile.filter { !filed.contains($0.parsed.source.lowercased()) }
+    }
+
+    /// The model's reading of one line, or the rules' own if it takes longer than a few seconds,
+    /// so Parse never hangs on a slow model (an unsure rules guess goes to Inbox, as always).
+    private static func refined(_ line: ParsedLine, by refiner: any LineRefiner, context: ParseContext) async -> ParsedLine {
+        // Not a task group: a group waits for every child, and the model doesn't stop when cancelled.
+        await withCheckedContinuation { (done: CheckedContinuation<ParsedLine, Never>) in
+            let once = ResumeOnce(done)
+            Task { once.resume(await refiner.refine(line, context: context)) }
+            Task { try? await Task.sleep(for: .seconds(3)); once.resume(line) }
+        }
     }
 
     private static func parseContext(day: LocalDay, session: MiraSession) -> ParseContext {
@@ -637,7 +709,8 @@ struct FiledChip: View {
         .background(MiraTheme.accentSoft, in: Capsule())
         .overlay(Capsule().strokeBorder(Color(miraHex: "#F1E2C4")))
         .shadow(color: MiraTheme.accent.opacity(0.35), radius: 10, y: 8)
-        .accessibilityElement(children: .combine)
+        // "Filed 5 · 2 in Inbox", then Undo as its own button.
+        .accessibilityElement(children: .contain)
         .accessibilityAction(named: "Undo", undo)
     }
 }
@@ -752,6 +825,7 @@ struct NotebookBar: View {
     let type: () -> Void
     let parse: () -> Void
     let more: () -> Void
+    var speak: () -> Void = {}
 
     var body: some View {
         HStack(spacing: layout == .padL || layout == .mac ? 10 : 4) {
@@ -772,6 +846,7 @@ struct NotebookBar: View {
                 Spacer(minLength: 0)
                 HStack(spacing: 2) {
                     barButton(.type, label: "Type a line", size: 19, action: type)
+                    if layout == .phone { barButton(.mic, label: "Speak a line", size: 19, action: speak) }
                     if layout == .mac { marksButton }
                     parseButton
                     barButton(.dots, label: "More", size: 20, action: more)
@@ -1123,7 +1198,17 @@ struct NotebookMoreSheet: View {
                 menuRow(icon: .pencil, "Mira's marks") {
                     Toggle("", isOn: $showMarks).labelsHidden().tint(MiraTheme.accent)
                 }
+                menuRow(icon: .check, "First-week review") {
+                    Toggle("", isOn: Binding(get: { session.preferences.firstWeekReview == true },
+                                             set: { session.preferences.firstWeekReview = $0 }))
+                        .labelsHidden().tint(MiraTheme.accent)
+                }
                 Button { dismiss(); allPages() } label: { menuLabel(.book, "All pages and search") }.buttonStyle(.plain)
+                #if os(iOS)
+                if let page, let url = PagePDF.make(page) {
+                    ShareLink(item: url) { menuLabel(.text, "Export as PDF") }.buttonStyle(.plain)
+                }
+                #endif
                 if page != nil {
                     Button { dismiss(); delete() } label: {
                         Text("Delete page").font(Font.custom("Inter", size: 14, relativeTo: .body).weight(.semibold))

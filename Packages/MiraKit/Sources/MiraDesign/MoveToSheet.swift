@@ -56,7 +56,7 @@ public struct MoveToSheet: View {
                     Spacer()
                     Button("Cancel") { dismiss() }
                         .buttonStyle(MiraButtonStyle(kind: .ghost))
-                        .keyboardShortcut(.cancelAction)
+                        .miraShortcut(.cancelAction)
                     Button("Move") {
                         if let day {
                             move(.day(day,
@@ -68,12 +68,12 @@ public struct MoveToSheet: View {
                         dismiss()
                     }
                     .buttonStyle(MiraButtonStyle(kind: .dark))
-                    .keyboardShortcut(.defaultAction)
+                    .miraShortcut(.defaultAction)
                 }
             }
             .padding(24)
         }
         .background(MiraTheme.paper)
-        .presentationDetents([.medium, .large])
+        .miraDetents([.medium, .large])
     }
 }

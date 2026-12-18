@@ -310,18 +310,121 @@ extension Weekday {
 struct EditorTarget: Identifiable {
     let id = UUID()
     let mode: ItemEditor.Mode
+    /// Straight to the editor. Otherwise tapping an item shows what it is first (prototype `item`).
+    var direct = false
 }
 
-/// The item editor with the lists it picks from.
+/// What a tap on an item opens: the item itself first, then the editor from its Edit button.
 struct EditorSheet: View {
     let target: EditorTarget
     @Environment(MiraSession.self) private var session
+    @State private var editing = false
 
     var body: some View {
         let context = session.commands.context
-        ItemEditor(target.mode,
-                   projects: session.queries.projects().filter { $0.status != .done },
-                   areas: (try? context.fetch(FetchDescriptor<Area>(predicate: #Predicate { $0.deletedAt == nil }))) ?? [],
-                   people: (try? context.fetch(FetchDescriptor<Person>(predicate: #Predicate { $0.deletedAt == nil }))) ?? [])
+        if case .edit(let entry, let day) = target.mode, !target.direct, !editing, entry.kind != .note {
+            ItemDetailSheet(entry: entry, day: day) { withAnimation(MiraTheme.Motion.ease) { editing = true } }
+        } else {
+            ItemEditor(target.mode,
+                       projects: session.queries.projects().filter { $0.status != .done },
+                       areas: (try? context.fetch(FetchDescriptor<Area>(predicate: #Predicate { $0.deletedAt == nil }))) ?? [],
+                       people: (try? context.fetch(FetchDescriptor<Person>(predicate: #Predicate { $0.deletedAt == nil }))) ?? [])
+        }
+    }
+}
+
+/// One item, as itself: the title (struck when done), Mira's pencil, when, where it came from and
+/// its project, then Mark done · Tomorrow · Move to… · Anytime · Edit.
+struct ItemDetailSheet: View {
+    let entry: Entry
+    let day: LocalDay?
+    let edit: () -> Void
+    @Environment(MiraSession.self) private var session
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.openPlace) private var openPlace
+    @State private var moving = false
+
+    var body: some View {
+        let _ = session.revision
+        let on = day ?? entry.day ?? session.today
+        let item = entry.isRepeating ? session.queries.items(on: on).first { $0.entry.id == entry.id } : nil
+        let done = item?.isDone ?? entry.isDone
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(entry.title).font(MiraTheme.Fonts.sheetTitle).foregroundStyle(done ? MiraTheme.sub : MiraTheme.ink)
+                    .strikethrough(done, color: MiraTheme.ink.opacity(0.5))
+                if let mark = entry.sourceLine?.marginNote, !done { PencilNote(mark, size: 18) }
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                if let when = whenLine(on) { row("When", Text(when).font(MiraTheme.Fonts.inter(14)).foregroundStyle(MiraTheme.ink)) }
+                if let p = entry.project {
+                    row("Project", Button { dismiss(); openPlace(.vision) } label: {
+                        Text("\(p.title) →").font(MiraTheme.Fonts.inter(14).weight(.semibold)).foregroundStyle(MiraTheme.accentInk)
+                    }.buttonStyle(.plain))
+                }
+                if let people = entry.people, !people.isEmpty {
+                    row("With", Text(people.map(\.name).joined(separator: ", ")).font(MiraTheme.Fonts.inter(14)).foregroundStyle(MiraTheme.ink))
+                }
+                if !entry.body.isEmpty {
+                    row("Notes", Text(entry.body).font(MiraTheme.Fonts.inter(14)).foregroundStyle(MiraTheme.ink).lineLimit(4))
+                }
+                if let line = entry.sourceLine?.text {
+                    row("Written", Text(line).font(MiraTheme.Fonts.hand(19)).foregroundStyle(Color.miraNavy))
+                }
+            }
+            FlowLayout(spacing: 8) {
+                if entry.kind == .task {
+                    Button(done ? "Mark not done" : "Mark done") {
+                        session.perform { $0.toggleDone(entry, on: on) }
+                    }
+                    .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
+                    if !done {
+                        Button("Tomorrow") {
+                            session.perform { $0.move(entry, to: .day(on.adding(days: 1)), scope: .thisDayOnly, from: on) }
+                            dismiss()
+                        }
+                        .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
+                    }
+                }
+                Button("Move to…") { moving = true }.buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
+                if entry.kind == .task, entry.day != nil, !entry.isRepeating {
+                    Button("Anytime") { session.perform { $0.move(entry, to: .anytime) }; dismiss() }
+                        .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
+                }
+                Button(action: edit) { HStack(spacing: 5) { LineIcon(.pencil, size: 12); Text("Edit") } }
+                    .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
+            }
+        }
+        .overlay(alignment: .topTrailing) { SheetClose() }
+        .miraSheet(.small)
+        .sensoryFeedback(.success, trigger: done)
+        .sheet(isPresented: $moving) {
+            MoveToSheet(title: entry.title, today: session.today, current: entry.day,
+                        startMinute: entry.startMinute, durationMinutes: entry.durationMinutes) { target in
+                session.perform { $0.move(entry, to: target, scope: entry.isRepeating ? .thisDayOnly : .everyTime, from: on) }
+                dismiss()
+            }
+        }
+    }
+
+    private func whenLine(_ on: LocalDay) -> String? {
+        let today = session.today
+        if let start = entry.startMinute {
+            let len = entry.durationMinutes ?? 60
+            return "\(Labels.day(on, today: today)) · \(Labels.time(minute: start)) – \(Labels.time(minute: start + len)) · \(Labels.duration(minutes: len))"
+        }
+        if entry.day != nil || day != nil { return Labels.day(on, today: today) }
+        return entry.kind == .task ? "Anytime" : nil
+    }
+
+    private func row<V: View>(_ key: String, _ value: V) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 14) {
+            Text(key.uppercased()).font(MiraTheme.Fonts.inter(10).weight(.semibold)).tracking(1.2).foregroundStyle(MiraTheme.faint)
+                .frame(width: 66, alignment: .leading)
+            value
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 9)
+        .overlay(alignment: .bottom) { Rectangle().fill(MiraTheme.line).frame(height: 1) }
     }
 }

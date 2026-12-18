@@ -108,5 +108,42 @@ struct FilingTests {
             try PreviewWorld.commands(context).retype(entry, as: "   ")
         }
     }
+
+    @Test func searchCardsReadPagesAndLatest() {
+        let q = Queries(context)
+        let hits = q.pageLines(matching: "venue")
+        #expect(!hits.isEmpty)
+        #expect(hits.allSatisfy { $0.text.lowercased().contains("venue") })
+        #expect(q.pageLines(matching: "  ").isEmpty)
+        let latest = q.latest(3)
+        #expect(latest.count == 3)
+        #expect(latest.allSatisfy { $0.state == .filed && $0.deletedAt == nil })
+        #expect(zip(latest, latest.dropFirst()).allSatisfy { $0.createdAt >= $1.createdAt })
+    }
+
+    @Test func recentFilingsListWhatParseFiled() {
+        let (page, _, _) = file(["call the vet friday at 10am"])
+        page.parsedAt = Date()
+        let filed = Queries(context).recentFilings(since: today)
+        #expect(filed.contains { $0.text == "call the vet friday at 10am" && !$0.filedTo.isEmpty })
+    }
+
+    @Test func spokenLinesFileOrWaitInInbox() throws {
+        let q = Queries(context)
+        let inboxBefore = q.inbox().count
+        let todayBefore = q.items(on: today).count
+        let ctx = parseContext()
+        let commands = PreviewWorld.commands(context)
+        let said = VoiceSplitter.lines("pick up cat food on the walk, and call mom friday at 6pm")
+        #expect(said == ["pick up cat food on the walk", "call mom friday at 6pm"])
+        let (summary, undo) = commands.fileCaptured(said.map { RuleParser.parse($0, context: ctx) })
+        #expect(summary.filed + summary.inInbox == 2)
+        #expect(q.inbox().count - inboxBefore == summary.inInbox)
+        #expect(summary.filed >= 1)
+        try undo.revert()
+        #expect(q.inbox().count == inboxBefore)
+        #expect(q.items(on: today).count == todayBefore)
+    }
+
 }
 #endif

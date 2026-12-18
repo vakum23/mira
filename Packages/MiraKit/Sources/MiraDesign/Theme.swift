@@ -58,7 +58,7 @@ public enum MiraTheme {
         public static let mood = color("trackerMood")
     }
 
-    static func color(_ name: String) -> Color { Color(name, bundle: .module) }
+    static func color(_ name: String) -> Color { MiraPalette.token(name) }
 
     // MARK: Type
 

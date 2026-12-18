@@ -10,7 +10,7 @@ final class PadWalkthroughTests: XCTestCase {
         continueAfterFailure = true
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "iPad only")
         app = XCUIApplication()
-        app.launchArguments += ["-MiraPreviewWorld", "YES", "-MiraStillMotion", "YES"]
+        app.launchArguments += ["-MiraPreviewWorld", "YES", "-MiraStillMotion", "YES", "-MiraToastSeconds", "12"]
     }
 
     private func shot(_ name: String) {

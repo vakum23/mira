@@ -59,8 +59,8 @@ Glance pane (the day beside the page while writing, landscape) is in the hand-of
 - [x] 2.4 Marks write in line by line, filed chip with Undo. (dd58b08)
 - [x] 2.5 Mark pop-over (kind, when, project, Undo, Not a task). (dd58b08)
 - [x] 2.6 More sheet and Delete page (keep or delete items). Export as PDF and First-week review switch still open.
-- [ ] 2.7 First-week review sheet.
-- [ ] 2.8 Lasso selection menu.
+- [x] 2.7 First-week review: a switch in ⋯ More; with it on, Parse shows each line with a tick and Task / Event / Note / Habit / Inbox chips plus when and project, then File N or Send all to Inbox.
+- [x] 2.8 Lasso: Mira's own loop (amber dashes) selects the strokes inside it, with Delete N strokes / Done and an Undo on the toast.
 - [x] 2.9 Text tool row on iPad. (dd58b08)
 - [x] 5 Onboarding: Sign in with Apple, progress dashes, moving glow, calendar week and Health rings that fill in, which hand, import tiles, handwritten prompt with sample, "I found N things" with a first planner. Phone voice and photo buttons come with voice capture.
 - [x] 3.1–3.2 Today: landscape two columns (schedule | intent, tasks, habits, trackers, from your page) and portrait stack; Stationery schedule with margin notes, living trackers, 15 mood faces, sky chip. (8f95ac2)
@@ -78,3 +78,12 @@ Glance pane (the day beside the page while writing, landscape) is in the hand-of
 - [x] G5 Collection page: count, Edit, Add, the reading strip with +10 pages, Status filter, designed covers in a grid with status words and stars, Delete collection.
 - [x] G6 People: count, Add person, birthdays coming up (with the Anytime gift note), Everyone with mentions and tear-off dates.
 - [x] G7 Person page: warm header with avatar, about, birthday badge and project chips, Tasks with + Task, Notes, In your notebook with the name highlighted.
+- [x] H1 Ask: Ask · What Mira did tabs, TODAY divider, question bubble, answer beside the orb with facts in bold and highlighted, FROM source cards, time, suggestion chips with tiny orbs, "Ask Mira…" with mic and dark send. What Mira did lists changes from Ask (Undo, or "undone") and what Parse filed.
+- [x] H2 Inbox: "‹ Today", italic Inbox, N waiting, Accept every guess; cards for Not sure how to file (her line, MIRA'S GUESS dashed chip, pencil reason, Accept / Change / Edit…), Possible duplicate (New ≈ Already have, Merge / Keep both), Couldn't read this (scribble, Type it), Couldn't file (a note about Maria, or a task?); Filed today ring and list, Unsorted with days waiting and File these. Portrait: Waiting · N | Filed | Unsorted.
+- [x] H3 Search: Search everything with Ask Mira inside, Recent chips, Jump to (Today, This week, People, Collections), Latest, From your pages with the words highlighted; results with kind filters when typing.
+- [x] H4 Settings: account card (Signed in with Apple · Mira Free), grouped rows with icons and live summaries (Themes, AI, AI privacy, Planner, Notebook, Notifications, Connections, Time zone & travel, Data); page beside the list in landscape, back and Next in portrait; Account (Sign in with Apple, plan, Replay the welcome, Sign out), work hours, nudge preview, daily maximum −/+.
+- [x] all-gaps A15 Themes: 4 light (Studio, Linen, Rose, Harbor), 4 dark (Ink, Forest, Plum, Midnight) and 6 accents, applied across the app at once.
+- [x] 2.6b Export as PDF in ⋯ More (the page's typed lines and ink, shared from the sheet).
+- [x] all-gaps J1 Watch: one crown-scrolled stack — Mira's reminder when one is due (Done / Later), Now with "40 min left" and a bar, Next "in 1h 40m", To do · N with ring ticks and "N done", Next steps from focus projects, Habits · N of M as rings to tap, Capture (orb mic, dictation) and the mood face. Fraunces and Caveat on the Watch.
+- [x] all-gaps J2 Watch accent is amber #E9A84A.
+- [x] all-gaps J3 Complications: Now and next (rectangular, inline), Habit rings (circular, corner), Tasks left (circular, inline, corner) and Capture (opens the mic).

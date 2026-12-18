@@ -11,7 +11,8 @@ final class WalkthroughTests: XCTestCase {
         continueAfterFailure = true
         try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .pad, "The iPad has its own shell; see PadWalkthroughTests")
         app = XCUIApplication()
-        app.launchArguments += ["-MiraPreviewWorld", "YES", "-MiraStillMotion", "YES"]
+        // Toasts stay 12 s here: the test taps far slower than a person (debug builds only).
+        app.launchArguments += ["-MiraPreviewWorld", "YES", "-MiraStillMotion", "YES", "-MiraToastSeconds", "12"]
         app.launch()
     }
 
@@ -32,7 +33,8 @@ final class WalkthroughTests: XCTestCase {
 
     func testPlacesOpen() {
         shot("01-today")
-        for word in ["Calendar", "Mira", "Vision", "Library", "Inbox", "Search", "Settings", "Today"] {
+        // The bar's Mira word reads "Ask Mira" to VoiceOver.
+        for word in ["Calendar", "Ask Mira", "Vision", "Library", "Inbox", "Search", "Settings", "Today"] {
             place(word)
             shot("02-\(word.lowercased())")
         }
@@ -45,11 +47,10 @@ final class WalkthroughTests: XCTestCase {
         field.tap()
         field.typeText("water the ferns")
         shot("10-add-sheet")
-        // A new item's button reads "Add"; the identifier tells it apart from Today's + button.
-        app.buttons["editor.save"].firstMatch.tap()
+        // + opens Add anything. Its button reads "Add"; the identifier tells it apart from the + button.
+        app.buttons["capture.add"].firstMatch.tap()
         place("To do")
         XCTAssertTrue(app.staticTexts["water the ferns"].waitForExistence(timeout: 5), "New task not on Today")
-        // The toast only stays a few seconds, so take its picture without waiting.
         let undo = app.buttons["Undo"].firstMatch
         XCTAssertTrue(undo.waitForExistence(timeout: 3), "No Undo after adding")
         shot("11-added", settle: false)
@@ -75,7 +76,13 @@ final class WalkthroughTests: XCTestCase {
             app.buttons[period].firstMatch.tap()
             shot("30-calendar-\(period.lowercased())")
         }
-        app.buttons["Next"].firstMatch.tap()
+        // The neighbour after the title: "Fri, Dec 18 ›".
+        let next = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Next:")).firstMatch
+        XCTAssertTrue(next.waitForExistence(timeout: 5), "No next day button")
+        next.tap()
+        // The day title is a button (it opens the jump-to picker): "TOMORROW, Fri, Dec 18".
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Fri, Dec 18")).firstMatch.waitForExistence(timeout: 5),
+                      "Next didn't move to Dec 18")
         shot("31-calendar-next-day")
     }
 
@@ -95,7 +102,7 @@ final class WalkthroughTests: XCTestCase {
     }
 
     func testAskMiraAnswersASuggestion() {
-        place("Mira")
+        place("Ask Mira")
         let chip = app.buttons["What's left today?"].firstMatch
         XCTAssertTrue(chip.waitForExistence(timeout: 5))
         chip.tap()
@@ -132,8 +139,10 @@ final class WalkthroughTests: XCTestCase {
 
     func testNotebookTypeAndParse() {
         place("Library")
-        app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Today's page")).firstMatch.tap()
-        let field = app.textFields["Write a line"]
+        let open = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Open notebook")).firstMatch
+        XCTAssertTrue(open.waitForExistence(timeout: 5), "No Open notebook in Library")
+        open.tap()
+        let field = app.textFields["Type a line"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap()
         field.typeText("call the vet friday at 10am\n")

@@ -23,6 +23,15 @@ struct MiraApp: App {
     init() {
         MiraFonts.register()
         #if DEBUG
+        // -MiraInitCloudKitSchema YES: push the record types to CloudKit Development, then carry on.
+        if UserDefaults.standard.bool(forKey: "MiraInitCloudKitSchema"), let id = SharedStore.setting("MiraCloudKitContainer") {
+            do {
+                try CloudKitSchema.initialize(containerID: id)
+                NSLog("MiraCloudKitSchema: initialized %@", id)
+            } catch {
+                NSLog("MiraCloudKitSchema: failed %@", String(describing: error))
+            }
+        }
         // Run with -MiraPreviewWorld YES (in the scheme, off by default) to open on the
         // prototype's world, pinned to Thu Dec 17 at 2:20 PM, in memory only.
         // -MiraKeepSampleDay YES turns it on for good (Settings > Data turns it off), so a

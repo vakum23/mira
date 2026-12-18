@@ -32,6 +32,30 @@ public struct Preferences: Codable, Equatable, Sendable {
     /// Nil until set in Settings, so nothing is drawn. Optional so older preferences decode.
     public var workStart: Int?
     public var workEnd: Int?
+    /// The light and dark themes and an accent over them (Settings › Themes). Nil is Studio, Ink
+    /// and the theme's own accent. Optional so older preferences decode.
+    public var lightTheme: String?
+    public var darkTheme: String?
+    public var accentHex: UInt32?
+    /// Settings choices from the prototype that only change how Mira behaves on this device.
+    /// Optional so older preferences decode; nil is the prototype's default.
+    public var aiPlace: String?
+    public var privacyCloud: [String]?
+    public var pageFlow: String?
+    public var autoTimeZone: Bool?
+    public var keepHomeTime: Bool?
+    /// Notebook › More › First-week review: Parse shows each line to check before filing.
+    public var firstWeekReview: Bool?
+
+    /// Changes whenever a colour choice does, so the screen redraws in the new colours.
+    public var themeKey: String { "\(lightTheme ?? "studio")-\(darkTheme ?? "ink")-\(accentHex.map(String.init) ?? "")" }
+
+    /// Points the shared palette at these choices.
+    public func applyPalette() {
+        MiraPalette.lightID = lightTheme ?? "studio"
+        MiraPalette.darkID = darkTheme ?? "ink"
+        MiraPalette.accent = accentHex
+    }
 
     public init() {}
 

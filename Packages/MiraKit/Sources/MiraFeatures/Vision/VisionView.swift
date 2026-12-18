@@ -255,8 +255,9 @@ struct FocusProjectCard: View {
     var body: some View {
         let prog = session.queries.progress(of: project)
         let next = session.queries.nextTask(of: project)
-        Button(action: open) {
-            VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 12) {
+            Button(action: open) {
+              VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .center, spacing: 16) {
                     PercentRing(fraction: prog.fraction)
                     VStack(alignment: .leading, spacing: 3) {
@@ -273,6 +274,14 @@ struct FocusProjectCard: View {
                     Text(project.why).font(MiraTheme.Fonts.serifItalic(14.5)).foregroundStyle(MiraTheme.sub).lineLimit(2)
                         .multilineTextAlignment(.leading)
                 }
+              }
+              .frame(maxWidth: .infinity, alignment: .leading)
+              .contentShape(Rectangle())
+            }
+            .buttonStyle(PressScale())
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(project.title), \(Int((prog.fraction * 100).rounded())) percent done")
+            .accessibilityAddTraits(.isButton)
                 Rectangle().fill(MiraTheme.line).frame(height: 1)
                     .overlay(DashedRule().stroke(MiraTheme.accent2.opacity(0.3), style: StrokeStyle(lineWidth: 1, dash: [3, 3])))
                 HStack(spacing: 14) {
@@ -287,20 +296,18 @@ struct FocusProjectCard: View {
                             }
                         }
                         .buttonStyle(PressScale())
+                        .accessibilityLabel("Mark \(next.title) done")
                         .sensoryFeedback(.success, trigger: next.id)
                     } else {
                         Text(prog.total == 0 ? "add a first step" : "all done").font(MiraTheme.Fonts.hand(18)).foregroundStyle(MiraTheme.pencil)
                     }
                     Spacer(minLength: 0)
                 }
-            }
-            .padding(22)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(MiraTheme.card, in: RoundedRectangle(cornerRadius: MiraTheme.Metrics.cardRadius))
-            .shadow(color: Color(red: 0.35, green: 0.24, blue: 0.08).opacity(0.10), radius: 16, y: 10)
-            .contentShape(Rectangle())
         }
-        .buttonStyle(PressScale())
+        .padding(22)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(MiraTheme.card, in: RoundedRectangle(cornerRadius: MiraTheme.Metrics.cardRadius))
+        .shadow(color: Color(red: 0.35, green: 0.24, blue: 0.08).opacity(0.10), radius: 16, y: 10)
     }
 }
 

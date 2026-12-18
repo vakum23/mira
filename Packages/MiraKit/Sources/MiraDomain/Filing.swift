@@ -232,6 +232,30 @@ extension Queries {
         }
     }
 
+    /// What Mira filed from your pages lately, newest first: when, the line, and where it went.
+    public func recentFilings(since day: LocalDay) -> [(at: Date, text: String, filedTo: String)] {
+        pages().filter { p in p.parsedAt != nil && (LocalDay(iso: p.dayISO) ?? day) >= day }
+            .flatMap { p in (p.lines ?? []).filter { !$0.filedTo.isEmpty }.sorted { $0.order < $1.order }
+                .map { (at: p.parsedAt!, text: $0.text, filedTo: $0.filedTo) } }
+            .sorted { $0.at > $1.at }
+    }
+
+    /// The newest filed tasks, events and notes, newest first, for Search's Latest card.
+    public func latest(_ limit: Int = 5) -> [Entry] {
+        var d = FetchDescriptor<Entry>(predicate: #Predicate { $0.deletedAt == nil && $0.stateRaw == "filed" },
+                                       sortBy: [SortDescriptor(\.createdAt, order: .reverse)])
+        d.fetchLimit = limit
+        return (try? context.fetch(d)) ?? []
+    }
+
+    /// The handwritten lines on your pages that contain the words, newest page first.
+    public func pageLines(matching text: String, limit: Int = 4) -> [(page: Page, text: String)] {
+        let q = text.trimmingCharacters(in: .whitespaces).lowercased()
+        guard !q.isEmpty else { return [] }
+        return Array(pages().flatMap { p in (p.lines ?? []).sorted { $0.order < $1.order }
+            .filter { $0.text.lowercased().contains(q) }.map { (page: p, text: $0.text) } }.prefix(limit))
+    }
+
     /// How many pages have writing Mira hasn't read yet.
     public func unparsedPageCount() -> Int { pages().filter(\.hasUnparsedChanges).count }
 
@@ -411,4 +435,50 @@ extension CaptureLine {
 
     /// Waiting in Inbox to be sorted.
     public var isInInbox: Bool { filedTo == "in Inbox" }
+}
+
+// MARK: - Spoken and photographed capture
+
+extension Commands {
+    /// Files what was said aloud or read off a photo of paper, with one Undo for all of it.
+    ///
+    /// Each line becomes a task, event or note when Mira is sure (no day said means today, as in
+    /// Add anything); anything she isn't sure of waits in Inbox with her guess.
+    public func fileCaptured(_ parsed: [ParsedLine], gate: Double = 0.7) -> (FileSummary, Undo) {
+        var created: [Entry] = []
+        var summary = FileSummary(filed: 0, inInbox: 0, skipped: 0)
+        let today = self.today()
+        let projects = Queries(context).projects()
+        let people = (try? context.fetch(FetchDescriptor<Person>(predicate: #Predicate { $0.deletedAt == nil }))) ?? []
+        for p in parsed {
+            let title = (p.title.isEmpty ? p.source : p.title).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !title.isEmpty else { summary.skipped += 1; continue }
+            let fileable = p.kind == .task || p.kind == .event || p.kind == .note
+            let confident = fileable && p.confidence >= gate
+            let kind: EntryKind = p.kind == .event ? .event : p.kind == .note ? .note : .task
+            let day: LocalDay? = kind == .note ? nil : (p.day ?? today)
+            let e = Entry(kind: kind, title: confident ? title : p.source, day: confident ? day : nil,
+                          startMinute: confident ? p.startMinute : nil,
+                          durationMinutes: confident ? (p.durationMinutes ?? (p.startMinute == nil ? nil : 60)) : nil,
+                          isAnytime: false, state: confident ? .filed : .inbox)
+            if confident {
+                e.body = p.detail ?? ""
+                e.repeatRule = p.repeatRule
+                e.topic = p.topic
+                e.project = projects.first { $0.title == p.project }
+                e.people = people.filter { p.people.contains($0.name) }
+            } else {
+                e.suggestion = p.suggestionLabel(today: today)
+            }
+            context.insert(e)
+            created.append(e)
+            if confident { summary.filed += 1 } else { summary.inInbox += 1 }
+        }
+        try? context.save()
+        let undo = Undo(summary.label) { [self] in
+            for e in created.reversed() { self.context.delete(e) }
+            try? self.context.save()
+        }
+        return (summary, undo)
+    }
 }

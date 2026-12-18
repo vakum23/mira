@@ -249,11 +249,11 @@ public struct ItemEditor: View {
             Spacer()
             Button("Cancel") { dismiss() }
                 .buttonStyle(MiraButtonStyle(kind: .ghost))
-                .keyboardShortcut(.cancelAction)
+                .miraShortcut(.cancelAction)
             Button(isNew ? "Add" : "Save", action: save)
                 .buttonStyle(MiraButtonStyle(kind: .dark))
                 .accessibilityIdentifier("editor.save")
-                .keyboardShortcut(.defaultAction)
+                .miraShortcut(.defaultAction)
         }
         .padding(.top, 4)
     }

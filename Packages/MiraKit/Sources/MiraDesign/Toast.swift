@@ -1,4 +1,7 @@
 import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
 import Observation
 import MiraCore
 
@@ -16,8 +19,18 @@ public final class ToastCenter {
     }
 
     public private(set) var current: Toast?
-    /// Seconds a toast stays up.
-    public var lifetime: Double = 4.2
+    /// Seconds a toast stays up: 4.2, as in the prototype, and twice that with VoiceOver on, so
+    /// Undo can be reached. Debug builds take -MiraToastSeconds N (UI tests, which are slow to tap).
+    public var lifetime: Double {
+        #if DEBUG
+        let set = UserDefaults.standard.double(forKey: "MiraToastSeconds")
+        if set > 0 { return set }
+        #endif
+        #if os(iOS)
+        if UIAccessibility.isVoiceOverRunning { return 8.4 }
+        #endif
+        return 4.2
+    }
     private var timer: Task<Void, Never>?
 
     public init() {}
@@ -91,7 +104,8 @@ public struct ToastView: View {
         .background(scheme == .dark ? Color(red: 0xF2 / 255, green: 0xEC / 255, blue: 0xE3 / 255)
                                     : Color(red: 0x2B / 255, green: 0x23 / 255, blue: 0x20 / 255), in: Capsule())
         .shadow(color: .black.opacity(0.5), radius: 20, y: 18)
-        .accessibilityElement(children: .combine)
+        // The message reads first, then Undo as its own button (so it can be found and pressed).
+        .accessibilityElement(children: .contain)
         .accessibilityAction(named: "Undo", undo)
     }
 }
@@ -137,7 +151,7 @@ public struct ConfirmSheet: View {
                 Spacer()
                 Button("Cancel") { dismiss() }
                     .buttonStyle(MiraButtonStyle(kind: .ghost))
-                    .keyboardShortcut(.cancelAction)
+                    .miraShortcut(.cancelAction)
                 Button(confirmLabel) {
                     dismiss()
                     confirm()
@@ -148,7 +162,7 @@ public struct ConfirmSheet: View {
         }
         .padding(24)
         .background(MiraTheme.paper)
-        .presentationDetents([.height(220)])
+        .miraDetents([.height(220)])
     }
 }
 

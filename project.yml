@@ -58,6 +58,9 @@ targets:
         NSCalendarsFullAccessUsageDescription: Mira shows your calendar events beside your plans, and can add events you plan in Mira.
         NSHealthShareUsageDescription: Mira reads your steps, sleep and mindful minutes for your trackers and habits.
         NSLocationWhenInUseUsageDescription: Mira uses your rough location for the weather and today's sunset on Today.
+        NSMicrophoneUsageDescription: Mira listens only while the mic is on, so you can add things by voice.
+        NSSpeechRecognitionUsageDescription: Mira turns what you say into tasks, events and notes, on your device where it can.
+        NSCameraUsageDescription: Mira reads a photo of a page or a sticky note and files what's on it.
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: true
         UISupportedInterfaceOrientations:
@@ -140,6 +143,8 @@ targets:
         MiraAppGroup: $(MIRA_APP_GROUP)
         NSCalendarsFullAccessUsageDescription: Mira shows your calendar events beside your plans, and can add events you plan in Mira.
         NSLocationUsageDescription: Mira uses your rough location for the weather and today's sunset on Today.
+        NSMicrophoneUsageDescription: Mira listens only while the mic is on, so you can add things by voice.
+        NSSpeechRecognitionUsageDescription: Mira turns what you say into tasks, events and notes, on your device where it can.
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(MIRA_BUNDLE_ID)
@@ -156,6 +161,9 @@ targets:
       - path: App/Shared/SharedStore.swift
       - App/WatchIcon
     dependencies:
+      - target: MiraWatchWidgets
+      - package: MiraKit
+        product: MiraDesign
       - package: MiraKit
         product: MiraDomain
       - package: MiraKit
@@ -168,14 +176,50 @@ targets:
         CFBundleDisplayName: Mira
         WKApplication: true
         WKRunsIndependentlyOfCompanionApp: true
+        CFBundleURLTypes:
+          - CFBundleURLName: app.mira.watch
+            CFBundleURLSchemes:
+              - mira
         WKCompanionAppBundleIdentifier: $(MIRA_BUNDLE_ID)
         MiraCloudKitContainer: $(MIRA_CLOUDKIT_CONTAINER)
+        MiraAppGroup: $(MIRA_APP_GROUP)
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(MIRA_BUNDLE_ID).watchkitapp
         CODE_SIGN_STYLE: Automatic
         CODE_SIGN_ENTITLEMENTS: $(MIRA_WATCH_ENTITLEMENTS)
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+  MiraWatchWidgets:
+    type: app-extension
+    platform: watchOS
+    sources:
+      - App/MiraWatchWidgets
+      - path: App/Shared/SharedStore.swift
+    dependencies:
+      - package: MiraKit
+        product: MiraDesign
+      - package: MiraKit
+        product: MiraDomain
+      - package: MiraKit
+        product: MiraModel
+      - package: MiraKit
+        product: MiraCore
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
+    info:
+      path: App/MiraWatchWidgets/Info.plist
+      properties:
+        CFBundleDisplayName: Mira
+        MiraCloudKitContainer: $(MIRA_CLOUDKIT_CONTAINER)
+        MiraAppGroup: $(MIRA_APP_GROUP)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(MIRA_BUNDLE_ID).watchkitapp.complications
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_ENTITLEMENTS: $(MIRA_WATCH_ENTITLEMENTS)
+        APPLICATION_EXTENSION_API_ONLY: YES
   MiraUITests:
     type: bundle.ui-testing
     platform: iOS

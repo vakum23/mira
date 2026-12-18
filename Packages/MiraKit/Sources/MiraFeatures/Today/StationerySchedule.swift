@@ -259,7 +259,7 @@ struct StationerySchedule: View {
                 }
                 .buttonStyle(.plain)
                 if !long, room < 38, inline.isEmpty { pencilNotes(e, isNow: isNow, isNext: isNext) }
-                if let first = inline.first {
+                if let first = inline.first, !compact {
                     Text(first).font(MiraTheme.Fonts.hand(17)).foregroundStyle(MiraTheme.accentInk).lineLimit(2)
                 } else if let sub = e.sub, !compact, ln.of < 2 {
                     Text(sub).font(MiraTheme.Fonts.serifItalic(13)).foregroundStyle(MiraTheme.faint).lineLimit(1)
@@ -282,9 +282,16 @@ struct StationerySchedule: View {
                             .foregroundStyle(MiraTheme.faint)
                     }
                     pencilNotes(e, isNow: isNow, isNext: isNext)
+                    // On a phone there is no margin: Mira's note sits under the title, as on paper.
+                    if compact, let first = inline.first {
+                        Text(first).font(MiraTheme.Fonts.hand(17)).foregroundStyle(MiraTheme.accentInk).lineLimit(1)
+                    }
                 }
                 .padding(.leading, 41)
                 .frame(minHeight: 18)
+            } else if compact, let first = inline.first {
+                Text(first).font(MiraTheme.Fonts.hand(17)).foregroundStyle(MiraTheme.accentInk).lineLimit(1)
+                    .padding(.leading, 41)
             }
         }
         .padding(.top, 3)

@@ -17,6 +17,7 @@ struct AddAnythingSheet: View {
     @State private var kindOverride: AddKind?
     @State private var invalid = false
     @FocusState private var focused: Bool
+    @State private var capture: CaptureMode?
 
     enum AddKind: String, CaseIterable, Identifiable {
         case task, event, habit, note, project
@@ -48,18 +49,32 @@ struct AddAnythingSheet: View {
                 .padding(.top, 10)
                 .padding(.bottom, 6)
             HStack(spacing: 8) {
+                // Say it, or a photo of paper (`add-modes`).
+                Button { capture = .voice } label: { LineIcon(.mic, size: 17).frame(width: 38, height: 38) }
+                    .buttonStyle(PillIconStyle()).accessibilityLabel("Voice")
+                Button { capture = .photo } label: { LineIcon(.camera, size: 17).frame(width: 38, height: 38) }
+                    .buttonStyle(PillIconStyle()).accessibilityLabel("Photo of paper")
                 Spacer()
                 Button("Not sure? Keep in Inbox", action: keepInInbox)
                     .buttonStyle(MiraButtonStyle(kind: .link))
                 Button("Add", action: save)
                     .buttonStyle(MiraButtonStyle(kind: .dark))
                     .keyboardShortcut(.defaultAction)
+                    .accessibilityIdentifier("capture.add")
             }
             .padding(.top, 12)
         }
         .miraSheet(.medium)
         .onAppear { focused = true }
+        .sheet(item: $capture) { mode in
+            switch mode {
+            case .voice: VoiceCaptureSheet()
+            case .photo: PhotoCaptureSheet()
+            }
+        }
     }
+
+    enum CaptureMode: String, Identifiable { case voice, photo; var id: String { rawValue } }
 
     // MARK: What Mira heard
 
@@ -131,7 +146,7 @@ struct AddAnythingSheet: View {
         guard !t.isEmpty else { invalid = true; focused = true; return }
         let d = EntryDraft(kind: .task, title: t, state: .inbox)
         if let (_, undo) = try? session.commands.add(d) {
-            session.toasts.show(Undo("In your Inbox", revert: undo.revert))
+            session.show(Undo("In your Inbox", revert: undo.revert))
         }
         dismiss()
     }
@@ -144,15 +159,18 @@ struct AddAnythingSheet: View {
             switch k {
             case .habit:
                 let (_, undo) = try session.commands.addHabit(title: title, rhythm: .daily)
-                session.toasts.show(Undo("Habit added", revert: undo.revert))
+                session.show(Undo("Habit added", revert: undo.revert))
             case .project:
                 let (_, undo) = try session.commands.addProject(title: p.source)
-                session.toasts.show(Undo("Project added", revert: undo.revert))
+                session.show(Undo("Project added", revert: undo.revert))
             case .note:
                 let (_, undo) = try session.commands.addNote(title: title, body: p.detail ?? "", topic: p.topic)
-                session.toasts.show(Undo("Saved as a note", revert: undo.revert))
+                session.show(Undo("Saved as a note", revert: undo.revert))
             case .task, .event:
-                let onDay = p.day ?? (p.isAnytime && day == nil ? nil : (day ?? session.today))
+                // As the prototype: no day said means today (or the day page it was opened from),
+                // unless it says "anytime" or "someday".
+                let loose = p.source.range(of: #"\b(anytime|someday|sometime)\b"#, options: [.regularExpression, .caseInsensitive]) != nil
+                let onDay = p.day ?? (loose ? nil : (day ?? session.today))
                 var d = EntryDraft(kind: k == .event ? .event : .task, title: title, body: p.detail ?? "", day: onDay,
                                    startMinute: p.startMinute ?? (k == .event ? 12 * 60 : nil),
                                    durationMinutes: p.durationMinutes ?? (k == .event || p.startMinute != nil ? 60 : nil),
@@ -161,7 +179,7 @@ struct AddAnythingSheet: View {
                 d.people = ((try? session.commands.context.fetch(FetchDescriptor<Person>(predicate: #Predicate { $0.deletedAt == nil }))) ?? [])
                     .filter { p.people.contains($0.name) }
                 let (_, undo) = try session.commands.add(d)
-                session.toasts.show(Undo(message(for: d, eventWithoutTime: k == .event && p.startMinute == nil), revert: undo.revert))
+                session.show(Undo(message(for: d, eventWithoutTime: k == .event && p.startMinute == nil), revert: undo.revert))
             }
             dismiss()
         } catch {
@@ -181,3 +199,14 @@ struct AddAnythingSheet: View {
     }
 }
 
+
+/// The round paper-2 buttons beside a sheet's actions (`.pill-b`).
+struct PillIconStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(MiraTheme.ink)
+            .background(MiraTheme.paper2, in: Circle())
+            .scaleEffect(configuration.isPressed ? 0.94 : 1)
+            .animation(MiraTheme.Motion.spring, value: configuration.isPressed)
+    }
+}

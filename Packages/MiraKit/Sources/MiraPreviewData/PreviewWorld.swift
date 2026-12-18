@@ -176,6 +176,19 @@ public enum PreviewWorld {
         let vet = entry("nebula vet in january", day: nil)
         vet.state = .inbox
         vet.suggestion = "task · January"
+        let dupe = entry("venue shortlist, 3 max", day: nil)
+        dupe.state = .inbox
+        dupe.suggestion = "task · today"
+        let scrawl = entry("spanish flashcards?", day: nil)
+        scrawl.state = .inbox
+        scrawl.suggestion = "illegible"
+        let shoes = entry("what maria said about the shoes", day: nil)
+        shoes.state = .inbox
+        for (t, ago) in [("look into podcast mics", 16), ("label maker?", 19)] {
+            let old = entry(t, day: nil)
+            old.state = .inbox
+            old.createdAt = Self.date("2026-12-17 09:00").addingTimeInterval(Double(-ago) * 86_400)
+        }
 
         // Notes
         func note(_ title: String, topic: String, _ text: String, project p: Project? = nil,

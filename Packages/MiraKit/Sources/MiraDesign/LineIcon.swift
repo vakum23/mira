@@ -5,6 +5,7 @@ import SwiftUI
 public enum MiraIcon: String, CaseIterable, Sendable {
     case search, inbox, plus, pencil, chev, chevL, chevR, close, check, mic, camera, sun, moon, fog, gear, book, loop
     case undo, redo, dots, pin, person
+    case themes, spark, lock, calendar, notebook, bell, link, globe, data
     // Notebook tools
     case fountain, ballpoint, brush, highlighter, eraser, lasso, text, marks, type
 
@@ -33,6 +34,15 @@ public enum MiraIcon: String, CaseIterable, Sendable {
         case .book: return [Part(d: "M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"), Part(d: "M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5")]
         case .pin: return [Part(d: "M9 4h6l-1 6 3 3H7l3-3z"), Part(d: "M12 13v8")]
         case .person: return [Part(d: "M8 8a4 4 0 1 0 8 0a4 4 0 1 0-8 0"), Part(d: "M4 21c1-4 4.5-6 8-6s7 2 8 6")]
+        case .themes: return [Part(d: "M4 12a8 8 0 1 0 16 0a8 8 0 1 0-16 0"), Part(d: "M12 4v16"), Part(d: "M12 7h4.6M12 10h7.3M12 13.5h7.6M12 17h5.6", opacity: 0.9)]
+        case .spark: return [Part(d: "M7.5 12a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0-9 0"), Part(d: "M12 3v2M12 19v2M3 12h2M19 12h2")]
+        case .lock: return [Part(d: "M7.5 10.5h9a2.5 2.5 0 0 1 2.5 2.5v4.5a2.5 2.5 0 0 1-2.5 2.5h-9A2.5 2.5 0 0 1 5 17.5V13a2.5 2.5 0 0 1 2.5-2.5z"), Part(d: "M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5")]
+        case .calendar: return [Part(d: "M6.5 5.5h11A2.5 2.5 0 0 1 20 8v9.5a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17.5V8a2.5 2.5 0 0 1 2.5-2.5z"), Part(d: "M4 10h16M8.5 3.5v4M15.5 3.5v4")]
+        case .notebook: return [Part(d: "M6 3.5h11a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H6z"), Part(d: "M9 3.5v17M12 8h4M12 11.5h4")]
+        case .bell: return [Part(d: "M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z"), Part(d: "M10 20.5a2 2 0 0 0 4 0")]
+        case .link: return [Part(d: "M10 14l4-4"), Part(d: "M8.5 11.5l-2 2a3 3 0 0 0 4.2 4.2l2-2M15.5 12.5l2-2a3 3 0 0 0-4.2-4.2l-2 2")]
+        case .globe: return [Part(d: "M4 12a8 8 0 1 0 16 0a8 8 0 1 0-16 0"), Part(d: "M4 12h16M12 4c2.4 2.4 2.4 13.6 0 16M12 4c-2.4 2.4-2.4 13.6 0 16")]
+        case .data: return [Part(d: "M5 6.5a7 2.8 0 1 0 14 0a7 2.8 0 1 0-14 0"), Part(d: "M5 6.5v11c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8v-11M5 12c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8")]
         case .loop: return [Part(d: "M19 12a7 7 0 1 1-2.1-5M19 4v4h-4")]
         case .undo: return [Part(d: "M9 14L4 9l5-5"), Part(d: "M4 9h10a6 6 0 0 1 0 12h-3")]
         case .redo: return [Part(d: "M15 14l5-5-5-5"), Part(d: "M20 9H10a6 6 0 0 0 0 12h3")]

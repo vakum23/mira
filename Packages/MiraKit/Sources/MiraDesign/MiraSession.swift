@@ -14,7 +14,11 @@ public final class MiraSession {
     public let toasts = ToastCenter()
     /// The user's settings. Saved whenever they change.
     public var preferences: Preferences {
-        didSet { if preferences != oldValue { preferences.save() } }
+        didSet {
+            guard preferences != oldValue else { return }
+            preferences.save()
+            preferences.applyPalette()
+        }
     }
     public var weekStart: Weekday { preferences.weekStart }
     /// Show Mira's pencil marks and margin notes.
@@ -22,11 +26,24 @@ public final class MiraSession {
         get { preferences.showMarks }
         set { preferences.showMarks = newValue }
     }
-    /// Changes Ask Mira has made, newest first, each with its Undo.
-    public private(set) var actionLog: [(id: UUID, message: String, undo: Undo)] = []
+    /// One change Ask Mira made: what, when, and its Undo.
+    public struct LoggedAction: Identifiable {
+        public let id: UUID
+        public let message: String
+        public let at: Date
+        public let undo: Undo
+        public var undone = false
+    }
+
+    /// Changes Ask Mira has made, newest first, each with its Undo. Undone ones stay, marked.
+    public private(set) var actionLog: [LoggedAction] = []
     /// Bumped after every change and every Undo. Views that list query results read it,
     /// so they redraw when something is added or removed.
     public private(set) var revision = 0
+    /// The Settings page that is open, kept here so a theme change (which redraws the screen) stays on it.
+    public var settingsPage = ""
+    /// A question to put to Ask Mira when it opens, from Search's "Ask Mira" button.
+    public var pendingQuestion: String?
     /// Minutes after midnight now. Injected so previews can sit at 2:20 PM on Dec 17.
     public var minuteNow: () -> Int
 
@@ -38,21 +55,22 @@ public final class MiraSession {
         self.commands = MiraDomain.Commands(context: context, today: today)
         self.minuteNow = minuteNow
         self.preferences = Preferences.load()
+        preferences.applyPalette()
     }
 
     /// Runs a change Ask Mira made, shows its Undo, and keeps it in the action log.
     public func performFromAsk(_ command: (MiraDomain.Commands) throws -> Undo) rethrows {
         let undo = try command(commands)
-        actionLog.insert((UUID(), undo.message, undo), at: 0)
+        actionLog.insert(LoggedAction(id: UUID(), message: undo.message, at: Date(), undo: undo), at: 0)
         changed()
         toasts.show(tracked(undo))
     }
 
     /// Undoes one entry in Mira's action log.
     public func undoLogged(_ id: UUID) {
-        guard let i = actionLog.firstIndex(where: { $0.id == id }) else { return }
-        let entry = actionLog.remove(at: i)
-        try? entry.undo.revert()
+        guard let i = actionLog.firstIndex(where: { $0.id == id }), !actionLog[i].undone else { return }
+        try? actionLog[i].undo.revert()
+        actionLog[i].undone = true
         changed()
     }
 
