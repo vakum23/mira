@@ -40,7 +40,7 @@ States to try for every feature, beyond the happy path:
 - [x] `cal.phDay`    
   → built: phone Week › Blocks shows a 7-day strip with dots and three days of hours from the picked day; UI test testPhoneWeekStripPicksTheDaysShown (fc30598)
 - [x] `cal.aheadAll`    
-  → built: Year › Ahead is a timeline of deadlines, birthdays and multi-day plans by month; a phone shows 8 then "+N more" (ahead commit)
+  → built: Year › Ahead is a timeline of deadlines, birthdays and multi-day plans by month; a phone shows 8 then "+N more" (da94b01)
 - [ ] `cal.dueEarlier`  
   → not yet: Due this month with tasks and an earlier fold
 - [ ] `cal.pv` — closes the sheet  
