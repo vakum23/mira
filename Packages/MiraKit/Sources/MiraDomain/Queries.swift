@@ -36,12 +36,14 @@ public struct Queries {
     /// Everything planned on `day`: timed items first by start time, then untimed in order.
     /// Includes repeating entries that land on the day, and drops items let go.
     public func items(on day: LocalDay) -> [DayItem] {
-        let iso = day.iso
-        let single = (try? context.fetch(FetchDescriptor<Entry>(predicate: #Predicate {
-            $0.deletedAt == nil && $0.dayISO == iso && $0.repeatData == nil && $0.stateRaw == "filed"
-        }))) ?? []
+        let iso: String? = day.iso
+        let filed = EntryState.filed.rawValue
+        let predicate = #Predicate<Entry> { entry in
+            entry.dayISO == iso && entry.deletedAt == nil && entry.repeatData == nil && entry.stateRaw == filed
+        }
+        let single: [Entry] = (try? context.fetch(FetchDescriptor<Entry>(predicate: predicate))) ?? []
 
-        var out = single
+        var out: [DayItem] = single
             .filter { $0.status != .letGo && $0.kind != .note }
             .map { DayItem(entry: $0, day: day, occurrence: nil) }
 
