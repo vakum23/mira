@@ -150,11 +150,24 @@ public struct AskEngine {
     private func projectAnswer(_ q: String) -> AskAnswer? {
         guard let p = queries.projects().first(where: { q.contains($0.title.lowercased()) }) else { return nil }
         let progress = queries.progress(of: p)
-        var lines = ["\(progress.done) of \(progress.total) steps done"]
-        if let next = progress.nextStep { lines.append("Next: \(next)") }
-        if let due = p.deadline { lines.append("Due \(DeadlinePace.label(due: due, today: today))") }
-        return AskAnswer(text: "\(p.title): " + lines.joined(separator: ". ") + ".",
-                         citations: [SearchDoc(id: "j:\(p.id.uuidString)", kind: .project, title: p.title)], action: nil, facts: lines)
+        // As the prototype: "Social club is 3 of 12 done, with a hard deadline of March 31.
+        // Next up: visit three venues."
+        var first = "\(p.title.prefix(1).uppercased() + p.title.dropFirst()) is \(progress.done) of \(progress.total) done"
+        if let due = p.deadline {
+            let f = DateFormatter()
+            f.locale = Locale(identifier: "en_US")
+            f.dateFormat = "MMMM d"
+            first += ", with a \(p.deadlineKind == .hard ? "hard" : "soft") deadline of \(f.string(from: due.date()))"
+        }
+        var lines = [first]
+        var cites = [SearchDoc(id: "j:\(p.id.uuidString)", kind: .project, title: p.title)]
+        if let next = queries.nextTask(of: p) {
+            lines.append("Next up: \(next.title)")
+            cites.append(SearchDoc(id: "e:\(next.id.uuidString)", kind: .item, title: next.title, day: next.day))
+        } else if let next = progress.nextStep {
+            lines.append("Next up: \(next)")
+        }
+        return AskAnswer(text: lines.joined(separator: ". ") + ".", citations: cites, action: nil, facts: lines)
     }
 
     private func searchAnswer(_ question: String) -> AskAnswer {

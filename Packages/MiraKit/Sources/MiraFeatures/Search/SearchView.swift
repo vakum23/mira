@@ -29,7 +29,8 @@ public struct SearchView: View {
 
     public var body: some View {
         let _ = session.revision
-        let wide = width >= 760
+        // Two columns on the Mac and iPad landscape; one on iPad portrait and iPhone, as the prototype.
+        let wide = width >= 900
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 Text("Search").font(MiraTheme.Fonts.serifItalic(34)).foregroundStyle(MiraTheme.ink)

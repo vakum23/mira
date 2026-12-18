@@ -50,10 +50,13 @@ public enum PreviewWorld {
         [zoya, maria, mom, kemi].forEach(context.insert)
 
         // Projects and milestones
+        var projectOrder = 0.0
         func project(_ title: String, why: String, area: Area?, status: ProjectStatus, focus: Bool,
                      deadline: String?, kind: DeadlineKind?) -> Project {
             let p = Project(title: title, why: why, status: status, isFocus: focus)
             p.area = area
+            projectOrder += 1
+            p.sortOrder = projectOrder
             p.deadline = deadline.map(iso)
             p.deadlineKind = kind
             context.insert(p)
@@ -69,6 +72,9 @@ public enum PreviewWorld {
                 e.milestone = m
                 e.status = t.1 ? .done : .open
                 e.sortOrder = Double(i)
+                // Planned with the project, weeks ago.
+                e.createdAt = Self.date("2026-11-20 19:00").addingTimeInterval(Double(order * 10 + i))
+                e.updatedAt = e.createdAt
                 context.insert(e)
             }
             return m
@@ -77,7 +83,7 @@ public enum PreviewWorld {
         let club = project("social club", why: "a place for interest-based meetups, not partying", area: side,
                            status: .active, focus: true, deadline: "2027-03-31", kind: .hard)
         _ = milestone(club, "name and concept", 0, due: "2026-12-11",
-                      tasks: [("pick a name", true), ("write the one-pager", true), ("ask zoya to co-host", false)])
+                      tasks: [("pick a name", true), ("write the one-pager", true), ("ask zoya to co-host", true)])
         let venue = milestone(club, "find a venue", 1, due: "2027-02-15",
                               tasks: [("visit three venues", false), ("compare capacity and dates", false)])
         _ = milestone(club, "founding members", 2, due: "2027-03-01",
@@ -113,6 +119,7 @@ public enum PreviewWorld {
         _ = project("learn to DJ", why: "", area: side, status: .someday, focus: false, deadline: nil, kind: nil)
 
         // Today's schedule
+        var seeded = 0
         func entry(_ title: String, kind: EntryKind = .task, day d: LocalDay? = today, at h: Double? = nil,
                    for hours: Double? = nil, repeats: RepeatRule? = nil, done: Bool = false,
                    project p: Project? = nil, milestone m: Milestone? = nil, body: String = "",
@@ -126,6 +133,12 @@ public enum PreviewWorld {
             e.project = p
             e.milestone = m
             e.people = people
+            // Written on its day (things ahead were planned last week), in the order seeded,
+            // so Search's Latest shows today's lines and not whatever the device clock made last.
+            seeded += 1
+            let written = d.map { $0 <= today ? $0 : iso("2026-12-10") } ?? iso("2026-12-12")
+            e.createdAt = written.date(minute: 8 * 60).addingTimeInterval(Double(seeded))
+            e.updatedAt = e.createdAt
             context.insert(e)
             return e
         }

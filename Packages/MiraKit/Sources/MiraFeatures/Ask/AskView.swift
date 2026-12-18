@@ -22,6 +22,14 @@ public struct AskView: View {
     @FocusState private var focused: Bool
 
     enum Tab: Hashable { case ask, log }
+    enum AskLayout { case tabs, stacked, columns }
+
+    private var askLayout: AskLayout {
+        if sizeClass == .compact { return .tabs }
+        if Device.isMac { return width >= 900 ? .columns : .stacked }
+        return width >= 900 ? .tabs : .stacked
+    }
+    @State private var listening = false
 
     struct Turn: Identifiable {
         let id = UUID()
@@ -40,13 +48,23 @@ public struct AskView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     Text("Ask Mira").font(MiraTheme.Fonts.serifItalic(34)).foregroundStyle(MiraTheme.ink)
-                    SectionTabs([(Tab.ask, "Ask"), (.log, done > 0 ? "What Mira did · \(done)" : "What Mira did")], selection: $tab)
-                    switch tab {
-                    case .ask:
+                    // As the prototype: iPhone and iPad landscape use tabs; iPad portrait stacks the
+                    // conversation over the last five things Mira did; the Mac puts them side by side.
+                    switch askLayout {
+                    case .tabs:
+                        SectionTabs([(Tab.ask, "Ask"), (.log, done > 0 && sizeClass != .compact ? "What Mira did · \(done)" : "What Mira did")], selection: $tab)
+                        switch tab {
+                        case .ask: conversation.id("conv")
+                        case .log: MiraDidCard(max: nil)
+                        }
+                    case .stacked:
                         conversation.id("conv")
-                        if width >= 900 && !session.actionLog.isEmpty { MiraDidCard(max: 5) }
-                    case .log:
-                        MiraDidCard(max: nil)
+                        MiraDidCard(max: 5)
+                    case .columns:
+                        HStack(alignment: .top, spacing: 20) {
+                            conversation.id("conv").frame(maxWidth: .infinity)
+                            MiraDidCard(max: 6).frame(width: 360)
+                        }
                     }
                 }
                 .frame(maxWidth: 1180, alignment: .leading)
@@ -60,10 +78,19 @@ public struct AskView: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .background(MiraTheme.paper)
         .sheet(item: $editing) { EditorSheet(target: $0) }
+        .sheet(isPresented: $listening) { VoiceCaptureSheet(askMira: { ask($0) }) }
         .sensoryFeedback(.impact(weight: .light), trigger: turns.count)
         .task {
             // Debug launch flag, for screenshots: -MiraAsk "what's due soon?"
-            if turns.isEmpty, let q = UserDefaults.standard.string(forKey: "MiraAsk") { ask(q) }
+            var first = turns.isEmpty ? UserDefaults.standard.string(forKey: "MiraAsk") : nil
+            #if DEBUG
+            // The prototype's afternoon opens with one question already asked.
+            if first == nil, turns.isEmpty, UserDefaults.standard.bool(forKey: "MiraPreviewWorld"),
+               !UserDefaults.standard.bool(forKey: "MiraAskEmpty") {
+                first = "what's left for the social club?"
+            }
+            #endif
+            if let first { ask(first) }
             takePending()
         }
         .onChange(of: session.pendingQuestion) { takePending() }
@@ -110,7 +137,7 @@ public struct AskView: View {
             TextField("Ask Mira…", text: $question)
                 .font(MiraTheme.Fonts.serif(17)).foregroundStyle(MiraTheme.ink).textFieldStyle(.plain)
                 .focused($focused).submitLabel(.send).onSubmit { ask(question) }
-            Button { focused = true } label: {
+            Button { listening = true } label: {
                 LineIcon(.mic, size: 16).foregroundStyle(MiraTheme.sub).frame(width: 34, height: 34).background(MiraTheme.paper2, in: Circle())
             }
             .buttonStyle(PressScale()).accessibilityLabel("Speak")

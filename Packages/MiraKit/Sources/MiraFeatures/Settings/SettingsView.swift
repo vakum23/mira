@@ -593,6 +593,10 @@ struct NotebookSettings: View {
             }
         }
         SettingsCard(title: "Pages") {
+            settingRow("Scroll or flip", "Flip turns pages from the corner") {
+                MiraSegment([.init("scroll", "Scroll"), .init("flip", "Flip")],
+                            selection: Binding(get: { p.pageFlow ?? "flip" }, set: { session.preferences.pageFlow = $0 }), small: true)
+            }
             settingRow("Handedness", "Tools sit on the other side") {
                 MiraSegment([.init(Preferences.Handedness.left, "Left"), .init(.right, "Right")], selection: session.pref(\.handedness), small: true)
             }

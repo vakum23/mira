@@ -55,10 +55,10 @@ Glance pane (the day beside the page while writing, landscape) is in the hand-of
 - [x] 1.1–1.6 Shell: monogram, Notebook | Mira switch, solo + / tools pill with badge, 112 pt italic rail with highlighter, portrait word bar, section tabs, centred sheets, orb. (433457f)
 - [x] 2.1 Notebook toolbar: date title / page N, six tools incl. Text, quick inks, sizes, undo/redo, marks toggle, Parse pill → "✓ Parsed", ink pop-over. (dd58b08)
 - [x] 2.2 Navy fountain ink, marker, eraser, lasso. (dd58b08)
-- [x] 2.3 Holes, right margin behind a rule, stamp, heading with underline, "N filed", paper per page (lined default). Page curl and Flip mode still open.
+- [x] 2.3 Holes, right margin behind a rule, stamp, heading with underline, "N filed", paper per page (lined default). Flip mode (default) with the page-curl corner, Scroll | Flip in ⋯ More and Settings › Notebook.
 - [x] 2.4 Marks write in line by line, filed chip with Undo. (dd58b08)
 - [x] 2.5 Mark pop-over (kind, when, project, Undo, Not a task). (dd58b08)
-- [x] 2.6 More sheet and Delete page (keep or delete items). Export as PDF and First-week review switch still open.
+- [x] 2.6 More sheet and Delete page (keep or delete items), Export as PDF, First-week review switch.
 - [x] 2.7 First-week review: a switch in ⋯ More; with it on, Parse shows each line with a tick and Task / Event / Note / Habit / Inbox chips plus when and project, then File N or Send all to Inbox.
 - [x] 2.8 Lasso: Mira's own loop (amber dashes) selects the strokes inside it, with Delete N strokes / Done and an Undo on the toast.
 - [x] 2.9 Text tool row on iPad. (dd58b08)
@@ -87,3 +87,12 @@ Glance pane (the day beside the page while writing, landscape) is in the hand-of
 - [x] all-gaps J1 Watch: one crown-scrolled stack — Mira's reminder when one is due (Done / Later), Now with "40 min left" and a bar, Next "in 1h 40m", To do · N with ring ticks and "N done", Next steps from focus projects, Habits · N of M as rings to tap, Capture (orb mic, dictation) and the mood face. Fraunces and Caveat on the Watch.
 - [x] all-gaps J2 Watch accent is amber #E9A84A.
 - [x] all-gaps J3 Complications: Now and next (rectangular, inline), Habit rings (circular, corner), Tasks left (circular, inline, corner) and Capture (opens the mic).
+
+## Simulator sweep, Dec 18
+
+Every iPad screen shot in portrait and landscape and set beside the prototype
+(`Design/compare/ipad/sweep/P-*.png`, `L-*.png`). Fixed in this pass: Ask stacks the
+conversation over What Mira did in portrait and opens with the prototype's question, Inbox
+stacks Filed today (two columns) / waiting / Unsorted in portrait, Search is one column below
+900 pt, In focus keeps the order projects were made (social club first, 25%), Ask's project
+answer reads "Social club is 3 of 12 done, with a hard deadline of March 31. Next up: …".

@@ -44,15 +44,19 @@ public struct InboxView: View {
                         .buttonStyle(MiraButtonStyle(kind: .soft, small: true))
                     }
                 }
-                if !wide {
-                    SectionTabs([(Tab.waiting, "Waiting · \(waiting.count)"), (.filed, "Filed"), (.unsorted, "Unsorted")], selection: $tab)
-                }
                 if wide {
-                    HStack(alignment: .top, spacing: 18) {
+                    // Mac and iPad landscape: the list beside Filed today and Unsorted.
+                    HStack(alignment: .top, spacing: 22) {
                         waitingList(waiting).frame(maxWidth: .infinity)
-                        VStack(spacing: 18) { FiledTodayCard(); UnsortedCard(entries: older) }.frame(width: 260)
+                        VStack(spacing: 18) { FiledTodayCard(); UnsortedCard(entries: older) }.frame(width: Device.isMac ? 380 : 320)
                     }
+                } else if sizeClass != .compact {
+                    // iPad portrait: Filed today, then what's waiting, then Unsorted.
+                    FiledTodayCard(columns: 2)
+                    waitingList(waiting)
+                    UnsortedCard(entries: older)
                 } else {
+                    SectionTabs([(Tab.waiting, "Waiting · \(waiting.count)"), (.filed, "Filed"), (.unsorted, "Unsorted")], selection: $tab)
                     switch tab {
                     case .waiting: waitingList(waiting)
                     case .filed: FiledTodayCard()
@@ -300,6 +304,8 @@ struct InboxScribble: Shape {
 
 /// "Filed today": a ring with the count and each line Mira filed, with where it went.
 struct FiledTodayCard: View {
+    /// iPad portrait: the lines in two columns (`.dev-padP .sy-flist`).
+    var columns = 1
     @Environment(MiraSession.self) private var session
     var body: some View {
         let filed = session.queries.recentFilings(since: session.today)
@@ -317,6 +323,7 @@ struct FiledTodayCard: View {
             if filed.isEmpty {
                 Text("Nothing filed yet today.").font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
             }
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 20, alignment: .top), count: columns), spacing: 0) {
             ForEach(Array(filed.prefix(8).enumerated()), id: \.offset) { _, f in
                 HStack(alignment: .top, spacing: 10) {
                     LineIcon(.check, size: 11).foregroundStyle(MiraTheme.faint).padding(.top, 3)
@@ -328,6 +335,7 @@ struct FiledTodayCard: View {
                 .padding(.vertical, 6)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .overlay(alignment: .top) { Rectangle().fill(MiraTheme.line).frame(height: 1) }
+            }
             }
         }
     }

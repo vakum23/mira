@@ -194,6 +194,10 @@ public struct NotebookView: View {
                     .transition(.offset(y: -8).combined(with: .opacity))
             }
         }
+        .overlay(alignment: .bottomTrailing) {
+            // Flip mode (`.nb-curl`): the corner turns to the next page, or a new one at the end.
+            if session.preferences.pageFlow != "scroll" { PageCurl(action: turnPage) }
+        }
         .background(MiraTheme.cardWarm)
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color(red: 60 / 255, green: 40 / 255, blue: 20 / 255).opacity(0.05)))
@@ -354,6 +358,12 @@ public struct NotebookView: View {
             pop = nil
             pageID = pages[i].id
         }
+    }
+
+    private func turnPage() {
+        let pages = session.queries.pages()
+        let index = currentPage(pages).flatMap { p in pages.firstIndex { $0.id == p.id } }
+        if let index, index > 0 { flip(by: 1, pages: pages, current: index) } else { newPage() }
     }
 
     private func newPage() {
@@ -1198,6 +1208,12 @@ struct NotebookMoreSheet: View {
                 menuRow(icon: .pencil, "Mira's marks") {
                     Toggle("", isOn: $showMarks).labelsHidden().tint(MiraTheme.accent)
                 }
+                menuRow(icon: nil, "Pages") {
+                    MiraSegment([.init("scroll", "Scroll"), .init("flip", "Flip")],
+                                selection: Binding(get: { session.preferences.pageFlow ?? "flip" },
+                                                   set: { session.preferences.pageFlow = $0 }), small: true)
+                        .fixedSize()
+                }
                 menuRow(icon: .check, "First-week review") {
                     Toggle("", isOn: Binding(get: { session.preferences.firstWeekReview == true },
                                              set: { session.preferences.firstWeekReview = $0 }))
@@ -1388,5 +1404,33 @@ struct PencilMark: View {
     }
     var body: some View {
         Text(text).font(MiraTheme.Fonts.hand(17)).foregroundStyle(MiraTheme.accentInk).lineLimit(1)
+    }
+}
+
+
+/// The turned-up corner of a page in Flip mode (prototype `.nb-curl`): it grows a little under
+/// the pointer or a press, and turns to the next page.
+struct PageCurl: View {
+    let action: () -> Void
+    @State private var hover = false
+    @State private var turns = 0
+    var body: some View {
+        Button { turns += 1; action() } label: {
+            let side: CGFloat = hover ? 62 : 44
+            UnevenRoundedRectangle(topLeadingRadius: 14)
+                .fill(LinearGradient(stops: [
+                    .init(color: .clear, location: 0.49),
+                    .init(color: Color(red: 60 / 255, green: 40 / 255, blue: 20 / 255).opacity(0.08), location: 0.5),
+                    .init(color: MiraTheme.paper2, location: 0.56),
+                    .init(color: MiraTheme.card, location: 1),
+                ], startPoint: .topLeading, endPoint: .bottomTrailing))
+                .shadow(color: Color(red: 60 / 255, green: 40 / 255, blue: 20 / 255).opacity(0.18), radius: 3, x: -3, y: -3)
+                .frame(width: side, height: side)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { h in withAnimation(MiraTheme.Motion.spring) { hover = h } }
+        .sensoryFeedback(.impact(weight: .light), trigger: turns)
+        .accessibilityLabel("Next page")
     }
 }

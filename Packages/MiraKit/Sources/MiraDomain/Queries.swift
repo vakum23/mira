@@ -150,9 +150,10 @@ public struct Queries {
         return all
             .filter { status == nil || $0.status == status }
             .sorted {
+                // Focus first, then the order she set (or made them in), as the prototype lists them.
                 if $0.isFocus != $1.isFocus { return $0.isFocus }
-                let a0 = $0.area?.sortOrder ?? .infinity, a1 = $1.area?.sortOrder ?? .infinity
-                if a0 != a1 { return a0 < a1 }
+                if $0.sortOrder != $1.sortOrder { return $0.sortOrder < $1.sortOrder }
+                if $0.createdAt != $1.createdAt { return $0.createdAt < $1.createdAt }
                 return $0.title.localizedStandardCompare($1.title) == .orderedAscending
             }
     }

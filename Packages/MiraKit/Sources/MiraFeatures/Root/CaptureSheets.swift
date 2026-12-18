@@ -39,6 +39,8 @@ struct CapturedThing: Identifiable {
 struct VoiceCaptureSheet: View {
     /// From the notebook: the heard lines go onto the page as typed lines, for Parse to read.
     var ontoPage: (([String]) -> Void)? = nil
+    /// From Ask Mira: what was said becomes the question.
+    var askMira: ((String) -> Void)? = nil
     @Environment(MiraSession.self) private var session
     @Environment(\.dismiss) private var dismiss
     @State private var listener = SpeechListener()
@@ -88,7 +90,10 @@ struct VoiceCaptureSheet: View {
                     Button("Done") { listener.stop() }.buttonStyle(MiraButtonStyle(kind: .ghost))
                 } else {
                     if !things.isEmpty {
-                        if let ontoPage {
+                        if let askMira {
+                            Button("Ask Mira") { askMira(listener.text); dismiss() }
+                                .buttonStyle(MiraButtonStyle(kind: .dark))
+                        } else if let ontoPage {
                             Button(things.count == 1 ? "Write it on the page" : "Write \(things.count) lines on the page") {
                                 ontoPage(things.map(\.parsed.source))
                                 dismiss()

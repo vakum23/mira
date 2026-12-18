@@ -29,6 +29,13 @@ final class WalkthroughTests: XCTestCase {
         let button = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", word)).firstMatch
         XCTAssertTrue(button.waitForExistence(timeout: 5), "No \(word) in the bar")
         button.tap()
+        // A tap in the first moment after launch can land while the first screen is still
+        // settling; tab-bar places show as selected once they open, so tap once more if not.
+        let selected = NSPredicate(format: "isSelected == true")
+        if ["Today", "Calendar", "Vision", "Library"].contains(word),
+           XCTWaiter.wait(for: [expectation(for: selected, evaluatedWith: button)], timeout: 2) != .completed {
+            button.tap()
+        }
     }
 
     func testPlacesOpen() {
