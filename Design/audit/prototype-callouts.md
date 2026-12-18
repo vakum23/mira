@@ -36,7 +36,7 @@ wrong, and what Mira could do instead.
 | 24 | Inbox (`ib.typed`) | An empty "Type it" files a demo line | Mock-up shortcut | Do nothing on empty (Mira does) | |
 | 25 | Onboarding (`ob.sign`) | Welcome won't go on without Sign in with Apple | Blocks people who don't want an account | Make sign-in optional (Mira does) | |
 | 26 | Settings (`set.contacts`, `set.signout`) | "Import" / "Log out" in mixed case and words | Doesn't match the rest | "Birthdays from Contacts" / "Sign out" | |
-| 27 | Confirm sheets | The danger button has focus, so Return deletes | Easy to delete by accident | Focus Cancel (Mira does) | |
+| 27 | Confirm sheets | The danger button has focus, so Return deletes | Easy to delete by accident | Return never deletes; Esc cancels (Mira does) | |
 | 28 | Edit sheet (`edit.kind`) | Only Task or Event | Habits, notes and projects can't be made here | Offer the same choices as Add | |
 | 29 | Calendar (`cal.del`) | Deleting a repeat from one day deletes the whole series | Surprising and hard to spot | Only that day, with "Delete the whole series" as its own choice (fixed in d3b8c7c as a bug) | |
 | 30 | behaviours.md itself | The script pinned some actions to the wrong screen (`set.week` under Calendar, `ob.sign` under Settings) | Misleading checklist | Noted under those rows | |

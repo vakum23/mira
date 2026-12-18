@@ -167,6 +167,7 @@ public struct ConfirmSheet: View {
                 Spacer()
                 Button("Cancel") { dismiss() }
                     .buttonStyle(MiraButtonStyle(kind: .ghost))
+                    .keyboardShortcut(.cancelAction)
                     .miraShortcut(.cancelAction)
                 Button(confirmLabel) {
                     dismiss()
