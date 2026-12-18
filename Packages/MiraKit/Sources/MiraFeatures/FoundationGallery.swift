@@ -273,10 +273,10 @@ struct PiecesBench: View {
                     .frame(width: 56, height: 56)
             }
             TrackerTile(name: "Steps", value: "9,240", goal: "of 15,000", note: "5,760 to go",
-                        tint: MiraTheme.Tracker.steps) {
+                        tint: MiraTheme.Tracker.steps, art: {
                 HabitRing(progress: 9_240 / 15_000, tint: MiraTheme.Tracker.steps, lineWidth: 6)
                     .frame(width: 56, height: 56)
-            }
+            })
             Card {
                 CardHeader("Pencil note")
                 Text("petco is on your walk").font(MiraTheme.Fonts.hand).foregroundStyle(MiraTheme.accentInk)
