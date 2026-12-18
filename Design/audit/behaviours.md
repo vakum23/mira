@@ -219,25 +219,25 @@ States to try for every feature, beyond the happy path:
 - [ ] `nt.mvTopic`  
   → not yet: topic order needs a schema change
 - [x] `nt.delTopic` — toast: “… deleted [undo]” — asks to confirm    
-  → built: "Delete topic" beside rename; asks first, notes move to the next topic, "<topic> deleted" with Undo (notes commit)
+  → built: "Delete topic" beside rename; asks first, notes move to the next topic, "<topic> deleted" with Undo (f52cfa6)
 - [ ] `nt.addTopic`  
   → not yet: kept: a topic is made with its first note
 - [x] `nt.new` — navigates    
-  → built: new notes are "Untitled note" (notes commit)
+  → built: new notes are "Untitled note" (f52cfa6)
 - [x] `nt.mode`  
   → match (Library sweep)
 - [x] `nt.pin` — toast: “n.pinned ? 'Pinned to the top of Notes' : 'Unpinned'); });  ”  
   → fixed: "Pinned to the top of Notes" / "Unpinned", Undo kept (call-out 18) (182b8f2)
 - [x] `nt.copy` — toast: “Text copied”    
-  → built: "Copy text" on the note page, toast "Text copied" (notes commit)
+  → built: "Copy text" on the note page, toast "Text copied" (f52cfa6)
 - [x] `nt.titleEd`  
   → match (Library sweep)
 - [x] `nt.title` — ignores if missing: el, n    
-  → built: an emptied title goes back to what it was (notes commit)
+  → built: an emptied title goes back to what it was (f52cfa6)
 - [x] `nt.setTopic` — toast: “Moved to … [undo]” — closes the sheet    
-  → built: the topic menu moves the note, "Moved to <topic>" with Undo (notes commit)
+  → built: the topic menu moves the note, "Moved to <topic>" with Undo (f52cfa6)
 - [x] `nt.newTopic` — rejects empty/bad input with a shake    
-  → built: "New topic…" in the topic menu; an empty name shakes (notes commit)
+  → built: "New topic…" in the topic menu; an empty name shakes (f52cfa6)
 - [x] `nt.del` — toast: “Note deleted [undo]” — asks to confirm; closes the sheet; navigates  
   → fixed: deleting the note on show goes back to Notes (182b8f2)
 - [x] `nt.modeS` — animates the changed item; ignores if missing: club  
