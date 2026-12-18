@@ -154,3 +154,66 @@ struct LibraryAndAskTests {
     }
 }
 #endif
+
+#if canImport(SwiftData)
+@MainActor
+@Suite("Inbox wording and erased lines")
+struct InboxWordingTests {
+    let container = PreviewWorld.makeContainer()
+    var context: ModelContext { container.mainContext }
+    var commands: Commands { PreviewWorld.commands(context) }
+    var queries: Queries { Queries(context) }
+
+    @Test func filingSaysWhereItWent() throws {
+        let (e, _) = try commands.add(EntryDraft(kind: .task, title: "buy stamps", isAnytime: true))
+        e.state = .inbox
+        #expect(commands.file(e).message == "Filed · task · Anytime")
+        let (f, _) = try commands.add(EntryDraft(kind: .task, title: "call nan", day: PreviewWorld.today.adding(days: 1)))
+        f.state = .inbox
+        #expect(commands.file(f).message == "Filed · task · tomorrow")
+    }
+
+    @Test func theChangeDrawerFilesAsSetAndUndoesInOne() throws {
+        let (e, _) = try commands.add(EntryDraft(kind: .task, title: "book swap flyer", isAnytime: true))
+        e.state = .inbox
+        let project = queries.projects().first!
+        let undo = try commands.fileAs(e, kind: .event, when: .weekend, project: project, weekStart: .monday)
+        #expect(e.kind == .event)
+        #expect(e.day?.weekday == .saturday)
+        #expect(e.isAnytime == false)
+        #expect(e.project?.id == project.id)
+        #expect(e.state == .filed)
+        #expect(undo.message.hasPrefix("Filed · event · "))
+        try undo.revert()
+        #expect(e.state == .inbox && e.kind == .task && e.isAnytime && e.project == nil)
+        #expect(InboxWhen.nextWeek.day(today: PreviewWorld.today, weekStart: .monday)?.iso == "2026-12-21")
+    }
+
+    @Test func anErasedLineAsksAboutItsTask() throws {
+        let page = Page(day: PreviewWorld.today)
+        context.insert(page)
+        let line = CaptureLine(text: "post the parcel", order: 99, page: page)
+        var b = LineBounds(x: 0, y: 0, width: 100, height: 20)
+        b.erasedAt = Date()
+        line.bounds = b
+        context.insert(line)
+        let (e, _) = try commands.add(EntryDraft(kind: .task, title: "post the parcel", isAnytime: true))
+        line.entry = e
+        try context.save()
+        #expect(queries.erasedButOpen().contains { $0.entry.id == e.id })
+
+        let keep = commands.resolveErased(line, keep: true)
+        #expect(keep.message == "Kept the task")
+        #expect(e.deletedAt == nil)
+        #expect(!queries.erasedButOpen().contains { $0.entry.id == e.id })
+        try keep.revert()
+        #expect(queries.erasedButOpen().contains { $0.entry.id == e.id })
+
+        let gone = commands.resolveErased(line, keep: false)
+        #expect(gone.message == "Deleted the line’s task too")
+        #expect(e.deletedAt != nil)
+        try gone.revert()
+        #expect(e.deletedAt == nil)
+    }
+}
+#endif

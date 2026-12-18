@@ -201,13 +201,22 @@ public final class Commands {
         }
     }
 
-    /// Files an Inbox entry as it stands.
+    /// Where a filed thing went, for the toast: "Anytime", "Fri", "social club", "Ideas".
+    public func place(of entry: Entry) -> String {
+        if let p = entry.project { return p.title }
+        if entry.isAnytime { return "Anytime" }
+        if let d = entry.day { return Labels.dayInSentence(d, today: today()) }
+        if let t = entry.topic { return t }
+        return entry.kind == .note ? "Notes" : "Anytime"
+    }
+
+    /// Files an Inbox entry as it stands: "Filed · task · Fri".
     public func file(_ entry: Entry) -> Undo {
         let suggestion = entry.suggestion
         entry.state = .filed
         entry.suggestion = nil
         save()
-        return Undo("Filed") { [self] in
+        return Undo("Filed · \(entry.kind.label.lowercased()) · \(place(of: entry))") { [self] in
             entry.state = .inbox
             entry.suggestion = suggestion
             self.save()
@@ -243,7 +252,7 @@ public final class Commands {
         d.people = people.filter { p.people.contains($0.name) }
         let edit = try save(entry, draft: d, learning: false)
         let filed = file(entry)
-        return Undo.combined("Filed", [edit, filed])
+        return Undo.combined("Filed “\(entry.title)” to \(place(of: entry))", [edit, filed])
     }
 
     /// Files every Inbox entry at once, with one Undo.

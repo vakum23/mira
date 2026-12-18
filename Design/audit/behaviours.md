@@ -309,20 +309,20 @@ States to try for every feature, beyond the happy path:
   → not yet: with ib.top
 - [x] `ib.tab`  
   → fixed: "Waiting" with no count when empty (182b8f2)
-- [ ] `ib.accept` — ignores if missing: it  
-  → not yet: "Filed · <where>" toast
-- [ ] `ib.resolve` — ignores if missing: it  
-  → not yet: an Erased card, and Merge / Keep both wording
+- [x] `ib.accept` — ignores if missing: it    
+  → built: "Filed · task · tomorrow" (what and where), from the drawer too (inbox commit)
+- [x] `ib.resolve` — ignores if missing: it    
+  → built: an Erased card ("Delete the task too" / "Keep the task"); Merge says "Merged into <item>", Keep both says "Kept both" (inbox commit)
 - [x] `ib.delete`  
   → fixed: "Deleted from Inbox", labelled Delete (182b8f2)
-- [ ] `ib.change`  
-  → not yet: the As / When / Project drawer
-- [ ] `ib.opt` — ignores if missing: e  
-  → not yet: with ib.change
+- [x] `ib.change`    
+  → built: Change opens As / When / Project chips set to Mira's guess; Accept files as set, one Undo; "Pick a day…" for any other day (inbox commit)
+- [x] `ib.opt` — ignores if missing: e    
+  → built: with ib.change; tap a When or Project chip again to clear it (inbox commit)
 - [ ] `ib.type`  
   → not yet: "Type it" copy, focus, and "Yes, that"
-- [ ] `ib.typed`  
-  → not yet: "Filed “…” to <where>"
+- [x] `ib.typed`    
+  → built: "Filed “…” to <where>" after typing a line out (inbox commit)
 - [x] `ib.acceptAll` — toast: “Filed … [undo]” — animates the changed item  
   → match (System sweep)
 - [ ] `ib.fold` — toast: “Folded … into Unsorted [undo]” — asks to confirm; animates the changed item; ignores if missing: m, old.length, q  

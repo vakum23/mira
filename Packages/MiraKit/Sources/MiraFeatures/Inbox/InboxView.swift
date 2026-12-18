@@ -86,7 +86,13 @@ public struct InboxView: View {
 
     @ViewBuilder
     private func waitingList(_ items: [Entry]) -> some View {
-        if items.isEmpty {
+        let erased = session.queries.erasedButOpen()
+        if !erased.isEmpty {
+            VStack(spacing: 14) {
+                ForEach(erased, id: \.line.id) { pair in ErasedCard(line: pair.line, entry: pair.entry) }
+            }
+        }
+        if items.isEmpty && erased.isEmpty {
             VStack(spacing: 8) {
                 Orb(size: 44)
                 Text("All sorted.").font(MiraTheme.Fonts.hand(22)).foregroundStyle(MiraTheme.pencil)
@@ -116,6 +122,10 @@ struct InboxCard: View {
     @State private var typed = ""
     @State private var failed = false
     @State private var typing = false
+    /// The change drawer (prototype `ib.change`): As, When and Project chips; nil while closed.
+    @State private var drawer: Drawer?
+
+    struct Drawer { var kind: EntryKind; var when: InboxWhen?; var project: Project? }
 
     enum Kind { case notSure, duplicate(Entry), illegible, couldntFile }
 
@@ -156,6 +166,7 @@ struct InboxCard: View {
                 hand(entry.sourceLine?.shownText ?? entry.title)
                 guess
                 if let why = entry.sourceLine?.marginNote { Text(why).font(MiraTheme.Fonts.hand(17)).foregroundStyle(MiraTheme.accentInk) }
+                if drawer != nil { drawerView }
                 HStack(spacing: 8) { acceptButton; changeButton; editLink }
             case .duplicate(let twin):
                 HStack(spacing: 12) {
@@ -179,9 +190,9 @@ struct InboxCard: View {
                     .padding(12).background(MiraTheme.paper2, in: RoundedRectangle(cornerRadius: 12))
                 }
                 HStack(spacing: 8) {
-                    Button { session.perform { $0.delete(entry) } } label: { HStack(spacing: 5) { LineIcon(.check, size: 11); Text("Merge") } }
+                    Button { session.perform { Undo("Merged into \(twin.title)", revert: $0.delete(entry).revert) } } label: { HStack(spacing: 5) { LineIcon(.check, size: 11); Text("Merge") } }
                         .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
-                    Button("Keep both") { session.perform { $0.file(entry) } }.buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
+                    Button("Keep both") { session.perform { Undo("Kept both", revert: $0.file(entry).revert) } }.buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
                 }
             case .illegible:
                 InboxScribble().stroke(Color.miraNavy, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
@@ -201,10 +212,15 @@ struct InboxCard: View {
             case .couldntFile:
                 Text(entry.title).font(MiraTheme.Fonts.serif(18)).foregroundStyle(MiraTheme.ink)
                 Text(hint).font(MiraTheme.Fonts.hand(17)).foregroundStyle(MiraTheme.accentInk)
-                HStack(spacing: 8) {
-                    Button(action: change) { HStack(spacing: 5) { LineIcon(.pencil, size: 11); Text("File it") } }
-                        .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
-                    editLink
+                if drawer != nil {
+                    drawerView
+                    HStack(spacing: 8) { acceptButton; changeButton; editLink }
+                } else {
+                    HStack(spacing: 8) {
+                        Button(action: openDrawer) { HStack(spacing: 5) { LineIcon(.pencil, size: 11); Text("File it") } }
+                            .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
+                        editLink
+                    }
                 }
             }
         }
@@ -265,15 +281,78 @@ struct InboxCard: View {
     }
 
     private var acceptButton: some View {
-        Button { session.perform { $0.file(entry) } } label: { HStack(spacing: 5) { LineIcon(.check, size: 11); Text("Accept") } }
+        Button {
+            if let d = drawer {
+                try? session.perform { try $0.fileAs(entry, kind: d.kind, when: d.when, project: d.project, weekStart: session.weekStart) }
+            } else {
+                session.perform { $0.file(entry) }
+            }
+        } label: { HStack(spacing: 5) { LineIcon(.check, size: 11); Text("Accept") } }
             .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
             .accessibilityLabel("Accept")
             .accessibilityIdentifier("Accept")
     }
 
     private var changeButton: some View {
-        Button(action: change) { HStack(spacing: 5) { LineIcon(.pencil, size: 11); Text("Change") } }
-            .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
+        Button { if drawer == nil { openDrawer() } else { withAnimation(MiraTheme.Motion.ease) { drawer = nil } } } label: {
+            HStack(spacing: 5) { LineIcon(.pencil, size: 11); Text(drawer == nil ? "Change" : "Close") }
+        }
+        .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
+    }
+
+    /// Opens the drawer set to Mira's guess, so a chip or two is all it takes.
+    private func openDrawer() {
+        let g = (entry.suggestion ?? "").lowercased()
+        let kind: EntryKind = g.hasPrefix("event") ? .event : g.hasPrefix("note") ? .note : entry.kind
+        let when: InboxWhen? = entry.isAnytime || g.contains("anytime") ? .anytime
+            : InboxWhen.allCases.first { $0 != .anytime && entry.day != nil && $0.day(today: session.today, weekStart: session.weekStart) == entry.day }
+        withAnimation(MiraTheme.Motion.ease) { drawer = Drawer(kind: kind, when: when, project: entry.project) }
+    }
+
+    @ViewBuilder private var drawerView: some View {
+        let projects = Array(session.queries.projects().prefix(5))
+        VStack(alignment: .leading, spacing: 8) {
+            drawerRow("As") {
+                ForEach([EntryKind.task, .event, .note], id: \.self) { k in
+                    chip(k.label, on: drawer?.kind == k) { drawer?.kind = k }
+                }
+            }
+            drawerRow("When") {
+                ForEach(InboxWhen.allCases, id: \.self) { w in
+                    chip(w.label, on: drawer?.when == w) { drawer?.when = drawer?.when == w ? nil : w }
+                }
+                Button("Pick a day…", action: change).font(MiraTheme.Fonts.inter(12).weight(.semibold)).foregroundStyle(MiraTheme.accentInk).buttonStyle(.plain)
+            }
+            if !projects.isEmpty {
+                drawerRow("Project") {
+                    ForEach(projects) { p in
+                        chip(p.title, on: drawer?.project?.id == p.id) { drawer?.project = drawer?.project?.id == p.id ? nil : p }
+                    }
+                }
+            }
+        }
+        .padding(12)
+        .background(MiraTheme.paper2, in: RoundedRectangle(cornerRadius: 12))
+        .transition(.opacity.combined(with: .move(edge: .top)))
+    }
+
+    private func drawerRow<C: View>(_ label: String, @ViewBuilder _ chips: () -> C) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text(label).font(MiraTheme.Fonts.inter(11).weight(.semibold)).foregroundStyle(MiraTheme.faint).frame(width: 54, alignment: .leading)
+            FlowLayout(spacing: 6) { chips() }
+        }
+    }
+
+    private func chip(_ t: String, on: Bool, _ tap: @escaping () -> Void) -> some View {
+        Button(action: tap) {
+            Text(t).font(MiraTheme.Fonts.inter(12).weight(on ? .semibold : .regular))
+                .foregroundStyle(on ? MiraTheme.card : MiraTheme.ink)
+                .padding(.horizontal, 10).frame(height: 26)
+                .background(on ? MiraTheme.ink : MiraTheme.card, in: Capsule())
+                .overlay(Capsule().strokeBorder(on ? .clear : MiraTheme.line))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     private var editLink: some View {
@@ -426,6 +505,29 @@ struct UnsortedCard: View {
                 .background(MiraTheme.cardWarm, in: RoundedRectangle(cornerRadius: 12))
                 .overlay(alignment: .leading) { Rectangle().fill(MiraTheme.margin.opacity(0.6)).frame(width: 1).padding(.leading, 10) }
                 .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(MiraTheme.line))
+            }
+        }
+    }
+}
+
+/// A line erased from its page whose thing is still open: did the erasing mean the thing too?
+struct ErasedCard: View {
+    let line: CaptureLine
+    let entry: Entry
+    @Environment(MiraSession.self) private var session
+
+    var body: some View {
+        let word = entry.kind.label.lowercased()
+        Card {
+            Text("ERASED FROM YOUR PAGE").font(MiraTheme.Fonts.inter(10).weight(.semibold)).tracking(1.4).foregroundStyle(MiraTheme.faint)
+            Text(line.text.isEmpty ? entry.title : line.text).font(MiraTheme.Fonts.hand(20)).foregroundStyle(MiraTheme.faint).strikethrough(color: MiraTheme.faint)
+            Text("You rubbed this out, but its \(word) “\(entry.title)” is still here.")
+                .font(MiraTheme.Fonts.body).foregroundStyle(MiraTheme.sub)
+            HStack(spacing: 8) {
+                Button("Delete the \(word) too") { session.perform { $0.resolveErased(line, keep: false) } }
+                    .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
+                Button("Keep the \(word)") { session.perform { $0.resolveErased(line, keep: true) } }
+                    .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
             }
         }
     }
