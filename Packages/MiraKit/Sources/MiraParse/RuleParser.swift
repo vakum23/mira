@@ -104,7 +104,7 @@ public enum RuleParser {
     static let eventWords = ["meeting", "study", "class", "dinner", "lunch with", "brunch", "party", "church",
                              "appointment", "appt", "dentist", "doctor", "vet", "flight", "concert", "game",
                              "standup", "review", "interview", "call with", "drinks", "date night", "wedding",
-                             "service", "practice", "rehearsal", "show"]
+                             "service", "practice", "rehearsal", "show", "tour", "viewing", "visit", "muay thai", "fight"]
 
     static let noteMarkers: [(String, String?)] = [("idea:", "Ideas"), ("ideas:", "Ideas"), ("note:", nil),
                                                    ("remember:", "Things to remember"), ("thought:", "Reflections"),
@@ -205,6 +205,9 @@ public enum RuleParser {
             lower = text.lowercased()
         }
 
+        // "sat 2pm": a short weekday right before a time is a day. Read it before the time goes.
+        let weekdayBeforeTime = lower.range(of: #"\b(sat|sun|wed)\s+(at\s+)?\d"#, options: .regularExpression) != nil
+
         // Times.
         if let (minute, range) = time(in: lower) {
             out.startMinute = minute
@@ -213,7 +216,17 @@ public enum RuleParser {
         }
 
         // Days.
-        if let (d, range) = day(in: lower, today: today) {
+        // What follows "re:" is the subject, not the when: "call mom sunday re: jan 9" is Sunday.
+        let reAt = lower.range(of: " re:")?.lowerBound ?? lower.range(of: " re ")?.lowerBound
+        let dayHit = reAt.flatMap { cut -> (LocalDay, Range<String.Index>)? in
+            let head = String(lower[..<cut])
+            guard let (d, r) = day(in: head, today: today, weekdayBeforeTime: weekdayBeforeTime) else { return nil }
+            // Back into the whole line's indices: the head is its prefix.
+            let lo = lower.utf16.index(lower.startIndex, offsetBy: head.utf16.distance(from: head.startIndex, to: r.lowerBound))
+            let hi = lower.utf16.index(lower.startIndex, offsetBy: head.utf16.distance(from: head.startIndex, to: r.upperBound))
+            return (d, lo..<hi)
+        } ?? day(in: lower, today: today, weekdayBeforeTime: weekdayBeforeTime)
+        if let (d, range) = dayHit {
             out.day = d
             text.removeSubrange(convert(range, in: lower, to: text))
             lower = text.lowercased()
@@ -325,7 +338,7 @@ public enum RuleParser {
         return nil
     }
 
-    static func day(in lower: String, today: LocalDay) -> (LocalDay, Range<String.Index>)? {
+    static func day(in lower: String, today: LocalDay, weekdayBeforeTime: Bool = false) -> (LocalDay, Range<String.Index>)? {
         // Try word windows, longest first, and skip bare numbers (they are counts, not days).
         let tokens = tokenRanges(lower)
         for size in stride(from: 3, through: 1, by: -1) {
@@ -335,7 +348,11 @@ public enum RuleParser {
                 let hi = tokens[i + size - 1].upperBound
                 let phrase = String(lower[lo..<hi])
                 if size == 1, phrase.allSatisfy(\.isNumber) || phrase.count < 3 { continue }
-                if size == 1, ["may", "sat", "sun", "wed", "mar"].contains(phrase) && !lowerHasDayCue(lower, before: lo) { continue }
+                if size == 1, ["may", "sat", "sun", "wed", "mar"].contains(phrase) && !lowerHasDayCue(lower, before: lo)
+                    && !weekdayBeforeTime && !timeFollows(tokens, after: i, in: lower) { continue }
+                // A bare ordinal is a date only as "the 9th": "the loft on 9th" is a street.
+                if size == 1, phrase.range(of: #"^\d{1,2}(st|nd|rd|th)$"#, options: .regularExpression) != nil,
+                   i == 0 || String(lower[tokens[i - 1]]) != "the" { continue }
                 guard let d = WhenParser.day(phrase, today: today) else { continue }
                 // Take a leading "on" or "by" with it.
                 if i > 0 {
@@ -346,6 +363,13 @@ public enum RuleParser {
             }
         }
         return nil
+    }
+
+    /// "sat 2pm", "sun at 10": a short weekday followed by a time is a day.
+    private static func timeFollows(_ tokens: [Range<String.Index>], after i: Int, in lower: String) -> Bool {
+        guard i + 1 < tokens.count else { return false }
+        let next = String(lower[tokens[i + 1]])
+        return next == "at" || next.range(of: #"^\d{1,2}(:\d{2})?(am|pm)?$"#, options: .regularExpression) != nil
     }
 
     private static func lowerHasDayCue(_ lower: String, before index: String.Index) -> Bool {
@@ -370,6 +394,7 @@ public enum RuleParser {
 
     static func repeatRule(in lower: String, start: LocalDay) -> (RepeatRule, Range<String.Index>)? {
         let simple: [(String, RepeatRule)] = [
+            ("every morning", .daily), ("every night", .daily), ("every evening", .daily),
             ("every day", .daily), ("everyday", .daily), ("daily", .daily),
             ("every weekday", .weekdays), ("weekdays", .weekdays),
             ("every week", .weekly()), ("weekly", .weekly()),

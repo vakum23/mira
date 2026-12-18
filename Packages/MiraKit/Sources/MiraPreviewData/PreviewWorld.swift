@@ -28,6 +28,13 @@ public enum PreviewWorld {
     private static func day(_ offset: Int) -> LocalDay { today.adding(days: offset) }
     private static func iso(_ s: String) -> LocalDay { LocalDay(iso: s)! }
     private static func at(_ h: Double) -> Int { Int((h * 60).rounded()) }
+    /// "2026-12-17 13:48" in the user's time zone.
+    static func date(_ s: String) -> Date {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd HH:mm"
+        return f.date(from: s) ?? Date()
+    }
 
     public static func seed(into context: ModelContext) {
         // Areas
@@ -279,6 +286,76 @@ public enum PreviewWorld {
             "land in Ghana", "first amateur Muay Thai fight", "finish Of All the Stars", "open the social club"]))
         context.insert(MasterList(title: "places to go", lines: ["Lisbon", "Puerto Rico", "Accra", "Kyoto"]))
         context.insert(MasterList(title: "learn this year", lines: ["DJing", "spanish to B1", "film photography"]))
+
+        // Notebook pages, oldest first: a heading, lines in her hand, and Mira's marks
+        // ("where it went" and, after a newline, her note in the margin).
+        func page(_ stamp: String, _ head: String, _ paper: String, _ lines: [(String, String, String)], parsed: Bool = true) {
+            let date = Self.date(stamp)
+            let p = Page(day: iso(String(stamp.prefix(10))))
+            p.paper = paper
+            p.createdAt = date
+            p.updatedAt = date
+            p.typedText = (["# " + head] + lines.map { "✎ " + $0.0 }).joined(separator: "\n")
+            context.insert(p)
+            guard parsed else { return }
+            p.parsedAt = date.addingTimeInterval(20 * 60)
+            for (i, l) in lines.enumerated() {
+                let c = CaptureLine(text: l.0, order: i, page: p)
+                c.mark = l.2.isEmpty ? l.1 : l.1 + "\n" + l.2
+                context.insert(c)
+            }
+        }
+        page("2026-10-18 10:12", "someday", "lined", [("lisbon someday", "note · lists", ""), ("learn to dj", "anytime", "")])
+        page("2026-10-30 18:30", "mira", "dotted", [("the planner i actually want", "project · Mira app", ""),
+                                                    ("sketch the today page", "task · Mira app", "done Nov 3")])
+        page("2026-11-04 22:10", "tuesday", "blank", [("harbor lights ep 1, so good", "shows · in progress", ""),
+                                                      ("back up phone photos", "task · anytime", "")])
+        page("2026-11-12 07:45", "morning pages", "lined", [("spanish every day", "habit · every day", ""),
+                                                            ("finished quiet hours ★★★★★", "books · finished", "rated 5"),
+                                                            ("more walks, less phone", "note · reflections", "")])
+        page("2026-11-20 20:05", "the club", "grid", [("start a social club by march 31", "project · Mar 31", "deadline Mar 31: soft or hard?"),
+                                                      ("venues: oakland, sf, berkeley", "task · social club", ""),
+                                                      ("interest-based, not partying", "note · social club", "")])
+        page("2026-11-28 11:30", "after thanksgiving", "lined", [("jollof was a hit, save the recipe", "recipes · finished", "saved Smoky jollof"),
+                                                                 ("thank-you card for kemi", "task · anytime", ""),
+                                                                 ("puerto rico in january?", "project · Puerto Rico trip", "new project")])
+        page("2026-12-03 19:02", "club names", "dotted", [("club name ideas: third place, the common room", "note · ideas", ""),
+                                                          ("a third place, not a party", "note · social club", ""),
+                                                          ("zoya ran supper clubs!!", "note · social club", "linked to Zoya")])
+        page("2026-12-08 21:15", "ch 7 night", "blank", [("ch 7: the protector lies", "note · of all the stars", ""),
+                                                         ("end on the second star", "note · of all the stars", ""),
+                                                         ("1,200 words tonight", "project · of all the stars", "logged")])
+        page("2026-12-11 08:40", "friday", "lined", [("muay thai 6pm", "event · 6 PM", ""),
+                                                     ("maria’s wedding aug 22, book flights", "task · anytime", "wedding is Aug 22"),
+                                                     ("nebula vet in january", "in Inbox", ""),
+                                                     ("read 20 pages every day", "habit · 20 pages a day", "reading tracker counts it")])
+        page("2026-12-13 17:20", "sunday reset", "grid", [("look back: 4 of 6 done", "note", ""),
+                                                          ("this week: venue shortlist", "task · social club", "3 venues saved"),
+                                                          ("ch 7 → the observatory", "note · of all the stars", ""),
+                                                          ("mom gift: scarf? photo book?", "note · lists", "saved as Gift ideas for Mom")])
+        page("2026-12-15 22:04", "sprint demo", "lined", [("demo went well", "note", ""),
+                                                          ("look at venues in oakland", "task · social club", "3 saved"),
+                                                          ("mom bday jan 9 → gift", "anytime", "birthday is in 3 weeks"),
+                                                          ("idea: club book swap night", "note · ideas", "")])
+        page("2026-12-16 21:31", "office day", "dotted", [("wedding guest dress", "task · today", "moved to Thursday"),
+                                                          ("spanish ✓", "habit · day 22", ""),
+                                                          ("zoya might co-host the club??", "note · social club", "ask her this week"),
+                                                          ("ch 6 done!! 2,400 words", "project · of all the stars", ""),
+                                                          ("tired. bed early", "mood · tired", "")])
+        page("2026-12-17 07:52", "wfh, bible study tonight", "lined", [
+            ("cat food for nebula!!", "task · today", "petco is on your walk route, open till 9"),
+            ("text zoya re: co-host", "task", "done at 12:40"),
+            ("venue shortlist, 3 max", "task · social club", "3 venues already saved in Library"),
+            ("walk at 5:30 → 15k", "habit · 5:30", "feeds your steps"),
+            ("draft ch 7 after dinner", "8:00 PM", "blocked 8 to 9"),
+            ("wedding guest dress??", "anytime", ""),
+            ("feeling calm today", "mood · calm", ""),
+            ("bible study 6:15, bring the journal", "event · 6:15", "leave by 6:05")])
+        // Page 2 of today, not parsed yet, so Parse has something to do.
+        page("2026-12-17 13:48", "club + odds and ends", "lined", [
+            ("ask maria which hotel for the wedding", "", ""), ("venue tour sat 2pm, the loft on 9th", "", ""),
+            ("finished ember year!!", "", ""), ("supper club thursdays w/ zoya", "", ""),
+            ("call mom sunday re: jan 9", "", ""), ("stretch every morning", "", ""), ("pricing??", "", "")], parsed: false)
 
         // Today's ritual
         let record = DayRecord(day: today)

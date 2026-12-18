@@ -477,3 +477,36 @@ private struct ConfettiBit: View {
             }
     }
 }
+
+// MARK: - Hex colours
+
+extension Color {
+    /// "#2E3A5A" as a colour, for the prototype's ink palettes.
+    public init(miraHex hex: String) {
+        let h = hex.trimmingCharacters(in: CharacterSet(charactersIn: "#"))
+        let v = UInt64(h, radix: 16) ?? 0
+        self.init(red: Double((v >> 16) & 0xFF) / 255, green: Double((v >> 8) & 0xFF) / 255, blue: Double(v & 0xFF) / 255)
+    }
+
+    /// Her handwriting's navy, #2E3A5A.
+    public static let miraNavy = Color(miraHex: "#2E3A5A")
+}
+
+/// A soft breathing dot: the "not parsed yet" mark beside a line.
+public struct BreathDot: View {
+    let size: CGFloat
+    let color: Color
+    @State private var on = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    public init(size: CGFloat = 7, color: Color = MiraTheme.accent2) { self.size = size; self.color = color }
+    public var body: some View {
+        Circle().fill(color).frame(width: size, height: size)
+            .scaleEffect(on ? 1.1 : 0.85)
+            .opacity(on ? 1 : 0.45)
+            .onAppear {
+                guard !reduceMotion else { return }
+                withAnimation(.easeInOut(duration: 1.3).repeatForever(autoreverses: true)) { on = true }
+            }
+            .accessibilityHidden(true)
+    }
+}

@@ -129,7 +129,7 @@ public struct OnboardingView: View {
             text("Write it here with your Pencil, one thing to a line. Like \"call the vet friday at 10am\".")
             ZStack(alignment: .topLeading) {
                 PaperBackground()
-                InkCanvas(canvas: canvas, tool: .pen, drawing: nil, drawingPolicy: .anyInput) { _ in unreadable = false }
+                InkCanvas(canvas: canvas, ink: InkState(), drawing: nil, drawingPolicy: .anyInput) { _ in unreadable = false }
             }
             .frame(height: 280)
             .clipShape(RoundedRectangle(cornerRadius: MiraTheme.Metrics.cardRadius))

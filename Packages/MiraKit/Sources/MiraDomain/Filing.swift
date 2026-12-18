@@ -39,6 +39,7 @@ extension Commands {
     /// Lines already filed from this page are skipped, so Parse can run again safely.
     public func file(_ lines: [LineToFile], on page: Page, gate: Double = 0.7) -> (FileSummary, Undo) {
         var created: [any PersistentModel] = []
+        var reverts: [() -> Void] = []
         var summary = FileSummary(filed: 0, inInbox: 0, skipped: 0)
         let before = page.parsedAt
         let existing = Set((page.lines ?? []).map { $0.text.lowercased() })
@@ -94,6 +95,25 @@ extension Commands {
                 }
                 summary.filed += 1
 
+            case _ where p.source.lowercased().hasPrefix("finished ") && finishedItem(p.source) != nil:
+                // "finished ember year!!": mark it finished in its collection.
+                let item = finishedItem(p.source)!
+                let before = (item.status, item.finishedAt)
+                item.status = "finished"
+                item.finishedAt = Date()
+                let name = item.collection?.title.lowercased() ?? "library"
+                capture.mark = "\(name) · finished\nmarked finished in \(item.collection?.title ?? "Library")"
+                reverts.append { item.status = before.0; item.finishedAt = before.1 }
+                summary.filed += 1
+
+            case .task where p.repeatRule != nil && p.startMinute == nil && p.confidence >= gate:
+                // "stretch every morning": a new habit.
+                let habit = Habit(title: p.title.isEmpty ? p.source : p.title, rhythm: .daily)
+                context.insert(habit)
+                created.append(habit)
+                capture.mark = "habit · every day\nnew habit"
+                summary.filed += 1
+
             case .task, .event, .note:
                 let confident = p.confidence >= gate
                 let kind: EntryKind = p.kind == .event ? .event : p.kind == .note ? .note : .task
@@ -121,10 +141,28 @@ extension Commands {
 
         let undo = Undo(summary.label) { [self] in
             for model in created.reversed() { self.context.delete(model) }
+            for r in reverts.reversed() { r() }
             page.parsedAt = before
             try? self.context.save()
         }
         return (summary, undo)
+    }
+
+    /// "Tomorrow", "Sat" within the week, "Jan 9" further out.
+    static func shortDay(_ d: LocalDay, today: LocalDay) -> String {
+        let gap = today.days(until: d)
+        if gap == 1 { return "tomorrow" }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US")
+        f.dateFormat = gap > 1 && gap < 7 ? "EEE" : "MMM d"
+        return f.string(from: d.date())
+    }
+
+    /// A collection item a "finished …" line names, such as "Ember Year" in "finished ember year!!".
+    func finishedItem(_ source: String) -> CollectionItem? {
+        let line = source.lowercased()
+        let items = (try? context.fetch(FetchDescriptor<CollectionItem>(predicate: #Predicate { $0.deletedAt == nil }))) ?? []
+        return items.first { !$0.title.isEmpty && line.contains($0.title.lowercased()) }
     }
 
     /// Mira's pencil mark beside a filed line: "8:00 PM", "anytime", "note · Ideas".
@@ -135,9 +173,13 @@ extension Commands {
         case .habit: return "habit"
         case .task, .event:
             var parts: [String] = [p.kind == .event ? "event" : "task"]
-            if let d = p.day, d != today { parts.append(Labels.day(d, today: today)) }
+            if let d = p.day, d != today { parts.append(Self.shortDay(d, today: today)) }
             if p.day == today && p.startMinute == nil { parts.append("today") }
-            if let m = p.startMinute { parts.append(Labels.time(minute: m)) }
+            if let m = p.startMinute {
+                let t = Labels.time(minute: m)
+                // "Sat 2 PM", not "Sat · 2 PM".
+                if let last = parts.last, parts.count > 1, p.day != today { parts[parts.count - 1] = last + " " + t } else { parts.append(t) }
+            }
             if p.isAnytime { parts = ["anytime"] }
             if let project = p.project { parts.append(project) }
             return parts.joined(separator: " · ")
@@ -166,17 +208,24 @@ extension Queries {
             sortBy: [SortDescriptor(\.sortOrder)]))) ?? []
     }
 
-    /// The notebook page for `day`, if one exists.
+    /// The newest notebook page for `day`, if one exists. A day can hold several pages.
     public func page(on day: LocalDay) -> Page? {
         let iso = day.iso
-        return (try? context.fetch(FetchDescriptor<Page>(predicate: #Predicate { $0.deletedAt == nil && $0.dayISO == iso })))?.first
+        return (try? context.fetch(FetchDescriptor<Page>(
+            predicate: #Predicate { $0.deletedAt == nil && $0.dayISO == iso },
+            sortBy: [SortDescriptor(\.createdAt, order: .reverse)])))?.first
     }
 
     /// Every page, newest first.
     public func pages() -> [Page] {
         (try? context.fetch(FetchDescriptor<Page>(
             predicate: #Predicate { $0.deletedAt == nil },
-            sortBy: [SortDescriptor(\.dayISO, order: .reverse)]))) ?? []
+            sortBy: [SortDescriptor(\.dayISO, order: .reverse), SortDescriptor(\.createdAt, order: .reverse)]))) ?? []
+    }
+
+    /// A page by its id, for links from the Library and search.
+    public func page(id: UUID) -> Page? {
+        (try? context.fetch(FetchDescriptor<Page>(predicate: #Predicate { $0.id == id })))?.first
     }
 
     public func dayRecord(on day: LocalDay) -> DayRecord? {
@@ -211,6 +260,62 @@ extension Commands {
         page.drawing = data
         page.updatedAt = Date()
         try? context.save()
+    }
+
+    /// Starts a new page on `day`, after any already there.
+    @discardableResult
+    public func newPage(on day: LocalDay, paper: String = "lined") -> (Page, Undo) {
+        let p = Page(day: day)
+        p.paper = paper
+        context.insert(p)
+        try? context.save()
+        return (p, Undo("New page") { [self] in
+            self.context.delete(p)
+            try? self.context.save()
+        })
+    }
+
+    /// Takes back what Parse made of one line: the item goes, and the line waits to be parsed again.
+    public func unfile(_ line: CaptureLine) -> Undo {
+        let entry = line.entry
+        let mark = line.mark
+        let page = line.page
+        let parsedAt = page?.parsedAt
+        let now = Date()
+        entry?.deletedAt = now
+        line.mark = ""
+        line.page = nil
+        page?.updatedAt = now
+        try? context.save()
+        return Undo("Line taken back") { [self] in
+            entry?.deletedAt = nil
+            line.mark = mark
+            line.page = page
+            page?.parsedAt = parsedAt
+            try? self.context.save()
+        }
+    }
+
+    /// Changes what a parsed line became: a task, an event or a note.
+    public func refile(_ line: CaptureLine, as kind: EntryKind) throws -> Undo {
+        guard let entry = line.entry else { throw DomainError.emptyTitle }
+        let mark = line.mark
+        var d = EntryDraft(entry)
+        d.kind = kind
+        if kind == .event && d.startMinute == nil { d.startMinute = 12 * 60; d.durationMinutes = 60 }
+        if kind == .note { d.isAnytime = false }
+        let undo = try save(entry, draft: d)
+        let label = kind == .event ? "event" : kind == .note ? "note" : "task"
+        var parts = mark.components(separatedBy: "\n")
+        let rest = (parts.first ?? "").components(separatedBy: " · ").dropFirst()
+        parts[0] = ([label] + rest).joined(separator: " · ")
+        line.mark = parts.joined(separator: "\n")
+        try? context.save()
+        return Undo(kind == .event ? "Changed to an event" : "Changed to a \(label)") { [self] in
+            try undo.revert()
+            line.mark = mark
+            try? self.context.save()
+        }
     }
 
     /// Adds a typed line to the page, for iPhone, Mac and anyone without a Pencil.
@@ -249,8 +354,49 @@ extension Page {
         return updatedAt > parsedAt
     }
 
-    /// Typed lines, in order.
-    public var typedLines: [String] {
+    /// One line of text on the page: typed, or written by hand and kept as text (pages brought
+    /// in from elsewhere and the sample pages). Stored in `typedText` one per line; a line that
+    /// starts with "✎ " is shown in her handwriting, and one that starts with "# " is the heading.
+    public struct TextLine: Hashable, Sendable {
+        public var text: String
+        public var inHand: Bool
+    }
+
+    private var rawLines: [String] {
         (typedText ?? "").split(separator: "\n").map(String.init).filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
     }
+
+    /// The heading written at the top of the page, such as "club + odds and ends".
+    public var heading: String? {
+        rawLines.first { $0.hasPrefix("# ") }.map { String($0.dropFirst(2)) }
+    }
+
+    /// The page's text lines under the heading, in order.
+    public var textLines: [TextLine] {
+        rawLines.filter { !$0.hasPrefix("# ") }.map {
+            $0.hasPrefix("✎ ") ? TextLine(text: String($0.dropFirst(2)), inHand: true) : TextLine(text: $0, inHand: false)
+        }
+    }
+
+    /// The words of every text line, for Parse.
+    public var typedLines: [String] { textLines.map(\.text) }
+
+    /// The page's capture line for a text line, once Parse has read it.
+    public func capture(for text: String) -> CaptureLine? {
+        (lines ?? []).first { $0.text == text && $0.bounds == nil }
+    }
+}
+
+extension CaptureLine {
+    /// Where the line went, Mira's mark beside it: "task · today", "8:00 PM", "in Inbox".
+    public var filedTo: String { mark.components(separatedBy: "\n").first ?? "" }
+
+    /// Mira's note in the margin, when she has one: "petco is on your walk route".
+    public var marginNote: String? {
+        let parts = mark.components(separatedBy: "\n")
+        return parts.count > 1 && !parts[1].isEmpty ? parts[1] : nil
+    }
+
+    /// Waiting in Inbox to be sorted.
+    public var isInInbox: Bool { filedTo == "in Inbox" }
 }

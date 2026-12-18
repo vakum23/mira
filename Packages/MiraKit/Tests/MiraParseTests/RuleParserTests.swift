@@ -138,6 +138,25 @@ struct RuleParserTests {
         #expect(p.day == nil)
     }
 
+    @Test func shortWeekdayBeforeATimeIsADay() {
+        // The page is Thu Dec 17: "sat 2pm" is Saturday, and "on 9th" is a street, not Jan 9.
+        let p = parse("venue tour sat 2pm, the loft on 9th")
+        #expect(p.kind == .event)
+        #expect(p.day == LocalDay(iso: "2026-12-19"))
+        #expect(p.startMinute == 14 * 60)
+        #expect(parse("dinner on the 9th").day != nil)
+    }
+
+    @Test func subjectAfterReIsNotTheDay() {
+        let p = parse("call mom sunday re: jan 9")
+        #expect(p.day == LocalDay(iso: "2026-12-20"))
+        #expect(p.title == "call mom re: jan 9")
+    }
+
+    @Test func everyMorningRepeats() {
+        #expect(parse("stretch every morning").repeatRule == .daily)
+    }
+
     @Test func checkboxes() {
         let p = parse("[ ] return library book")
         #expect(p.kind == .task)
