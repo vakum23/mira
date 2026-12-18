@@ -7,3 +7,6 @@ DerivedData/
 /Mira.xcodeproj/
 Config/Local.xcconfig
 /App/Mira/Info.plist
+/App/MiraWidgets/Info.plist
+/App/MiraMac/Info.plist
+/App/MiraWatch/Info.plist

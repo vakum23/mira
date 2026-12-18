@@ -4,6 +4,8 @@ name: Mira
 options:
   deploymentTarget:
     iOS: "26.0"
+    macOS: "26.0"
+    watchOS: "26.0"
   createIntermediateGroups: true
   developmentLanguage: en
 configFiles:
@@ -23,7 +25,9 @@ targets:
     platform: iOS
     sources:
       - App/Mira
+      - App/Shared
     dependencies:
+      - target: MiraWidgets
       - package: MiraKit
         product: MiraFeatures
       - package: MiraKit
@@ -67,6 +71,102 @@ targets:
         TARGETED_DEVICE_FAMILY: "1,2"
         CODE_SIGN_STYLE: Automatic
         CODE_SIGN_ENTITLEMENTS: $(MIRA_ENTITLEMENTS)
+  MiraWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - App/MiraWidgets
+      - App/Shared
+    dependencies:
+      - package: MiraKit
+        product: MiraDesign
+      - package: MiraKit
+        product: MiraDomain
+      - package: MiraKit
+        product: MiraModel
+      - package: MiraKit
+        product: MiraCore
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
+    info:
+      path: App/MiraWidgets/Info.plist
+      properties:
+        CFBundleDisplayName: Mira
+        MiraCloudKitContainer: $(MIRA_CLOUDKIT_CONTAINER)
+        MiraAppGroup: $(MIRA_APP_GROUP)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(MIRA_BUNDLE_ID).widgets
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_ENTITLEMENTS: $(MIRA_WIDGET_ENTITLEMENTS)
+        APPLICATION_EXTENSION_API_ONLY: YES
+  MiraMac:
+    type: application
+    platform: macOS
+    sources:
+      - path: App/Mira
+        excludes:
+          - Info.plist
+          - "*.entitlements"
+      - App/Shared
+    dependencies:
+      - package: MiraKit
+        product: MiraFeatures
+      - package: MiraKit
+        product: MiraDesign
+      - package: MiraKit
+        product: MiraDomain
+      - package: MiraKit
+        product: MiraModel
+      - package: MiraKit
+        product: MiraCore
+      - package: MiraKit
+        product: MiraServices
+      - package: MiraKit
+        product: MiraPreviewData
+    info:
+      path: App/MiraMac/Info.plist
+      properties:
+        CFBundleDisplayName: Mira
+        LSApplicationCategoryType: public.app-category.productivity
+        MiraCloudKitContainer: $(MIRA_CLOUDKIT_CONTAINER)
+        MiraAppGroup: $(MIRA_APP_GROUP)
+        NSCalendarsFullAccessUsageDescription: Mira shows your calendar events beside your plans, and can add events you plan in Mira.
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(MIRA_BUNDLE_ID)
+        PRODUCT_NAME: Mira
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_ENTITLEMENTS: App/MiraMac/MiraMac.entitlements
+        ENABLE_HARDENED_RUNTIME: YES
+  MiraWatch:
+    type: application
+    platform: watchOS
+    sources:
+      - App/MiraWatch
+      - path: App/Shared/SharedStore.swift
+    dependencies:
+      - package: MiraKit
+        product: MiraDomain
+      - package: MiraKit
+        product: MiraModel
+      - package: MiraKit
+        product: MiraCore
+    info:
+      path: App/MiraWatch/Info.plist
+      properties:
+        CFBundleDisplayName: Mira
+        WKApplication: true
+        WKRunsIndependentlyOfCompanionApp: true
+        MiraCloudKitContainer: $(MIRA_CLOUDKIT_CONTAINER)
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(MIRA_BUNDLE_ID).watchkitapp
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_ENTITLEMENTS: $(MIRA_WATCH_ENTITLEMENTS)
   MiraUITests:
     type: bundle.ui-testing
     platform: iOS
@@ -80,7 +180,33 @@ targets:
         TARGETED_DEVICE_FAMILY: "1,2"
         CODE_SIGN_STYLE: Automatic
         GENERATE_INFOPLIST_FILE: YES
+  MiraMacUITests:
+    type: bundle.ui-testing
+    platform: macOS
+    sources:
+      - App/MiraMacUITests
+    dependencies:
+      - target: MiraMac
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(MIRA_BUNDLE_ID).macuitests
+        CODE_SIGN_STYLE: Automatic
+        GENERATE_INFOPLIST_FILE: YES
 schemes:
+  MiraMac:
+    build:
+      targets:
+        MiraMac: all
+    test:
+      targets:
+        - MiraMacUITests
+    run:
+      commandLineArguments:
+        "-MiraPreviewWorld YES": false
+  MiraWatch:
+    build:
+      targets:
+        MiraWatch: all
   Mira:
     build:
       targets:

@@ -19,9 +19,14 @@ xcodegen                                                 # makes Mira.xcodeproj
 open Mira.xcodeproj
 ```
 
-Run the **Mira** scheme on an iPhone or iPad simulator. Debug builds open on the
-prototype's world, Thursday December 17, held in memory. Product › Test (⌘U) runs the
-domain tests.
+Schemes: **Mira** (iPhone and iPad, with the widgets), **MiraMac** (the Mac app) and
+**MiraWatch**. Debug builds open on your real data. To open on the prototype's world,
+Thursday December 17, held in memory, tick `-MiraPreviewWorld YES` under the scheme's
+Run › Arguments. Product › Test (⌘U) runs the package tests and the iPhone walkthrough
+(UI tests that tap through each place and keep screenshots in the test report).
+
+iCloud sync, the App Group (widgets read the store through it) and Health need your team:
+turn them on in `Config/Local.xcconfig` as the example shows.
 
 The Xcode project is generated from `project.yml` and is not committed. Change
 `project.yml`, then run `xcodegen` again.
@@ -29,13 +34,19 @@ The Xcode project is generated from `project.yml` and is not committed. Change
 ## Layout
 
 ```
-App/Mira/              The iOS and iPadOS app: entry point and wiring only
+App/Mira/              The app's entry point and wiring (iPhone, iPad and Mac share it)
+App/Shared/            The shared store and App Intents (Siri, Shortcuts, widget buttons)
+App/MiraWidgets/       Today, Habits and Countdown widgets
+App/MiraWatch/         The Watch app: Now and next, Tasks, Habits, Capture
+App/MiraUITests/       The iPhone walkthrough
 Packages/MiraKit/
   MiraCore             Plain Swift: days, repeat rules, habit and project math, the date
                        and time parser, Undo. No Apple-only frameworks, so it builds and
                        tests on Linux too.
   MiraModel            SwiftData models and schema versions, CloudKit-ready
   MiraDomain           Queries (what screens read) and Commands (the one write path)
+  MiraParse            The notebook reader: rules, the on-device model, Vision
+  MiraServices         EventKit, HealthKit, notifications, Open Library covers
   MiraDesign           Tokens, fonts, components, pickers, Move to, the item editor
   MiraPreviewData      The prototype's Dec 17 world as Swift fixtures
   MiraFeatures         Screens, one folder per place
@@ -43,7 +54,7 @@ Config/                Build settings; your team goes in Local.xcconfig
 scripts/               make_colors.py builds the colour asset catalog from the tokens
 ```
 
-Each layer depends only on the ones below it: Features → Design → Domain → Model → Core.
+Each layer depends only on the ones below it: Features → Design / Services → Domain → Model → Core.
 
 ## Rules the code keeps
 
@@ -58,9 +69,10 @@ Each layer depends only on the ones below it: Features → Design → Domain →
 
 ## Status
 
-- Phase 0 (setup) and phase 1 (foundation) are in. The app opens on a workbench that
-  shows the schedule, task rows, habits, pickers and components against the real model.
-- Phase 2 (Today, Notebook, Parse, Inbox, iCloud sync) is next.
+- Phases 0 to 4 are in: foundation; Today, Notebook, Parse and Inbox; Calendar, Vision,
+  nudges and Health; Library, Search, Ask Mira, Settings, onboarding, import and export.
+- Phase 5 (the Mac app, the Watch, widgets and App Intents) is being built.
+- TestFlight needs your team and an App Store Connect record, which you create.
 
 ## Fonts
 

@@ -1,5 +1,8 @@
 import SwiftUI
+#if os(iOS)
 import BackgroundTasks
+#endif
+import WidgetKit
 import SwiftData
 import MiraCore
 import MiraModel
@@ -50,24 +53,8 @@ struct MiraApp: App {
         return Connections(calendar: EventKitCalendarSource(), health: HealthKitSource(), nudges: nudges)
     }
 
-    /// The real store, synced through iCloud when the build turns sync on.
-    /// If the synced store can't open, Mira still opens on this device's copy.
-    private static func makeStore() -> ModelContainer {
-        let info = Bundle.main.infoDictionary ?? [:]
-        func setting(_ key: String) -> String? {
-            guard let v = info[key] as? String, !v.isEmpty, !v.hasPrefix("$(") else { return nil }
-            return v
-        }
-        let options = StoreOptions(appGroup: setting("MiraAppGroup"), cloudKitContainer: setting("MiraCloudKitContainer"))
-        if let container = try? MiraStoreFactory.makeContainer(options) { return container }
-        var local = options
-        local.cloudKitContainer = nil
-        do {
-            return try MiraStoreFactory.makeContainer(local)
-        } catch {
-            fatalError("Mira couldn't open its store: \(error)")
-        }
-    }
+    /// The real store, shared with widgets and intents, synced through iCloud when the build turns sync on.
+    private static func makeStore() -> ModelContainer { SharedStore.container }
 
     var body: some Scene {
         WindowGroup {
@@ -79,23 +66,36 @@ struct MiraApp: App {
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { replan() }
+            #if os(iOS)
             if phase == .background { scheduleRefresh() }
+            #endif
         }
+        #if os(iOS)
         .backgroundTask(.appRefresh(Self.refreshTask)) {
             await connections.nudges?.replan()
             await scheduleRefresh()
         }
+        #endif
+        #if os(macOS)
+        .defaultSize(width: 1280, height: 820)
+        .commands {
+            CommandGroup(replacing: .newItem) {}
+        }
+        #endif
     }
 
     /// Plans nudges again after a change. Cheap: the planner is pure and the scheduler
     /// only swaps what differs.
     private func replan() {
         Task { await connections.nudges?.replan() }
+        WidgetCenter.shared.reloadAllTimelines()
     }
 
+    #if os(iOS)
     private func scheduleRefresh() {
         let request = BGAppRefreshTaskRequest(identifier: Self.refreshTask)
         request.earliestBeginDate = Date(timeIntervalSinceNow: 60 * 60)
         try? BGTaskScheduler.shared.submit(request)
     }
+    #endif
 }
