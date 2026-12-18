@@ -126,7 +126,7 @@ public struct SettingsView: View {
                         Text(p.name ?? "You").font(MiraTheme.Fonts.serifItalic(18)).foregroundStyle(MiraTheme.ink)
                         HStack(spacing: 5) {
                             Circle().fill(p.appleUserID == nil ? MiraTheme.faint : Color(red: 0.36, green: 0.66, blue: 0.42)).frame(width: 6, height: 6)
-                            Text(p.appleUserID == nil ? "Not signed in · Mira Free" : "Signed in with Apple · Mira Free")
+                            Text(p.appleUserID == nil ? "Not signed in" : "Signed in with Apple")
                         }
                         .font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub)
                     }
@@ -217,7 +217,7 @@ public struct SettingsView: View {
         let p = session.preferences
         let nudges = NudgePreferences.load()
         switch sec {
-        case .account: return "Mira Free"
+        case .account: return p.appleUserID == nil ? "Your name" : "Your name and sign in"
         case .themes:
             return "\(MiraPalette.theme(p.lightTheme ?? "studio")?.name ?? "Studio") and \(MiraPalette.theme(p.darkTheme ?? "ink")?.name ?? "Ink")"
         case .ai: return "On device · \(p.proactivity.word)"
@@ -225,7 +225,7 @@ public struct SettingsView: View {
             let reads = ["tasks"] + (p.askReadsNotes ? ["notes"] : []) + (p.askReadsPeople ? ["people"] : [])
             return "Ask reads " + ListFormatter.localizedString(byJoining: reads)
         case .planner:
-            return "Week starts \(["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"][p.weekStart.rawValue]) · close out \(Labels.time(minute: p.closeFrom))"
+            return "Awake \(Labels.time(minute: p.awake.start)) to \(Labels.time(minute: p.awake.end)) · week starts \(["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"][p.weekStart.rawValue])"
         case .notebook:
             return "\(p.paper.word) paper · \(p.handedness == .right ? "right" : "left") hand"
         case .notifications:
@@ -285,7 +285,35 @@ struct SettingsCard<Content: View>: View {
     }
 }
 
-/// Account: who is signed in, the plan, the welcome again, and signing out.
+/// What Mira calls you: saved as you type, so greetings and the monogram follow at once.
+struct NameField: View {
+    @Environment(MiraSession.self) private var session
+    @State private var text = ""
+    @FocusState private var focused: Bool
+    var body: some View {
+        HStack(spacing: 12) {
+            TextField("What should Mira call you?", text: $text)
+                .font(MiraTheme.Fonts.serifItalic(19))
+                .foregroundStyle(MiraTheme.ink)
+                .focused($focused)
+                .submitLabel(.done)
+                .onSubmit(save)
+                .accessibilityLabel("Your name")
+            if focused { Button("Done") { save(); focused = false }.buttonStyle(MiraButtonStyle(kind: .soft, small: true)) }
+        }
+        .padding(.horizontal, 14).padding(.vertical, 11)
+        .background(MiraTheme.cardWarm, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(focused ? MiraTheme.accent : MiraTheme.line))
+        .onAppear { text = session.preferences.name ?? "" }
+        .onChange(of: text) { save() }
+    }
+    private func save() {
+        let t = text.trimmingCharacters(in: .whitespaces)
+        session.preferences.name = t.isEmpty ? nil : t
+    }
+}
+
+/// Account: who is signed in, your name, the welcome again, and signing out.
 struct AccountSettings: View {
     @Environment(MiraSession.self) private var session
     var body: some View {
@@ -309,16 +337,8 @@ struct AccountSettings: View {
             }
             if p.appleUserID == nil { AppleSignInButton(width: 260) }
         }
-        SettingsCard(title: "Plan", meta: "Mira Free") {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Mira Free").font(MiraTheme.Fonts.serifItalic(19)).foregroundStyle(MiraTheme.ink)
-                Text("Everything on your devices: notebook, planner, parsing and on-device answers.")
-                    .font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
-            }
-            .padding(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(LinearGradient(colors: [MiraTheme.accentSoft, MiraTheme.cardWarm], startPoint: .leading, endPoint: .trailing),
-                        in: RoundedRectangle(cornerRadius: 14))
+        SettingsCard(title: "Your name", meta: "in greetings and the monogram") {
+            NameField()
         }
         SettingsCard(title: "") {
             settingRow("Replay the welcome") {
@@ -354,6 +374,7 @@ func settingRow<C: View>(_ title: String, _ sub: String = "", @ViewBuilder contr
 struct ThemeSettings: View {
     @Environment(MiraSession.self) private var session
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @State private var pickingAccent = false
     var body: some View {
         let p = session.preferences
         SettingsCard(title: "Appearance") {
@@ -367,13 +388,85 @@ struct ThemeSettings: View {
             swatches(dark: true, chosen: p.darkTheme ?? "ink")
         }
         SettingsCard(title: "Make it yours") {
-            HStack(spacing: 10) {
-                Text("Accent").font(MiraTheme.Fonts.inter(12.5).weight(.semibold)).foregroundStyle(MiraTheme.sub)
-                Spacer()
+            let custom = p.accentHex.map { h in !MiraPalette.accents.contains { $0.hex == h } } ?? false
+            custRow("Accent") {
                 accentDot(nil, label: "Theme accent", on: p.accentHex == nil)
                 ForEach(MiraPalette.accents, id: \.hex) { a in accentDot(a.hex, label: a.name, on: p.accentHex == a.hex) }
+                Button { pickingAccent = true } label: {
+                    ZStack {
+                        Circle().fill(custom ? AnyShapeStyle(MiraPalette.color(p.accentHex ?? 0)) : AnyShapeStyle(Self.rainbow))
+                        if custom { Circle().strokeBorder(MiraTheme.card, lineWidth: 2.5).padding(2) }
+                        else { LineIcon(.plus, size: 10).foregroundStyle(.white) }
+                    }
+                    .frame(width: 28, height: 28)
+                    .overlay(Circle().strokeBorder(custom ? MiraTheme.ink : .clear, lineWidth: 1.5))
+                }
+                .buttonStyle(PressScale())
+                .accessibilityLabel("Custom colour")
+                .popover(isPresented: $pickingAccent) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("Your accent").font(MiraTheme.Fonts.serifItalic(20)).foregroundStyle(MiraTheme.ink)
+                        ColorWheelPicker(hex: Binding(get: { session.preferences.accentHex ?? 0xD18A26 },
+                                                      set: { session.preferences.accentHex = $0 }))
+                    }
+                    .padding(20)
+                    .frame(width: 400)
+                    .background(MiraTheme.card)
+                    .presentationCompactAdaptation(.sheet)
+                }
+            }
+            custRow("Paper") {
+                ForEach(Array(MiraPalette.paperTones.enumerated()), id: \.offset) { i, t in
+                    let on = (p.paperTone ?? 0) == i
+                    Button { session.preferences.paperTone = i == 0 ? nil : i } label: {
+                        VStack(spacing: 4) {
+                            RoundedRectangle(cornerRadius: 8)
+                                .fill(t.light.isEmpty ? MiraTheme.paper : MiraPalette.color(t.light[0]))
+                                .frame(width: 44, height: 30)
+                                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(MiraTheme.line))
+                                .padding(2)
+                                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(on ? MiraTheme.ink : .clear, lineWidth: 1.5))
+                            Text(t.name).font(MiraTheme.Fonts.serifItalic(13.5)).foregroundStyle(on ? MiraTheme.ink : MiraTheme.sub)
+                        }
+                    }
+                    .buttonStyle(PressScale())
+                    .accessibilityLabel("\(t.name) paper")
+                    .accessibilityAddTraits(on ? .isSelected : [])
+                }
+            }
+            // A live preview of where the accent shows (`.sy-cust-pv`).
+            HStack(spacing: 12) {
+                Text("today").font(MiraTheme.Fonts.inter(11.5).weight(.semibold)).foregroundStyle(MiraTheme.accentInk)
+                    .padding(.horizontal, 9).frame(height: 22).background(MiraTheme.accentSoft, in: Capsule())
+                Text("Start").font(MiraTheme.Fonts.inter(12.5).weight(.semibold)).foregroundStyle(.white)
+                    .padding(.horizontal, 14).frame(height: 30).background(MiraTheme.accent, in: Capsule())
+                Text("→ petco is on your walk").font(MiraTheme.Fonts.hand(17)).foregroundStyle(MiraTheme.accentInk)
+                Spacer()
+                if p.accentHex != nil || p.paperTone != nil {
+                    Button("Reset") { session.preferences.accentHex = nil; session.preferences.paperTone = nil }
+                        .font(MiraTheme.Fonts.inter(12.5).weight(.semibold)).foregroundStyle(MiraTheme.accentInk).buttonStyle(.plain)
+                }
+            }
+            .padding(.top, 12)
+            .overlay(alignment: .top) { Rectangle().fill(MiraTheme.line).frame(height: 1) }
+        }
+    }
+
+    static let rainbow = AngularGradient(colors: ([0xD18A26, 0xBE5F76, 0x7D63B0, 0x3C7891, 0x5F8A55, 0xD18A26] as [UInt32]).map { MiraPalette.color($0) }, center: .center)
+
+    private func custRow<C: View>(_ label: String, @ViewBuilder _ content: () -> C) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 14) {
+                Text(label).font(MiraTheme.Fonts.inter(12.5).weight(.semibold)).foregroundStyle(MiraTheme.sub).frame(width: 60, alignment: .leading)
+                HStack(spacing: 10) { content() }
+                Spacer(minLength: 0)
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                Text(label).font(MiraTheme.Fonts.inter(12.5).weight(.semibold)).foregroundStyle(MiraTheme.sub)
+                ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 10) { content() } }
             }
         }
+        .padding(.vertical, 8)
     }
 
     private func swatches(dark: Bool, chosen: String) -> some View {
@@ -538,6 +631,17 @@ extension MiraSession {
 
 struct RitualSettings: View {
     @Environment(MiraSession.self) private var session
+    /// Saves awake hours and moves nudge quiet hours to match: quiet is when you're asleep.
+    private func setAwake(start: Int? = nil, end: Int? = nil) {
+        let now = session.preferences.awake
+        let next = AwakeHours(start: start ?? now.start, end: end ?? now.end)
+        session.preferences.awakeStart = next.start
+        session.preferences.awakeEnd = next.end
+        var nudges = NudgePreferences.load()
+        (nudges.quietStart, nudges.quietEnd) = next.quiet
+        NudgePreferences.save(nudges)
+    }
+
     var body: some View {
         let p = session.preferences
         SettingsCard(title: "Your day") {
@@ -550,14 +654,14 @@ struct RitualSettings: View {
             }
             PencilNote(p.closeRitual ? "your evening: close out \(Labels.time(minute: p.closeFrom))" : "no close-out card", size: 18)
         }
-        SettingsCard(title: "Work hours", meta: p.workStart.flatMap { s in p.workEnd.map { "\(Labels.time(minute: s)) to \(Labels.time(minute: $0))" } } ?? "") {
-            Text("Drawn on your day as a quiet band, so plans fit around work.").font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
-            FieldLabel("Starts")
-            TimePicker(minute: Binding(get: { session.preferences.workStart }, set: { session.preferences.workStart = $0 }), noneLabel: "None")
-            if p.workStart != nil {
-                FieldLabel("Ends")
-                TimePicker(minute: Binding(get: { session.preferences.workEnd ?? 17 * 60 }, set: { session.preferences.workEnd = $0 }), noneLabel: nil)
-            }
+        SettingsCard(title: "When are you usually awake?", meta: "\(Labels.time(minute: p.awake.start)) to \(Labels.time(minute: p.awake.end))") {
+            Text("Mira plans free time and nudges inside these hours and keeps the rest quiet. Late nights are fine: 10 PM to 4 AM works too.")
+                .font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
+            FieldLabel("Up from")
+            TimePicker(minute: Binding(get: { session.preferences.awake.start }, set: { setAwake(start: $0 ?? 7 * 60) }), noneLabel: nil)
+            FieldLabel("Winding down at")
+            TimePicker(minute: Binding(get: { session.preferences.awake.end }, set: { setAwake(end: $0 ?? 23 * 60) }), noneLabel: nil)
+            PencilNote(p.awake.overnight ? "a night owl: your day runs past midnight" : "awake \(p.awake.length / 60) hours", size: 18)
         }
         SettingsCard(title: "Your week") {
             settingRow("Week starts on") {
@@ -645,6 +749,8 @@ struct NudgeSettingsPage: View {
 
     var body: some View {
         SettingsCard(title: "Quiet hours", meta: "\(Labels.time(minute: settings.quietStart))–\(Labels.time(minute: settings.quietEnd))") {
+            Text("Set from when you're usually awake (Settings › Planner). Change them here if you'd like them different.")
+                .font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
             FieldLabel("Quiet from")
             TimePicker(minute: Binding(get: { settings.quietStart }, set: { settings.quietStart = $0 ?? 22 * 60 }), noneLabel: nil)
             FieldLabel("Quiet until")

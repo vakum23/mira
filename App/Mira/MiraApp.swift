@@ -61,10 +61,6 @@ struct MiraApp: App {
             session.preferences.finishedOnboarding = !UserDefaults.standard.bool(forKey: "MiraShowWelcome")
             // The prototype's sample person.
             if session.preferences.name == nil { session.preferences.name = "Vera" }
-            if session.preferences.workStart == nil {
-                session.preferences.workStart = 9 * 60
-                session.preferences.workEnd = 17 * 60
-            }
             return
         }
         #endif

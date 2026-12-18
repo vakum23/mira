@@ -51,9 +51,29 @@ public enum MiraPalette {
     nonisolated(unsafe) public static var lightID = "studio"
     nonisolated(unsafe) public static var darkID = "ink"
     nonisolated(unsafe) public static var accent: UInt32?
+    nonisolated(unsafe) public static var paperTone = 0
+
+    /// The prototype's paper tones (`PAPERS` in system.js): light paper, paper2, cardWarm; dark paper, paper2.
+    public static let paperTones: [(name: String, light: [UInt32], dark: [UInt32])] = [
+        ("Theme", [], []),
+        ("Warm", [0xF6EFE4, 0xEFE6D8, 0xFFFBF3], [0x211C17, 0x29231D]),
+        ("Neutral", [0xF2F1EF, 0xE9E8E5, 0xFCFCFB], [0x1C1C1C, 0x242424]),
+        ("Cool", [0xEEF1F3, 0xE4E9EC, 0xFAFCFD], [0x171B1F, 0x1E2328]),
+        ("Cream", [0xF8F3E6, 0xF1EAD8, 0xFFFCF4], [0x221E16, 0x2A251B]),
+    ]
 
     /// A token's colour under the chosen theme and accent, or nil to use the asset catalog's.
     static func override(_ name: String, dark: Bool) -> UInt32? {
+        if paperTone > 0, paperTone < paperTones.count {
+            let t = paperTones[paperTone]
+            let set = dark ? t.dark : t.light
+            switch name {
+            case "paper": if set.count > 0 { return set[0] }
+            case "paper2": if set.count > 1 { return set[1] }
+            case "cardWarm": if set.count > 2 { return set[2] }
+            default: break
+            }
+        }
         if let a = accent, name.hasPrefix("accent") {
             let card: UInt32 = theme(dark ? darkID : lightID)?.tokens["card"] ?? (dark ? 0x2A2623 : 0xFFFFFF)
             switch name {

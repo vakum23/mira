@@ -19,7 +19,7 @@ struct SchedEntry: Identifiable, Equatable {
 /// The Stationery schedule, alive (prototype `U.schedule`, `css/schedule.css`): a printed planner
 /// day page with big serif hours, a ruled hour and a dotted half hour, entries written on the
 /// lines with an ink glyph per kind, brackets in the gutter that fill as time passes, free time in
-/// pencil, WORK · 9 TO 5, sunset, Mira's pencil behind a pink margin rule, and a hand-drawn now
+/// pencil, the hours you're asleep softly shaded, sunset, Mira's pencil behind a pink margin rule, and a hand-drawn now
 /// line with a glowing bead and a "now 2:20" tag. Past entries keep their ink; only the time softens.
 struct StationerySchedule: View {
     let entries: [SchedEntry]
@@ -35,7 +35,8 @@ struct StationerySchedule: View {
     /// Morning entries before this hour fold into one "Earlier" line.
     var foldBefore: Int? = nil
     var sunset: Int? = nil
-    var work: ClosedRange<Int>? = nil
+    /// When you're usually asleep (outside your awake hours), shaded so plans fit around it.
+    var asleep: [Range<Int>] = []
     var notes: [(minute: Int, text: String)] = []
     var toggle: (SchedEntry) -> Void = { _ in }
     var open: (SchedEntry) -> Void = { _ in }
@@ -102,7 +103,7 @@ struct StationerySchedule: View {
         let lanes = laneMap()
         ZStack(alignment: .topLeading) {
             hours(width: w)
-            if let work { workMarks(work, width: w) }
+            asleepMarks(width: w)
             freeGaps(width: w)
             if let sunset, !compact, sunset >= firstHour * 60, sunset < to * 60 {
                 Text("sunset \(Labels.time(minute: sunset, withPeriod: false))")
@@ -152,23 +153,29 @@ struct StationerySchedule: View {
         }
     }
 
+    /// The stretches you're usually asleep, as a soft wash with a small "asleep" tag, and a
+    /// dashed line where your day ends.
     @ViewBuilder
-    private func workMarks(_ work: ClosedRange<Int>, width w: CGFloat) -> some View {
-        let label = Text("WORK · \(Labels.time(minute: work.lowerBound).replacingOccurrences(of: " AM", with: "").replacingOccurrences(of: " PM", with: "")) TO \(Labels.time(minute: work.upperBound).replacingOccurrences(of: " AM", with: "").replacingOccurrences(of: " PM", with: ""))")
-        if work.lowerBound >= firstHour * 60 {
-            label.font(Font.custom("Inter", size: compact ? 8 : 9, relativeTo: .caption2).weight(.semibold)).tracking(compact ? 1 : 1.4)
-                .foregroundStyle(Color(miraHex: "#A88F6A"))
-                .frame(width: w - right - 8, alignment: .trailing)
-                .offset(y: y(work.lowerBound) + 5)
-        }
-        if work.upperBound > firstHour * 60, work.upperBound < to * 60 {
-            Line().stroke(Color(miraHex: "#A88F6A").opacity(0.45), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
-                .frame(width: max(0, w - right - textX), height: 1)
-                .offset(x: textX, y: y(work.upperBound))
-            if abs((now ?? -999) - work.upperBound) >= Int(24 / hourHeight * 60) {
-                Text("WORK ENDS").font(Font.custom("Inter", size: 9, relativeTo: .caption2).weight(.semibold)).tracking(1.4)
-                    .foregroundStyle(Color(miraHex: "#A88F6A"))
-                    .offset(x: textX + 41, y: y(work.upperBound) + 3)
+    private func asleepMarks(width w: CGFloat) -> some View {
+        let lo = firstHour * 60, hi = to * 60
+        let ink = Color(miraHex: "#A88F6A")
+        ForEach(Array(asleep.enumerated()), id: \.offset) { _, span in
+            let a = max(span.lowerBound, lo), b = min(span.upperBound, hi)
+            if b > a {
+                Rectangle().fill(MiraTheme.ink.opacity(0.035))
+                    .frame(width: max(0, w - right - gutter), height: y(b) - y(a))
+                    .offset(x: gutter, y: y(a))
+                    .allowsHitTesting(false)
+                Text(span.lowerBound >= lo ? "ASLEEP" : "ASLEEP UNTIL \(Labels.time(minute: span.upperBound % 1440, withPeriod: true).uppercased())")
+                    .font(Font.custom("Inter", size: compact ? 8 : 9, relativeTo: .caption2).weight(.semibold)).tracking(compact ? 1 : 1.4)
+                    .foregroundStyle(ink)
+                    .frame(width: w - right - 8, alignment: .trailing)
+                    .offset(y: y(a) + 5)
+                if span.lowerBound > lo, span.lowerBound < hi {
+                    Line().stroke(ink.opacity(0.45), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                        .frame(width: max(0, w - right - textX), height: 1)
+                        .offset(x: textX, y: y(span.lowerBound))
+                }
             }
         }
     }
@@ -258,6 +265,8 @@ struct StationerySchedule: View {
                         .lineLimit(1)
                 }
                 .buttonStyle(.plain)
+                // The title keeps its words; the note and subtitle give way first.
+                .layoutPriority(2)
                 if !long, room < 38, inline.isEmpty { pencilNotes(e, isNow: isNow, isNext: isNext) }
                 if let first = inline.first, !compact {
                     Text(first).font(MiraTheme.Fonts.hand(17)).foregroundStyle(MiraTheme.accentInk).lineLimit(2)

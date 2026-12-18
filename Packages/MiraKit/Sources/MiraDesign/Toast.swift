@@ -86,6 +86,8 @@ public struct ToastView: View {
                 .foregroundStyle(scheme == .dark ? Color(red: 0x2A / 255, green: 0x26 / 255, blue: 0x23 / 255)
                                                  : Color(red: 0xF6 / 255, green: 0xF0 / 255, blue: 0xE6 / 255))
                 .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+                .layoutPriority(1)
             if toast.undo != nil {
                 Button("Undo", action: undo)
                     .font(Font.custom("Inter", size: 12.5, relativeTo: .callout).weight(.semibold))
@@ -95,11 +97,15 @@ public struct ToastView: View {
                     .frame(height: 28)
                     .background(scheme == .dark ? Color.black.opacity(0.08) : Color.white.opacity(0.12), in: Capsule())
                     .buttonStyle(PressScale())
+                    // "Undo" never gives up its room (it was cut to "Un…" on iPad portrait).
+                    .fixedSize()
+                    .layoutPriority(2)
             }
         }
         .padding(.leading, 18)
         .padding(.trailing, toast.undo != nil ? 12 : 18)
         .padding(.vertical, 10)
+        .fixedSize()
         // Always the dark pill in light themes, the light pill in dark ones (`.m-toast`).
         .background(scheme == .dark ? Color(red: 0xF2 / 255, green: 0xEC / 255, blue: 0xE3 / 255)
                                     : Color(red: 0x2B / 255, green: 0x23 / 255, blue: 0x20 / 255), in: Capsule())

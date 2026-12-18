@@ -22,20 +22,20 @@ Tick items off as they land.
       what continues and what starts a new thing, the way a person reading the page would.
 
 ## Fixes
-- [ ] Calendar truncation in iPad portrait.
-- [ ] Deleted / Undo toast truncation in iPad portrait.
-- [ ] Notes in Library are text only (astrid, later the same day): no Handwriting toggle, no
+- [x] Calendar truncation in iPad portrait.
+- [x] Deleted / Undo toast truncation in iPad portrait.
+- [x] Notes in Library are text only (astrid, later the same day): no Handwriting toggle, no
       Pencil canvas; to write by hand you use the Notebook. The note editor is a full-page text
       notepad like Apple Notes, with a real design.
-- [ ] New person: birthday is a plain date picker (shared MiraTheme picker), not day chips.
+- [x] New person: birthday is a plain date picker (shared MiraTheme picker), not day chips.
 
 ## Product
-- [ ] No paid tier: remove every "free plan" or plan wording.
-- [ ] "Make it yours" accent must visibly change the app's accent everywhere.
-- [ ] Replace work hours with awake hours ("When are you usually awake?"), any range, including
+- [x] No paid tier: remove every "free plan" or plan wording.
+- [x] "Make it yours" accent must visibly change the app's accent everywhere.
+- [x] Replace work hours with awake hours ("When are you usually awake?"), any range, including
       overnight such as 10 PM to 4 AM. Schedule, free time and nudges follow it.
-- [ ] The user can change their name (Settings), used in greetings and the monogram.
-- [ ] No Spotify anywhere.
+- [x] The user can change their name (Settings), used in greetings and the monogram.
+- [x] No Spotify anywhere.
 
 ## Trackers and collections, modelled on Nebula's "new card"
 - [ ] Trackers are user-made: "New tracker" asks what kind:

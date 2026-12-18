@@ -272,7 +272,7 @@ private struct ClosedCard: View {
 // MARK: - Schedule
 
 /// The day's schedule card: the Stationery page with calendar events, timed tasks, routines and
-/// repeating sessions, Mira's margin notes, work hours and sunset.
+/// repeating sessions, Mira's margin notes, when you're asleep, and sunset.
 struct ScheduleCard: View {
     let today: LocalDay
     let minute: Int
@@ -296,7 +296,7 @@ struct ScheduleCard: View {
         let events = (connections?.calendar.events(from: today, through: today) ?? []).filter { !$0.isAllDay && $0.day == today }
         let entries = entries(items: items, routines: routines, events: events)
         let prefs = session.preferences
-        let work = prefs.workStart.flatMap { s in prefs.workEnd.map { s...$0 } }
+        let asleep = prefs.awake.asleepSpans
         let pages = session.queries.pages().filter { $0.dayISO == today.iso }
         // Mira's margin notes from today's page: beside the entry they're about, or under the
         // now line when the entry has no time.
@@ -325,7 +325,7 @@ struct ScheduleCard: View {
                 PencilNote("Nothing planned. Write it on your page and I’ll put it here.", size: 19).padding(.top, 8)
             } else {
                 StationerySchedule(entries: entries, now: minute, hourHeight: hourHeight, gutter: gutter, marginWidth: marginWidth,
-                                   compact: compact, foldBefore: foldBefore, sunset: sky?.sunset, work: work, notes: notes,
+                                   compact: compact, foldBefore: foldBefore, sunset: sky?.sunset, asleep: asleep, notes: notes,
                                    toggle: { e in
                                        if let item = items.first(where: { $0.id == e.id }) {
                                            session.perform { $0.toggleDone(item.entry, on: item.day) }

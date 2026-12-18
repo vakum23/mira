@@ -28,15 +28,22 @@ public struct Preferences: Codable, Equatable, Sendable {
     public var name: String?
     /// The Apple ID user identifier from Sign in with Apple. Optional so older preferences decode.
     public var appleUserID: String?
-    /// Working hours, as minutes after midnight, drawn as WORK · 9 TO 5 on the schedule.
-    /// Nil until set in Settings, so nothing is drawn. Optional so older preferences decode.
-    public var workStart: Int?
-    public var workEnd: Int?
+    /// When you're usually awake, as minutes after midnight; end before start runs past midnight.
+    /// Free time, the schedule and nudges follow it. Nil uses 7 AM to 11 PM. Optional so older
+    /// preferences decode. (This replaced work hours: Mira doesn't assume anyone works 9 to 5.)
+    public var awakeStart: Int?
+    public var awakeEnd: Int?
+    /// The awake hours, with the default filled in.
+    public var awake: AwakeHours {
+        AwakeHours(start: awakeStart ?? AwakeHours.standard.start, end: awakeEnd ?? AwakeHours.standard.end)
+    }
     /// The light and dark themes and an accent over them (Settings › Themes). Nil is Studio, Ink
     /// and the theme's own accent. Optional so older preferences decode.
     public var lightTheme: String?
     public var darkTheme: String?
     public var accentHex: UInt32?
+    /// Settings › Themes › Make it yours › Paper: 0 is the theme's own, then Warm, Neutral, Cool, Cream.
+    public var paperTone: Int?
     /// Settings choices from the prototype that only change how Mira behaves on this device.
     /// Optional so older preferences decode; nil is the prototype's default.
     public var aiPlace: String?
@@ -48,13 +55,14 @@ public struct Preferences: Codable, Equatable, Sendable {
     public var firstWeekReview: Bool?
 
     /// Changes whenever a colour choice does, so the screen redraws in the new colours.
-    public var themeKey: String { "\(lightTheme ?? "studio")-\(darkTheme ?? "ink")-\(accentHex.map(String.init) ?? "")" }
+    public var themeKey: String { "\(lightTheme ?? "studio")-\(darkTheme ?? "ink")-\(accentHex.map(String.init) ?? "")-\(paperTone ?? 0)" }
 
     /// Points the shared palette at these choices.
     public func applyPalette() {
         MiraPalette.lightID = lightTheme ?? "studio"
         MiraPalette.darkID = darkTheme ?? "ink"
         MiraPalette.accent = accentHex
+        MiraPalette.paperTone = paperTone ?? 0
     }
 
     public init() {}

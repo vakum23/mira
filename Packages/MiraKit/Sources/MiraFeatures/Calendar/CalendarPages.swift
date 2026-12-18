@@ -123,8 +123,6 @@ struct DayMainCard: View {
 
     private var band: (title: String, from: Int, to: Int)? {
         if let b = lines.first(where: { $0.isBand }), let s = b.start { return (b.title, s, s + b.duration) }
-        let p = session.preferences
-        if day.weekday.isWeekday, let s = p.workStart, let e = p.workEnd { return ("work", s, e) }
         return nil
     }
 
@@ -172,14 +170,13 @@ struct DayMainCard: View {
             SchedEntry(id: l.id, title: l.title, sub: l.sub, start: l.start ?? 0, duration: l.duration,
                        glyph: l.glyph == .event ? .event : l.glyph == .task ? .task : l.glyph == .loop ? .loop : .routine, done: l.done)
         }
-        let p = session.preferences
-        let work: ClosedRange<Int>? = band.map { $0.from...$0.to } ?? (day.weekday.isWeekday ? p.workStart.flatMap { s in p.workEnd.map { s...$0 } } : nil)
+        let asleep = session.preferences.awake.asleepSpans
         if entries.isEmpty {
             Text("nothing on the calendar").font(MiraTheme.Fonts.hand(20)).foregroundStyle(MiraTheme.pencil).padding(.vertical, 10)
         } else {
             StationerySchedule(entries: entries, now: nowMinute, hourHeight: layout == .phone ? 40 : 42,
                                gutter: layout == .phone ? 42 : 58, marginWidth: layout == .phone ? 0 : (layout == .padP ? 110 : 124),
-                               compact: layout == .phone, work: work,
+                               compact: layout == .phone, asleep: asleep,
                                toggle: { e in if let l = lines.first(where: { $0.id == e.id }) { toggle(l) } },
                                open: { e in if let l = lines.first(where: { $0.id == e.id }) { tap(l) } })
         }
@@ -238,7 +235,9 @@ struct AgendaRow: View {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(line.title).font(MiraTheme.Fonts.serif(16))
                         .foregroundStyle(line.done ? MiraTheme.pencil : MiraTheme.ink)
-                        .strikethrough(line.done, color: MiraTheme.sub).lineLimit(1)
+                        .strikethrough(line.done, color: MiraTheme.sub).lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .layoutPriority(2)
                     if line.start != nil, let s = line.sub, !s.isEmpty {
                         Text(s).font(MiraTheme.Fonts.serifItalic(13)).foregroundStyle(MiraTheme.faint).lineLimit(1)
                     }
@@ -536,17 +535,8 @@ struct FreeTimeCard: View {
         }
     }
     private func freeGaps() -> [(Int, Int)] {
-        var busy = lines.filter { $0.start != nil && $0.glyph != .routine }.map { ($0.start!, $0.end) }
-        let p = session.preferences
-        if day.weekday.isWeekday, let s = p.workStart, let e = p.workEnd { busy.append((s, e)) }
-        busy.sort { $0.0 < $1.0 }
-        var cur = 8 * 60, out: [(Int, Int)] = []
-        for (a, b) in busy where b > cur {
-            if a - cur >= 60 { out.append((cur, min(a, 22 * 60))) }
-            cur = max(cur, b)
-        }
-        if 22 * 60 - cur >= 60 { out.append((cur, 22 * 60)) }
-        return out
+        let busy = lines.filter { $0.start != nil && $0.glyph != .routine }.map { ($0.start!, $0.end) }
+        return session.preferences.awake.freeGaps(busy: busy)
     }
 }
 
@@ -745,9 +735,7 @@ struct WeekGrid: View {
     private func column(_ d: LocalDay, lines: [CalLine], now: Int) -> some View {
         let timed = lines.filter { $0.start != nil && !$0.isBand && $0.glyph != .routine && ($0.start ?? 0) >= h0 * 60 }
         let laned = lanes(timed)
-        let p = session.preferences
         let band: (Int, Int, String)? = lines.first(where: { $0.isBand }).map { ($0.start ?? 0, $0.end, $0.title) }
-            ?? (d.weekday.isWeekday ? p.workStart.flatMap { s in p.workEnd.map { (s, $0, "WORK") } } : nil)
         let isT = d == today
         return GeometryReader { g in
             ZStack(alignment: .topLeading) {

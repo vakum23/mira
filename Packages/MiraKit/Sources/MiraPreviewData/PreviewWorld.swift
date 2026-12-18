@@ -218,7 +218,7 @@ public enum PreviewWorld {
         note("Zoya as co-host", topic: "Things to remember", "zoya has run supper clubs before\nask her about thursdays",
              project: club, pinned: true, people: [zoya], at: "2026-12-16 21:31")
         note("Club name ideas", topic: "Ideas", "third place\nthe common room\nthursday people", project: club, at: "2026-12-03 19:02")
-        note("Mira pricing thoughts", topic: "Ideas", "Free on the device. Pay only for cloud AI, if ever.", at: "2026-12-10 21:15")
+        note("Mira principles", topic: "Ideas", "Everything on the device. Calm by default, never pushy.", at: "2026-12-10 21:15")
         note("Ch 7 beats", topic: "Plans", "arrival at the observatory\nthe protector lies\nend on the second star", project: stars, at: "2026-12-08 21:15")
         note("What a good week feels like", topic: "Reflections", "walks every day\none long writing night\nphone off by 10", at: "2026-12-13 17:20")
         note("Slow Sundays", topic: "Reflections", "more walks, less phone", at: "2026-11-12 07:45")

@@ -485,7 +485,7 @@ struct NoteRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(note.title).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink).lineLimit(1)
                 if let first = note.body.split(separator: "\n").first {
-                    Text(String(first)).font(MiraTheme.Fonts.hand(17)).foregroundStyle(Color.miraNavy).lineLimit(1)
+                    Text(String(first)).font(MiraTheme.Fonts.inter(13.5)).foregroundStyle(MiraTheme.sub).lineLimit(1)
                 }
             }
             Spacer(minLength: 6)
@@ -525,7 +525,7 @@ struct RuledNoteCard: View {
             VStack(alignment: .leading, spacing: 0) {
                 Text(note.title).font(MiraTheme.Fonts.serifItalic(19)).foregroundStyle(MiraTheme.ink).lineLimit(1).frame(height: 30, alignment: .bottom)
                 ForEach(Array(note.body.split(separator: "\n").prefix(4).enumerated()), id: \.offset) { _, l in
-                    Text(String(l)).font(MiraTheme.Fonts.hand(18)).foregroundStyle(Color.miraNavy).lineLimit(1).frame(height: 23, alignment: .bottom)
+                    Text(String(l)).font(MiraTheme.Fonts.inter(13.5)).foregroundStyle(MiraTheme.ink.opacity(0.8)).lineLimit(1).frame(height: 23, alignment: .bottom)
                 }
                 FlowRow(spacing: 6) {
                     Text([note.createdAt.formatted(.dateTime.month(.abbreviated).day()), note.topic].compactMap { $0 }.joined(separator: " · "))
@@ -603,8 +603,8 @@ struct NotePage: View {
     @State private var text = ""
     @State private var topic = ""
     @State private var loaded = false
-    @State private var asText = false
     @State private var confirmDelete = false
+    @FocusState private var writing: Bool
     @State private var width: CGFloat = 1000
 
     var body: some View {
@@ -647,7 +647,9 @@ struct NotePage: View {
     private var toolbar: some View {
         let topics = Array(Set(session.queries.notes().compactMap(\.topic))).sorted()
         return HStack(spacing: 10) {
-            MiraSegment([.init(false, "Handwriting"), .init(true, "Text")], selection: $asText, small: true).fixedSize()
+            // Notes are typed; to write by hand, use the Notebook.
+            Text(wordCount)
+                .font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.faint)
             Spacer()
             Menu {
                 ForEach(topics, id: \.self) { t in Button(t) { topic = t; save() } }
@@ -672,26 +674,44 @@ struct NotePage: View {
         }
     }
 
+    private var wordCount: String {
+        let n = text.split(whereSeparator: { $0.isWhitespace || $0.isNewline }).count
+        return n == 0 ? "" : n == 1 ? "1 word" : "\(n) words"
+    }
+
+    /// The note as a full page to type on, like a notepad: warm paper, a red margin rule,
+    /// generous type, and it saves as you go.
     private var paper: some View {
         ZStack(alignment: .topLeading) {
             MiraTheme.cardWarm
-            Canvas { ctx, size in
-                var y: CGFloat = 54
-                while y < size.height { ctx.fill(Path(CGRect(x: 48, y: y, width: size.width - 66, height: 1)), with: .color(Color(miraHex: "#E9DFCE"))); y += 38 }
-                ctx.fill(Path(CGRect(x: 34, y: 0, width: 1.2, height: size.height)), with: .color(MiraTheme.margin))
+            Rectangle().fill(MiraTheme.margin.opacity(0.7)).frame(width: 1.2).padding(.leading, 34).allowsHitTesting(false)
+            if text.isEmpty {
+                Text("Start typing…")
+                    .font(MiraTheme.Fonts.serifItalic(18)).foregroundStyle(MiraTheme.faint)
+                    .padding(.leading, 53).padding(.top, 26)
+                    .allowsHitTesting(false)
             }
-            .allowsHitTesting(false)
             TextEditor(text: $text)
-                .font(asText ? MiraTheme.Fonts.inter(16) : MiraTheme.Fonts.hand(25))
-                .foregroundStyle(asText ? MiraTheme.ink : Color.miraNavy)
-                .lineSpacing(asText ? 18.5 : 10)
+                .font(MiraTheme.Fonts.inter(17))
+                .foregroundStyle(MiraTheme.ink)
+                .lineSpacing(7)
                 .scrollContentBackground(.hidden)
-                .padding(.leading, 44).padding(.trailing, 18).padding(.top, 18)
+                .focused($writing)
+                .padding(.leading, 48).padding(.trailing, 22).padding(.top, 18).padding(.bottom, 18)
+                .accessibilityLabel("Note")
         }
-        .frame(minHeight: 240)
-        .clipShape(RoundedRectangle(cornerRadius: 16))
+        // Fills the screen below the title, like a notepad page.
+        .containerRelativeFrame(.vertical, alignment: .top) { h, _ in max(h - 230, width >= 600 ? 620 : 440) }
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color(red: 60 / 255, green: 40 / 255, blue: 20 / 255).opacity(0.05)))
         .shadow(color: Color(red: 0.35, green: 0.24, blue: 0.08).opacity(0.12), radius: 14, y: 10)
-        .onChange(of: text) { _, _ in }
+        .contentShape(Rectangle())
+        .onTapGesture { writing = true }
+        // Saves a moment after typing stops, so nothing is lost if the app is closed.
+        .task(id: text) {
+            try? await Task.sleep(for: .seconds(1.2))
+            if !Task.isCancelled { save() }
+        }
     }
 
     @ViewBuilder

@@ -586,7 +586,7 @@ struct PersonEditSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
     @State private var about = ""
-    @State private var birthday: LocalDay?
+    @State private var birthday: MonthDay?
     @State private var failed = false
 
     var body: some View {
@@ -598,7 +598,7 @@ struct PersonEditSheet: View {
             FieldLabel("About")
             PlainField(placeholder: "How you know them", text: $about)
             FieldLabel("Birthday")
-            DayPicker(day: $birthday, today: session.today, noneLabel: "None", weekStart: session.weekStart)
+            BirthdayPicker(birthday: $birthday, today: session.today)
             Spacer()
             HStack {
                 Button("Cancel") { dismiss() }.buttonStyle(MiraButtonStyle(kind: .ghost)).keyboardShortcut(.cancelAction)
@@ -612,12 +612,12 @@ struct PersonEditSheet: View {
             guard let person else { return }
             name = person.name
             about = person.about
-            birthday = person.birthday.map { $0.next(onOrAfter: session.today) }
+            birthday = person.birthday
         }
     }
 
     private func save() {
-        let b = birthday.map { MonthDay(month: $0.month, day: $0.day) }
+        let b = birthday
         do {
             if let person {
                 try session.perform { try $0.update(person, name: name, birthday: b, about: about) }

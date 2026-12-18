@@ -204,6 +204,72 @@ public struct MonthGrid: View {
     }
 }
 
+// MARK: - Birthday picker
+
+/// A birthday: a month, then its day (Feb 29 allowed), no year needed. Not tied to this week,
+/// because a birthday is a date in the year, not a day coming up.
+public struct BirthdayPicker: View {
+    @Binding var birthday: MonthDay?
+    @State private var month: Int
+
+    public init(birthday: Binding<MonthDay?>, today: LocalDay) {
+        self._birthday = birthday
+        self._month = State(initialValue: birthday.wrappedValue?.month ?? today.month)
+    }
+
+    private static let maxDays = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text(birthday.map { "\(Labels.monthName($0.month)) \($0.day)" } ?? "Pick a date")
+                    .font(MiraTheme.Fonts.serifItalic(19))
+                    .foregroundStyle(birthday == nil ? MiraTheme.faint : MiraTheme.ink)
+                Spacer()
+                if birthday != nil {
+                    Button("Clear") { birthday = nil }
+                        .font(MiraTheme.Fonts.inter(12.5).weight(.semibold)).foregroundStyle(MiraTheme.sub)
+                        .buttonStyle(.plain)
+                }
+            }
+            let months = Array(repeating: GridItem(.flexible(), spacing: 6), count: 6)
+            LazyVGrid(columns: months, spacing: 6) {
+                ForEach(1...12, id: \.self) { m in
+                    Button { withAnimation(MiraTheme.Motion.ease) { month = m } } label: {
+                        Text(String(Labels.monthName(m).prefix(3)))
+                            .font(MiraTheme.Fonts.inter(12.5).weight(month == m ? .semibold : .regular))
+                            .foregroundStyle(month == m ? MiraTheme.paper : MiraTheme.ink)
+                            .frame(maxWidth: .infinity, minHeight: 30)
+                            .background(month == m ? MiraTheme.ink : MiraTheme.card, in: Capsule())
+                            .overlay(Capsule().strokeBorder(month == m ? .clear : MiraTheme.line))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Labels.monthName(m))
+                    .accessibilityAddTraits(month == m ? .isSelected : [])
+                }
+            }
+            let days = Array(repeating: GridItem(.flexible(), spacing: 2), count: 7)
+            LazyVGrid(columns: days, spacing: 2) {
+                ForEach(1...Self.maxDays[month - 1], id: \.self) { d in
+                    let on = birthday?.month == month && birthday?.day == d
+                    Button { birthday = MonthDay(month: month, day: d, year: birthday?.year) } label: {
+                        Text("\(d)")
+                            .font(MiraTheme.Fonts.callout)
+                            .foregroundStyle(on ? MiraTheme.paper : MiraTheme.ink)
+                            .frame(maxWidth: .infinity, minHeight: 30)
+                            .background(on ? MiraTheme.ink : .clear, in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("\(Labels.monthName(month)) \(d)")
+                }
+            }
+        }
+        .padding(12)
+        .background(MiraTheme.paper2, in: RoundedRectangle(cornerRadius: MiraTheme.Metrics.smallRadius))
+        .sensoryFeedback(.selection, trigger: birthday)
+    }
+}
+
 // MARK: - Time picker
 
 public struct TimePicker: View {
