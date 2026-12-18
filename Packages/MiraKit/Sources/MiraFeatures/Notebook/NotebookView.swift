@@ -480,6 +480,80 @@ extension NotebookView {
     }
 }
 
+// MARK: - Reading ink
+
+#if canImport(PencilKit) && os(iOS)
+/// Turns ink into lines of text. Each written line is cut out on its own and drawn on solid white
+/// at a size Vision reads well, so one messy line can't spoil its neighbours.
+@MainActor
+enum InkReader {
+    /// Ink between two ruled lines, measured in page points.
+    struct Row {
+        var rect: CGRect
+        var strokes: [PKStroke]
+    }
+
+    static func lines(in drawing: PKDrawing, customWords: [String]) async -> [(text: String, bounds: LineBounds?, legibility: Double)] {
+        var out: [(String, LineBounds?, Double)] = []
+        for row in rows(of: drawing) {
+            let pad: CGFloat = 16
+            let rect = row.rect.insetBy(dx: -pad, dy: -pad)
+            // Aim for letters about 60 px tall, which is where Vision reads handwriting best.
+            let scale = min(4, max(2, 90 / max(row.rect.height, 1)))
+            guard let cg = render(PKDrawing(strokes: row.strokes), in: rect, scale: scale),
+                  let read = try? await TextRecognizer.lines(in: cg, customWords: customWords) else { continue }
+            for r in read where !r.text.trimmingCharacters(in: .whitespaces).isEmpty {
+                // Back into page points.
+                let b = LineBounds(x: rect.minX + r.bounds.x / scale, y: rect.minY + r.bounds.y / scale,
+                                   width: r.bounds.width / scale, height: r.bounds.height / scale)
+                out.append((r.text, b, r.confidence))
+            }
+        }
+        return out
+    }
+
+    /// Groups strokes into written lines by how much they overlap up and down. Small marks
+    /// (dots, crossbars, apostrophes) join the line they sit nearest.
+    static func rows(of drawing: PKDrawing) -> [Row] {
+        // Highlighter is colour behind words, not writing: leave it out of the reading.
+        let strokes = drawing.strokes
+            .filter { $0.ink.inkType != .marker }
+            .sorted { $0.renderBounds.midY < $1.renderBounds.midY }
+        var rows: [Row] = []
+        for stroke in strokes {
+            let b = stroke.renderBounds
+            if let i = rows.firstIndex(where: { row in
+                let overlap = min(row.rect.maxY, b.maxY) - max(row.rect.minY, b.minY)
+                return overlap > min(b.height, row.rect.height) * 0.4 || (b.height < 12 && abs(row.rect.midY - b.midY) < 30)
+            }) {
+                rows[i].rect = rows[i].rect.union(b)
+                rows[i].strokes.append(stroke)
+            } else {
+                rows.append(Row(rect: b, strokes: [stroke]))
+            }
+        }
+        return rows.sorted { $0.rect.minY < $1.rect.minY }
+    }
+
+    /// The ink on solid white, drawn as in light mode, so no part of it is transparent.
+    static func render(_ drawing: PKDrawing, in rect: CGRect, scale: CGFloat) -> CGImage? {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = scale
+        format.opaque = true
+        var ink = UIImage()
+        UITraitCollection(userInterfaceStyle: .light).performAsCurrent {
+            ink = drawing.image(from: rect, scale: scale)
+        }
+        let image = UIGraphicsImageRenderer(size: rect.size, format: format).image { ctx in
+            UIColor.white.setFill()
+            ctx.fill(CGRect(origin: .zero, size: rect.size))
+            ink.draw(in: CGRect(origin: .zero, size: rect.size))
+        }
+        return image.cgImage
+    }
+}
+#endif
+
 // MARK: - Parse
 
 /// Resumes a continuation with whichever answer comes first, and ignores the rest.
@@ -509,20 +583,7 @@ enum PageParser {
         var lines: [(text: String, bounds: LineBounds?, legibility: Double)] = page.typedLines.map { ($0, nil, 1) }
         #if canImport(PencilKit) && os(iOS)
         if let data = page.drawing, let drawing = try? PKDrawing(data: data), !drawing.strokes.isEmpty {
-            let rect = drawing.bounds.insetBy(dx: -20, dy: -20)
-            // Read dark ink on white, whatever the theme, so dark mode reads as well as light.
-            var image = UIImage()
-            UITraitCollection(userInterfaceStyle: .light).performAsCurrent {
-                image = drawing.image(from: rect, scale: 2)
-            }
-            if let cg = image.cgImage, let read = try? await TextRecognizer.lines(in: cg) {
-                lines += read.map { r in
-                    // Back into page points.
-                    let b = LineBounds(x: rect.minX + r.bounds.x / 2, y: rect.minY + r.bounds.y / 2,
-                                       width: r.bounds.width / 2, height: r.bounds.height / 2)
-                    return (r.text, b, r.confidence)
-                }
-            }
+            lines += await InkReader.lines(in: drawing, customWords: customWords(session))
         }
         #endif
 
@@ -549,6 +610,13 @@ enum PageParser {
             LineToFile(parsed: parsed, bounds: line.bounds, legibility: line.legibility)
         }
         return toFile.filter { !filed.contains($0.parsed.source.lowercased()) }
+    }
+
+    /// The user's own names, projects and habits, so handwriting reads as their words.
+    static func customWords(_ session: MiraSession) -> [String] {
+        let q = session.queries
+        let people = (try? session.commands.context.fetch(FetchDescriptor<Person>(predicate: #Predicate { $0.deletedAt == nil })))?.map(\.name) ?? []
+        return people + q.projects().map(\.title) + q.habits().map(\.title)
     }
 
     /// The model's reading of one line, or the rules' own if it takes longer than a few seconds,
