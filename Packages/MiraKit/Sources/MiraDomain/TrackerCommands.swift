@@ -226,3 +226,27 @@ extension Commands {
         return (i, u)
     }
 }
+
+// MARK: - Values she doesn't type
+
+/// Where a tracker's value comes from when it isn't her own logs.
+public enum ReadOnlySource: String, Sendable {
+    case health, calendar
+    /// The small note on the tile.
+    public var note: String { self == .health ? "From Apple Health" : "From your calendar" }
+}
+
+extension Tracker {
+    /// Apple Health or the calendar, when the value is read from there. Such a tracker shows
+    /// the live value and never a +N, a stepper or tap-to-log (Dec 18: "+1,500" on Steps did
+    /// nothing, because Health had the steps).
+    public var readOnlySource: ReadOnlySource? {
+        let c = config
+        if c.resolvedFrom == .calendar { return .calendar }
+        if readsHealth || c.resolvedFrom == .health || (c.resolvedMode == .check && c.check == .health) { return .health }
+        return nil
+    }
+
+    /// True when she logs it herself.
+    public var takesManualLogs: Bool { readOnlySource == nil }
+}

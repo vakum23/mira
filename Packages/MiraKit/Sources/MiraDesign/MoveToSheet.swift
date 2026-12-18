@@ -43,7 +43,7 @@ public struct MoveToSheet: View {
                 if day != nil {
                     VStack(alignment: .leading, spacing: 6) {
                         FieldLabel("Time")
-                        TimePicker(minute: $minute)
+                        MiraTimePicker(minute: $minute)
                     }
                     if minute != nil {
                         VStack(alignment: .leading, spacing: 6) {

@@ -454,16 +454,25 @@ struct ThemeSettings: View {
 
     static let rainbow = AngularGradient(colors: ([0xD18A26, 0xBE5F76, 0x7D63B0, 0x3C7891, 0x5F8A55, 0xD18A26] as [UInt32]).map { MiraPalette.color($0) }, center: .center)
 
+    /// A label and its swatches, which wrap onto a new row when they run out of room.
+    ///
+    /// Not ViewThatFits with a scroll view: on an iPad Air that pair was laid out on SwiftUI's
+    /// render thread while an animation ran, which ran these main-actor rows off the main
+    /// thread and crashed after a few accent changes (Dec 18).
     private func custRow<C: View>(_ label: String, @ViewBuilder _ content: () -> C) -> some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 14) {
-                Text(label).font(MiraTheme.Fonts.inter(12.5).weight(.semibold)).foregroundStyle(MiraTheme.sub).frame(width: 60, alignment: .leading)
-                HStack(spacing: 10) { content() }
-                Spacer(minLength: 0)
-            }
-            VStack(alignment: .leading, spacing: 8) {
-                Text(label).font(MiraTheme.Fonts.inter(12.5).weight(.semibold)).foregroundStyle(MiraTheme.sub)
-                ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 10) { content() } }
+        let side = sizeClass != .compact
+        return Group {
+            if side {
+                HStack(alignment: .top, spacing: 14) {
+                    Text(label).font(MiraTheme.Fonts.inter(12.5).weight(.semibold)).foregroundStyle(MiraTheme.sub)
+                        .frame(width: 60, alignment: .leading).padding(.top, 6)
+                    FlowLayout(spacing: 10, rowSpacing: 10) { content() }
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(label).font(MiraTheme.Fonts.inter(12.5).weight(.semibold)).foregroundStyle(MiraTheme.sub)
+                    FlowLayout(spacing: 10, rowSpacing: 10) { content() }
+                }
             }
         }
         .padding(.vertical, 8)
@@ -648,21 +657,15 @@ struct RitualSettings: View {
             SwitchRow(title: "Start the day", detail: "A morning card to set an intention", isOn: session.pref(\.startRitual))
             SwitchRow(title: "Close out the night", detail: "Open tasks move to tomorrow", isOn: session.pref(\.closeRitual))
             if p.closeRitual {
-                FieldLabel("Close-out card shows from")
-                TimePicker(minute: Binding(get: { session.preferences.closeFrom }, set: { session.preferences.closeFrom = $0 ?? 17 * 60 }),
-                           noneLabel: nil, presets: [17 * 60, 19 * 60, 21 * 60])
+                settingRow("Close-out card shows from") { MiraTimePicker(minute: Binding(get: { session.preferences.closeFrom }, set: { session.preferences.closeFrom = $0 ?? 17 * 60 }), noneLabel: nil, style: .compact) }
             }
             PencilNote(p.closeRitual ? "your evening: close out \(Labels.time(minute: p.closeFrom))" : "no close-out card", size: 18)
         }
         SettingsCard(title: "When are you usually awake?", meta: "\(Labels.time(minute: p.awake.start)) to \(Labels.time(minute: p.awake.end))") {
             Text("Mira plans free time and nudges inside these hours and keeps the rest quiet. Late nights are fine: 10 PM to 4 AM works too.")
                 .font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
-            FieldLabel("Up from")
-            TimePicker(minute: Binding(get: { session.preferences.awake.start }, set: { setAwake(start: $0 ?? 7 * 60) }), noneLabel: nil,
-                       presets: [6 * 60, 7 * 60, 8 * 60, 9 * 60])
-            FieldLabel("Winding down at")
-            TimePicker(minute: Binding(get: { session.preferences.awake.end }, set: { setAwake(end: $0 ?? 23 * 60) }), noneLabel: nil,
-                       presets: [21 * 60, 22 * 60, 23 * 60, 0])
+            settingRow("Up from") { MiraTimePicker(minute: Binding(get: { session.preferences.awake.start }, set: { setAwake(start: $0 ?? 7 * 60) }), noneLabel: nil, style: .compact) }
+            settingRow("Winding down at") { MiraTimePicker(minute: Binding(get: { session.preferences.awake.end }, set: { setAwake(end: $0 ?? 23 * 60) }), noneLabel: nil, style: .compact) }
             PencilNote(p.awake.overnight ? "a night owl: your day runs past midnight" : "awake \(p.awake.length / 60) hours", size: 18)
         }
         SettingsCard(title: "Your week") {
@@ -753,10 +756,8 @@ struct NudgeSettingsPage: View {
         SettingsCard(title: "Quiet hours", meta: "\(Labels.time(minute: settings.quietStart))–\(Labels.time(minute: settings.quietEnd))") {
             Text("Set from when you're usually awake (Settings › Planner). Change them here if you'd like them different.")
                 .font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
-            FieldLabel("Quiet from")
-            TimePicker(minute: Binding(get: { settings.quietStart }, set: { settings.quietStart = $0 ?? 22 * 60 }), noneLabel: nil)
-            FieldLabel("Quiet until")
-            TimePicker(minute: Binding(get: { settings.quietEnd }, set: { settings.quietEnd = $0 ?? 7 * 60 }), noneLabel: nil)
+            settingRow("Quiet from") { MiraTimePicker(minute: Binding(get: { settings.quietStart }, set: { settings.quietStart = $0 ?? 22 * 60 }), noneLabel: nil, style: .compact) }
+            settingRow("Quiet until") { MiraTimePicker(minute: Binding(get: { settings.quietEnd }, set: { settings.quietEnd = $0 ?? 7 * 60 }), noneLabel: nil, style: .compact) }
         }
         SettingsCard(title: "Daily maximum") {
             HStack(spacing: 10) {

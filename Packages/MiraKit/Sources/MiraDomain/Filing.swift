@@ -42,7 +42,8 @@ extension Commands {
         var reverts: [() -> Void] = []
         var summary = FileSummary(filed: 0, inInbox: 0, skipped: 0)
         let before = page.parsedAt
-        let existing = Set((page.lines ?? []).map { $0.text.lowercased() })
+        // Erased lines don't count: the same words written again are read again.
+        let existing = Set(page.shownLines.map { $0.text.lowercased() })
         var order = (page.lines ?? []).map(\.order).max() ?? -1
         let queries = Queries(context)
         let projects = queries.projects()
@@ -228,14 +229,14 @@ extension Queries {
         let q = text.trimmingCharacters(in: .whitespaces).lowercased()
         guard !q.isEmpty else { return pages() }
         return pages().filter { p in
-            (p.typedText ?? "").lowercased().contains(q) || (p.lines ?? []).contains { $0.text.lowercased().contains(q) }
+            (p.typedText ?? "").lowercased().contains(q) || p.shownLines.contains { $0.text.lowercased().contains(q) }
         }
     }
 
     /// What Mira filed from your pages lately, newest first: when, the line, and where it went.
     public func recentFilings(since day: LocalDay) -> [(at: Date, text: String, filedTo: String)] {
         pages().filter { p in p.parsedAt != nil && (LocalDay(iso: p.dayISO) ?? day) >= day }
-            .flatMap { p in (p.lines ?? []).filter { !$0.filedTo.isEmpty }.sorted { $0.order < $1.order }
+            .flatMap { p in p.shownLines.filter { !$0.filedTo.isEmpty }.sorted { $0.order < $1.order }
                 .map { (at: p.parsedAt!, text: $0.text, filedTo: $0.filedTo) } }
             .sorted { $0.at > $1.at }
     }
@@ -252,7 +253,7 @@ extension Queries {
     public func pageLines(matching text: String, limit: Int = 4) -> [(page: Page, text: String)] {
         let q = text.trimmingCharacters(in: .whitespaces).lowercased()
         guard !q.isEmpty else { return [] }
-        return Array(pages().flatMap { p in (p.lines ?? []).sorted { $0.order < $1.order }
+        return Array(pages().flatMap { p in p.shownLines.sorted { $0.order < $1.order }
             .filter { $0.text.lowercased().contains(q) }.map { (page: p, text: $0.text) } }.prefix(limit))
     }
 
@@ -291,11 +292,26 @@ extension Commands {
     }
 
     /// Saves ink as the user writes. Ink has its own undo in the canvas, so no toast.
-    public func setDrawing(_ data: Data, on page: Page) {
+    ///
+    /// With `strokes` (each stroke's bounds), lines Mira read whose ink is gone are marked
+    /// erased, so their words stop showing anywhere ("From your page", search, thumbnails);
+    /// ink that comes back with Undo brings them back. Filed items stay.
+    public func setDrawing(_ data: Data, on page: Page, strokes: [LineBounds]? = nil) {
         guard page.drawing != data else { return }
         page.drawing = data
         page.updatedAt = Date()
+        if let strokes { markErased(on: page, strokes: strokes) }
         try? context.save()
+    }
+
+    /// Marks each handwritten line erased or written again, from the strokes on its page.
+    public func markErased(on page: Page, strokes: [LineBounds], at now: Date = Date()) {
+        for line in page.lines ?? [] {
+            guard var b = line.bounds else { continue }
+            let written = InkCoverage.stillWritten(b, strokes: strokes)
+            if written && b.erasedAt != nil { b.erasedAt = nil; line.bounds = b }
+            else if !written && b.erasedAt == nil { b.erasedAt = now; line.bounds = b }
+        }
     }
 
     /// Starts a new page on `day`, after any already there.
@@ -423,12 +439,25 @@ extension Page {
     }
 }
 
+extension Page {
+    /// The lines Mira read that are still on the page: erased writing is left out everywhere.
+    public var shownLines: [CaptureLine] { (lines ?? []).filter { !$0.isErased } }
+}
+
 extension CaptureLine {
+    /// Its ink was erased from the page.
+    public var isErased: Bool { bounds?.erasedAt != nil }
+
+    /// The words as written, for "from your page" quotes; nil once they're erased.
+    public var shownText: String? { isErased ? nil : text }
+
     /// Where the line went, Mira's mark beside it: "task · today", "8:00 PM", "in Inbox".
     public var filedTo: String { mark.components(separatedBy: "\n").first ?? "" }
 
-    /// Mira's note in the margin, when she has one: "petco is on your walk route".
+    /// Mira's note in the margin, when she has one: "petco is on your walk route". None once
+    /// the writing it was about is erased.
     public var marginNote: String? {
+        guard !isErased else { return nil }
         let parts = mark.components(separatedBy: "\n")
         return parts.count > 1 && !parts[1].isEmpty ? parts[1] : nil
     }

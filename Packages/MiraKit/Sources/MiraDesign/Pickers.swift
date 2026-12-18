@@ -1,8 +1,11 @@
 import SwiftUI
 import MiraCore
+#if os(iOS)
+import UIKit
+#endif
 
 // The one set of pickers for date, time, duration and repeat, used everywhere.
-// Paper-styled chips: no system date wheels, selects or number spinners.
+// Paper-styled chips for dates, durations and repeats; times use Apple's wheel, themed.
 
 // MARK: - Flow layout
 
@@ -272,83 +275,88 @@ public struct BirthdayPicker: View {
 
 // MARK: - Time picker
 
-public struct TimePicker: View {
+/// The one way to pick a time: Apple's time wheel, in Mira's colours and on Mira's paper
+/// (astrid, Dec 18). Sheets show the wheel inline; settings rows use the compact time button,
+/// which opens the same wheel. The Mac uses its own field with steppers. Minutes go in fives.
+public struct MiraTimePicker: View {
+    public enum Style { case wheel, compact }
+
     @Binding var minute: Int?
     let noneLabel: String?
-    @State private var showCustom = false
-    private let presets: [Int]
+    let style: Style
+    @Environment(\.colorScheme) private var scheme
 
-    /// The usual times for a task or event; settings pass times that suit what they ask
-    /// (mornings for waking up, evenings for winding down).
-    public static let dayPresets = [9 * 60, 13 * 60, 19 * 60]
-
-    public init(minute: Binding<Int?>, noneLabel: String? = "No time", presets: [Int] = TimePicker.dayPresets) {
+    public init(minute: Binding<Int?>, noneLabel: String? = "No time", style: Style = .wheel) {
         self._minute = minute
         self.noneLabel = noneLabel
-        self.presets = presets
+        self.style = style
+        Self.fiveMinuteSteps()
     }
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            FlowLayout {
-                if let noneLabel {
-                    ChipButton(noneLabel, isOn: minute == nil) { minute = nil }
-                }
-                ForEach(presets, id: \.self) { m in
-                    ChipButton(Labels.time(minute: m), isOn: minute == m) { minute = m }
-                }
-                let isCustom = minute.map { !presets.contains($0) } ?? false
-                ChipButton(isCustom ? Labels.time(minute: minute!) : "Pick a time…", isOn: isCustom || showCustom) {
-                    withAnimation(MiraTheme.Motion.spring) { showCustom.toggle() }
+            if let noneLabel {
+                HStack(spacing: 6) {
+                    ChipButton(noneLabel, isOn: minute == nil) { withAnimation(MiraTheme.Motion.spring) { minute = nil } }
+                    ChipButton(minute.map { Labels.time(minute: $0) } ?? "Set a time", isOn: minute != nil) {
+                        if minute == nil { withAnimation(MiraTheme.Motion.spring) { minute = Self.nextHalfHour() } }
+                    }
                 }
             }
-            if showCustom {
-                ClockFace(minute: $minute)
-                    .transition(.opacity.combined(with: .move(edge: .top)))
-                TypeInField(placeholder: "or type: 6:40pm, 18:40, noon") { text in
-                    guard let m = WhenParser.minute(text) else { return false }
-                    minute = m
-                    return true
-                }
+            if minute != nil || noneLabel == nil {
+                picker.transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
     }
-}
 
-/// Hour, minute and AM/PM as chips. Any minute can be typed in below it.
-struct ClockFace: View {
-    @Binding var minute: Int?
-
-    private var hour24: Int { (minute ?? 9 * 60) / 60 }
-    private var mins: Int { (minute ?? 9 * 60) % 60 }
-    private var isPM: Bool { hour24 >= 12 }
-
-    private func set(hour12: Int? = nil, mins newMins: Int? = nil, pm: Bool? = nil) {
-        let h12 = hour12 ?? ((hour24 + 11) % 12 + 1)
-        let p = pm ?? isPM
-        let h = (h12 % 12) + (p ? 12 : 0)
-        minute = h * 60 + (newMins ?? mins)
+    @ViewBuilder
+    private var picker: some View {
+        let wheel = DatePicker("Time", selection: date, displayedComponents: .hourAndMinute)
+            .labelsHidden()
+            .tint(MiraTheme.accent)
+            .environment(\.colorScheme, scheme)
+        #if os(macOS)
+        wheel.datePickerStyle(.stepperField).font(MiraTheme.Fonts.inter(14))
+        #elseif os(watchOS)
+        wheel
+        #else
+        switch style {
+        case .compact:
+            wheel.datePickerStyle(.compact)
+        case .wheel:
+            wheel.datePickerStyle(.wheel)
+                .frame(maxWidth: 320, maxHeight: 180)
+                .clipped()
+                .frame(maxWidth: .infinity)
+                .background(MiraTheme.paper2, in: RoundedRectangle(cornerRadius: MiraTheme.Metrics.smallRadius))
+        }
+        #endif
     }
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            let columns = Array(repeating: GridItem(.flexible(), spacing: 4), count: 6)
-            LazyVGrid(columns: columns, spacing: 4) {
-                ForEach(1...12, id: \.self) { h in
-                    ChipButton("\(h)", isOn: minute != nil && (hour24 + 11) % 12 + 1 == h) { set(hour12: h) }
-                }
-            }
-            HStack(spacing: 6) {
-                ForEach([0, 15, 30, 45], id: \.self) { m in
-                    ChipButton(String(format: ":%02d", m), isOn: minute != nil && mins == m) { set(mins: m) }
-                }
-                Spacer()
-                ChipButton("AM", isOn: minute != nil && !isPM) { set(pm: false) }
-                ChipButton("PM", isOn: minute != nil && isPM) { set(pm: true) }
-            }
-        }
-        .padding(10)
-        .background(MiraTheme.paper2, in: RoundedRectangle(cornerRadius: MiraTheme.Metrics.smallRadius))
+    /// The minute as a time today, for the wheel.
+    private var date: Binding<Date> {
+        Binding(
+            get: {
+                let m = minute ?? 9 * 60
+                return Calendar.current.date(bySettingHour: m / 60, minute: m % 60, second: 0, of: Date()) ?? Date()
+            },
+            set: { d in
+                let c = Calendar.current.dateComponents([.hour, .minute], from: d)
+                minute = (c.hour ?? 0) * 60 + (c.minute ?? 0)
+            })
+    }
+
+    static func nextHalfHour(_ now: Date = Date()) -> Int {
+        let c = Calendar.current.dateComponents([.hour, .minute], from: now)
+        let m = (c.hour ?? 9) * 60 + (c.minute ?? 0)
+        return min(((m + 29) / 30) * 30, 23 * 60 + 30)
+    }
+
+    /// Fives, like Apple's own alarms and events. Every time wheel in Mira is this one.
+    private static func fiveMinuteSteps() {
+        #if os(iOS)
+        UIDatePicker.appearance().minuteInterval = 5
+        #endif
     }
 }
 

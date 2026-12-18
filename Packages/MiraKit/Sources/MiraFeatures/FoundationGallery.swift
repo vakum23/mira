@@ -221,7 +221,7 @@ struct PickerBench: View {
                 FieldLabel("Day")
                 DayPicker(day: $day, today: today)
                 FieldLabel("Time")
-                TimePicker(minute: $minute)
+                MiraTimePicker(minute: $minute)
                 FieldLabel("Duration")
                 DurationPicker(minutes: $duration)
                 FieldLabel("Repeat")

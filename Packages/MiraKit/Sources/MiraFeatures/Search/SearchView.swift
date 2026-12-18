@@ -155,8 +155,8 @@ public struct SearchView: View {
                 Button { editing = EditorTarget(mode: .edit(e, day: e.day)) } label: {
                     HStack(spacing: 10) {
                         kindMark(e.kind).frame(width: 16)
-                        if e.sourceLine != nil {
-                            Text(e.sourceLine?.text ?? e.title).font(MiraTheme.Fonts.hand(19)).foregroundStyle(Color.miraNavy).lineLimit(1)
+                        if let written = e.sourceLine?.shownText {
+                            Text(written).font(MiraTheme.Fonts.hand(19)).foregroundStyle(Color.miraNavy).lineLimit(1)
                         } else {
                             Text(e.title).font(MiraTheme.Fonts.serif(15.5)).foregroundStyle(MiraTheme.ink).lineLimit(1)
                         }

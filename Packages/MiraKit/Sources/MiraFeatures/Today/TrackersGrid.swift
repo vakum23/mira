@@ -93,7 +93,17 @@ struct TrackersGrid: View {
         return metric == .sleepMinutes ? h / 60 : h
     }
 
+    /// Whether Mira can read the tracker's source at all.
+    private func sourceOn(_ s: ReadOnlySource) -> Bool {
+        switch s {
+        case .health: return connections?.health.isAvailable == true
+        case .calendar: return connections?.calendar.hasAccess == true
+        }
+    }
+
     private func log(_ t: Tracker, _ value: Double, label: String? = nil) {
+        // Health and calendar values are read, never typed.
+        guard t.takesManualLogs else { return }
         session.perform { $0.log(t, on: today, value: value, label: label) }
     }
 
@@ -141,10 +151,16 @@ struct TrackersGrid: View {
                         Text(p >= 1 ? "goal reached" : "\(Int(goal - value).formatted()) to go").font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint)
                     }
                     Spacer()
-                    TileButton("+1,500", color: Color(miraHex: "#E06A9B")) { log(t, 1_500) }
+                    if let from = t.readOnlySource {
+                        SourceNote(source: from, on: sourceOn(from))
+                    } else {
+                        TileButton("+1,500", color: Color(miraHex: "#E06A9B")) { log(t, 1_500) }
+                    }
                 }
             }
             .overlay { Confetti(trigger: p >= 1 ? 1 : 0) }
+            .contentShape(Rectangle())
+            .onTapGesture { if !t.takesManualLogs { library = true } }
         case .sleep:
             let goal = t.goal ?? 8
             let score = value > 0 ? min(100, Int((value / goal * 100).rounded())) : nil
@@ -156,25 +172,33 @@ struct TrackersGrid: View {
                         BigValue(value > 0 ? Labels.duration(minutes: Int(value * 60)) : "—", size: 22)
                         Text("goal \(Labels.duration(minutes: Int(goal * 60)))\(score.map { $0 >= 80 ? " · rested" : $0 < 60 ? " · short" : "" } ?? "")")
                             .font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint).lineLimit(1)
+                        if let from = t.readOnlySource { SourceNote(source: from, on: sourceOn(from)) }
                     }
                 }
             }
+            .contentShape(Rectangle())
+            .onTapGesture { library = true }
         case .mindful:
             let goal = t.goal ?? 20
-            Button { log(t, 2) } label: {
+            let manual = t.takesManualLogs
+            Button { if manual { log(t, 2) } else { library = true } } label: {
                 TrackerShell {
                     HStack(spacing: 12) {
                         MindfulOrb(full: value >= goal).frame(width: 54, height: 54)
                         VStack(alignment: .leading, spacing: 3) {
                             TileKicker("Mindful", color: Color(miraHex: "#4C9E90"))
                             BigValue("\(Int(value))", small: " of \(Int(goal))m")
-                            Text(value >= goal ? "done today" : "+2 min").font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint)
+                            if let from = t.readOnlySource {
+                                SourceNote(source: from, on: sourceOn(from))
+                            } else {
+                                Text(value >= goal ? "done today" : "+2 min").font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint)
+                            }
                         }
                     }
                 }
             }
             .buttonStyle(PressScale())
-            .accessibilityLabel("Mindful, \(Int(value)) of \(Int(goal)) minutes. Add two minutes")
+            .accessibilityLabel(manual ? "Mindful, \(Int(value)) of \(Int(goal)) minutes. Add two minutes" : "Mindful, \(Int(value)) of \(Int(goal)) minutes, from Apple Health")
         case .reading, .watching:
             mediaTile(t, today: value)
         case .countdown:
@@ -276,6 +300,22 @@ struct TrackersGrid: View {
 // MARK: - Tile pieces
 
 /// The tile: white card, 18 pt corners, a hairline, 14 pt padding, at least 104 pt tall.
+/// "From Apple Health", or a way to turn it on when Mira can't read it.
+struct SourceNote: View {
+    let source: ReadOnlySource
+    let on: Bool
+    @Environment(\.openPlace) private var openPlace
+    var body: some View {
+        if on {
+            Text(source.note).font(MiraTheme.Fonts.inter(11)).foregroundStyle(MiraTheme.faint).lineLimit(1)
+        } else {
+            Button("Turn on in Settings") { openPlace(.settings) }
+                .font(MiraTheme.Fonts.inter(11.5).weight(.semibold)).foregroundStyle(MiraTheme.accentInk)
+                .buttonStyle(.plain)
+        }
+    }
+}
+
 struct TrackerShell<Content: View>: View {
     var stacked = false
     @ViewBuilder let content: Content

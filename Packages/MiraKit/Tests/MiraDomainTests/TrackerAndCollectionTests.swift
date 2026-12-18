@@ -120,6 +120,32 @@ struct TrackerAndCollectionTests {
     }
 }
 
+@MainActor
+@Suite("Read-only trackers")
+struct ReadOnlyTrackerTests {
+    /// Dec 18: Steps showed "+1,500" that did nothing. Anything read from Health or the calendar
+    /// shows no manual log.
+    @Test func healthAndCalendarTrackersTakeNoManualLogs() throws {
+        let container = PreviewWorld.makeContainer()
+        let commands = PreviewWorld.commands(container.mainContext)
+        let (steps, _) = commands.addTracker(.steps)
+        steps.readsHealth = true
+        #expect(steps.readOnlySource == .health)
+        #expect(!steps.takesManualLogs)
+
+        var cal = TrackerConfig(mode: .number, from: .calendar)
+        cal.phrase = "date night"
+        let (dates, _) = try commands.addTracker(name: "Date nights", config: cal, unit: nil, goal: nil, kind: .custom)
+        #expect(dates.readOnlySource == .calendar)
+
+        let (sleep, _) = try commands.addTracker(name: "Sleep", config: TrackerConfig(mode: .check, check: .health), unit: nil, goal: nil, kind: .custom)
+        #expect(sleep.readOnlySource == .health)
+
+        let (water, _) = commands.addTracker(.water)
+        #expect(water.takesManualLogs)
+    }
+}
+
 /// A version 1 store on disk opens as version 2, with old trackers and collections filled in.
 @MainActor
 @Suite("Schema migration")

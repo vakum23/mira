@@ -92,6 +92,10 @@ public struct Subtask: Hashable, Codable, Sendable, Identifiable {
 /// Where a written line sits on its notebook page, in page points.
 public struct LineBounds: Hashable, Codable, Sendable {
     public var x: Double, y: Double, width: Double, height: Double
+    /// When the ink of this line was erased from the page; nil while it's still written. Kept
+    /// with the line's place on the page (an optional field in the same stored blob, so older
+    /// lines read as still written and no store migration is needed).
+    public var erasedAt: Date?
 
     public init(x: Double, y: Double, width: Double, height: Double) {
         self.x = x; self.y = y; self.width = width; self.height = height

@@ -85,6 +85,22 @@ final class PadWalkthroughTests: XCTestCase {
         shot("land-07-settings")
     }
 
+    /// Dec 18: changing the accent a few times in a row crashed on an iPad Air. Taps through
+    /// the accents 20 times, quickly, with motion on, as she did.
+    func testChangingTheAccentQuicklyDoesNotCrash() {
+        app.launchArguments = ["-MiraPreviewWorld", "YES", "-MiraOpen", "settings", "-MiraSettings", "themes"]
+        app.launch()
+        let names = ["Amber", "Clay", "Rose", "Sage", "Harbor", "Iris", "Theme accent"]
+        XCTAssertTrue(app.buttons["Clay"].firstMatch.waitForExistence(timeout: 10), "No accents in Settings › Themes")
+        for i in 0..<20 {
+            let b = app.buttons[names[i % names.count]].firstMatch
+            XCTAssertTrue(b.waitForExistence(timeout: 5), "Mira closed after \(i) accent changes")
+            b.tap()
+        }
+        XCTAssertEqual(app.state, .runningForeground, "Mira crashed changing the accent")
+        XCTAssertTrue(app.buttons["Clay"].firstMatch.waitForExistence(timeout: 5))
+    }
+
     func testWelcomeAsksForHandwriting() {
         app.launchArguments += ["-MiraShowWelcome", "YES"]
         app.launch()

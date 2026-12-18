@@ -33,6 +33,48 @@ struct FilingTests {
         return (page, summary, undo)
     }
 
+    /// Dec 18: erased writing kept showing in "From your page". Erasing hides the line's words
+    /// everywhere (the filed item stays); bringing the ink back with Undo shows them again.
+    @Test func erasedWritingStopsShowingAndUndoBringsItBack() throws {
+        let page = Page(day: today)
+        context.insert(page)
+        let ctx = parseContext()
+        let call = LineBounds(x: 100, y: 200, width: 300, height: 40)
+        let shoes = LineBounds(x: 100, y: 260, width: 280, height: 40)
+        let commands = PreviewWorld.commands(context)
+        _ = commands.file([
+            LineToFile(parsed: RuleParser.parse("call the vet friday at 10am", context: ctx), bounds: call),
+            LineToFile(parsed: RuleParser.parse("idea: club zine", context: ctx), bounds: shoes),
+        ], on: page)
+        let q = Queries(context)
+        #expect(page.shownLines.count == 2)
+        #expect(q.pageLines(matching: "call the vet").contains { $0.page === page })
+
+        // The first line's ink is erased: only the second line's strokes are left.
+        commands.setDrawing(Data([1]), on: page, strokes: [shoes])
+        let vet = try #require(page.lines?.first { $0.text.contains("vet") })
+        #expect(vet.isErased)
+        #expect(vet.shownText == nil)
+        #expect(vet.marginNote == nil)
+        #expect(page.shownLines.map(\.text) == ["idea: club zine"])
+        #expect(!q.pageLines(matching: "call the vet").contains { $0.page === page })
+        #expect(!q.pages(matching: "call the vet").contains { $0 === page })
+        #expect(!q.recentFilings(since: today).contains { $0.text.contains("vet") })
+        // The filed item stays.
+        #expect(vet.entry?.deletedAt == nil)
+
+        // Undo in the canvas brings the strokes back.
+        commands.setDrawing(Data([2]), on: page, strokes: [call, shoes])
+        #expect(!vet.isErased)
+        #expect(vet.shownText == "call the vet friday at 10am")
+        #expect(page.shownLines.count == 2)
+
+        // Everything erased: a blank page to search and thumbnails.
+        commands.setDrawing(Data([3]), on: page, strokes: [])
+        #expect(page.shownLines.isEmpty)
+        #expect(!q.pages(matching: "club zine").contains { $0 === page })
+    }
+
     @Test func filesConfidentLinesAndSendsTheRestToInbox() {
         let inboxBefore = Queries(context).inbox().count
         let (page, summary, _) = file([

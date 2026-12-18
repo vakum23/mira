@@ -260,7 +260,7 @@ struct NotebookOverview: View {
 
     private func tile(_ p: Page) -> some View {
         let day = LocalDay(iso: p.dayISO)
-        let lines = p.textLines.count + (p.lines ?? []).filter { $0.bounds != nil }.count
+        let lines = p.textLines.count + p.shownLines.filter { $0.bounds != nil }.count
         return VStack(alignment: .leading, spacing: 3) {
             Button { open(p.id) } label: {
                 PageThumbnail(page: p, highlight: query)
@@ -300,7 +300,7 @@ struct PageThumbnail: View {
     var highlight = ""
 
     var body: some View {
-        let lines = page.textLines.map(\.text) + (page.lines ?? []).filter { $0.bounds != nil }.sorted { $0.order < $1.order }.map(\.text)
+        let lines = page.textLines.map(\.text) + page.shownLines.filter { $0.bounds != nil }.sorted { $0.order < $1.order }.map(\.text)
         let q = highlight.trimmingCharacters(in: .whitespaces).lowercased()
         GeometryReader { g in
             let lh = max(12, g.size.height / 14.5)
@@ -741,7 +741,7 @@ struct NotePage: View {
 
     @ViewBuilder
     private var fromPage: some View {
-        if let page = note.sourceLine?.page, page.deletedAt == nil, let d = LocalDay(iso: page.dayISO) {
+        if let line = note.sourceLine, !line.isErased, let page = line.page, page.deletedAt == nil, let d = LocalDay(iso: page.dayISO) {
             Button { openPage(page.id) } label: {
                 Card {
                     HStack(spacing: 14) {

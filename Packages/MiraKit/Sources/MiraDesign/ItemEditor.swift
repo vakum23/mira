@@ -129,7 +129,7 @@ public struct ItemEditor: View {
         if !draft.isAnytime && draft.day != nil {
             VStack(alignment: .leading, spacing: 6) {
                 FieldLabel("Time")
-                TimePicker(minute: $draft.startMinute)
+                MiraTimePicker(minute: $draft.startMinute)
             }
             if draft.startMinute != nil {
                 VStack(alignment: .leading, spacing: 6) {

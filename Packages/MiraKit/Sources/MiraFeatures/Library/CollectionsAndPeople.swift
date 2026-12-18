@@ -535,7 +535,7 @@ struct PersonPage: View {
         let notes = tagged.filter { $0.kind == .note }
         let name = person.name.lowercased()
         let lines = session.queries.pages().flatMap { p in
-            (p.textLines.map(\.text) + (p.lines ?? []).filter { $0.bounds != nil }.map(\.text))
+            (p.textLines.map(\.text) + p.shownLines.filter { $0.bounds != nil }.map(\.text))
                 .filter { $0.lowercased().contains(name) }.map { (page: p, text: $0) }
         }
         let projects = Array(Set(tagged.compactMap { $0.project?.title })).sorted()

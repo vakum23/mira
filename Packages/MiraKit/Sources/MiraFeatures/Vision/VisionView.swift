@@ -124,9 +124,12 @@ struct ProjectsList: View {
         let shown = matching.filter { filter == nil || $0.status == filter }
         let compact = sizeClass == .compact
         VStack(alignment: .leading, spacing: 18) {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 12) { Spacer(minLength: 0); modeSwitch; statusSwitch(all) }
+            // Not ViewThatFits: a scroll view inside one is laid out off the main thread while
+            // an animation runs, and that crashed (Dec 18, accents in Settings).
+            if compact {
                 VStack(alignment: .leading, spacing: 10) { modeSwitch; ScrollView(.horizontal, showsIndicators: false) { statusSwitch(all) } }
+            } else {
+                HStack(spacing: 12) { Spacer(minLength: 0); modeSwitch; statusSwitch(all) }
             }
             if shown.isEmpty {
                 Text(q.isEmpty ? "No projects yet." : "Nothing matches “\(query)”.")

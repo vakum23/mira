@@ -1333,7 +1333,7 @@ struct MonthSpread: View {
                                 Text(l.text).font(MiraTheme.Fonts.hand(15)).foregroundStyle(Color(miraHex: "#2E3A5A").opacity(0.8)).lineLimit(1)
                             }
                             Spacer(minLength: 0)
-                            Text("\((p.lines ?? []).count) lines").font(MiraTheme.Fonts.inter(10.5).weight(.semibold)).foregroundStyle(MiraTheme.faint)
+                            Text("\(p.shownLines.count) lines").font(MiraTheme.Fonts.inter(10.5).weight(.semibold)).foregroundStyle(MiraTheme.faint)
                         }
                         .padding(12)
                         .frame(maxWidth: .infinity, alignment: .topLeading)

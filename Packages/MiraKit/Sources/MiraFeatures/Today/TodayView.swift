@@ -368,7 +368,7 @@ struct ItemDetailSheet: View {
                 if !entry.body.isEmpty {
                     row("Notes", Text(entry.body).font(MiraTheme.Fonts.inter(14)).foregroundStyle(MiraTheme.ink).lineLimit(4))
                 }
-                if let line = entry.sourceLine?.text {
+                if let line = entry.sourceLine?.shownText {
                     row("Written", Text(line).font(MiraTheme.Fonts.hand(19)).foregroundStyle(Color.miraNavy))
                 }
             }

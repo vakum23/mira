@@ -149,7 +149,7 @@ struct InboxCard: View {
             }
             switch kind {
             case .notSure:
-                hand(entry.sourceLine?.text ?? entry.title)
+                hand(entry.sourceLine?.shownText ?? entry.title)
                 guess
                 if let why = entry.sourceLine?.marginNote { Text(why).font(MiraTheme.Fonts.hand(17)).foregroundStyle(MiraTheme.accentInk) }
                 HStack(spacing: 8) { acceptButton; changeButton; editLink }

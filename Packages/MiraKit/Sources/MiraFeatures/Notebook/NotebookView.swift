@@ -27,7 +27,7 @@ public struct NotebookView: View {
     @State private var confirmDelete = false
     @State private var editing: EditorTarget?
     @State private var pageWidth: CGFloat = 0
-    @State private var ink = InkState()
+    @State private var ink = InkState.load()
     @State private var toolPop = false
     @State private var parsedTick = 0
     @State private var review: ReviewBatch?
@@ -149,6 +149,7 @@ public struct NotebookView: View {
             }
         }
         .sensoryFeedback(.success, trigger: parsedTick)
+        .onChange(of: ink) { _, now in now.save() }
     }
 
     // MARK: Page
@@ -190,7 +191,7 @@ public struct NotebookView: View {
                 InkCanvas(canvas: canvas, ink: ink, drawing: page?.drawing, onChange: { data in
                     let p = page ?? session.commands.page(for: session.today)
                     if pageID == nil { pageID = p.id }
-                    session.commands.setDrawing(data, on: p)
+                    session.commands.setDrawing(data, on: p, strokes: Self.strokeBounds(data))
                 }, onPinch: { scale, ended in
                     // Pinch to zoom the page, 1× to 3×, like paper under a loupe.
                     let from = pinchFrom ?? zoom
@@ -221,7 +222,7 @@ public struct NotebookView: View {
                         .offset(x: max(0, pageWidthInSheet - layout.marginWidth + 18), y: m.y)
                 }
             }
-            if let page, let id = pop, let line = (page.lines ?? []).first(where: { $0.id == id }) {
+            if let page, let id = pop, let line = page.shownLines.first(where: { $0.id == id }) {
                 MarkPopover(line: line, close: { withAnimation(MiraTheme.Motion.ease) { pop = nil } },
                             open: { if let e = line.entry { editing = EditorTarget(mode: .edit(e, day: e.day)) } })
                     .padding(.leading, max(8, layout.gutter - 6))
@@ -269,7 +270,7 @@ public struct NotebookView: View {
     private var showsTypeRow: Bool { !Device.isPad || ink.tool == .text }
 
     private func headRow(_ page: Page?, lh: CGFloat) -> some View {
-        let filed = (page?.lines ?? []).filter { !$0.filedTo.isEmpty && !$0.isInInbox }.count
+        let filed = (page?.shownLines ?? []).filter { !$0.filedTo.isEmpty && !$0.isInInbox }.count
         return row(lh: lh, paper: page?.paper) {
             if let head = page?.heading {
                 Text(head)
@@ -439,7 +440,7 @@ public struct NotebookView: View {
         let rows = max(0, ((max(top, inkBottom) - 30) / lh).rounded(.up))
         let left = Double(layout.gutter)
         let right = Double(max(pageWidthInSheet, 400) - layout.marginWidth - 16)
-        ink.tool = ink.isPen && ink.tool != .text ? ink.tool : .fountain
+        ink.tool = ink.isPen && ink.tool != .text ? ink.tool : .pen
         withAnimation(MiraTheme.Motion.ease) {
             zoomTrack = ZoomTrack(x: left, y: 30 + rows * lh, width: min(260, (right - left) * 0.45), lineHeight: lh, left: left, right: right)
         }
@@ -697,11 +698,11 @@ enum PageParser {
 
         // Lines already filed from this page are skipped: leave them out before reading, so Parse
         // only spends time (and the on-device model) on what's new.
-        let filed = Set((page.lines ?? []).map { $0.text.lowercased() })
+        let filed = Set(page.shownLines.map { $0.text.lowercased() })
         lines = lines.filter { !filed.contains($0.text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()) }
         // And ink sitting where a filed line was read, so a line edited in the review (or read
         // differently this time) isn't offered twice.
-        let filedAt = (page.lines ?? []).compactMap(\.bounds)
+        let filedAt = page.shownLines.compactMap(\.bounds)
         lines = lines.filter { l in
             guard let b = l.bounds else { return true }
             return !filedAt.contains { f in
@@ -780,13 +781,16 @@ enum PageParser {
 // MARK: - Ink
 
 /// The pen in hand: tool, colour and size (`V.tool`, `V.color`, `V.size`).
-struct InkState: Equatable {
-    enum Tool: String, CaseIterable {
-        case fountain, ballpoint, highlighter, eraser, lasso, text
+///
+/// Every writing tool sits behind one Pen button (astrid, Dec 18): Fountain, Brush, Pencil and
+/// Ballpoint are picked in one row of its pop-over. Sizes are in points, like GoodNotes, and
+/// each tool keeps its own size and its own three presets. It's remembered between launches.
+struct InkState: Equatable, Codable {
+    enum Tool: String, CaseIterable, Codable {
+        case pen, highlighter, eraser, lasso, text
         var label: String {
             switch self {
-            case .fountain: return "Fountain pen"
-            case .ballpoint: return "Ballpoint"
+            case .pen: return "Pen"
             case .highlighter: return "Highlighter"
             case .eraser: return "Eraser"
             case .lasso: return "Lasso"
@@ -795,8 +799,7 @@ struct InkState: Equatable {
         }
         var icon: MiraIcon {
             switch self {
-            case .fountain: return .fountain
-            case .ballpoint: return .ballpoint
+            case .pen: return .fountain
             case .highlighter: return .highlighter
             case .eraser: return .eraser
             case .lasso: return .lasso
@@ -805,26 +808,125 @@ struct InkState: Equatable {
         }
     }
 
+    /// The writing tools, all in the Pen's pop-over.
+    enum Nib: String, CaseIterable, Codable {
+        case fountain, brush, pencil, ballpoint
+        var label: String {
+            switch self {
+            case .fountain: return "Fountain pen"
+            case .brush: return "Brush"
+            case .pencil: return "Pencil"
+            case .ballpoint: return "Ballpoint"
+            }
+        }
+        var short: String { self == .fountain ? "Fountain" : label }
+        var icon: MiraIcon {
+            switch self {
+            case .fountain: return .fountain
+            case .brush: return .brush
+            case .pencil: return .pencil
+            case .ballpoint: return .ballpoint
+            }
+        }
+    }
+
     static let pens = ["#2E3A5A", "#1F1B18", "#B5452F", "#2F6B4F", "#8A4B22", "#6A4FA0", "#2B6F9E", "#7A7068"]
     static let hilites = ["#F2CF55", "#9BD3A4", "#F2A6BE", "#9CC4EE"]
 
-    var tool: Tool = .fountain
-    /// The fountain pen's Brush nib (`V.brush`), switched in the pen's pop-over.
-    var brush = false
+    var tool: Tool = .pen
+    var nib: Nib = .fountain
     var color = "#2E3A5A"
     var hilite = "#F2CF55"
-    var size = 2
     var customInks: [String] = []
+    /// Width in points for each writing tool, the highlighter and the eraser.
+    var widths: [String: Double] = [:]
+    /// Three sizes for each, kept with a long press.
+    var presets: [String: [Double]] = [:]
 
     var current: String { tool == .highlighter ? hilite : color }
     var isPen: Bool { tool != .eraser && tool != .lasso }
+    var writes: Bool { tool == .pen || tool == .text }
+
+    /// What the size belongs to: the nib in hand, the highlighter or the eraser.
+    var sizeKey: String {
+        switch tool {
+        case .pen, .text, .lasso: return nib.rawValue
+        case .highlighter: return "highlighter"
+        case .eraser: return "eraser"
+        }
+    }
+    var hasSize: Bool { tool == .pen || tool == .highlighter || tool == .eraser }
+
+    /// Sizes that suit each tool, in points.
+    static func range(_ key: String) -> ClosedRange<Double> {
+        switch key {
+        case "brush": return 2...24
+        case "highlighter": return 6...40
+        case "eraser": return 4...60
+        default: return 0.5...12
+        }
+    }
+    static func defaults(_ key: String) -> [Double] {
+        switch key {
+        case "fountain": return [2, 3.5, 6]
+        case "brush": return [5, 9, 15]
+        case "pencil": return [1.5, 2.5, 4]
+        case "ballpoint": return [1, 2, 3.5]
+        case "highlighter": return [10, 16, 26]
+        default: return [8, 16, 32]
+        }
+    }
+
+    var width: Double {
+        get { widths[sizeKey] ?? Self.defaults(sizeKey)[1] }
+        set { let r = Self.range(sizeKey); widths[sizeKey] = min(max(newValue, r.lowerBound), r.upperBound) }
+    }
+    var sizePresets: [Double] {
+        get { presets[sizeKey] ?? Self.defaults(sizeKey) }
+        set { presets[sizeKey] = newValue }
+    }
 
     /// Three quick inks beside the tools: the current one first.
     var quick: [String] {
         if tool == .highlighter { return Array(Self.hilites.prefix(3)) }
         return Array(([color] + ["#2E3A5A", "#1F1B18", "#B5452F"].filter { $0 != color }).prefix(3))
     }
+
+    // MARK: Remembered between launches
+
+    static let key = "mira.ink"
+
+    static func load(_ defaults: UserDefaults = .standard) -> InkState {
+        guard let d = defaults.data(forKey: key), let s = try? JSONDecoder().decode(InkState.self, from: d) else { return InkState() }
+        return s
+    }
+
+    func save(_ defaults: UserDefaults = .standard) {
+        defaults.set(try? JSONEncoder().encode(self), forKey: Self.key)
+    }
 }
+
+#if canImport(PencilKit) && os(iOS)
+extension InkState {
+    /// The PencilKit tool for what's in hand; `zoom` scales it for the zoom box.
+    func pkTool(zoom: CGFloat = 1) -> PKTool {
+        let w = CGFloat(width) * zoom
+        switch tool {
+        case .pen, .text:
+            let c = UIColor(Color(miraHex: color))
+            switch nib {
+            case .fountain: return PKInkingTool(.fountainPen, color: c, width: w)
+            case .brush: return PKInkingTool(.watercolor, color: c, width: w)
+            case .pencil: return PKInkingTool(.pencil, color: c, width: w)
+            case .ballpoint: return PKInkingTool(.monoline, color: c, width: w)
+            }
+        case .highlighter: return PKInkingTool(.marker, color: UIColor(Color(miraHex: hilite)).withAlphaComponent(0.55), width: w)
+        case .eraser: return PKEraserTool(.vector, width: w)
+        case .lasso: return PKLassoTool()
+        }
+    }
+}
+#endif
 
 /// The amber hand-drawn underline under a page's heading.
 struct HeadUnderline: Shape {
@@ -1141,43 +1243,50 @@ struct NotebookBar: View {
             ForEach(InkState.Tool.allCases, id: \.self) { t in
                 let on = ink.tool == t
                 Button {
-                    if on && t != .eraser && t != .lasso {
+                    // Tapping the tool in hand opens its pop-over (lasso has none); tapping
+                    // another picks it up straight away, the pen with its last nib.
+                    if on && t != .lasso {
                         withAnimation(MiraTheme.Motion.ease) { toolPop.toggle() }
                     } else {
                         ink.tool = t
                         toolPop = false
                     }
                 } label: {
-                    LineIcon(t == .fountain && ink.brush ? .brush : t.icon, size: 18)
+                    LineIcon(t == .pen ? ink.nib.icon : t.icon, size: 18)
                         .foregroundStyle(on ? MiraTheme.accentInk : Color(miraHex: "#5A5148"))
+                        .overlay(alignment: .bottomTrailing) {
+                            // The pen shows the colour it writes in.
+                            if t == .pen { Circle().fill(Color(miraHex: ink.color)).frame(width: 7, height: 7).offset(x: 4, y: 3) }
+                        }
                         .frame(width: layout == .padP ? 33 : 36, height: 36)
                         .background(on ? MiraTheme.accentSoft : .clear, in: RoundedRectangle(cornerRadius: 10))
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(t.label)
-                .accessibilityHint(on ? "Tap again for colours" : "")
+                .accessibilityLabel(t == .pen ? ink.nib.label : t.label)
+                .accessibilityHint(on && t != .lasso ? "Tap again for pens, colours and size" : "")
                 .accessibilityAddTraits(on ? [.isSelected, .isButton] : .isButton)
             }
-            if ink.isPen {
+            if ink.isPen && ink.tool != .text {
                 divider
                 ForEach(ink.quick, id: \.self) { c in
                     InkDot(color: c, isOn: ink.current == c) {
                         if ink.tool == .highlighter { ink.hilite = c } else { ink.color = c }
                     }
                 }
-                if ink.tool != .text {
-                    Rectangle().fill(Color(red: 60 / 255, green: 40 / 255, blue: 20 / 255).opacity(0.12)).frame(width: 1, height: 14).padding(.horizontal, 4)
-                    ForEach(1...3, id: \.self) { z in SizeDot(size: z, isOn: ink.size == z) { ink.size = z } }
-                }
+            }
+            if ink.hasSize && layout != .padP {
+                Rectangle().fill(Color(red: 60 / 255, green: 40 / 255, blue: 20 / 255).opacity(0.12)).frame(width: 1, height: 14).padding(.horizontal, 4)
+                SizePresets(ink: $ink)
             }
         }
-        .sensoryFeedback(.selection, trigger: ink)
+        .sensoryFeedback(.selection, trigger: ink.tool)
+        .sensoryFeedback(.selection, trigger: ink.nib)
         // The pen's pop-over hangs under the tools, as in the prototype (`.nbt-c .nbt-pop`).
         .overlay(alignment: .topLeading) {
             if toolPop && Device.isPad {
                 ToolPopover(ink: $ink)
-                    .offset(x: 50, y: 44)
+                    .offset(x: CGFloat(InkState.Tool.allCases.firstIndex(of: ink.tool) ?? 0) * 34, y: 44)
                     .transition(.offset(y: -6).combined(with: .opacity))
             }
         }
@@ -1263,21 +1372,43 @@ struct InkDot: View {
     }
 }
 
-struct SizeDot: View {
-    let size: Int
-    let isOn: Bool
-    let action: () -> Void
+/// Three saved sizes for the tool in hand. Tap one to use it; hold one to keep the size
+/// you're writing with there instead, as in GoodNotes.
+struct SizePresets: View {
+    @Binding var ink: InkState
     var body: some View {
-        Button(action: action) {
-            Circle().fill(Color(miraHex: "#5A5148")).opacity(isOn ? 1 : 0.35)
-                .frame(width: 3 + CGFloat(size) * 2.5, height: 3 + CGFloat(size) * 2.5)
-                .frame(width: 26, height: 26)
-                .background(isOn ? Color(red: 60 / 255, green: 40 / 255, blue: 20 / 255).opacity(0.06) : .clear, in: Circle())
-                .contentShape(Circle())
+        HStack(spacing: 2) {
+            ForEach(Array(ink.sizePresets.enumerated()), id: \.offset) { i, w in
+                let on = abs(ink.width - w) < 0.05
+                let r = InkState.range(ink.sizeKey)
+                let dot = 3 + 11 * CGFloat((w - r.lowerBound) / (r.upperBound - r.lowerBound))
+                Circle().fill(Color(miraHex: "#5A5148")).opacity(on ? 1 : 0.35)
+                    .frame(width: dot, height: dot)
+                    .frame(width: 26, height: 26)
+                    .background(on ? Color(red: 60 / 255, green: 40 / 255, blue: 20 / 255).opacity(0.06) : .clear, in: Circle())
+                    .contentShape(Circle())
+                    .onTapGesture { ink.width = w }
+                    .onLongPressGesture(minimumDuration: 0.45) {
+                        var p = ink.sizePresets
+                        p[i] = ink.width
+                        ink.sizePresets = p
+                    }
+                    .accessibilityElement()
+                    .accessibilityLabel("Size \(i + 1), \(Self.points(w))")
+                    .accessibilityAddTraits(on ? [.isSelected, .isButton] : .isButton)
+                    .accessibilityAction { ink.width = w }
+                    .accessibilityAction(named: "Keep the current size here") {
+                        var p = ink.sizePresets
+                        p[i] = ink.width
+                        ink.sizePresets = p
+                    }
+            }
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Size \(size)")
-        .accessibilityAddTraits(isOn ? [.isSelected, .isButton] : .isButton)
+        .sensoryFeedback(.selection, trigger: ink.sizePresets)
+    }
+
+    static func points(_ w: Double) -> String {
+        w < 10 ? String(format: "%.1f pt", w) : "\(Int(w.rounded())) pt"
     }
 }
 
@@ -1293,17 +1424,20 @@ struct ToolPopover: View {
         let hl = ink.tool == .highlighter
         let colours = hl ? InkState.hilites : InkState.pens + ink.customInks
         VStack(alignment: .leading, spacing: 12) {
-            if ink.tool == .fountain {
-                // The prototype's `.nbt-pk`: the fountain pen's nib, Fountain or Brush.
+            if ink.tool == .pen {
+                // Every writing tool in one row, one tap each (astrid, Dec 18).
                 HStack(spacing: 4) {
-                    kind("Fountain", icon: .fountain, on: !ink.brush) { ink.brush = false }
-                    kind("Brush", icon: .brush, on: ink.brush) { ink.brush = true }
+                    ForEach(InkState.Nib.allCases, id: \.self) { n in
+                        kind(n.short, icon: n.icon, on: ink.nib == n) { ink.nib = n }
+                            .accessibilityLabel(n.label)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.bottom, 10)
                 .overlay(alignment: .bottom) { Rectangle().fill(MiraTheme.line).frame(height: 1) }
             }
             // The prototype's `.nbt-pc`: eight to a row, the custom colour after them.
+            if ink.tool != .eraser {
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(18), spacing: 8), count: 8), alignment: .leading, spacing: 10) {
                 ForEach(colours, id: \.self) { c in
                     InkDot(color: c, isOn: ink.current == c) {
@@ -1325,6 +1459,7 @@ struct ToolPopover: View {
                 }
             }
             .fixedSize()
+            }
             if picking && !hl {
                 VStack(alignment: .leading, spacing: 10) {
                     ColorWheelPicker(hex: $custom, diameter: 150)
@@ -1360,14 +1495,37 @@ struct ToolPopover: View {
                         .accessibilityAddTraits(on ? .isSelected : [])
                     }
                 }
-            } else {
-                HStack(spacing: 4) {
-                    ForEach(1...3, id: \.self) { z in SizeDot(size: z, isOn: ink.size == z) { ink.size = z } }
-                    StrokePreview()
-                        .stroke(Color(miraHex: ink.current).opacity(hl ? 0.55 : 1),
-                                style: StrokeStyle(lineWidth: (hl ? 7 : ink.tool == .fountain && ink.brush ? 3 : 1.2) * (0.7 + CGFloat(ink.size) * 0.45), lineCap: .round))
-                        .frame(width: 120, height: 20)
-                        .padding(.leading, 8)
+            } else if ink.hasSize {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 10) {
+                        Text("Size").font(MiraTheme.Fonts.inter(12).weight(.semibold)).foregroundStyle(MiraTheme.sub)
+                        Slider(value: Binding(get: { ink.width }, set: { ink.width = ($0 * 10).rounded() / 10 }),
+                               in: InkState.range(ink.sizeKey))
+                            .tint(MiraTheme.accent)
+                            .frame(width: 200)
+                            .accessibilityLabel("Size")
+                            .accessibilityValue(SizePresets.points(ink.width))
+                        Text(SizePresets.points(ink.width))
+                            .font(MiraTheme.Fonts.inter(12).monospacedDigit()).foregroundStyle(MiraTheme.ink)
+                            .frame(width: 48, alignment: .trailing)
+                    }
+                    HStack(spacing: 8) {
+                        SizePresets(ink: $ink)
+                        if ink.tool == .eraser {
+                            Circle().strokeBorder(MiraTheme.sub, lineWidth: 1)
+                                .frame(width: min(ink.width, 40), height: min(ink.width, 40))
+                                .frame(width: 120, height: 40)
+                        } else {
+                            StrokePreview()
+                                .stroke(Color(miraHex: ink.current).opacity(hl ? 0.55 : 1),
+                                        style: StrokeStyle(lineWidth: CGFloat(ink.width) * (ink.nib == .fountain && !hl ? 0.8 : 1), lineCap: .round))
+                                .frame(width: 120, height: max(20, CGFloat(ink.width)))
+                                .padding(.leading, 8)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    Text("Hold a size to keep the one you're using there.")
+                        .font(MiraTheme.Fonts.inter(11)).foregroundStyle(MiraTheme.faint)
                 }
             }
         }
@@ -1644,17 +1802,7 @@ struct InkCanvas: UIViewRepresentable {
     func updateUIView(_ view: PKCanvasView, context: Context) {
         context.coordinator.onChange = onChange
         context.coordinator.onPinch = onPinch
-        let color = UIColor(Color(miraHex: ink.current))
-        let scale = 0.7 + CGFloat(ink.size) * 0.45
-        switch ink.tool {
-        case .fountain:
-            view.tool = ink.brush ? PKInkingTool(.watercolor, color: color, width: 9 * scale)
-                                  : PKInkingTool(.fountainPen, color: color, width: 4 * scale)
-        case .ballpoint, .text: view.tool = PKInkingTool(.monoline, color: color, width: 2.2 * scale)
-        case .highlighter: view.tool = PKInkingTool(.marker, color: color.withAlphaComponent(0.55), width: 16 * scale)
-        case .eraser: view.tool = PKEraserTool(.vector)
-        case .lasso: view.tool = PKLassoTool()
-        }
+        view.tool = ink.pkTool()
         // A new page: load its ink without echoing a change back.
         let incoming = drawing ?? Data()
         if context.coordinator.lastLoaded != incoming && incoming != view.drawing.dataRepresentation() {

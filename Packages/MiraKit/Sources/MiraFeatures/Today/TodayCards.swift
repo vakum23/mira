@@ -300,7 +300,7 @@ struct ScheduleCard: View {
         let pages = session.queries.pages().filter { $0.dayISO == today.iso }
         // Mira's margin notes from today's page: beside the entry they're about, or under the
         // now line when the entry has no time.
-        let notes: [(minute: Int, text: String)] = pages.flatMap { $0.lines ?? [] }.sorted { $0.order < $1.order }.compactMap { l in
+        let notes: [(minute: Int, text: String)] = pages.flatMap(\.shownLines).sorted { $0.order < $1.order }.compactMap { l in
             guard let note = l.marginNote, let e = l.entry, e.dayISO == today.iso, !e.isDone else { return nil }
             return (e.startMinute ?? minute, note)
         }.sorted { $0.minute < $1.minute }
@@ -721,7 +721,7 @@ extension FromYourPage {
     /// handwriting's text, without the heading.
     static func lines(_ page: Page?, max: Int) -> [(text: String, done: Bool)] {
         guard let page else { return [] }
-        let parsed = (page.lines ?? []).sorted { $0.order < $1.order }.filter { !$0.text.isEmpty }
+        let parsed = page.shownLines.sorted { $0.order < $1.order }.filter { !$0.text.isEmpty }
         if !parsed.isEmpty { return parsed.prefix(max).map { ($0.text, $0.entry?.isDone == true) } }
         return (page.typedText ?? "").components(separatedBy: "\n")
             .filter { !$0.hasPrefix("#") }

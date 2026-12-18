@@ -366,7 +366,7 @@ struct RoutineEditSheet: View {
                 PlainField(placeholder: "Morning, night, Sunday reset", text: $title, failed: failed, submit: save)
                 if failed { Text("Give it a name.").font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.danger) }
                 FieldLabel("Time")
-                TimePicker(minute: $minute)
+                MiraTimePicker(minute: $minute)
                 FieldLabel("Steps")
                 ForEach(steps.indices, id: \.self) { i in
                     HStack(spacing: 8) {
