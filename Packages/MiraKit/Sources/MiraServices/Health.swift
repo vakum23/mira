@@ -73,7 +73,8 @@ public final class HealthKitSource: HealthSource {
                 predicate: HKSamplePredicate.quantitySample(type: HKQuantityType(.stepCount), predicate: range),
                 options: .cumulativeSum)
             guard let result = try? await descriptor.result(for: store),
-                  let sum = result?.sumQuantity() else { return nil }
+                  // The result is optional on some SDKs and not on others.
+                  let sum = (result as HKStatistics?)?.sumQuantity() else { return nil }
             return sum.doubleValue(for: .count())
         case .sleepMinutes:
             // Sleep that ended this morning counts for today: look from 6 PM the day before.
