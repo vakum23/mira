@@ -1,0 +1,51 @@
+# iPad: where the Swift app differs from the prototype
+
+Read-only audit, 2026-12-18. Prototype = artifact cf756f7e (files named below). Swift = vakum23/mira at d9c71ea.
+Reference renders of every prototype page on iPad landscape and portrait (2:20 PM, light): `prototype-audit/shots/padL-*.png` and `padP-*.png`. Ordered by how visible each gap is. Items the coordinator already listed as fixed or in progress (iPhone layout on iPad, typed onboarding prompt, marks over the writing) are not repeated except where more is missing.
+
+## 1. Shell (every screen)
+
+1. **Top bar.** Prototype (`js/shell.js` app(), `css/shell.css` .pad-tb): monogram left (user's initial "V", golden radial gradient, italic Fraunces, opens Settings) · Notebook | Mira switch centred · right side: in landscape outside the notebook a solo dark **+** (Add); in portrait and on the notebook a white **tools pill** (search, inbox with amber count badge, dark +). Swift `RootView.swift` PadHeader/ToolButtons: no monogram on the left, an "M" dark circle on the right, SF Symbol search/tray, **no + anywhere on iPad**, and in landscape-with-rail the right side is empty.
+2. **Landscape rail.** Prototype .rail: 112 pt, no background, words in **italic Fraunces 17 pt**, active word gets the yellow highlighter stroke (rgba(244,206,120,.6) band at 58–90% height), orb 15 + "Mira", then at the foot Search · Inbox (amber count pill) · Settings at 15 pt. Swift WordRail: 150 pt on paper2 background, Inter, bold for active, no highlighter. The rail is hidden while on the Notebook (Swift: Notebook is full width, matches).
+3. **Portrait word bar.** Prototype .dev-padP .wordbar: centred words 56 pt apart, italic Fraunces 20 pt, highlighter on active, small orb + "Mira" inline, frosted gradient background. Swift WordBar: phone bar (Inter, big 32–38 pt orb with no word, spread edge to edge).
+4. **Section tabs** under the top bar on every Mira page (Calendar Day·Week·Month·Year, Vision Projects·Habits·Anytime (+Areas), Library Notebook·Notes·Collections·People): italic Fraunces 21 pt, faint, active = ink + highlighter. No big page title that repeats the tab word. Swift PageHeader/SectionTabs: a 34 pt "Vision"/"Library" title, Inter tabs with an amber underline.
+5. **Sheets on iPad** are centred cards (`css/components.css` .sheet-center): card-warm #FFFDF8, 26 pt corners, widths 440/580/780 by size, ✕ top right, italic serif title, pop-in (scale .96→1, .32 s spring), scrim rgba(40,30,20,.34). Swift uses system sheets with paper background and upright titles.
+6. **Orb** (`.orb`): 4-stop radial gradient #FFF6E4 → #F3CB8A → #DC9C45 → #B97A2A with a 3 pt soft amber halo, breathing scale 1 → 1.07 over 4 s. Swift Orb: 2 colours, 0.96↔1.06 over 2.6 s with a big glow.
+
+## 2. Notebook (iPad home)
+
+Prototype `js/pages/library.js` notebookPage / nbBar / paperHTML, `css/pages/library.css` .nb*. Render: `padL-mid-_notebook.png`.
+
+1. **Toolbar row** under the top bar: ‹ **Thu, Dec 17** (italic serif) / "page 14" › on the left (title opens All pages) · centre: Fountain (active = amber-soft tile), Pencil, Marker, Eraser, Lasso, **Text** tool, then 3 quick inks (navy #2E3A5A, black, red) and 3 nib sizes · right: Undo, **Redo**, marks toggle (hidden in portrait), **Parse** (white pill with amber dot; turns to "✓ Parsed", disabled when nothing new), ⋯ More. Tap the active tool again → colour pop-over (10 inks + custom hue picker + sizes + live stroke preview: `pen` sheet). Swift NotebookView toolbar: SF Symbols for 4 tools only (no Text, no colours, no sizes, no Redo), Parse is a dark button that says "Parsing…".
+2. **Ink.** Default ink is navy #2E3A5A, fountain pen with pressure/speed width; Swift draws in MiraTheme.ink (near-black) with a fixed 2.4 pt PKInkingTool .pen. Marker is yellow multiply at 45%.
+3. **The page.** Card-warm sheet with **punch holes down the left**, **a margin column on the right behind a rule** where Mira's marks live, a date **stamp** top right ("THU DEC 17 · 1:48 PM", boxed small caps), the first line is the page heading (amber underline doodle), "N filed" pencil note in the margin beside the heading, **page curl** bottom right in Flip mode. Paper: blank / lined / dotted / grid, per page, default lined; pages Scroll or Flip with flip animation (flipNext / flipPrev keyframes). Swift PaperBackground: one lined style with a pink margin on the **left**, no holes, stamp, heading, curl, flip mode or paper choice (Settings offers Dots/Lines/Plain, default Dots, prototype default is Lined).
+4. **Parse feedback.** Marks write in **one line at a time** (every 420 ms, Caveat "write" reveal), no spinner; then a chip "◉ Filed 6 · 1 in Inbox  Undo" that fades after ~5 s. Ink Mira can't read gets "? in Inbox" pencil beside it. Swift: "Parsing…" label, then a plain amber chip for 2.5 s, no Undo on the chip.
+5. **Tap a mark → pop-over** (popHTML): change kind / when / project, Undo this line ("Undone. Your ink stays."), Not a task. Missing in Swift.
+6. **⋯ More sheet** (`nb-more`): "Written Thu, Dec 17 · 1:48 PM", Paper ›, New page, Mira's marks switch, First-week review switch, All pages and search, Export as PDF, Delete page (keep or delete its items, `nb-delete`). Swift menu: show/hide marks and Delete page only.
+7. **First-week review** sheet (`parse-review`): each line with a check, kind chips Task/Event/Note/Habit/Inbox, when and project chips, "File N" / "Send all to Inbox". Missing.
+8. **Lasso** selection menu (Delete / Done, with undo toast). Swift uses PencilKit's lasso with no Mira menu.
+9. **Text tool** on iPad: "Type a line…" row on the page. Swift turns typing off entirely on iPad.
+
+## 3. Today on iPad
+
+Prototype `js/pages/today.js` miraSide. Renders: `padL-mid-_today.png`, `padP-mid-_today.png`.
+
+1. **Landscape layout:** two columns. Left: Schedule card. Right: intention line or ritual card, Today (tasks), Habits, Trackers (2 columns), From your page. If the right column runs long, Trackers move to a full-width row under both (3 columns) and the schedule's hour height stretches 44–60 pt to match. Swift `TodayView.regular`: ritual card full width on top, schedule | tasks + habits, then a 4-column tracker row; no From your page.
+2. **Portrait layout:** ritual, then Schedule full width; then Today tasks | Habits + From your page (3 lines) side by side; then Trackers 3 wide. Swift `narrow` is one column.
+3. **Header** (all devices): kicker "THURSDAY · DECEMBER 17 · 2:20 PM" + "Fri ›" link, H1 "Good afternoon, Vera" (italic Fraunces), Mira's line with a small orb in amber italic serif, and the **sky chip** on the right (weather icon, 57°, "Clear and bright" | "Sunset 4:53 · 2h 33m of light left"). Swift: "Thursday" / "December 17" / line, plus a + button. Swift has no user name, weather or sunset.
+4. Schedule, tasks, habits, trackers, rituals: same gaps as on every device (see the full list): the Stationery schedule (big serif hours, half-hour dots, ink glyphs, brackets, free gaps, WORK · 9 TO 5, sunset, pencil "40 min left", hand-drawn now line with glowing bead and "now 2:20" tag, margin notes behind a pink rule), habit rows, living tracker widgets (water glass with waves, steps path with walker, mood face stickers, sleep score ring, breathing mindful orb, book and show covers), ritual cards.
+
+## 4. Calendar on iPad
+
+Prototype `js/pages/calendar.js` head(), render: `padL-mid-_calendar_day.png`.
+
+1. Header row: Day · Week · Month · Year italic tabs, then on the right a **segmented view switch** (Day: Agenda | Blocks | Journal; Week: Spread | Blocks | List; Month: Spread | Grid | Due; Year: Glance | Lists | Ahead) and a **gear** (Calendars sheet: hide a calendar). Below: "‹ Wed, Dec 16" · kicker "● TODAY" over **"Thursday, December 17 ⌄"** (italic, opens Jump to a date) · "Fri, Dec 18 ›". Swift: title + chevron, round grey arrow buttons, Today chip, then chips for only two views per period (no Journal, Week Blocks, Month Spread, Year Ahead), no gear.
+2. Day page right column: "Open Today · tasks, rituals, trackers ›", "Plan tomorrow · Fri, Dec 18 ›", Habits with M–S week squares, "Written · wfh, bible study tonight · Journal →". Swift DayPage has the agenda and a habits row only.
+
+## 5. Other iPad pages (same as other devices, listed in full in the main list)
+
+Vision (Focus | Areas switch, status filter with counts, "Find a project", In focus cards with % ring and deadline pace, Everything else grouped by area), Library (page thumbnails by month, handwriting search, styled collection shelves), Inbox (Waiting · Filed · Unsorted, guess cards), Search (Recent, Jump to), Settings (themes), onboarding (Sign in with Apple step, progress dashes, animated calendar and Health previews, "I found N things" answer with a first planner).
+
+## 6. Not in the prototype but in the screen list
+
+Glance pane (the day beside the page while writing, landscape) is in the hand-off screen list (#88) but the prototype stubs it out, so there is nothing to match yet.
