@@ -189,6 +189,20 @@ struct InboxWordingTests {
         #expect(InboxWhen.nextWeek.day(today: PreviewWorld.today, weekStart: .monday)?.iso == "2026-12-21")
     }
 
+    @Test func duplicateMakesAnOpenCopyAndUndoTakesItAway() throws {
+        let (e, _) = try commands.add(EntryDraft(kind: .task, title: "water plants", day: PreviewWorld.today, status: .done, doneAt: Date()))
+        let (copy, undo) = try commands.duplicate(e)
+        #expect(copy.title == "water plants (copy)")
+        #expect(copy.status == .open && copy.day == e.day)
+        #expect(undo.message == "Duplicated")
+        try undo.revert()
+        #expect(copy.deletedAt != nil || copy.modelContext == nil)
+    }
+
+    @Test func aLeadingHashIsNotPartOfATag() {
+        #expect(Commands.cleanTags(["#horror", " ##cozy ", "Horror", "#"]) == ["horror", "cozy"])
+    }
+
     @Test func anErasedLineAsksAboutItsTask() throws {
         let page = Page(day: PreviewWorld.today)
         context.insert(page)

@@ -376,6 +376,7 @@ struct ThemeSettings: View {
     @Environment(MiraSession.self) private var session
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var pickingAccent = false
+    @State private var confirmReset = false
     var body: some View {
         let p = session.preferences
         SettingsCard(title: "Appearance") {
@@ -444,12 +445,24 @@ struct ThemeSettings: View {
                 Text("→ petco is on your walk").font(MiraTheme.Fonts.hand(17)).foregroundStyle(MiraTheme.accentInk)
                 Spacer()
                 if p.accentHex != nil || p.paperTone != nil {
-                    Button("Reset") { session.preferences.accentHex = nil; session.preferences.paperTone = nil }
+                    Button("Reset") { confirmReset = true }
                         .font(MiraTheme.Fonts.inter(12.5).weight(.semibold)).foregroundStyle(MiraTheme.accentInk).buttonStyle(.plain)
                 }
             }
             .padding(.top, 12)
             .overlay(alignment: .top) { Rectangle().fill(MiraTheme.line).frame(height: 1) }
+        }
+        .sheet(isPresented: $confirmReset) {
+            ConfirmSheet(title: "Back to the theme’s colours?", message: "Your accent and paper go back to the theme’s own.",
+                         confirmLabel: "Reset") {
+                let was = (session.preferences.accentHex, session.preferences.paperTone)
+                session.preferences.accentHex = nil
+                session.preferences.paperTone = nil
+                session.show(Undo("Back to the theme’s colours") { [session] in
+                    session.preferences.accentHex = was.0
+                    session.preferences.paperTone = was.1
+                })
+            }
         }
     }
 
@@ -483,9 +496,17 @@ struct ThemeSettings: View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: sizeClass == .compact ? 2 : 4), spacing: 12) {
             ForEach(MiraPalette.themes.filter { $0.dark == dark }) { t in
                 Button {
+                    let was = dark ? session.preferences.darkTheme : session.preferences.lightTheme
+                    guard t.id != (was ?? (dark ? "ink" : "studio")) else { return }
                     withAnimation(MiraTheme.Motion.pop) {
                         if dark { session.preferences.darkTheme = t.id } else { session.preferences.lightTheme = t.id }
                     }
+                    // Says when it will show if the other look is on now.
+                    let showing = session.preferences.appearance
+                    let later = (dark && showing == .light) || (!dark && showing == .dark)
+                    session.show(Undo("\(t.name) theme\(later ? (dark ? " · shows in dark" : " · shows in light") : "")") { [session] in
+                        if dark { session.preferences.darkTheme = was } else { session.preferences.lightTheme = was }
+                    })
                 } label: {
                     VStack(spacing: 6) {
                         ZStack(alignment: .bottomTrailing) {
@@ -769,10 +790,10 @@ struct NudgeSettingsPage: View {
             HStack(spacing: 10) {
                 Text("Up to").font(MiraTheme.Fonts.serif(17)).foregroundStyle(MiraTheme.ink)
                 Button { settings.dailyMaximum = max(1, settings.dailyMaximum - 1) } label: { Text("−").frame(width: 28, height: 28).background(MiraTheme.chip, in: Circle()) }
-                    .buttonStyle(PressScale()).accessibilityLabel("Fewer")
+                    .buttonStyle(PressScale()).accessibilityLabel("Fewer").disabled(settings.dailyMaximum <= 1)
                 Text("\(settings.dailyMaximum)").font(MiraTheme.Fonts.serif(24)).foregroundStyle(MiraTheme.ink).contentTransition(.numericText())
-                Button { settings.dailyMaximum = min(20, settings.dailyMaximum + 1) } label: { Text("+").frame(width: 28, height: 28).background(MiraTheme.chip, in: Circle()) }
-                    .buttonStyle(PressScale()).accessibilityLabel("More")
+                Button { settings.dailyMaximum = min(12, settings.dailyMaximum + 1) } label: { Text("+").frame(width: 28, height: 28).background(MiraTheme.chip, in: Circle()) }
+                    .buttonStyle(PressScale()).accessibilityLabel("More").disabled(settings.dailyMaximum >= 12)
                 Text(settings.dailyMaximum == 1 ? "nudge a day" : "nudges a day").font(MiraTheme.Fonts.serif(17)).foregroundStyle(MiraTheme.ink)
             }
             .font(MiraTheme.Fonts.inter(16).weight(.semibold)).foregroundStyle(MiraTheme.ink)
@@ -913,6 +934,7 @@ struct DataSettings: View {
     @State private var confirmText = ""
     @State private var showDelete = false
     @State private var confirmEmpty = false
+    @State private var showAllTrash = false
 
     var body: some View {
         let _ = session.revision
@@ -935,12 +957,16 @@ struct DataSettings: View {
             if trash.isEmpty {
                 Text("Trash is empty.").font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub)
             }
-            ForEach(trash) { e in
+            ForEach(showAllTrash ? trash : Array(trash.prefix(5))) { e in
                 HStack {
                     Text(e.title).font(MiraTheme.Fonts.body).foregroundStyle(MiraTheme.ink)
                     Spacer()
                     Button("Restore") { session.perform { $0.restore(e) } }.buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
                 }
+            }
+            if trash.count > 5 && !showAllTrash {
+                Button("+\(trash.count - 5) more") { withAnimation(MiraTheme.Motion.ease) { showAllTrash = true } }
+                    .buttonStyle(MiraButtonStyle(kind: .link, small: true))
             }
             if !trash.isEmpty {
                 Button("Empty trash") { confirmEmpty = true }.buttonStyle(MiraButtonStyle(kind: .danger, small: true))
@@ -999,8 +1025,13 @@ struct DataSettings: View {
         encoder.dateEncodingStrategy = .iso8601
         guard let data = try? encoder.encode(export) else { return }
         let url = FileManager.default.temporaryDirectory.appending(path: "Mira export \(session.today.iso).json")
-        try? data.write(to: url)
-        exportURL = url
+        do {
+            try data.write(to: url)
+            exportURL = url
+            session.toasts.show(message: "Exported · \(url.lastPathComponent)")
+        } catch {
+            session.toasts.show(message: "Couldn’t make the file. Try again.")
+        }
     }
 }
 

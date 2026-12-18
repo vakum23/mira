@@ -247,7 +247,13 @@ extension Commands {
 
     static func cleanTags(_ tags: [String]) -> [String] {
         var out: [String] = []
-        for t in tags.map({ $0.trimmingCharacters(in: .whitespacesAndNewlines) }) where !t.isEmpty
+        // "#horror" is the tag "horror": a leading # is how people write tags, not part of the name.
+        let trimmed = tags.map { t -> String in
+            var t = t.trimmingCharacters(in: .whitespacesAndNewlines)
+            while t.hasPrefix("#") { t.removeFirst() }
+            return t.trimmingCharacters(in: .whitespaces)
+        }
+        for t in trimmed where !t.isEmpty
             && !out.contains(where: { $0.caseInsensitiveCompare(t) == .orderedSame }) { out.append(t) }
         return out
     }

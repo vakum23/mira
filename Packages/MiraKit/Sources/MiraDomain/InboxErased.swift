@@ -89,3 +89,16 @@ extension Commands {
         return Undo.combined(filed.message, [edit, filed])
     }
 }
+
+extension Commands {
+    /// A copy of an item, not done, filed beside it: "Duplicated".
+    public func duplicate(_ entry: Entry) throws -> (Entry, Undo) {
+        var d = EntryDraft(entry)
+        d.title = "\(entry.title) (copy)"
+        d.status = .open
+        d.doneAt = nil
+        d.state = .filed
+        let (copy, added) = try add(d)
+        return (copy, Undo("Duplicated", revert: added.revert))
+    }
+}

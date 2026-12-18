@@ -299,7 +299,7 @@ public struct MiraTimePicker: View {
             if let noneLabel {
                 HStack(spacing: 6) {
                     ChipButton(noneLabel, isOn: minute == nil) { withAnimation(MiraTheme.Motion.spring) { minute = nil } }
-                    ChipButton(minute.map { Labels.time(minute: $0) } ?? "Set a time", isOn: minute != nil) {
+                    ChipButton(minute.map { Labels.time(minute: $0) } ?? "Pick a time…", isOn: minute != nil) {
                         if minute == nil { withAnimation(MiraTheme.Motion.spring) { minute = Self.nextHalfHour() } }
                     }
                 }

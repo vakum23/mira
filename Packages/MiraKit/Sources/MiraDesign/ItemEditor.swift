@@ -78,10 +78,12 @@ public struct ItemEditor: View {
         }
         .background(MiraTheme.paper)
         .onAppear { if isNew { titleFocused = true } }
-        .confirmationDialog("Change this repeating item", isPresented: $askScope, titleVisibility: .visible) {
+        .confirmationDialog("Change “\(entry?.title ?? draft.title)”", isPresented: $askScope, titleVisibility: .visible) {
             Button("This day only") { commit(.thisDayOnly) }
             Button("Every time") { commit(.everyTime) }
             Button("Cancel", role: .cancel) {}
+        } message: {
+            if let day = openedDay { Text(Labels.day(day, today: session.today)) }
         }
         .sheet(isPresented: $confirmDelete) {
             if let entry, entry.isRepeating, let day = openedDay {
@@ -127,7 +129,14 @@ public struct ItemEditor: View {
     private var kindRow: some View {
         HStack(spacing: 6) {
             ForEach(EntryKind.allCases, id: \.self) { k in
-                ChipButton(k.label, isOn: draft.kind == k) { draft.kind = k }
+                ChipButton(k.label, isOn: draft.kind == k) {
+                    draft.kind = k
+                    // An event needs a day and a time: today at 9 AM until she picks.
+                    if k == .event {
+                        if draft.day == nil { draft.day = session.today; draft.isAnytime = false }
+                        if draft.startMinute == nil { draft.startMinute = 9 * 60; draft.durationMinutes = draft.durationMinutes ?? 60 }
+                    }
+                }
             }
         }
     }
@@ -258,6 +267,16 @@ public struct ItemEditor: View {
                     .font(MiraTheme.Fonts.calloutStrong)
                     .foregroundStyle(MiraTheme.danger)
                     .buttonStyle(.plain)
+                if let entry {
+                    Button("Duplicate") {
+                        try? session.perform { try $0.duplicate(entry).1 }
+                        dismiss()
+                    }
+                    .font(MiraTheme.Fonts.calloutStrong)
+                    .foregroundStyle(MiraTheme.sub)
+                    .buttonStyle(.plain)
+                    .padding(.leading, 14)
+                }
             }
             Spacer()
             Button("Cancel") { dismiss() }
