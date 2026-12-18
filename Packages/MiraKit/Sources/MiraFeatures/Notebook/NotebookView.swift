@@ -22,6 +22,7 @@ public struct NotebookView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
     @State private var confirmDelete = false
+    @State private var pageWidth: CGFloat = 0
     #if canImport(PencilKit) && os(iOS)
     @State private var canvas = PKCanvasView()
     #endif
@@ -41,7 +42,7 @@ public struct NotebookView: View {
             Divider().overlay(MiraTheme.line)
             ScrollView {
                 ZStack(alignment: .topLeading) {
-                    PaperBackground()
+                    PaperBackground(marginWidth: marginWidth)
                     #if canImport(PencilKit) && os(iOS)
                     InkCanvas(canvas: canvas, tool: tool, drawing: page?.drawing) { data in
                         let p = page ?? session.commands.page(for: current)
@@ -51,7 +52,7 @@ public struct NotebookView: View {
                     #endif
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(Array((page?.typedLines ?? []).enumerated()), id: \.offset) { _, line in
-                            TypedLine(text: line, mark: mark(for: line, on: page))
+                            TypedLine(text: line, mark: mark(for: line, on: page), marginWidth: marginWidth)
                         }
                         if !Device.isPad {
                             TextField("Write a line", text: $typed)
@@ -59,24 +60,25 @@ public struct NotebookView: View {
                                 .foregroundStyle(MiraTheme.ink)
                                 .textFieldStyle(.plain)
                                 .frame(height: 32)
+                                .padding(.trailing, marginWidth)
                                 .onSubmit { addLine(on: current) }
                         }
                     }
                     // On iPad the whole page takes ink, so typed lines never catch the Pencil.
                     .allowsHitTesting(!Device.isPad)
                     .padding(.leading, 64)
-                    .padding(.trailing, 24)
                     .padding(.top, 26)
-                    // Marks for handwritten lines sit beside where the line was written.
-                    if session.showMarks {
-                        ForEach(inkLines(page), id: \.id) { line in
-                            if let b = line.bounds, !line.mark.isEmpty {
-                                PencilMark(text: line.mark)
-                                    .offset(x: b.x + b.width + 12, y: b.y)
-                            }
+                    // Mira's marks for handwritten lines sit in the margin, level with the line,
+                    // never on top of the writing.
+                    if session.showMarks && marginWidth > 0 {
+                        ForEach(marginMarks(page), id: \.id) { m in
+                            PencilMark(text: m.text, wraps: true)
+                                .frame(width: marginWidth - 34, alignment: .leading)
+                                .offset(x: pageWidth - marginWidth + 18, y: m.y)
                         }
                     }
                 }
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { pageWidth = $0 }
             }
             .background(MiraTheme.cardWarm)
         }
@@ -199,8 +201,36 @@ public struct NotebookView: View {
         return (page?.lines ?? []).first { $0.text == line && $0.bounds == nil }?.mark
     }
 
-    private func inkLines(_ page: Page?) -> [CaptureLine] {
-        (page?.lines ?? []).filter { $0.bounds != nil }
+    /// The right margin where Mira writes, as in the prototype: none on a phone, narrower on a
+    /// portrait iPad.
+    private var marginWidth: CGFloat {
+        #if os(iOS)
+        if sizeClass == .compact || pageWidth < 600 { return 0 }
+        #endif
+        return pageWidth < 900 ? 180 : 250
+    }
+
+    struct MarginMark: Identifiable {
+        let id: UUID
+        let text: String
+        let y: CGFloat
+    }
+
+    /// One mark per handwritten line, level with its line, nudged down so two never touch.
+    private func marginMarks(_ page: Page?) -> [MarginMark] {
+        var out: [MarginMark] = []
+        var nextFree: CGFloat = 0
+        let lines = (page?.lines ?? []).compactMap { l -> (CaptureLine, LineBounds)? in
+            guard let b = l.bounds, !l.mark.isEmpty else { return nil }
+            return (l, b)
+        }
+        for (line, b) in lines.sorted(by: { $0.1.y < $1.1.y }) {
+            // Sit on the line's baseline, like pencil on ruled paper.
+            let y = max(b.y + b.height - 24, nextFree)
+            out.append(MarginMark(id: line.id, text: PencilMark.label(line.mark), y: y))
+            nextFree = y + 26
+        }
+        return out
     }
 }
 
@@ -274,8 +304,9 @@ enum InkTool: CaseIterable {
     }
 }
 
-/// Paper with a pink margin rule and faint lines.
+/// Paper with faint lines and, on iPad and Mac, a pink rule before Mira's right margin.
 struct PaperBackground: View {
+    var marginWidth: CGFloat = 0
     var body: some View {
         Canvas { ctx, size in
             var y: CGFloat = 58
@@ -284,24 +315,36 @@ struct PaperBackground: View {
                            with: .color(MiraTheme.rule), lineWidth: 0.6)
                 y += 32
             }
-            ctx.stroke(Path { p in p.move(to: .init(x: 52, y: 0)); p.addLine(to: .init(x: 52, y: size.height)) },
-                       with: .color(MiraTheme.margin), lineWidth: 1.2)
+            if marginWidth > 0 {
+                let x = size.width - marginWidth
+                ctx.stroke(Path { p in p.move(to: .init(x: x, y: 0)); p.addLine(to: .init(x: x, y: size.height)) },
+                           with: .color(MiraTheme.margin), lineWidth: 1.5)
+            }
         }
         .frame(minHeight: 1400)
         .allowsHitTesting(false)
     }
 }
 
-/// A typed line on the page, with its mark.
+/// A typed line on the page. Its mark sits in the margin, or after the line on a phone.
 struct TypedLine: View {
     let text: String
     let mark: String?
+    var marginWidth: CGFloat = 0
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text(text).font(MiraTheme.Fonts.body).foregroundStyle(MiraTheme.ink)
-            if let mark, !mark.isEmpty { PencilMark(text: mark) }
+            if marginWidth == 0, let mark, !mark.isEmpty { PencilMark(text: PencilMark.label(mark)) }
             Spacer(minLength: 0)
+            if marginWidth > 0 {
+                Group {
+                    if let mark, !mark.isEmpty { PencilMark(text: PencilMark.label(mark), wraps: true) }
+                }
+                .padding(.leading, 18)
+                .padding(.trailing, 16)
+                .frame(width: marginWidth, alignment: .leading)
+            }
         }
         .frame(minHeight: 32)
     }
@@ -310,8 +353,17 @@ struct TypedLine: View {
 /// Mira's pencil mark: a short note in Caveat, in amber ink.
 struct PencilMark: View {
     let text: String
+    var wraps = false
+
+    /// "→ 8:00 PM" for a filed line, "? Inbox" for one waiting to be sorted.
+    static func label(_ mark: String) -> String {
+        mark == "in Inbox" ? "? Inbox" : "→ " + mark
+    }
+
     var body: some View {
-        Text(text).font(MiraTheme.Fonts.hand).foregroundStyle(MiraTheme.accentInk).lineLimit(1)
+        Text(text).font(MiraTheme.Fonts.hand).foregroundStyle(MiraTheme.accentInk)
+            .lineLimit(wraps ? 2 : 1)
+            .fixedSize(horizontal: false, vertical: wraps)
     }
 }
 

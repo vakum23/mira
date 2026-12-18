@@ -182,7 +182,7 @@ public struct OnboardingView: View {
                 ForEach(found) { line in
                     HStack(alignment: .firstTextBaseline, spacing: 12) {
                         Text(line.text).font(MiraTheme.Fonts.body).foregroundStyle(MiraTheme.ink)
-                        if !line.mark.isEmpty { PencilMark(text: line.mark) }
+                        if !line.mark.isEmpty { PencilMark(text: PencilMark.label(line.mark)) }
                     }
                 }
             }
