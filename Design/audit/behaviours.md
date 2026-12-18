@@ -261,11 +261,11 @@ States to try for every feature, beyond the happy path:
 - [x] `cl.finish` — toast: “… · … [undo]” — animates the changed item  
   → fixed (bug): finishing via tags in the item sheet now records the day it was finished (182b8f2)
 - [x] `cl.status` — toast: “lab(colOf(it.id), d.v), () => { Object.assign(it, was); M.st [undo]” — animates the changed item    
-  → built: tags (and the status they carry) save at once, "Tagged …" with Undo (rate commit)
+  → built: tags (and the status they carry) save at once, "Tagged …" with Undo (a7da6ca)
 - [x] `cl.remove` — toast: “Removed from … [undo]” — asks to confirm; closes the sheet  
   → fixed: "Removed from <collection>" (182b8f2)
 - [x] `cl.rate`    
-  → built: stars save at once, "Rated N of 5" with Undo (call-out 18) (rate commit)
+  → built: stars save at once, "Rated N of 5" with Undo (call-out 18) (a7da6ca)
 - [x] `cl.tagEd`  
   → match (Library sweep)
 - [x] `cl.tag`    
