@@ -152,7 +152,7 @@ targets:
     sources:
       - App/MiraWatch
       - path: App/Shared/SharedStore.swift
-      - App/Icons
+      - App/WatchIcon
     dependencies:
       - package: MiraKit
         product: MiraDomain
@@ -166,6 +166,7 @@ targets:
         CFBundleDisplayName: Mira
         WKApplication: true
         WKRunsIndependentlyOfCompanionApp: true
+        WKCompanionAppBundleIdentifier: $(MIRA_BUNDLE_ID)
         MiraCloudKitContainer: $(MIRA_CLOUDKIT_CONTAINER)
     settings:
       base:
