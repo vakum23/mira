@@ -203,7 +203,8 @@ struct CommandTests {
     @Test func focusProjectsComeFirst() {
         let list = queries.projects()
         let firstUnfocused = list.firstIndex { !$0.isFocus }!
-        #expect(list[..<firstUnfocused].allSatisfy(\.isFocus))
+        let leading = list[..<firstUnfocused].allSatisfy { $0.isFocus }
+        #expect(leading)
     }
 
     @Test func habitLogTogglesAndUndoes() throws {
