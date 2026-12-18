@@ -113,7 +113,8 @@ public enum PreviewWorld {
             e.body = body
             e.repeatRule = repeats
             e.status = done ? .done : .open
-            e.doneAt = done ? Date() : nil
+            // Done stamps read as times on Dec 17, not the clock on the device.
+            e.doneAt = done ? (d ?? today).date(minute: (e.startMinute ?? 10 * 60) + (e.durationMinutes ?? 30)) : nil
             e.project = p
             e.milestone = m
             e.people = people

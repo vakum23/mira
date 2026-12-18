@@ -81,7 +81,7 @@ public struct SearchView: View {
 extension SearchKind {
     var label: String {
         switch self {
-        case .item: return "Items"
+        case .item: return "Tasks and events"
         case .note: return "Notes"
         case .person: return "People"
         case .collection: return "Collections"

@@ -1,4 +1,7 @@
 import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#endif
 import MiraCore
 import MiraModel
 import MiraDomain
@@ -37,6 +40,8 @@ public struct RootView: View {
     @State private var place: Place = .today
     @State private var previous: Place = .today
     @State private var onboarding = false
+    /// The bottom bar steps aside while the keyboard is up, so it never rides above it.
+    @State private var keyboardUp = false
 
     public init() {}
 
@@ -53,13 +58,18 @@ public struct RootView: View {
                 } else {
                     VStack(spacing: 0) {
                         content(showTools: true)
-                        WordBar(selection: placeBinding)
+                        if !keyboardUp {
+                            WordBar(selection: placeBinding)
+                        }
                     }
                 }
             }
         }
         .background(MiraTheme.paper.ignoresSafeArea())
-        .toastHost(session.toasts)
+        #if os(iOS)
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardUp = true }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardUp = false }
+        #endif
         .environment(\.openPlace) { go($0) }
         .preferredColorScheme(session.preferences.colorScheme)
         .onAppear { onboarding = !session.preferences.finishedOnboarding }
@@ -122,6 +132,8 @@ public struct RootView: View {
             }
             screen.frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        // The toast sits over the page, above the bar, so it never covers the places.
+        .toastHost(session.toasts)
     }
 
     @ViewBuilder

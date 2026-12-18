@@ -163,8 +163,15 @@ struct NotesList: View {
                     } else {
                         CardHeader(key.isEmpty ? "No topic" : key, detail: "\(groups[key]!.count)") {
                             if !key.isEmpty {
-                                Button("Rename") { newName = key; renaming = key }
-                                    .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
+                                Menu {
+                                    Button("Rename topic") { newName = key; renaming = key }
+                                } label: {
+                                    Image(systemName: "ellipsis")
+                                        .font(.system(size: 14, weight: .semibold))
+                                        .foregroundStyle(MiraTheme.sub)
+                                        .frame(width: 30, height: 30)
+                                }
+                                .accessibilityLabel("Topic actions")
                             }
                         }
                     }

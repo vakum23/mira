@@ -65,9 +65,16 @@ public struct ItemEditor: View {
                 linksSection
                 if draft.kind == .task { subtasksSection }
                 notesSection
-                buttons
             }
             .padding(24)
+        }
+        // Add and Cancel stay above the keyboard, so saving never needs a scroll.
+        .safeAreaInset(edge: .bottom) {
+            buttons
+                .padding(.horizontal, 24)
+                .padding(.vertical, 10)
+                .background(MiraTheme.paper)
+                .overlay(alignment: .top) { Divider().overlay(MiraTheme.line) }
         }
         .background(MiraTheme.paper)
         .onAppear { if isNew { titleFocused = true } }
@@ -89,7 +96,8 @@ public struct ItemEditor: View {
 
     private var titleField: some View {
         VStack(alignment: .leading, spacing: 4) {
-            TextField("Title", text: $draft.title, axis: .vertical)
+            // One line, so Return saves.
+            TextField("Title", text: $draft.title)
                 .font(MiraTheme.Fonts.title)
                 .foregroundStyle(MiraTheme.ink)
                 .textFieldStyle(.plain)

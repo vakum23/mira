@@ -399,9 +399,11 @@ public struct RepeatPicker: View {
                 }
             }
 
-            Text(Labels.repeatRule(rule, today: today))
-                .font(MiraTheme.Fonts.caption)
-                .foregroundStyle(MiraTheme.sub)
+            if rule?.repeats == true {
+                Text(Labels.repeatRule(rule, today: today))
+                    .font(MiraTheme.Fonts.caption)
+                    .foregroundStyle(MiraTheme.sub)
+            }
         }
     }
 }
