@@ -135,7 +135,7 @@ States to try for every feature, beyond the happy path:
 - [x] `nb.parse`  
   → match (Library sweep)
 - [x] `nb.undoParse` — toast: “Parse undone”  
-  → fixed: "Parse undone" (Library commit)
+  → fixed: "Parse undone" (892ab66)
 - [x] `nb.marks`  
   → match (Library sweep)
 - [x] `nb.tool`  
@@ -171,9 +171,9 @@ States to try for every feature, beyond the happy path:
 - [ ] `nb.re` — toast: “Changed to  [undo]” — animates the changed item  
   → not yet: Inbox and weekend chips in the line pop-over
 - [x] `nb.undoLine` — toast: “Undone. Your ink stays. [undo]”  
-  → fixed: "Undone. Your ink stays." (Library commit)
+  → fixed: "Undone. Your ink stays." (892ab66)
 - [x] `nb.notTask` — toast: “Kept as a note [undo]” — animates the changed item  
-  → fixed: "Kept as a note" with Undo, pop-over closes (Library commit)
+  → fixed: "Kept as a note" with Undo, pop-over closes (892ab66)
 - [x] `nb.paper`  
   → match (Library sweep)
 - [x] `nb.mode`  
@@ -191,7 +191,7 @@ States to try for every feature, beyond the happy path:
 - [x] `nb.pdf` — toast: “PDF of this page is ready to share” — closes the sheet  
   → match (Library sweep)
 - [x] `nb.del` — toast: “d.keep === '0' ? 'Page and its items deleted' : 'Page delete [undo]” — closes the sheet; navigates  
-  → fixed: "Page deleted · items kept" or "Page and its items deleted" (Library commit)
+  → fixed: "Page deleted · items kept" or "Page and its items deleted" (892ab66)
 - [x] `pr.toggle`  
   → match (Library sweep)
 - [x] `pr.kind`  
@@ -215,7 +215,7 @@ States to try for every feature, beyond the happy path:
 - [ ] `nt.edit`  
   → not yet: reorder and delete topics
 - [x] `nt.rename` — toast: “Renamed to … [undo]”  
-  → fixed: "Renamed to <topic>"; the same name just closes the field (Library commit)
+  → fixed: "Renamed to <topic>"; the same name just closes the field (892ab66)
 - [ ] `nt.mvTopic`  
   → not yet: topic order needs a schema change
 - [ ] `nt.delTopic` — toast: “… deleted [undo]” — asks to confirm  
@@ -227,7 +227,7 @@ States to try for every feature, beyond the happy path:
 - [x] `nt.mode`  
   → match (Library sweep)
 - [x] `nt.pin` — toast: “n.pinned ? 'Pinned to the top of Notes' : 'Unpinned'); });  ”  
-  → fixed: "Pinned to the top of Notes" / "Unpinned", Undo kept (call-out 18) (Library commit)
+  → fixed: "Pinned to the top of Notes" / "Unpinned", Undo kept (call-out 18) (892ab66)
 - [ ] `nt.copy` — toast: “Text copied”  
   → not yet: Copy text button
 - [x] `nt.titleEd`  
@@ -239,7 +239,7 @@ States to try for every feature, beyond the happy path:
 - [ ] `nt.newTopic` — rejects empty/bad input with a shake  
   → not yet: "New topic…" in the topic menu
 - [x] `nt.del` — toast: “Note deleted [undo]” — asks to confirm; closes the sheet; navigates  
-  → fixed: deleting the note on show goes back to Notes (Library commit)
+  → fixed: deleting the note on show goes back to Notes (892ab66)
 - [x] `nt.modeS` — animates the changed item; ignores if missing: club  
   → match (Library sweep)
 - [ ] `cl.fs`  
@@ -253,17 +253,17 @@ States to try for every feature, beyond the happy path:
 - [ ] `cl.edit`  
   → not yet: started and finished date pickers
 - [x] `cl.details` — toast: “Saved [undo]” — rejects empty/bad input with a shake  
-  → fixed: empty title shakes (Library commit)
+  → fixed: empty title shakes (892ab66)
 - [x] `cl.move` — toast: “Moved to … [undo]” — ignores if missing: to  
-  → fixed: "Moved to <collection>" when only the collection changed (Library commit)
+  → fixed: "Moved to <collection>" when only the collection changed (892ab66)
 - [ ] `cl.made` — animates the changed item  
   → not yet: "made N times" for recipes needs a schema change
 - [x] `cl.finish` — toast: “… · … [undo]” — animates the changed item  
-  → fixed (bug): finishing via tags in the item sheet now records the day it was finished (Library commit)
+  → fixed (bug): finishing via tags in the item sheet now records the day it was finished (892ab66)
 - [ ] `cl.status` — toast: “lab(colOf(it.id), d.v), () => { Object.assign(it, was); M.st [undo]” — animates the changed item  
   → not yet: tags act at once in the item sheet
 - [x] `cl.remove` — toast: “Removed from … [undo]” — asks to confirm; closes the sheet  
-  → fixed: "Removed from <collection>" (Library commit)
+  → fixed: "Removed from <collection>" (892ab66)
 - [ ] `cl.rate`  
   → not yet: stars act at once
 - [x] `cl.tagEd`  
@@ -281,11 +281,11 @@ States to try for every feature, beyond the happy path:
 - [x] `cl.stmv`  
   → match (Library sweep)
 - [x] `cl.saveCol` — toast: “… created [undo]”; “Collection saved [undo]” — closes the sheet; navigates  
-  → fixed: "<name> created" and the new collection opens; edits say "Collection saved" (Library commit)
+  → fixed: "<name> created" and the new collection opens; edits say "Collection saved" (892ab66)
 - [x] `cl.delCol` — toast: “… deleted [undo]”; “Added to … [undo]” — asks to confirm; animates the changed item; closes the sheet; navigates; ignores if missing: el, q  
-  → fixed: "<name> deleted", back to Collections (Library commit)
+  → fixed: "<name> deleted", back to Collections (892ab66)
 - [x] `cl.add`  
-  → match: "Added to <collection>" with Undo (Library commit)
+  → match: "Added to <collection>" with Undo (892ab66)
 - [x] `cl.photo`  
   → match (Library sweep)
 - [ ] `pp.tab`  
@@ -293,9 +293,9 @@ States to try for every feature, beyond the happy path:
 - [x] `pp.task` — rejects empty/bad input with a shake  
   → match (Library sweep)
 - [x] `pp.save` — toast: “Saved [undo]”; “… added [undo]” — closes the sheet; navigates  
-  → fixed: "Add a person" / "Edit <name>", "<name> added" and the person opens, hint "Add a name" (Library commit)
+  → fixed: "Add a person" / "Edit <name>", "<name> added" and the person opens, hint "Add a name" (892ab66)
 - [x] `pp.del` — toast: “… deleted [undo]” — asks to confirm; closes the sheet; navigates  
-  → fixed: "<name> deleted", back to People (Library commit)
+  → fixed: "<name> deleted", back to People (892ab66)
 - [ ] `pp.pick`  
   → not yet: birthdays from Contacts
 - [ ] `pp.import` — toast: “… birthday… added [undo]” — closes the sheet  
@@ -308,13 +308,13 @@ States to try for every feature, beyond the happy path:
 - [ ] `ib.all`  
   → not yet: with ib.top
 - [x] `ib.tab`  
-  → fixed: "Waiting" with no count when empty (System commit)
+  → fixed: "Waiting" with no count when empty (892ab66)
 - [ ] `ib.accept` — ignores if missing: it  
   → not yet: "Filed · <where>" toast
 - [ ] `ib.resolve` — ignores if missing: it  
   → not yet: an Erased card, and Merge / Keep both wording
 - [x] `ib.delete`  
-  → fixed: "Deleted from Inbox", labelled Delete (System commit)
+  → fixed: "Deleted from Inbox", labelled Delete (892ab66)
 - [ ] `ib.change`  
   → not yet: the As / When / Project drawer
 - [ ] `ib.opt` — ignores if missing: e  
@@ -348,11 +348,11 @@ States to try for every feature, beyond the happy path:
 - [ ] `sr.filter`  
   → not yet: single-choice filter with counts and groups
 - [x] `sr.set` — animates the changed item  
-  → fixed: picking a recent search resets the filter (System commit)
+  → fixed: picking a recent search resets the filter (892ab66)
 - [x] `sr.clear`  
-  → fixed: clears the filter and puts the cursor back (System commit)
+  → fixed: clears the filter and puts the cursor back (892ab66)
 - [x] `sr.ask` — navigates  
-  → fixed: "Nothing for “…”" with "Ask Mira instead" (System commit)
+  → fixed: "Nothing for “…”" with "Ask Mira instead" (892ab66)
 - [x] `sr.handoff` — toast: “m); };   const sysSet = (fn, flash) => { fn(); if (flash) M.” — animates the changed item; navigates; ignores if missing: on.length, sec  
   → n/a: never triggered, automatic in iOS, or by design (⌘K opens Search)
 - [ ] `set.theme` — toast: “… theme”  
@@ -364,11 +364,11 @@ States to try for every feature, beyond the happy path:
 - [ ] `set.custReset` — toast: “Back to the theme’s colours [undo]” — asks to confirm; ignores if missing: el  
   → not yet: toast with Undo
 - [x] `tr.restore` — toast: “Restored … [undo]”  
-  → fixed: "Restored <title>" (System commit)
+  → fixed: "Restored <title>" (892ab66)
 - [ ] `tr.all`  
   → not yet: cap Trash at 5 with "+N more"
 - [x] `tr.empty` — toast: “Emptied … from Trash [undo]” — asks to confirm  
-  → fixed: asks first ("Empty the trash?", "N items will be gone for good."), then "Emptied N from Trash" with Undo (System commit)
+  → fixed: asks first ("Empty the trash?", "N items will be gone for good."), then "Emptied N from Trash" with Undo (892ab66)
 - [ ] `set.appear`  
   → not yet: "Match sunset" or "Match your device": astrid to choose
 - [ ] `set.ai`  
@@ -404,7 +404,7 @@ States to try for every feature, beyond the happy path:
 - [ ] `set.contacts` — toast: “Contacts”  
   → not yet: birthdays from Contacts
 - [x] `set.signout` — toast: “Signed out [undo]”; “Signed back in”  
-  → fixed: "Signed out" (System commit)
+  → fixed: "Signed out" (892ab66)
 - [ ] `set.export` — toast: “Exported · mira-export-2026-12-17.zip”  
   → not yet: "Exported · <file>" toast
 - [ ] `set.pdf` — toast: “PDF of Dec 1–17 ready to share”  
@@ -420,7 +420,7 @@ States to try for every feature, beyond the happy path:
 - [ ] `set.notify` — toast: “We’ll tell you once” — asks to confirm; ignores if missing: el  
   → not yet: no paid tier, per astrid; drop from prototype
 - [x] `set.delete` — toast: “Everything deleted” — rejects empty/bad input with a shake; closes the sheet  
-  → fixed: "Keep my data", the typed word clears, "Everything deleted" (System commit)
+  → fixed: "Keep my data", the typed word clears, "Everything deleted" (892ab66)
 - [ ] `nudge.preview` — toast: “msg, undo); }    [undo]” — navigates; ignores if missing: scr  
   → not yet: a live preview
 - [ ] `nudge.do`  
@@ -446,7 +446,7 @@ States to try for every feature, beyond the happy path:
 - [ ] `ob.photo` — toast: “Read 3 lines from your photo”  
   → not yet: "Photo of a list" in onboarding
 - [x] `ob.finish` — toast: “Welcome, Vera [undo]” — navigates  
-  → fixed: "Welcome, <name>" (System commit)
+  → fixed: "Welcome, <name>" (892ab66)
 - [x] `obw.next`  
   → n/a: never triggered, automatic in iOS, or by design (⌘K opens Search)
 - [x] `obw.pick`  
@@ -529,17 +529,17 @@ States to try for every feature, beyond the happy path:
 ## pickers.js (6 actions)
 
 - [x] `pk.date`  
-  → match in part (see not-yet) (System commit)
+  → match in part (see not-yet) (892ab66)
 - [x] `pk.dopen`  
   → match (System sweep)
 - [x] `pk.month` — rejects empty/bad input with a shake; ignores if missing: el, st  
   → match (System sweep)
 - [x] `pk.time`  
-  → by design: Apple's time wheel (Dec 18) (System commit)
+  → by design: Apple's time wheel (Dec 18) (892ab66)
 - [ ] `pk.topen` — ignores if missing: st  
   → not yet: label "Pick a time…"
 - [x] `pk.rep` — ignores if missing: st  
-  → match (label "Daily") (System commit)
+  → match (label "Daily") (892ab66)
 
 ## sheets/core-sheets.js (13 actions)
 
@@ -556,7 +556,7 @@ States to try for every feature, beyond the happy path:
 - [x] `item.anytime` — toast: “Moved to Anytime [undo]” — animates the changed item; closes the sheet; ignores if missing: r  
   → match (System sweep)
 - [x] `routine.step` — animates the changed item; ignores if missing: hb  
-  → fixed: quiet (System commit)
+  → fixed: quiet (892ab66)
 - [x] `search.set`  
   → n/a: never triggered, automatic in iOS, or by design (⌘K opens Search)
 - [x] `search.go` — asks to confirm; navigates  
@@ -564,11 +564,11 @@ States to try for every feature, beyond the happy path:
 - [x] `confirm.yes` — asks to confirm; closes the sheet  
   → match (System sweep)
 - [x] `trash.restore` — toast: “Restored … [undo]” — ignores if missing: r  
-  → fixed: "Restored <title>" (System commit)
+  → fixed: "Restored <title>" (892ab66)
 - [x] `trash.empty` — toast: “Trash emptied [undo]” — asks to confirm  
-  → fixed: as tr.empty (System commit)
+  → fixed: as tr.empty (892ab66)
 - [x] `habit.toggle` — animates the changed item; ignores if missing: el, hb  
-  → fixed: quiet, "Log it" ↔ "Undo today" (System commit)
+  → fixed: quiet, "Log it" ↔ "Undo today" (892ab66)
 
 ## sheets/edit-capture.js (19 actions)
 
@@ -587,7 +587,7 @@ States to try for every feature, beyond the happy path:
 - [x] `edit.subadd` — ignores if missing: t  
   → match (System sweep)
 - [x] `edit.save` — toast: “Saved [undo]”; “f.seriesChoice === 'one' ? 'Saved for this day' : 'Saved for [undo]”; “where && where !== 'Today' && where !== 'project' && L.list  [undo]” — closes the sheet; ignores if missing: L, f  
-  → fixed in part: "Add a title" with a shake (System commit)
+  → fixed in part: "Add a title" with a shake (892ab66)
 - [ ] `edit.series`  
   → not yet: title copy
 - [ ] `edit.dup` — toast: “Duplicated [undo]” — closes the sheet; ignores if missing: L  
@@ -595,7 +595,7 @@ States to try for every feature, beyond the happy path:
 - [x] `edit.delete` — asks to confirm; ignores if missing: f  
   → match (System sweep)
 - [x] `edit.delete.do` — toast: “Removed from this day [undo]”; “Deleted … · in Trash [undo]” — ignores if missing: L  
-  → fixed (bug): one day of a repeat, "Removed from this day"; otherwise "Deleted <title> · in Trash" (System commit)
+  → fixed (bug): one day of a repeat, "Removed from this day"; otherwise "Deleted <title> · in Trash" (892ab66)
 - [x] `voice.again`  
   → match (System sweep)
 - [x] `voice.stop`  
