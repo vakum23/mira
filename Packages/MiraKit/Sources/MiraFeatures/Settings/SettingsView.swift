@@ -34,7 +34,7 @@ public struct SettingsView: View {
         }
         var blurb: String {
             switch self {
-            case .account: return "Who you are signed in as, and your plan."
+            case .account: return "Who you are signed in as, and your name."
             case .themes: return "Paper, ink and accent, light and dark."
             case .ai: return "Where Mira thinks, and how much she speaks up."
             case .privacy: return "What Mira may read when you ask her something."
@@ -650,7 +650,7 @@ struct RitualSettings: View {
             if p.closeRitual {
                 FieldLabel("Close-out card shows from")
                 TimePicker(minute: Binding(get: { session.preferences.closeFrom }, set: { session.preferences.closeFrom = $0 ?? 17 * 60 }),
-                           noneLabel: nil)
+                           noneLabel: nil, presets: [17 * 60, 19 * 60, 21 * 60])
             }
             PencilNote(p.closeRitual ? "your evening: close out \(Labels.time(minute: p.closeFrom))" : "no close-out card", size: 18)
         }
@@ -658,9 +658,11 @@ struct RitualSettings: View {
             Text("Mira plans free time and nudges inside these hours and keeps the rest quiet. Late nights are fine: 10 PM to 4 AM works too.")
                 .font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
             FieldLabel("Up from")
-            TimePicker(minute: Binding(get: { session.preferences.awake.start }, set: { setAwake(start: $0 ?? 7 * 60) }), noneLabel: nil)
+            TimePicker(minute: Binding(get: { session.preferences.awake.start }, set: { setAwake(start: $0 ?? 7 * 60) }), noneLabel: nil,
+                       presets: [6 * 60, 7 * 60, 8 * 60, 9 * 60])
             FieldLabel("Winding down at")
-            TimePicker(minute: Binding(get: { session.preferences.awake.end }, set: { setAwake(end: $0 ?? 23 * 60) }), noneLabel: nil)
+            TimePicker(minute: Binding(get: { session.preferences.awake.end }, set: { setAwake(end: $0 ?? 23 * 60) }), noneLabel: nil,
+                       presets: [21 * 60, 22 * 60, 23 * 60, 0])
             PencilNote(p.awake.overnight ? "a night owl: your day runs past midnight" : "awake \(p.awake.length / 60) hours", size: 18)
         }
         SettingsCard(title: "Your week") {

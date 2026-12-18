@@ -123,9 +123,8 @@ public struct Catalogues: Sendable {
                                   year: Int(date.prefix(4)), coverRef: i.poster_path.map { "url:https://image.tmdb.org/t/p/w342\($0)" },
                                   type: media == "movie" ? .film : .show)
         }
-        .filter { !$0.title.isEmpty }
-        // Her collection's kind first: films before shows in "Films".
-        .sorted { ($0.type == type ? 0 : 1) < ($1.type == type ? 0 : 1) }
+        // Only her collection's kind: films in "Films", shows in "Shows".
+        .filter { !$0.title.isEmpty && (type != .film && type != .show || $0.type == type) }
     }
 
     /// TMDB takes the short v3 key as `api_key`; the long read token (it starts "eyJ") as a

@@ -276,12 +276,16 @@ public struct TimePicker: View {
     @Binding var minute: Int?
     let noneLabel: String?
     @State private var showCustom = false
+    private let presets: [Int]
 
-    private static let presets = [9 * 60, 13 * 60, 19 * 60]
+    /// The usual times for a task or event; settings pass times that suit what they ask
+    /// (mornings for waking up, evenings for winding down).
+    public static let dayPresets = [9 * 60, 13 * 60, 19 * 60]
 
-    public init(minute: Binding<Int?>, noneLabel: String? = "No time") {
+    public init(minute: Binding<Int?>, noneLabel: String? = "No time", presets: [Int] = TimePicker.dayPresets) {
         self._minute = minute
         self.noneLabel = noneLabel
+        self.presets = presets
     }
 
     public var body: some View {
@@ -290,10 +294,10 @@ public struct TimePicker: View {
                 if let noneLabel {
                     ChipButton(noneLabel, isOn: minute == nil) { minute = nil }
                 }
-                ForEach(Self.presets, id: \.self) { m in
+                ForEach(presets, id: \.self) { m in
                     ChipButton(Labels.time(minute: m), isOn: minute == m) { minute = m }
                 }
-                let isCustom = minute.map { !Self.presets.contains($0) } ?? false
+                let isCustom = minute.map { !presets.contains($0) } ?? false
                 ChipButton(isCustom ? Labels.time(minute: minute!) : "Pick a time…", isOn: isCustom || showCustom) {
                     withAnimation(MiraTheme.Motion.spring) { showCustom.toggle() }
                 }

@@ -51,6 +51,40 @@ final class PadWalkthroughTests: XCTestCase {
         shot("pad-04-back-to-notebook")
     }
 
+    /// Landscape: the notebook with the pen pop-over, Today's trackers, the new tracker and new
+    /// collection sheets, Library and Settings all fit side to side.
+    func testLandscapeScreens() {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        app.launch()
+        XCTAssertTrue(app.buttons["Parse"].waitForExistence(timeout: 10), "No notebook in landscape")
+        let pen = app.buttons["Fountain pen"].firstMatch
+        if pen.exists { pen.tap(); pen.tap() }
+        shot("land-01-notebook-pen")
+        app.tap()
+
+        app.buttons["Mira"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Today"].waitForExistence(timeout: 5))
+        app.buttons["Today"].tap()
+        shot("land-02-today")
+        let add = app.buttons["+, Add a tracker"].firstMatch
+        for _ in 0..<6 where !add.isHittable { app.swipeUp() }
+        shot("land-03-trackers")
+        if add.isHittable {
+            add.tap()
+            XCTAssertTrue(app.staticTexts["New tracker"].waitForExistence(timeout: 5), "No New tracker sheet")
+            shot("land-04-new-tracker")
+            app.buttons["Close"].firstMatch.tap()
+        }
+
+        app.buttons["Library"].tap()
+        shot("land-05-library")
+        app.buttons["Calendar"].tap()
+        shot("land-06-calendar")
+        app.buttons["Settings"].firstMatch.tap()
+        shot("land-07-settings")
+    }
+
     func testWelcomeAsksForHandwriting() {
         app.launchArguments += ["-MiraShowWelcome", "YES"]
         app.launch()
