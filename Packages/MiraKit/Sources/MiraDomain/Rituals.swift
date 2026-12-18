@@ -43,7 +43,7 @@ extension Commands {
         let r = record(for: day)
         r.dismissedStart = true
         try? context.save()
-        return Undo("Hidden for today") { [self] in
+        return Undo("Start the day dismissed") { [self] in
             r.dismissedStart = false
             try? self.context.save()
         }

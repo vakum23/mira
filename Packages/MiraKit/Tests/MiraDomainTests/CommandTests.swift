@@ -118,11 +118,29 @@ struct CommandTests {
         #expect(item("wedding guest dress")?.kind == .event)
     }
 
+    @Test func toastsNameWhatMovedOrWasLetGo() throws {
+        let dress = entry("wedding guest dress")
+        #expect(commands.letGo(dress).message == "Let go of wedding guest dress")
+        let later = today.adding(days: 3)
+        #expect(commands.move(dress, to: .day(later)).message.hasPrefix("wedding guest dress · moved to "))
+        #expect(commands.move(dress, to: .day(today)).message == "Moved to today")
+        #expect(commands.move(dress, to: .anytime).message == "Moved to Anytime")
+    }
+
+    @Test func dayRitualToastsAndUndo() throws {
+        let dismiss = commands.dismissStart(today)
+        #expect(dismiss.message == "Start the day dismissed")
+        try dismiss.revert()
+        let start = commands.startDay(today, intention: "  slow morning ")
+        #expect(start.message == "Day started")
+        try start.revert()
+    }
+
     @Test func moveToFridayAndUndo() throws {
         let dress = entry("wedding guest dress")
         let friday = today.adding(days: 1)
         let undo = commands.move(dress, to: .day(friday))
-        #expect(undo.message == "Moved to Tomorrow")
+        #expect(undo.message == "wedding guest dress · moved to tomorrow")
         #expect(item("wedding guest dress") == nil)
         #expect(item("wedding guest dress", on: friday) != nil)
         try undo.revert()

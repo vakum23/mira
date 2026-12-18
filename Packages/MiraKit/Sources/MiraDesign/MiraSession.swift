@@ -86,6 +86,16 @@ public final class MiraSession {
         toasts.show(tracked(undo))
     }
 
+    /// Runs a command with no toast, where the change shows for itself and tapping again undoes it
+    /// (a check ticked on iPad, a habit ring, reopening the day). Returns the Undo for callers that
+    /// decide later whether to show it.
+    @discardableResult
+    public func performQuietly(_ command: (MiraDomain.Commands) throws -> Undo) rethrows -> Undo {
+        let undo = try command(commands)
+        changed()
+        return undo
+    }
+
     /// Shows a toast for an Undo made elsewhere (a parse, say), and keeps views in step.
     public func show(_ undo: Undo, onExpire: (() -> Void)? = nil) {
         changed()

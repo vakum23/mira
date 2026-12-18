@@ -105,7 +105,17 @@ struct TrackersGrid: View {
     private func log(_ t: Tracker, _ value: Double, label: String? = nil) {
         // Health and calendar values are read, never typed.
         guard t.takesManualLogs else { return }
-        session.perform { $0.log(t, on: today, value: value, label: label) }
+        let before = reading(of: t)
+        let u = session.performQuietly { $0.log(t, on: today, value: value, label: label) }
+        // Reaching the day's water goal says so; the glass filling is feedback enough before that.
+        if t.kind == .water {
+            let goal = t.goal ?? 8
+            if before < goal, before + value >= goal {
+                session.show(Undo("\(Int(goal)) glasses. Water done for today.", revert: u.revert))
+            }
+        } else {
+            session.show(u)
+        }
     }
 
     @ViewBuilder
@@ -547,7 +557,8 @@ struct MoodSheet: View {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 5), spacing: 8) {
                 ForEach(Mood.all) { m in
                     Button {
-                        session.perform { $0.log(tracker, on: today, value: m.score, label: m.id) }
+                        let u = session.performQuietly { $0.log(tracker, on: today, value: m.score, label: m.id) }
+                        session.show(Undo("Mood logged · \(m.label)", revert: u.revert))
                         dismiss()
                     } label: {
                         VStack(spacing: 4) {

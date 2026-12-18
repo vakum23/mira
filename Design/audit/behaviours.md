@@ -247,37 +247,68 @@ States to try for every feature, beyond the happy path:
 
 ## pages/today.js (31 actions)
 
-- [ ] `nb.back` — navigates
-- [ ] `today.half` — navigates
-- [ ] `today.planner` — navigates
-- [ ] `today.tab`
-- [ ] `planner.marks`
-- [ ] `planner.page`
-- [ ] `planner.prev` — navigates
-- [ ] `planner.next` — navigates
-- [ ] `notebook.parse` — toast: “Already filed”; “Filed … things”
-- [ ] `task.toggle` — toast: “Done [undo]” — animates the changed item; ignores if missing: t
-- [ ] `sched.toggle` — toast: “… · done [undo]” — animates the changed item; ignores if missing: x
-- [ ] `session.toggle` — toast: “Walk logged · +… steps [undo]” — animates the changed item; ignores if missing: x
-- [ ] `sched.unfold`
-- [ ] `habit.log` — animates the changed item; ignores if missing: hb
-- [ ] `tracker.water` — toast: “8 glasses. Water done for today.”
-- [ ] `tracker.steps` — animates the changed item
-- [ ] `tracker.pages` — animates the changed item
-- [ ] `tracker.ep`
-- [ ] `tracker.mindful`
-- [ ] `mood.set` — toast: “Mood logged · ” — animates the changed item; closes the sheet
-- [ ] `anytime.toggle`
-- [ ] `anytime.toggle1` — animates the changed item
-- [ ] `anytime.today` — toast: “Moved to today [undo]”
-- [ ] `task.tomorrow` — toast: “… · moved to Fri [undo]”; “… · moved to Fri [undo]”
-- [ ] `task.letgo` — toast: “Let go of … [undo]”; “Let go of … [undo]”
-- [ ] `ritual.start` — toast: “Day started”
-- [ ] `ritual.dismissStart` — toast: “Start the day dismissed [undo]”
-- [ ] `ritual.close` — toast: “n ? `Day closed · … moved to Fri` : 'Day closed', () => M [undo]”
-- [ ] `ritual.reopen`
-- [ ] `suggest.add` — toast: “Added at  [undo]” — ignores if missing: g
-- [ ] `suggest.dismiss` — toast: “Dismissed [undo]”
+- [x] `nb.back` — navigates  
+  → match (phone segment) (Today commit)
+- [x] `today.half` — navigates  
+  → match (Today commit)
+- [x] `today.planner` — navigates  
+  → match (Today commit)
+- [x] `today.tab`  
+  → match (Today commit)
+- [x] `planner.marks`  
+  → match (Today commit)
+- [x] `planner.page`  
+  → match (Today commit)
+- [x] `planner.prev` — navigates  
+  → match (Today commit)
+- [x] `planner.next` — navigates  
+  → match (Today commit)
+- [x] `notebook.parse` — toast: “Already filed”; “Filed … things”  
+  → match: Parse is disabled and reads "Parsed" when nothing is new; the chip says "Filed N · M in Inbox" (Today commit)
+- [x] `task.toggle` — toast: “Done [undo]” — animates the changed item; ignores if missing: t  
+  → fixed: no toast on iPad/Mac, "Done" with Undo on iPhone, unticking quiet (Today commit)
+- [x] `sched.toggle` — toast: “… · done [undo]” — animates the changed item; ignores if missing: x  
+  → fixed: "<title> · done" with Undo, unticking quiet (Today commit)
+- [x] `session.toggle` — toast: “Walk logged · +… steps [undo]” — animates the changed item; ignores if missing: x  
+  → n/a: the walk session is a mock; Health steps are read, not added (Today commit)
+- [x] `sched.unfold`  
+  → match (Today commit)
+- [x] `habit.log` — animates the changed item; ignores if missing: hb  
+  → fixed: quiet, the ring is the feedback (Today commit)
+- [x] `tracker.water` — toast: “8 glasses. Water done for today.”  
+  → fixed: quiet until the goal, then "8 glasses. Water done for today." with Undo (Today commit)
+- [x] `tracker.steps` — animates the changed item  
+  → kept "Logged" with Undo (call-out 1) (Today commit)
+- [x] `tracker.pages` — animates the changed item  
+  → kept "Logged" with Undo (call-out 1) (Today commit)
+- [x] `tracker.ep`  
+  → kept "Logged" with Undo (call-out 1) (Today commit)
+- [x] `tracker.mindful`  
+  → kept "Logged" with Undo (call-out 1) (Today commit)
+- [x] `mood.set` — toast: “Mood logged · ” — animates the changed item; closes the sheet  
+  → fixed: "Mood logged · <mood>" with Undo, sheet closes (Today commit)
+- [x] `anytime.toggle`  
+  → match (Today commit)
+- [x] `anytime.toggle1` — animates the changed item  
+  → fixed: quiet (Today commit)
+- [x] `anytime.today` — toast: “Moved to today [undo]”  
+  → fixed: "Moved to today" with Undo (Today commit)
+- [x] `task.tomorrow` — toast: “… · moved to Fri [undo]”; “… · moved to Fri [undo]”  
+  → fixed: "<title> · moved to tomorrow" with Undo (Today commit)
+- [x] `task.letgo` — toast: “Let go of … [undo]”; “Let go of … [undo]”  
+  → fixed: "Let go of <title>" with Undo (Today commit)
+- [x] `ritual.start` — toast: “Day started”  
+  → match: "Day started" (Today commit)
+- [x] `ritual.dismissStart` — toast: “Start the day dismissed [undo]”  
+  → fixed: "Start the day dismissed" with Undo (Today commit)
+- [x] `ritual.close` — toast: “n ? `Day closed · … moved to Fri` : 'Day closed', () => M [undo]”  
+  → match: "Day closed · N moved to tomorrow", Undo reopens (Today commit)
+- [x] `ritual.reopen`  
+  → fixed: quiet (Today commit)
+- [ ] `suggest.add` — toast: “Added at  [undo]” — ignores if missing: g  
+  → not yet: comes with Plan my day (smarter Mira) (Today commit)
+- [ ] `suggest.dismiss` — toast: “Dismissed [undo]”  
+  → not yet: comes with Plan my day (smarter Mira) (Today commit)
 
 ## pages/watch.js (1 actions)
 

@@ -120,7 +120,11 @@ public final class Commands {
         let message: String
         switch target {
         case .anytime: message = "Moved to Anytime"
-        case .day(let d, _, _): message = "Moved to " + Labels.day(d, today: today())
+        case .day(let d, _, _):
+            // "Moved to today" when it comes to today; otherwise the toast names what moved.
+            let label = Labels.day(d, today: today())
+            let words = abs(today().days(until: d)) <= 1 ? label.lowercased() : label
+            message = d == today() ? "Moved to today" : "\(entry.title) · moved to \(words)"
         }
 
         if entry.isRepeating, scope == .thisDayOnly, let day {
@@ -171,7 +175,7 @@ public final class Commands {
             let before = OccurrenceSnapshot(occ)
             occ.status = .letGo
             save()
-            return Undo("Let go") { [self] in
+            return Undo("Let go of \(entry.title)") { [self] in
                 before.apply(to: occ)
                 self.save()
             }
@@ -180,7 +184,7 @@ public final class Commands {
         entry.status = .letGo
         entry.updatedAt = Date()
         save()
-        return Undo("Let go") { [self] in
+        return Undo("Let go of \(entry.title)") { [self] in
             entry.status = before
             self.save()
         }

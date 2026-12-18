@@ -263,7 +263,7 @@ private struct ClosedCard: View {
                 .padding(.vertical, 6)
             HStack(spacing: 8) {
                 Button("Plan tomorrow →") { openPlace(.calendar) }.buttonStyle(MiraButtonStyle(kind: .soft, small: true))
-                Button("Reopen") { session.perform { $0.reopenDay(today) } }.buttonStyle(MiraButtonStyle(kind: .link, small: true))
+                Button("Reopen") { session.performQuietly { $0.reopenDay(today) } }.buttonStyle(MiraButtonStyle(kind: .link, small: true))
             }
         }
     }
@@ -328,7 +328,9 @@ struct ScheduleCard: View {
                                    compact: compact, foldBefore: foldBefore, sunset: sky?.sunset, asleep: asleep, notes: notes,
                                    toggle: { e in
                                        if let item = items.first(where: { $0.id == e.id }) {
-                                           session.perform { $0.toggleDone(item.entry, on: item.day) }
+                                           // Ticking a schedule line names it ("Call the vet · done"); unticking is quiet.
+                                           let u = session.performQuietly { $0.toggleDone(item.entry, on: item.day) }
+                                           if u.message == "Done" { session.show(Undo("\(item.entry.title) · done", revert: u.revert)) }
                                        }
                                    },
                                    open: { e in
@@ -447,7 +449,7 @@ struct TasksCard: View {
             VStack(spacing: 0) {
                 ForEach(Array(tasks.enumerated()), id: \.element.id) { i, item in
                     TodayTaskRow(item: item, today: today, last: i == tasks.count - 1,
-                                 toggle: { session.perform { $0.toggleDone(item.entry, on: item.day) } },
+                                 toggle: { toggleTask(item) },
                                  open: { open(item) },
                                  move: { move(item) },
                                  tomorrow: { session.perform { $0.move(item.entry, to: .day(today.adding(days: 1)), scope: item.isOccurrence ? .thisDayOnly : .everyTime, from: item.day) } },
@@ -459,6 +461,13 @@ struct TasksCard: View {
         .overlay { Confetti(trigger: cleared ? 1 : 0) }
         .sensoryFeedback(.success, trigger: cleared) { _, new in new }
         .miraEntrance(delay: 0.08)
+    }
+
+    /// On iPad and Mac a tick is its own feedback, so no toast; on iPhone a tick shows "Done" with Undo.
+    /// Unticking is always quiet.
+    private func toggleTask(_ item: DayItem) {
+        let u = session.performQuietly { $0.toggleDone(item.entry, on: item.day) }
+        if u.message == "Done", !(Device.isPad || Device.isMac) { session.show(u) }
     }
 
     @ViewBuilder
@@ -480,7 +489,7 @@ struct TasksCard: View {
             if anytimeOpen {
                 ForEach(anytime.prefix(6), id: \.id) { entry in
                     HStack(spacing: 12) {
-                        Check(isDone: entry.isDone, size: 18, label: entry.title) { session.perform { $0.toggleDone(entry) } }
+                        Check(isDone: entry.isDone, size: 18, label: entry.title) { session.performQuietly { $0.toggleDone(entry) } }
                         Text(entry.title).font(MiraTheme.Fonts.serif(15))
                             .foregroundStyle(entry.isDone ? MiraTheme.pencil : MiraTheme.ink)
                             .strikethrough(entry.isDone, color: MiraTheme.ink.opacity(0.55))
@@ -593,7 +602,7 @@ struct HabitsCard: View {
                     Button {
                         guard h.source == .manual, !h.rhythm.isAmount else { return }
                         logged += 1
-                        session.perform { $0.log(h, on: today) }
+                        session.performQuietly { $0.log(h, on: today) }
                     } label: {
                         HStack(spacing: 10) {
                             ring(st, auto: h.source != .manual).frame(width: columns == 1 ? 32 : 38, height: columns == 1 ? 32 : 38)
