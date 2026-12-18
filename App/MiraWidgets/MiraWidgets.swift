@@ -48,19 +48,29 @@ struct DayEntry: TimelineEntry {
                                       countdown: ("Lisbon", 12))
 }
 
+/// WidgetKit's completion handlers aren't marked Sendable, but WidgetKit allows calling them
+/// from any thread, so they can be handed to the main actor that reads the store.
+struct Handoff<T>: @unchecked Sendable {
+    let value: T
+    init(_ value: T) { self.value = value }
+}
+
 struct DayProvider: TimelineProvider {
     func placeholder(in context: Context) -> DayEntry { .placeholder }
 
     func getSnapshot(in context: Context, completion: @escaping (DayEntry) -> Void) {
-        Task { @MainActor in completion(context.isPreview ? .placeholder : Self.read()) }
+        let isPreview = context.isPreview
+        let done = Handoff(completion)
+        Task { @MainActor in done.value(isPreview ? .placeholder : Self.read()) }
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<DayEntry>) -> Void) {
+        let done = Handoff(completion)
         Task { @MainActor in
             let entry = Self.read()
             // Refresh at the next quarter hour and just after midnight.
             let next = Calendar.current.date(byAdding: .minute, value: 15, to: Date()) ?? Date()
-            completion(Timeline(entries: [entry], policy: .after(next)))
+            done.value(Timeline(entries: [entry], policy: .after(next)))
         }
     }
 
