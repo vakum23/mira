@@ -269,7 +269,7 @@ States to try for every feature, beyond the happy path:
 - [x] `cl.tagEd`  
   → match (Library sweep)
 - [x] `cl.tag`    
-  → built: a leading # is dropped from tags (small commit)
+  → built: a leading # is dropped from tags (207fae2)
 - [x] `cl.untag` — rejects empty/bad input with a shake; ignores if missing: D, c, el  
   → match (Library sweep)
 - [x] `cl.sty`  
@@ -356,17 +356,17 @@ States to try for every feature, beyond the happy path:
 - [x] `sr.handoff` — toast: “m); };   const sysSet = (fn, flash) => { fn(); if (flash) M.” — animates the changed item; navigates; ignores if missing: on.length, sec  
   → n/a: never triggered, automatic in iOS, or by design (⌘K opens Search)
 - [x] `set.theme` — toast: “… theme”    
-  → built: "<name> theme" with Undo, and " · shows in dark/light" when the other look is on (small commit)
+  → built: "<name> theme" with Undo, and " · shows in dark/light" when the other look is on (207fae2)
 - [x] `set.accent`  
   → match (System sweep)
 - [x] `set.paperTone`  
   → match (System sweep)
 - [x] `set.custReset` — toast: “Back to the theme’s colours [undo]” — asks to confirm; ignores if missing: el    
-  → built: asks first, "Back to the theme’s colours" with Undo (small commit)
+  → built: asks first, "Back to the theme’s colours" with Undo (207fae2)
 - [x] `tr.restore` — toast: “Restored … [undo]”  
   → fixed: "Restored <title>" (182b8f2)
 - [x] `tr.all`    
-  → built: Trash shows 5, then "+N more" (small commit)
+  → built: Trash shows 5, then "+N more" (207fae2)
 - [x] `tr.empty` — toast: “Emptied … from Trash [undo]” — asks to confirm  
   → fixed: asks first ("Empty the trash?", "N items will be gone for good."), then "Emptied N from Trash" with Undo (182b8f2)
 - [ ] `set.appear`  
@@ -394,7 +394,7 @@ States to try for every feature, beyond the happy path:
 - [x] `set.hand`  
   → match (System sweep)
 - [x] `set.max`    
-  → built: 1 to 12, the buttons go quiet at either end (small commit)
+  → built: 1 to 12, the buttons go quiet at either end (207fae2)
 - [ ] `set.kind`  
   → not yet: Phone / Watch / Off per nudge kind
 - [ ] `set.travel`  
@@ -406,7 +406,7 @@ States to try for every feature, beyond the happy path:
 - [x] `set.signout` — toast: “Signed out [undo]”; “Signed back in”  
   → fixed: "Signed out" (182b8f2)
 - [x] `set.export` — toast: “Exported · mira-export-2026-12-17.zip”    
-  → built: "Exported · <file name>" (small commit)
+  → built: "Exported · <file name>" (207fae2)
 - [ ] `set.pdf` — toast: “PDF of Dec 1–17 ready to share”  
   → not yet: PDF export
 - [x] `set.backup`  
@@ -537,7 +537,7 @@ States to try for every feature, beyond the happy path:
 - [x] `pk.time`  
   → by design: Apple's time wheel (Dec 18) (182b8f2)
 - [x] `pk.topen` — ignores if missing: st    
-  → built: "Pick a time…" (small commit)
+  → built: "Pick a time…" (207fae2)
 - [x] `pk.rep` — ignores if missing: st  
   → match (label "Daily") (182b8f2)
 
@@ -573,7 +573,7 @@ States to try for every feature, beyond the happy path:
 ## sheets/edit-capture.js (19 actions)
 
 - [x] `edit.kind`    
-  → built: picking Event with no day or time sets today at 9 AM (small commit)
+  → built: picking Event with no day or time sets today at 9 AM (207fae2)
 - [x] `edit.pick`  
   → match (System sweep)
 - [x] `edit.person`  
@@ -589,9 +589,9 @@ States to try for every feature, beyond the happy path:
 - [x] `edit.save` — toast: “Saved [undo]”; “f.seriesChoice === 'one' ? 'Saved for this day' : 'Saved for [undo]”; “where && where !== 'Today' && where !== 'project' && L.list  [undo]” — closes the sheet; ignores if missing: L, f  
   → fixed in part: "Add a title" with a shake (182b8f2)
 - [x] `edit.series`    
-  → built: "Change “<title>”" with the day under it (small commit)
+  → built: "Change “<title>”" with the day under it (207fae2)
 - [x] `edit.dup` — toast: “Duplicated [undo]” — closes the sheet; ignores if missing: L    
-  → built: Duplicate in the editor makes an open "(copy)" beside it, "Duplicated" with Undo, closes (small commit)
+  → built: Duplicate in the editor makes an open "(copy)" beside it, "Duplicated" with Undo, closes (207fae2)
 - [x] `edit.delete` — asks to confirm; ignores if missing: f  
   → match (System sweep)
 - [x] `edit.delete.do` — toast: “Removed from this day [undo]”; “Deleted … · in Trash [undo]” — ignores if missing: L  
