@@ -63,3 +63,6 @@ Glance pane (the day beside the page while writing, landscape) is in the hand-of
 - [ ] 2.8 Lasso selection menu.
 - [x] 2.9 Text tool row on iPad. (dd58b08)
 - [x] 5 Onboarding: Sign in with Apple, progress dashes, moving glow, calendar week and Health rings that fill in, which hand, import tiles, handwritten prompt with sample, "I found N things" with a first planner. Phone voice and photo buttons come with voice capture.
+- [x] 3.1–3.2 Today: landscape two columns (schedule | intent, tasks, habits, trackers, from your page) and portrait stack; Stationery schedule with margin notes, living trackers, 15 mood faces, sky chip. (8f95ac2)
+- [x] 4.1 Calendar header: italic Day · Week · Month · Year, view switch per scale (Agenda | Blocks | Journal, Spread | Blocks | List, Spread | Grid | Due, Glance | Lists | Ahead), gear (Calendars sheet), neighbours either side of the kicker and title.
+- [x] 4.2 Calendar Day: agenda with work band, any time, now pill and "min left"; Open Today, Plan tomorrow, Habits with week squares, Written; past days planned and done, days ahead due and free time. Week blocks grid with all day, no time, work band, now line, floating Anytime · Inbox tray; Month grid with bars, deadlines, "+N more", task counts, habit strips, focus, this month; Year glance with legend.

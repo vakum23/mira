@@ -14,21 +14,47 @@ public struct CalendarView: View {
     @State private var period: Period = .day
     @State private var anchor: LocalDay?
     @State private var dayStyle: DayStyle = .agenda
-    @State private var weekStyle: WeekStyle = .spread
+    @State private var weekStyle: WeekStyle = .blocks
     @State private var monthStyle: MonthStyle = .grid
     @State private var yearStyle: YearStyle = .glance
     @State private var jumping = false
+    @State private var calendars = false
     @State private var editing: EditorTarget?
     @State private var showing: CalendarEvent?
+    @State private var width: CGFloat = 1000
     @AppStorage("mira.calendarConnectDismissed") private var connectDismissed = false
 
     enum Period: Hashable { case day, week, month, year }
-    enum DayStyle: String, CaseIterable, Hashable { case agenda = "Agenda", blocks = "Blocks" }
-    enum WeekStyle: String, CaseIterable, Hashable { case spread = "Spread", list = "List" }
-    enum MonthStyle: String, CaseIterable, Hashable { case grid = "Grid", due = "Due" }
-    enum YearStyle: String, CaseIterable, Hashable { case glance = "Glance", lists = "Lists" }
+    enum DayStyle: String, CaseIterable, Hashable { case agenda = "Agenda", blocks = "Blocks", journal = "Journal" }
+    enum WeekStyle: String, CaseIterable, Hashable { case spread = "Spread", blocks = "Blocks", list = "List" }
+    enum MonthStyle: String, CaseIterable, Hashable { case spread = "Spread", grid = "Grid", due = "Due" }
+    enum YearStyle: String, CaseIterable, Hashable { case glance = "Glance", lists = "Lists", ahead = "Ahead" }
 
-    public init() {}
+    public init() {
+        // Debug launch flags, for screenshots: -MiraCalPeriod week -MiraCalStyle Blocks
+        let d = UserDefaults.standard
+        switch d.string(forKey: "MiraCalPeriod") {
+        case "week": _period = State(initialValue: .week)
+        case "month": _period = State(initialValue: .month)
+        case "year": _period = State(initialValue: .year)
+        default: break
+        }
+        if let st = d.string(forKey: "MiraCalStyle") {
+            if let v = DayStyle(rawValue: st) { _dayStyle = State(initialValue: v) }
+            if let v = WeekStyle(rawValue: st) { _weekStyle = State(initialValue: v) }
+            if let v = MonthStyle(rawValue: st) { _monthStyle = State(initialValue: v) }
+            if let v = YearStyle(rawValue: st) { _yearStyle = State(initialValue: v) }
+        }
+    }
+
+    private var layout: CalLayout {
+        #if os(macOS)
+        return .mac
+        #else
+        if sizeClass == .compact { return .phone }
+        return width >= 880 ? .padL : .padP
+        #endif
+    }
 
     public var body: some View {
         let _ = session.revision
@@ -36,11 +62,11 @@ public struct CalendarView: View {
         let today = session.today
         let day = anchor ?? today
         let reader = CalendarReader(queries: session.queries, source: connections?.calendar)
+        let phone = layout == .phone
 
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 0) {
                 header(day: day, today: today)
-                styleChips
                 if let connections, !connections.calendar.hasAccess, !connectDismissed {
                     Card {
                         Text("See your calendar events here too.")
@@ -54,109 +80,122 @@ public struct CalendarView: View {
                                 .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
                         }
                     }
+                    .padding(.bottom, 16)
                 }
-                switch period {
-                case .day:
-                    DayPage(day: day, today: today, style: dayStyle, reader: reader,
-                            open: open, add: { add(on: day) })
-                case .week:
-                    WeekPage(start: day.startOfWeek(session.weekStart), today: today, style: weekStyle, reader: reader,
-                             open: open, openDay: { anchor = $0; period = .day })
-                case .month:
-                    MonthPage(month: day.firstOfMonth, selected: day, today: today, style: monthStyle, reader: reader,
-                              open: open, select: { anchor = $0 }, openDay: { anchor = $0; period = .day })
-                case .year:
-                    YearPage(year: day.year, today: today, style: yearStyle, reader: reader,
-                             openMonth: { anchor = $0; period = .month }, openDay: { anchor = $0; period = .day })
+                Group {
+                    switch period {
+                    case .day:
+                        DayPage(day: day, today: today, style: dayStyle, layout: layout, reader: reader,
+                                open: open, add: { add(on: day) }, openDay: { go($0, .day) })
+                    case .week:
+                        WeekPage(start: day.startOfWeek(session.weekStart), today: today, style: weekStyle, layout: layout, reader: reader,
+                                 open: open, openDay: { go($0, .day) })
+                    case .month:
+                        MonthPage(month: day.firstOfMonth, selected: day, today: today, style: monthStyle, layout: layout, reader: reader,
+                                  open: open, select: { anchor = $0 }, openDay: { go($0, .day) })
+                    case .year:
+                        YearPage(year: day.year, today: today, style: yearStyle, layout: layout, reader: reader,
+                                 openMonth: { go($0, .month) }, openDay: { go($0, .day) })
+                    }
                 }
+                .id("\(period)-\(day.iso)")
+                .transition(.opacity.combined(with: .offset(y: 6)))
             }
-            .padding(.horizontal, sizeClass == .compact ? 16 : 28)
-            .padding(.vertical, 20)
+            .padding(.horizontal, phone ? 16 : 28)
+            .padding(.top, phone ? 12 : 22)
+            .padding(.bottom, 28)
         }
+        .overlay(alignment: .bottom) {
+            if period == .week && weekStyle != .spread {
+                WeekTray(open: open).padding(.horizontal, layout == .phone ? 12 : 36).padding(.bottom, 12)
+            }
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .background(MiraTheme.paper)
+        .sensoryFeedback(.selection, trigger: period)
+        .sensoryFeedback(.selection, trigger: day)
         .sheet(isPresented: $jumping) {
             JumpSheet(day: day, today: today, weekStart: session.weekStart) { anchor = $0 }
         }
+        .sheet(isPresented: $calendars) { CalendarsSheet() }
         .sheet(item: $editing) { EditorSheet(target: $0) }
         .sheet(item: $showing) { EventSheet(event: $0, today: today) }
     }
 
+    private func go(_ d: LocalDay, _ p: Period) {
+        withAnimation(MiraTheme.Motion.spring) { anchor = d; period = p }
+    }
+
     // MARK: Header
 
-    private func header(day: LocalDay, today: LocalDay) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Button { jumping = true } label: {
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text(title(day: day, today: today))
-                            .font(MiraTheme.Fonts.display)
-                            .foregroundStyle(MiraTheme.ink)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.7)
-                        Image(systemName: "chevron.down")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(MiraTheme.sub)
-                    }
-                }
-                .buttonStyle(.plain)
-                .accessibilityHint("Jump to a date")
-                Spacer()
-                if day != today {
-                    ChipButton("Today") { anchor = nil }
-                }
-                arrow("chevron.left", label: "Previous") { step(-1, from: day) }
-                arrow("chevron.right", label: "Next") { step(1, from: day) }
-            }
-            SectionTabs([(.day, "Day"), (.week, "Week"), (.month, "Month"), (.year, "Year")], selection: $period)
-        }
-        .miraEntrance()
-    }
-
-    private func arrow(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(MiraTheme.ink)
-                .frame(width: 36, height: 36)
-                .background(MiraTheme.chip, in: Circle())
-        }
-        .buttonStyle(PressScale())
-        .accessibilityLabel(label)
-    }
-
     @ViewBuilder
-    private var styleChips: some View {
-        HStack(spacing: 6) {
-            switch period {
-            case .day: chips(DayStyle.allCases, $dayStyle)
-            case .week: chips(WeekStyle.allCases, $weekStyle)
-            case .month: chips(MonthStyle.allCases, $monthStyle)
-            case .year: chips(YearStyle.allCases, $yearStyle)
-            }
-        }
-    }
-
-    private func chips<S: RawRepresentable & Hashable>(_ all: [S], _ selection: Binding<S>) -> some View where S.RawValue == String {
-        ForEach(all, id: \.self) { s in
-            ChipButton(s.rawValue, isOn: selection.wrappedValue == s) {
-                withAnimation(MiraTheme.Motion.spring) { selection.wrappedValue = s }
-            }
-        }
-    }
-
-    private func title(day: LocalDay, today: LocalDay) -> String {
+    private func header(day: LocalDay, today: LocalDay) -> some View {
+        let scales: [(Period, String)] = [(.day, "Day"), (.week, "Week"), (.month, "Month"), (.year, "Year")]
+        let phone = layout == .phone
+        let n = neighbours(day: day, today: today)
+        let common = { (views: AnyView) in views }
+        let _ = common
         switch period {
         case .day:
-            return Labels.day(day, today: today)
+            let journal = session.queries.page(on: day) != nil
+            CalHeader(scale: scaleBinding, scales: scales, view: $dayStyle,
+                      views: DayStyle.allCases.filter { $0 != .journal || journal }.map { ($0, $0.rawValue) },
+                      kicker: n.kicker, isNow: n.isNow, title: n.title, prev: n.prev, next: n.next, phone: phone,
+                      goPrev: { step(-1, from: day) }, goNext: { step(1, from: day) }, goToday: { withAnimation(MiraTheme.Motion.spring) { anchor = nil } },
+                      jump: { jumping = true }, settings: { calendars = true })
         case .week:
-            let start = day.startOfWeek(session.weekStart)
-            let end = start.adding(days: 6)
-            if start.month == end.month { return "\(Labels.shortMonthName(start.month)) \(start.day) to \(end.day)" }
-            return "\(Labels.shortMonthName(start.month)) \(start.day) to \(Labels.shortMonthName(end.month)) \(end.day)"
+            CalHeader(scale: scaleBinding, scales: scales, view: $weekStyle, views: WeekStyle.allCases.map { ($0, $0.rawValue) },
+                      kicker: n.kicker, isNow: n.isNow, title: n.title, prev: n.prev, next: n.next, phone: phone,
+                      goPrev: { step(-1, from: day) }, goNext: { step(1, from: day) }, goToday: { withAnimation(MiraTheme.Motion.spring) { anchor = nil } },
+                      jump: { jumping = true }, settings: { calendars = true })
         case .month:
-            return day.year == today.year ? Labels.monthName(day.month) : "\(Labels.monthName(day.month)) \(day.year)"
+            CalHeader(scale: scaleBinding, scales: scales, view: $monthStyle, views: MonthStyle.allCases.map { ($0, $0.rawValue) },
+                      kicker: n.kicker, isNow: n.isNow, title: n.title, prev: n.prev, next: n.next, phone: phone,
+                      goPrev: { step(-1, from: day) }, goNext: { step(1, from: day) }, goToday: { withAnimation(MiraTheme.Motion.spring) { anchor = nil } },
+                      jump: { jumping = true }, settings: { calendars = true })
         case .year:
-            return String(day.year)
+            CalHeader(scale: scaleBinding, scales: scales, view: $yearStyle, views: YearStyle.allCases.map { ($0, $0.rawValue) },
+                      kicker: n.kicker, isNow: n.isNow, title: n.title, prev: n.prev, next: n.next, phone: phone,
+                      goPrev: { step(-1, from: day) }, goNext: { step(1, from: day) }, goToday: { withAnimation(MiraTheme.Motion.spring) { anchor = nil } },
+                      jump: { jumping = true }, settings: { calendars = true })
+        }
+    }
+
+    private var scaleBinding: Binding<Period> {
+        Binding(get: { period }, set: { p in withAnimation(MiraTheme.Motion.spring) { period = p } })
+    }
+
+    private func weekLabel(_ start: LocalDay) -> String {
+        let end = start.adding(days: 6)
+        if start.month == end.month { return "\(Labels.shortMonthName(start.month)) \(start.day)–\(end.day)" }
+        return "\(Labels.shortMonthName(start.month)) \(start.day) – \(Labels.shortMonthName(end.month)) \(end.day)"
+    }
+
+    private func neighbours(day: LocalDay, today: LocalDay) -> (kicker: String, isNow: Bool, title: String, prev: String, next: String) {
+        let phone = layout == .phone
+        switch period {
+        case .day:
+            let isNow = day == today
+            return (isNow ? "today" : relativeWords(day, today: today), isNow, phone ? day.shortLabel : day.longLabel,
+                    day.adding(days: -1).shortLabel, day.adding(days: 1).shortLabel)
+        case .week:
+            let s = day.startOfWeek(session.weekStart)
+            let isNow = (0..<7).contains(s.days(until: today))
+            let kicker = isNow ? "this week" : today < s ? relativeWords(s, today: today).replacingOccurrences(of: "in ", with: "starts in ") : "past week"
+            let end = s.adding(days: 6)
+            return (kicker, isNow, weekLabel(s) + (end.year != today.year ? ", \(end.year)" : ""),
+                    weekLabel(s.adding(days: -7)), weekLabel(s.adding(days: 7)))
+        case .month:
+            let m = day.firstOfMonth
+            let isNow = m.month == today.month && m.year == today.year
+            let name = { (d: LocalDay) in (phone ? Labels.shortMonthName(d.month) : Labels.monthName(d.month)) + (d.year != m.year && !phone ? " \(d.year)" : "") }
+            return (isNow ? "this month · \(m.year)" : String(m.year), isNow,
+                    Labels.monthName(m.month) + (m.year != today.year ? " \(m.year)" : ""),
+                    name(m.addingClamped(months: -1)), name(m.addingClamped(months: 1)))
+        case .year:
+            let isNow = day.year == today.year
+            let kicker = isNow ? "this year" : day.year == today.year + 1 ? "starts in \(today.days(until: LocalDay(year: day.year, month: 1, day: 1)!)) days" : ""
+            return (kicker, isNow, String(day.year), String(day.year - 1), String(day.year + 1))
         }
     }
 
