@@ -46,7 +46,8 @@ public enum PreviewWorld {
         let zoya = Person(name: "Zoya", about: "friend · maybe co-hosting the club", birthday: MonthDay(month: 4, day: 3))
         let maria = Person(name: "Maria", about: "friend from work", birthday: MonthDay(month: 8, day: 21))
         let mom = Person(name: "Mom", about: "family", birthday: MonthDay(month: 1, day: 9))
-        [zoya, maria, mom].forEach(context.insert)
+        let kemi = Person(name: "Kemi", about: "friend · dinner saturday", birthday: MonthDay(month: 2, day: 14))
+        [zoya, maria, mom, kemi].forEach(context.insert)
 
         // Projects and milestones
         func project(_ title: String, why: String, area: Area?, status: ProjectStatus, focus: Bool,
@@ -178,17 +179,27 @@ public enum PreviewWorld {
 
         // Notes
         func note(_ title: String, topic: String, _ text: String, project p: Project? = nil,
-                  pinned: Bool = false, people: [Person] = []) {
+                  pinned: Bool = false, people: [Person] = [], at stamp: String? = nil) {
             let e = entry(title, kind: .note, day: nil, project: p, body: text, people: people)
             e.topic = topic
             e.isPinned = pinned
+            if let stamp { e.createdAt = Self.date(stamp); e.updatedAt = e.createdAt }
         }
-        note("Club book swap night", topic: "Ideas", "Everyone brings one book they loved and leaves with another.", project: club, pinned: true)
-        note("Ch 7 beats", topic: "Plans", "Arrival at the observatory. The protector lies. End on the second star.", project: stars)
-        note("What a good week feels like", topic: "Reflections", "Walks every day, one long writing night, phone off by 10.")
-        note("Packing for Puerto Rico", topic: "Lists", "sunscreen, linen shirt, snorkel, book", project: trip)
-        note("Zoya as co-host", topic: "Things to remember", "She has run supper clubs before. Ask about Thursdays.",
-             project: club, pinned: true, people: [zoya])
+        note("Social club one-pager", topic: "Plans", "what: interest-based meetups,\nnot partying. a third place.\nwho: 25 to 35, new-ish in the bay\nhow: 2 nights a month",
+             project: club, pinned: true, people: [zoya], at: "2026-11-20 19:00")
+        note("Club book swap night", topic: "Ideas", "club book swap night\neveryone brings one book they loved\nand leaves with another",
+             project: club, pinned: true, at: "2026-12-15 22:04")
+        note("Zoya as co-host", topic: "Things to remember", "zoya has run supper clubs before\nask her about thursdays",
+             project: club, pinned: true, people: [zoya], at: "2026-12-16 21:31")
+        note("Club name ideas", topic: "Ideas", "third place\nthe common room\nthursday people", project: club, at: "2026-12-03 19:02")
+        note("Mira pricing thoughts", topic: "Ideas", "Free on the device. Pay only for cloud AI, if ever.", at: "2026-12-10 21:15")
+        note("Ch 7 beats", topic: "Plans", "arrival at the observatory\nthe protector lies\nend on the second star", project: stars, at: "2026-12-08 21:15")
+        note("What a good week feels like", topic: "Reflections", "walks every day\none long writing night\nphone off by 10", at: "2026-12-13 17:20")
+        note("Slow Sundays", topic: "Reflections", "more walks, less phone", at: "2026-11-12 07:45")
+        note("Packing for Puerto Rico", topic: "Lists", "sunscreen, linen shirt, snorkel, book", project: trip, at: "2026-12-12 20:10")
+        note("Gift ideas for Mom", topic: "Lists", "a soft scarf\nphoto book of the year", people: [mom], at: "2026-12-14 18:40")
+        note("Nebula’s vet", topic: "Things to remember", "annual check in january", at: "2026-11-04 22:10")
+        note("Unsorted", topic: "Inbox", "string lights for the club?", at: "2026-12-13 17:22")
 
         // Habits with a December history
         func habit(_ title: String, _ rhythm: HabitRhythm, unit: String? = nil, source: HabitSource = .manual,
@@ -268,6 +279,11 @@ public enum PreviewWorld {
             ("A Glass of Rivers", "Noor Ade", "finished", 4),
             ("Ember Year", "T. Okafor", "want to", nil),
             ("Quiet Hours", "Lena Moss", "finished", 5),
+            ("Mango Season", "Ama Boateng", "finished", 4),
+            ("Hollow Bay", "R. Castellanos", "want to", nil),
+            ("The Long Kitchen", "June Abara", "finished", 5),
+            ("Small Fires", "Theo Marsh", "want to", nil),
+            ("The Ninth Lantern", "Ines Calloway", "want to", nil),
         ])
         collection("Shows", .poster, order: 1, [
             ("Harbor Lights", "season 1", "in progress", nil),
@@ -275,14 +291,25 @@ public enum PreviewWorld {
         ])
         collection("Films", .poster, order: 2, [
             ("Paper Moons", "2025", "finished", 4),
+            ("Saturn Summer", "2024", "finished", 5),
             ("Low Tide", "2026", "want to", nil),
         ])
-        collection("Games", .box, order: 3, [("Lanternfall", "Switch", "in progress", nil)])
-        collection("Recipes", .card, order: 4, [
+        collection("Games", .box, order: 3, [
+            ("Lanternfall", "Switch", "in progress", nil),
+            ("Tiny Orchard", "Switch", "finished", 4),
+            ("Driftlight", "PC", "want to", nil),
+        ])
+        collection("Records", .record, order: 4, [
+            ("Slow Bloom", "Ivory Lane", "in progress", nil),
+            ("Gold Hours", "The Marlowes", "finished", 5),
+            ("Neon Weather", "Paper Kites Club", "want to", nil),
+        ])
+        collection("Recipes", .card, order: 5, [
             ("Smoky jollof", "45 min", "finished", nil),
             ("Turmeric lentil bowl", "25 min", "want to", nil),
+            ("Plantain + egg breakfast", "15 min", "in progress", nil),
         ])
-        collection("Places", .stamp, order: 5, [
+        collection("Places", .stamp, order: 6, [
             ("The Loft on 9th", "venue · Oakland", "want to", nil),
             ("Garden Room", "venue · SF", "want to", nil),
             ("Mercer Hall", "venue · Berkeley", "want to", nil),

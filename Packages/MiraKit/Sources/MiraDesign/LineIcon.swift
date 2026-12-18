@@ -4,7 +4,7 @@ import SwiftUI
 /// `components.js` IC and `library.js` TG. Circles and rects are written as arcs here.
 public enum MiraIcon: String, CaseIterable, Sendable {
     case search, inbox, plus, pencil, chev, chevL, chevR, close, check, mic, camera, sun, moon, fog, gear, book, loop
-    case undo, redo, dots
+    case undo, redo, dots, pin, person
     // Notebook tools
     case fountain, ballpoint, brush, highlighter, eraser, lasso, text, marks, type
 
@@ -31,6 +31,8 @@ public enum MiraIcon: String, CaseIterable, Sendable {
         case .gear: return [Part(d: "M9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0"),
                             Part(d: "M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-2.7 1.1V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-2.7-1.1l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.6 1.6 0 0 0 3.6 15H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.1-2.7l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.6 1.6 0 0 0 9 4.6V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 2.7 1.1l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0 1.1 2.7H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1.3z")]
         case .book: return [Part(d: "M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"), Part(d: "M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5")]
+        case .pin: return [Part(d: "M9 4h6l-1 6 3 3H7l3-3z"), Part(d: "M12 13v8")]
+        case .person: return [Part(d: "M8 8a4 4 0 1 0 8 0a4 4 0 1 0-8 0"), Part(d: "M4 21c1-4 4.5-6 8-6s7 2 8 6")]
         case .loop: return [Part(d: "M19 12a7 7 0 1 1-2.1-5M19 4v4h-4")]
         case .undo: return [Part(d: "M9 14L4 9l5-5"), Part(d: "M4 9h10a6 6 0 0 1 0 12h-3")]
         case .redo: return [Part(d: "M15 14l5-5-5-5"), Part(d: "M20 9H10a6 6 0 0 0 0 12h3")]

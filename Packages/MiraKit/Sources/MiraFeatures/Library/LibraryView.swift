@@ -4,17 +4,21 @@ import MiraModel
 import MiraDomain
 import MiraDesign
 
-/// Library: the Notebook overview, Notes, Collections and People.
+/// Library (prototype `library.js`): the Notebook overview, Notes, Collections and People, with the
+/// tabs as the header and each tab's own buttons beside them.
 public struct LibraryView: View {
     @Environment(MiraSession.self) private var session
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var section: Section = .notebook
     @State private var detail: Detail?
+    @State private var notesByTopic = true
+    @State private var addingCollection = false
+    @State private var addingPerson = false
 
     enum Section: Hashable { case notebook, notes, collections, people }
 
     enum Detail: Equatable {
-        case page(LocalDay)
+        case page(UUID?)
         case note(Entry)
         case collection(LibraryCollection)
         case person(Person)
@@ -30,230 +34,551 @@ public struct LibraryView: View {
         }
     }
 
-    public init() {}
+    public init() {
+        // Debug launch flag, for screenshots: -MiraLibraryTab notes|collections|people
+        switch UserDefaults.standard.string(forKey: "MiraLibraryTab") {
+        case "notes": _section = State(initialValue: .notes)
+        case "collections": _section = State(initialValue: .collections)
+        case "people": _section = State(initialValue: .people)
+        default: break
+        }
+    }
 
     public var body: some View {
         let _ = session.revision
-        if case .page(let day)? = detail {
+        if case .page(let id)? = detail {
             VStack(spacing: 0) {
-                backBar("Notebook")
-                NotebookView(startDay: day)
+                backBar("Notebook").padding(.horizontal, 16).padding(.vertical, 8)
+                NotebookView(pageID: id)
             }
         } else {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
+                    header
                     switch detail {
                     case .note(let n)?:
                         backBar("Notes")
-                        NotePage(note: n)
+                        NotePage(note: n, openPage: { detail = .page($0) }, openProject: { _ in })
                     case .collection(let c)?:
                         backBar("Collections")
                         CollectionPage(collection: c)
                     case .person(let p)?:
                         backBar("People")
-                        PersonPage(person: p)
+                        PersonPage(person: p, openNote: { detail = .note($0) })
                     default:
-                        PageHeader("Library", sections: [(.notebook, "Notebook"), (.notes, "Notes"),
-                                                         (.collections, "Collections"), (.people, "People")],
-                                   selection: $section)
                         switch section {
                         case .notebook: NotebookOverview(open: { detail = .page($0) })
-                        case .notes: NotesList(open: { detail = .note($0) })
+                        case .notes: NotesList(byTopic: notesByTopic, open: { detail = .note($0) })
                         case .collections: CollectionsList(open: { detail = .collection($0) })
                         case .people: PeopleList(open: { detail = .person($0) })
                         }
                     }
                 }
-                .frame(maxWidth: 860, alignment: .leading)
+                .frame(maxWidth: 1180, alignment: .leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, sizeClass == .compact ? 16 : 28)
                 .padding(.vertical, 20)
+                .padding(.bottom, 60)
             }
             .background(MiraTheme.paper)
+            .sheet(isPresented: $addingCollection) { CollectionEditSheet(collection: nil) }
+            .sheet(isPresented: $addingPerson) { PersonEditSheet(person: nil) }
+            .task {
+                if let t = UserDefaults.standard.string(forKey: "MiraLibraryOpen"), detail == nil {
+                    if let c = session.queries.collections().first(where: { $0.title == t }) { detail = .collection(c) }
+                    else if let n = session.queries.notes().first(where: { $0.title == t }) { detail = .note(n) }
+                    else if let p = session.queries.people(today: session.today).first(where: { $0.name == t }) { detail = .person(p) }
+                }
+            }
         }
+    }
+
+    private var header: some View {
+        PageHeader("Library", sections: [(Section.notebook, "Notebook"), (.notes, "Notes"), (.collections, "Collections"), (.people, "People")],
+                   selection: Binding(get: { section }, set: { section = $0; detail = nil })) {
+            if detail == nil { actions }
+        }
+    }
+
+    @ViewBuilder
+    private var actions: some View {
+        let compact = sizeClass == .compact
+        switch section {
+        case .notebook:
+            HStack(spacing: 10) {
+                Button { newPage() } label: { HStack(spacing: 6) { LineIcon(.plus, size: 13); Text("New page") } }
+                    .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
+                if !compact {
+                    Button { detail = .page(nil) } label: { HStack(spacing: 6) { LineIcon(.pencil, size: 13); Text("Open notebook") } }
+                        .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
+                }
+            }
+        case .notes:
+            HStack(spacing: 10) {
+                MiraSegment([.init(true, "By topic"), .init(false, "By date")], selection: $notesByTopic, small: true).fixedSize()
+                Button {
+                    if let made = try? session.commands.addNote(title: "Untitled") { session.show(made.1); detail = .note(made.0) }
+                } label: { HStack(spacing: 6) { LineIcon(.plus, size: 13); Text("New note") } }
+                    .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
+            }
+        case .collections:
+            Button { addingCollection = true } label: { HStack(spacing: 6) { LineIcon(.plus, size: 13); Text("New collection") } }
+                .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
+        case .people:
+            Button { addingPerson = true } label: { HStack(spacing: 6) { LineIcon(.plus, size: 13); Text("Add person") } }
+                .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
+        }
+    }
+
+    private func newPage() {
+        let made = session.commands.newPage(on: session.today)
+        session.show(made.1)
+        detail = .page(made.0.id)
     }
 
     private func backBar(_ label: String) -> some View {
         HStack {
             Button { detail = nil } label: {
                 HStack(spacing: 4) {
-                    Image(systemName: "chevron.left").font(.system(size: 13, weight: .semibold))
-                    Text(label).font(MiraTheme.Fonts.callout)
+                    LineIcon(.chevL, size: 12)
+                    Text(label).font(MiraTheme.Fonts.inter(13.5))
                 }
-                .foregroundStyle(MiraTheme.sub)
+                .foregroundStyle(MiraTheme.accentInk)
             }
             .buttonStyle(.plain)
             .keyboardShortcut(.cancelAction)
             Spacer()
         }
-        .padding(.horizontal, detail.map { if case .page = $0 { return 16 } else { return 0 } } ?? 0)
-        .padding(.vertical, detail.map { if case .page = $0 { return 8 } else { return 0 } } ?? 0)
     }
 }
 
 // MARK: - Notebook overview
 
-/// Pages grouped by month, newest first.
+/// "14 pages · 1 not parsed", search your handwriting, then every page as a small thumbnail by month.
 struct NotebookOverview: View {
-    let open: (LocalDay) -> Void
+    let open: (UUID) -> Void
     @Environment(MiraSession.self) private var session
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @State private var query = ""
+    @State private var width: CGFloat = 1000
+    @State private var parsing: UUID?
 
     var body: some View {
-        let pages = session.queries.pages().compactMap(\.day).sorted(by: >)
-        let today = session.today
-        Button { open(today) } label: {
-            Card(warm: true) {
-                HStack {
-                    Text("Today's page").font(MiraTheme.Fonts.title).foregroundStyle(MiraTheme.ink)
-                    Spacer()
-                    Image(systemName: "chevron.right").foregroundStyle(MiraTheme.sub)
+        let all = session.queries.pages()
+        let pages = session.queries.pages(matching: query)
+        let unparsed = session.queries.unparsedPageCount()
+        let cols = sizeClass == .compact ? 2 : max(3, min(5, Int(width / 190)))
+        VStack(alignment: .leading, spacing: 18) {
+            HStack(spacing: 4) {
+                Text("\(all.count) \(all.count == 1 ? "page" : "pages")").foregroundStyle(MiraTheme.sub)
+                if unparsed > 0 { Text("· \(unparsed) not parsed").foregroundStyle(MiraTheme.accentInk).fontWeight(.semibold) }
+            }
+            .font(MiraTheme.Fonts.inter(13.5))
+            .padding(.top, -8)
+            HStack(spacing: 10) {
+                LineIcon(.search, size: 16).foregroundStyle(MiraTheme.sub)
+                TextField("Search your handwriting", text: $query)
+                    .font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink).textFieldStyle(.plain)
+                if !query.isEmpty {
+                    Button { query = "" } label: { LineIcon(.close, size: 12).foregroundStyle(MiraTheme.faint) }.buttonStyle(.plain).accessibilityLabel("Clear")
+                }
+            }
+            .padding(.horizontal, 16).frame(height: 44)
+            .frame(maxWidth: 500)
+            .background(MiraTheme.card, in: RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(MiraTheme.line))
+            if pages.isEmpty {
+                Text(query.isEmpty ? "Pages you write show here, by month." : "No page has those words.")
+                    .font(MiraTheme.Fonts.hand(20)).foregroundStyle(MiraTheme.pencil)
+            }
+            let months = Dictionary(grouping: pages) { LocalDay(iso: $0.dayISO)?.monthsSinceEpoch ?? 0 }.sorted { $0.key > $1.key }
+            ForEach(months, id: \.key) { _, group in
+                if let d = LocalDay(iso: group[0].dayISO) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(Labels.monthName(d.month)).font(MiraTheme.Fonts.serifItalic(30)).foregroundStyle(MiraTheme.ink)
+                        Text("\(String(d.year)) · \(group.count) \(group.count == 1 ? "page" : "pages")").font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub)
+                    }
+                    .padding(.top, 6)
+                }
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 18, alignment: .top), count: cols), alignment: .leading, spacing: 22) {
+                    ForEach(group) { p in tile(p) }
                 }
             }
         }
-        .buttonStyle(PressScale())
-        if pages.filter({ $0 != today }).isEmpty {
-            Text("Pages you write show here, by month.").font(MiraTheme.Fonts.hand).foregroundStyle(MiraTheme.pencil)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+    }
+
+    private func tile(_ p: Page) -> some View {
+        let day = LocalDay(iso: p.dayISO)
+        let lines = p.textLines.count + (p.lines ?? []).filter { $0.bounds != nil }.count
+        return VStack(alignment: .leading, spacing: 3) {
+            Button { open(p.id) } label: {
+                PageThumbnail(page: p, highlight: query)
+                    .aspectRatio(0.76, contentMode: .fit)
+            }
+            .buttonStyle(PressScale())
+            .accessibilityLabel("Page from \(day.map { $0.longLabel } ?? "")")
+            if let day {
+                Text("\(day.weekdayName.prefix(3)), \(Labels.shortMonthName(day.month)) \(day.day)").font(MiraTheme.Fonts.serif(15.5)).foregroundStyle(MiraTheme.ink).padding(.top, 8)
+            }
+            Text("\(p.createdAt.formatted(date: .omitted, time: .shortened)) · \(lines) \(lines == 1 ? "line" : "lines")")
+                .font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint)
+            if p.hasUnparsedChanges {
+                HStack(spacing: 6) {
+                    Circle().fill(MiraTheme.accent).frame(width: 6, height: 6)
+                    Text("not parsed ·").font(MiraTheme.Fonts.hand(15)).foregroundStyle(MiraTheme.accentInk)
+                    Button(parsing == p.id ? "Parsing…" : "Parse") {
+                        guard parsing == nil, let d = day else { return }
+                        parsing = p.id
+                        Task {
+                            let (_, undo) = await PageParser.parse(p, day: d, session: session)
+                            session.show(undo)
+                            parsing = nil
+                        }
+                    }
+                    .font(MiraTheme.Fonts.serif(15).weight(.semibold)).underline().foregroundStyle(MiraTheme.ink).buttonStyle(.plain)
+                }
+                .padding(.top, 2)
+            }
         }
-        let months = Dictionary(grouping: pages) { $0.monthsSinceEpoch }.sorted { $0.key > $1.key }
-        ForEach(months, id: \.key) { _, days in
-            Card {
-                CardHeader("\(Labels.monthName(days[0].month)) \(days[0].year)", detail: "\(days.count)")
-                FlowLayout(spacing: 8, rowSpacing: 8) {
-                    ForEach(days, id: \.self) { d in
-                        ChipButton(Labels.day(d, today: today)) { open(d) }
+    }
+}
+
+/// A notebook page drawn small: its paper, the heading in amber, each line in her hand.
+struct PageThumbnail: View {
+    let page: Page
+    var highlight = ""
+
+    var body: some View {
+        let lines = page.textLines.map(\.text) + (page.lines ?? []).filter { $0.bounds != nil }.sorted { $0.order < $1.order }.map(\.text)
+        let q = highlight.trimmingCharacters(in: .whitespaces).lowercased()
+        GeometryReader { g in
+            let lh = max(12, g.size.height / 14.5)
+            ZStack(alignment: .topLeading) {
+                MiraTheme.cardWarm
+                if page.paper == "lined" {
+                    Canvas { ctx, size in
+                        var y = lh * 1.25
+                        while y < size.height { ctx.fill(Path(CGRect(x: 0, y: y, width: size.width, height: 0.8)), with: .color(Color(miraHex: "#E6DCCB"))); y += lh }
+                    }
+                } else {
+                    PaperPattern(paper: page.paper, lineHeight: lh * 1.2)
+                }
+                VStack(alignment: .leading, spacing: 0) {
+                    if let h = page.heading {
+                        Text(h).font(MiraTheme.Fonts.hand(lh * 0.82)).foregroundStyle(MiraTheme.accentInk).lineLimit(1).frame(height: lh, alignment: .bottom)
+                    }
+                    ForEach(Array(lines.prefix(12).enumerated()), id: \.offset) { _, t in
+                        Text(t).font(MiraTheme.Fonts.hand(lh * 0.74)).foregroundStyle(Color.miraNavy).lineLimit(1)
+                            .frame(height: lh, alignment: .bottom)
+                            .background(alignment: .bottomLeading) {
+                                if !q.isEmpty && t.lowercased().contains(q) { Rectangle().fill(MiraTheme.accent2.opacity(0.4)).frame(height: lh * 0.45) }
+                            }
                     }
                 }
+                .padding(.horizontal, g.size.width * 0.08)
+                .padding(.top, lh * 0.25)
             }
         }
+        .clipShape(RoundedRectangle(cornerRadius: 4))
+        .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(MiraTheme.line))
+        .shadow(color: Color(red: 0.35, green: 0.24, blue: 0.08).opacity(0.12), radius: 6, y: 4)
     }
 }
 
 // MARK: - Notes
 
+/// Notes as small ruled cards in her hand: pinned first, then by topic (a card per topic) or by date.
 struct NotesList: View {
+    let byTopic: Bool
     let open: (Entry) -> Void
     @Environment(MiraSession.self) private var session
-    @State private var byTopic = true
+    @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var renaming: String?
     @State private var newName = ""
+    @State private var width: CGFloat = 1000
+    @State private var addingTopic = false
+    @State private var topicName = ""
 
     var body: some View {
         let notes = session.queries.notes()
-        HStack(spacing: 6) {
-            ChipButton("By topic", isOn: byTopic) { byTopic = true }
-            ChipButton("By date", isOn: !byTopic) { byTopic = false }
-            Spacer()
-            Button("New note") {
-                if let made = try? session.commands.addNote(title: "Untitled") {
-                    session.show(made.1)
-                    open(made.0)
+        let pinned = notes.filter(\.isPinned)
+        let cols = sizeClass == .compact ? 1 : width < 1000 ? 2 : 3
+        VStack(alignment: .leading, spacing: 18) {
+            Text("\(notes.count) \(notes.count == 1 ? "note" : "notes")").font(MiraTheme.Fonts.inter(13.5)).foregroundStyle(MiraTheme.sub).padding(.top, -8)
+            if notes.isEmpty {
+                Text("No notes yet.").font(MiraTheme.Fonts.hand(20)).foregroundStyle(MiraTheme.pencil)
+            }
+            if !pinned.isEmpty {
+                kicker("Pinned")
+                grid(cols) { ForEach(pinned) { RuledNoteCard(note: $0, open: open) } }
+            }
+            if byTopic {
+                let groups = Dictionary(grouping: notes.filter { !$0.isPinned || true }) { $0.topic ?? "" }
+                let keys = groups.keys.sorted { a, b in a.isEmpty ? false : b.isEmpty ? true : a.localizedStandardCompare(b) == .orderedAscending }
+                Masonry(columns: cols, spacing: 18) {
+                    ForEach(keys, id: \.self) { key in topicCard(key, groups[key] ?? []) }
+                    addTopicCard
+                }
+            } else {
+                let rest = notes.filter { !$0.isPinned }
+                ForEach(dateGroups(rest), id: \.0) { label, group in
+                    kicker(label)
+                    grid(cols) { ForEach(group) { RuledNoteCard(note: $0, open: open) } }
                 }
             }
-            .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
         }
-        if notes.isEmpty {
-            Text("No notes yet.").font(MiraTheme.Fonts.hand).foregroundStyle(MiraTheme.pencil)
-        } else if byTopic {
-            let groups = Dictionary(grouping: notes) { $0.topic ?? "" }
-            let keys = groups.keys.sorted { a, b in a.isEmpty ? false : b.isEmpty ? true : a.localizedStandardCompare(b) == .orderedAscending }
-            ForEach(keys, id: \.self) { key in
-                Card {
-                    if renaming == key {
-                        HStack(spacing: 8) {
-                            PlainField(placeholder: "Topic", text: $newName, failed: newName.trimmingCharacters(in: .whitespaces).isEmpty) { rename(key) }
-                            Button("Save") { rename(key) }.buttonStyle(MiraButtonStyle(kind: .dark, small: true))
-                        }
-                    } else {
-                        CardHeader(key.isEmpty ? "No topic" : key, detail: "\(groups[key]!.count)") {
-                            if !key.isEmpty {
-                                Menu {
-                                    Button("Rename topic") { newName = key; renaming = key }
-                                } label: {
-                                    Image(systemName: "ellipsis")
-                                        .font(.system(size: 14, weight: .semibold))
-                                        .foregroundStyle(MiraTheme.sub)
-                                        .frame(width: 30, height: 30)
-                                }
-                                .accessibilityLabel("Topic actions")
-                            }
-                        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+    }
+
+    private func kicker(_ t: String) -> some View {
+        Text(t.uppercased()).font(MiraTheme.Fonts.inter(10.5).weight(.semibold)).tracking(1.6).foregroundStyle(MiraTheme.faint)
+    }
+
+    private func grid<C: View>(_ cols: Int, @ViewBuilder _ c: () -> C) -> some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 18, alignment: .top), count: cols), alignment: .leading, spacing: 18, content: c)
+    }
+
+    private func dateGroups(_ notes: [Entry]) -> [(String, [Entry])] {
+        let today = session.today
+        let weekStart = today.startOfWeek(session.weekStart)
+        var out: [(String, [Entry])] = []
+        func add(_ label: String, _ e: Entry) {
+            if let i = out.firstIndex(where: { $0.0 == label }) { out[i].1.append(e) } else { out.append((label, [e])) }
+        }
+        for n in notes.sorted(by: { $0.createdAt > $1.createdAt }) {
+            let d = LocalDay(n.createdAt)
+            if d >= weekStart { add("This week", n) }
+            else if d.month == today.month && d.year == today.year { add("Earlier in \(Labels.monthName(d.month))", n) }
+            else { add(d.year == today.year ? Labels.monthName(d.month) : "\(Labels.monthName(d.month)) \(d.year)", n) }
+        }
+        return out
+    }
+
+    private func topicCard(_ key: String, _ items: [Entry]) -> some View {
+        Card {
+            if renaming == key {
+                HStack(spacing: 8) {
+                    PlainField(placeholder: "Topic", text: $newName, failed: newName.trimmingCharacters(in: .whitespaces).isEmpty) { rename(key) }
+                    Button("Save") { rename(key) }.buttonStyle(MiraButtonStyle(kind: .dark, small: true))
+                }
+            } else {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(key.isEmpty ? "No topic" : key).font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink)
+                    Text("\(items.count)").font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.faint)
+                    Spacer()
+                    if !key.isEmpty {
+                        Button { newName = key; renaming = key } label: { LineIcon(.pencil, size: 12).foregroundStyle(MiraTheme.faint) }
+                            .buttonStyle(.plain).accessibilityLabel("Rename \(key)")
                     }
-                    ForEach(groups[key]!) { noteRow($0) }
                 }
+                .padding(.bottom, 4)
+                .overlay(alignment: .bottom) { Rectangle().fill(MiraTheme.line).frame(height: 1).offset(y: 6) }
             }
-        } else {
-            Card { ForEach(notes) { noteRow($0) } }
+            ForEach(Array(items.enumerated()), id: \.element.id) { i, n in
+                Button { open(n) } label: { NoteRow(note: n) }
+                    .buttonStyle(.plain)
+                    .overlay(alignment: .bottom) { if i < items.count - 1 { Rectangle().fill(MiraTheme.line).frame(height: 1) } }
+                    .contextMenu {
+                        Button(n.isPinned ? "Unpin" : "Pin") { session.perform { $0.setPinned(n, !n.isPinned) } }
+                        Button("Delete", role: .destructive) { session.perform { $0.delete(n) } }
+                    }
+            }
         }
+    }
+
+    @ViewBuilder
+    private var addTopicCard: some View {
+        if addingTopic {
+            HStack(spacing: 8) {
+                PlainField(placeholder: "A topic, like Ideas", text: $topicName) { addTopic() }
+                Button("Add") { addTopic() }.buttonStyle(MiraButtonStyle(kind: .dark, small: true))
+            }
+            .padding(14)
+            .background(RoundedRectangle(cornerRadius: MiraTheme.Metrics.cardRadius).strokeBorder(MiraTheme.line, style: StrokeStyle(lineWidth: 1, dash: [4, 4])))
+        } else {
+            Button { addingTopic = true } label: {
+                HStack(spacing: 6) { LineIcon(.plus, size: 13); Text("Add a topic").font(MiraTheme.Fonts.serifItalic(17)) }
+                    .foregroundStyle(MiraTheme.accentInk)
+                    .frame(maxWidth: .infinity, minHeight: 56)
+                    .background(RoundedRectangle(cornerRadius: MiraTheme.Metrics.cardRadius).strokeBorder(MiraTheme.line, style: StrokeStyle(lineWidth: 1, dash: [4, 4])))
+            }
+            .buttonStyle(PressScale())
+        }
+    }
+
+    private func addTopic() {
+        let t = topicName.trimmingCharacters(in: .whitespaces)
+        guard !t.isEmpty else { return }
+        if let made = try? session.commands.addNote(title: "Untitled") {
+            var d = EntryDraft(made.0)
+            d.topic = t
+            try? session.commands.save(made.0, draft: d)
+            session.show(made.1)
+            open(made.0)
+        }
+        topicName = ""
+        addingTopic = false
     }
 
     private func rename(_ old: String) {
         if (try? session.perform({ try $0.renameTopic(old, to: newName) })) != nil { renaming = nil }
     }
+}
 
-    private func noteRow(_ n: Entry) -> some View {
-        Button { open(n) } label: {
-            HStack(alignment: .firstTextBaseline) {
-                if n.isPinned { Image(systemName: "pin.fill").font(.system(size: 11)).foregroundStyle(MiraTheme.accent) }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(n.title).font(MiraTheme.Fonts.bodyStrong).foregroundStyle(MiraTheme.ink)
-                    if !n.body.isEmpty {
-                        Text(n.body).font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub).lineLimit(2)
-                    }
+/// One note in a topic card: title, a line of her hand, date and chips.
+struct NoteRow: View {
+    let note: Entry
+    @Environment(MiraSession.self) private var session
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(note.title).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                if let first = note.body.split(separator: "\n").first {
+                    Text(String(first)).font(MiraTheme.Fonts.hand(17)).foregroundStyle(Color.miraNavy).lineLimit(1)
                 }
-                Spacer()
-                Text(Labels.day(LocalDay(n.createdAt), today: session.today)).font(MiraTheme.Fonts.label).foregroundStyle(MiraTheme.faint)
             }
-            .frame(minHeight: 40)
-            .contentShape(Rectangle())
+            Spacer(minLength: 6)
+            VStack(alignment: .trailing, spacing: 4) {
+                Text(note.createdAt.formatted(.dateTime.month(.abbreviated).day())).font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint)
+                NoteChips(note: note, vertical: true)
+            }
         }
-        .buttonStyle(.plain)
-        .contextMenu {
-            Button(n.isPinned ? "Unpin" : "Pin") { session.perform { $0.setPinned(n, !n.isPinned) } }
-            Button("Delete", role: .destructive) { session.perform { $0.delete(n) } }
+        .padding(.vertical, 9)
+        .contentShape(Rectangle())
+    }
+}
+
+/// The project and people a note is tied to, as small chips.
+struct NoteChips: View {
+    let note: Entry
+    var vertical = false
+    var body: some View {
+        let chips = [note.project?.title].compactMap { $0 } + (note.people ?? []).filter { $0.deletedAt == nil }.map { "@" + $0.name.lowercased() }
+        let layout = vertical ? AnyLayout(VStackLayout(alignment: .trailing, spacing: 4)) : AnyLayout(HStackLayout(spacing: 5))
+        layout {
+            ForEach(chips, id: \.self) { c in
+                Text(c).font(MiraTheme.Fonts.inter(10.5).weight(.semibold)).foregroundStyle(MiraTheme.chipInk)
+                    .padding(.horizontal, 8).padding(.vertical, 3).background(MiraTheme.chip, in: Capsule()).lineLimit(1)
+            }
         }
     }
 }
 
-/// A note's page: title and body edit in place and save when you leave a field.
+/// A pinned note as a little ruled card with a pink margin: italic title, her hand, date · topic and chips.
+struct RuledNoteCard: View {
+    let note: Entry
+    let open: (Entry) -> Void
+    @Environment(MiraSession.self) private var session
+    var body: some View {
+        Button { open(note) } label: {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(note.title).font(MiraTheme.Fonts.serifItalic(19)).foregroundStyle(MiraTheme.ink).lineLimit(1).frame(height: 30, alignment: .bottom)
+                ForEach(Array(note.body.split(separator: "\n").prefix(4).enumerated()), id: \.offset) { _, l in
+                    Text(String(l)).font(MiraTheme.Fonts.hand(18)).foregroundStyle(Color.miraNavy).lineLimit(1).frame(height: 23, alignment: .bottom)
+                }
+                FlowRow(spacing: 6) {
+                    Text([note.createdAt.formatted(.dateTime.month(.abbreviated).day()), note.topic].compactMap { $0 }.joined(separator: " · "))
+                        .font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub)
+                    NoteChips(note: note)
+                }
+                .padding(.top, 8)
+            }
+            .padding(EdgeInsets(top: 8, leading: 20, bottom: 14, trailing: 16))
+            .frame(maxWidth: .infinity, minHeight: 170, alignment: .topLeading)
+            .background {
+                ZStack(alignment: .leading) {
+                    MiraTheme.cardWarm
+                    Canvas { ctx, size in
+                        var y: CGFloat = 38
+                        while y < size.height { ctx.fill(Path(CGRect(x: 0, y: y, width: size.width, height: 0.8)), with: .color(Color(miraHex: "#EDE3D2"))); y += 23 }
+                    }
+                    Rectangle().fill(MiraTheme.margin.opacity(0.6)).frame(width: 1).padding(.leading, 11)
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(MiraTheme.line))
+            .overlay(alignment: .topTrailing) { LineIcon(.pin, size: 11).foregroundStyle(MiraTheme.faint).padding(10) }
+            .shadow(color: Color(red: 0.35, green: 0.24, blue: 0.08).opacity(0.08), radius: 8, y: 6)
+        }
+        .buttonStyle(PressScale())
+        .contextMenu {
+            Button(note.isPinned ? "Unpin" : "Pin") { session.perform { $0.setPinned(note, !note.isPinned) } }
+            Button("Delete", role: .destructive) { session.perform { $0.delete(note) } }
+        }
+    }
+}
+
+/// Columns filled shortest first, for cards of different heights.
+struct Masonry: Layout {
+    var columns: Int
+    var spacing: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let w = proposal.width ?? 900
+        let (_, heights) = place(width: w, subviews: subviews)
+        return CGSize(width: w, height: heights.max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let (frames, _) = place(width: bounds.width, subviews: subviews)
+        for (i, f) in frames.enumerated() {
+            subviews[i].place(at: CGPoint(x: bounds.minX + f.minX, y: bounds.minY + f.minY), proposal: ProposedViewSize(width: f.width, height: f.height))
+        }
+    }
+
+    private func place(width: CGFloat, subviews: Subviews) -> ([CGRect], [CGFloat]) {
+        let n = max(1, columns)
+        let colW = (width - spacing * CGFloat(n - 1)) / CGFloat(n)
+        var heights = Array(repeating: CGFloat(0), count: n)
+        var frames: [CGRect] = []
+        for s in subviews {
+            let c = heights.enumerated().min { $0.element < $1.element }!.offset
+            let h = s.sizeThatFits(ProposedViewSize(width: colW, height: nil)).height
+            frames.append(CGRect(x: CGFloat(c) * (colW + spacing), y: heights[c], width: colW, height: h))
+            heights[c] += h + spacing
+        }
+        return (frames, heights.map { max(0, $0 - spacing) })
+    }
+}
+
+/// A note's page: the title, "Ideas · Dec 15", Handwriting | Text, topic, pinned and delete; the note
+/// on ruled paper in her hand (or as text to edit); links and the page it came from.
 struct NotePage: View {
     let note: Entry
+    let openPage: (UUID) -> Void
+    let openProject: (Project) -> Void
     @Environment(MiraSession.self) private var session
     @State private var title = ""
     @State private var text = ""
     @State private var topic = ""
     @State private var loaded = false
-    @State private var editing: EditorTarget?
+    @State private var asText = false
+    @State private var confirmDelete = false
+    @State private var width: CGFloat = 1000
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
+        let wide = width >= 860
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 2) {
                 TextField("Title", text: $title)
-                    .font(MiraTheme.Fonts.display)
-                    .foregroundStyle(MiraTheme.ink)
-                    .textFieldStyle(.plain)
-                    .onSubmit(save)
-                Menu {
-                    Button(note.isPinned ? "Unpin" : "Pin") { session.perform { $0.setPinned(note, !note.isPinned) } }
-                    Button("Edit details") { editing = EditorTarget(mode: .edit(note, day: note.day)) }
-                    Button("Delete", role: .destructive) { session.perform { $0.delete(note) } }
-                } label: {
-                    Image(systemName: "ellipsis.circle").font(.system(size: 20)).foregroundStyle(MiraTheme.sub)
-                }
-                .accessibilityLabel("Note actions")
+                    .font(MiraTheme.Fonts.serifItalic(34)).foregroundStyle(MiraTheme.ink).textFieldStyle(.plain).onSubmit(save)
+                Text([note.topic, note.createdAt.formatted(.dateTime.month(.abbreviated).day())].compactMap { $0 }.joined(separator: " · "))
+                    .font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub)
             }
-            PlainField(placeholder: "Topic", text: $topic, submit: save)
-            TextEditor(text: $text)
-                .font(MiraTheme.Fonts.body)
-                .foregroundStyle(MiraTheme.ink)
-                .scrollContentBackground(.hidden)
-                .frame(minHeight: 320)
-                .padding(10)
-                .background(MiraTheme.card, in: RoundedRectangle(cornerRadius: MiraTheme.Metrics.cardRadius))
-            HStack {
-                Spacer()
-                Button("Save", action: save).buttonStyle(MiraButtonStyle(kind: .dark, small: true))
+            if wide {
+                HStack(alignment: .top, spacing: 18) {
+                    VStack(alignment: .leading, spacing: 14) { toolbar; paper }.frame(maxWidth: .infinity)
+                    VStack(spacing: 14) { links; fromPage }.frame(width: 250)
+                }
+            } else {
+                toolbar
+                paper
+                links
+                fromPage
             }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .onAppear {
             guard !loaded else { return }
             title = note.title
@@ -262,12 +587,111 @@ struct NotePage: View {
             loaded = true
         }
         .onDisappear(perform: save)
-        .sheet(item: $editing) { EditorSheet(target: $0) }
+        .sheet(isPresented: $confirmDelete) {
+            ConfirmSheet(title: "Delete \(note.title)?", message: "It stays in Trash until you empty it.", confirmLabel: "Delete") {
+                session.perform { $0.delete(note) }
+            }
+        }
+    }
+
+    private var toolbar: some View {
+        let topics = Array(Set(session.queries.notes().compactMap(\.topic))).sorted()
+        return HStack(spacing: 10) {
+            MiraSegment([.init(false, "Handwriting"), .init(true, "Text")], selection: $asText, small: true).fixedSize()
+            Spacer()
+            Menu {
+                ForEach(topics, id: \.self) { t in Button(t) { topic = t; save() } }
+                Button("No topic") { topic = ""; save() }
+            } label: {
+                HStack(spacing: 5) {
+                    Text("Topic").foregroundStyle(MiraTheme.sub)
+                    Text(topic.isEmpty ? "None" : topic).foregroundStyle(MiraTheme.ink).fontWeight(.semibold)
+                    LineIcon(.chev, size: 10).foregroundStyle(MiraTheme.faint)
+                }
+                .font(MiraTheme.Fonts.inter(12.5))
+                .padding(.horizontal, 12).frame(height: 30)
+                .background(MiraTheme.card, in: Capsule()).overlay(Capsule().strokeBorder(MiraTheme.line))
+            }
+            Button(note.isPinned ? "Pinned" : "Pin") { session.perform { $0.setPinned(note, !note.isPinned) } }
+                .font(MiraTheme.Fonts.inter(12.5).weight(.semibold)).foregroundStyle(MiraTheme.ink)
+                .padding(.horizontal, 11).frame(height: 28)
+                .background(note.isPinned ? MiraTheme.chip : .clear, in: Capsule())
+                .buttonStyle(.plain)
+            Button("Delete") { confirmDelete = true }
+                .font(MiraTheme.Fonts.inter(12.5).weight(.semibold)).foregroundStyle(MiraTheme.danger).buttonStyle(.plain)
+        }
+    }
+
+    private var paper: some View {
+        ZStack(alignment: .topLeading) {
+            MiraTheme.cardWarm
+            Canvas { ctx, size in
+                var y: CGFloat = 54
+                while y < size.height { ctx.fill(Path(CGRect(x: 48, y: y, width: size.width - 66, height: 1)), with: .color(Color(miraHex: "#E9DFCE"))); y += 38 }
+                ctx.fill(Path(CGRect(x: 34, y: 0, width: 1.2, height: size.height)), with: .color(MiraTheme.margin))
+            }
+            .allowsHitTesting(false)
+            TextEditor(text: $text)
+                .font(asText ? MiraTheme.Fonts.inter(16) : MiraTheme.Fonts.hand(25))
+                .foregroundStyle(asText ? MiraTheme.ink : Color.miraNavy)
+                .lineSpacing(asText ? 18.5 : 10)
+                .scrollContentBackground(.hidden)
+                .padding(.leading, 44).padding(.trailing, 18).padding(.top, 18)
+        }
+        .frame(minHeight: 240)
+        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .shadow(color: Color(red: 0.35, green: 0.24, blue: 0.08).opacity(0.12), radius: 14, y: 10)
+        .onChange(of: text) { _, _ in }
+    }
+
+    @ViewBuilder
+    private var links: some View {
+        let people = (note.people ?? []).filter { $0.deletedAt == nil }
+        if note.project != nil || !people.isEmpty {
+            Card {
+                Text("LINKS").font(MiraTheme.Fonts.inter(10.5).weight(.semibold)).tracking(1.5).foregroundStyle(MiraTheme.faint)
+                if let p = note.project { linkRow("Project", p.title, icon: .book) }
+                ForEach(people) { linkRow("Person", $0.name, icon: .person) }
+            }
+        }
+    }
+
+    private func linkRow(_ k: String, _ v: String, icon: MiraIcon) -> some View {
+        HStack(spacing: 10) {
+            LineIcon(icon, size: 13).foregroundStyle(MiraTheme.sub)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(k.uppercased()).font(MiraTheme.Fonts.inter(9.5).weight(.semibold)).tracking(1.2).foregroundStyle(MiraTheme.faint)
+                Text(v).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink)
+            }
+            Spacer()
+        }
+        .padding(.horizontal, 12).padding(.vertical, 8)
+        .background(MiraTheme.paper2, in: RoundedRectangle(cornerRadius: 10))
+    }
+
+    @ViewBuilder
+    private var fromPage: some View {
+        if let page = note.sourceLine?.page, page.deletedAt == nil, let d = LocalDay(iso: page.dayISO) {
+            Button { openPage(page.id) } label: {
+                Card {
+                    HStack(spacing: 14) {
+                        PageThumbnail(page: page).frame(width: 76, height: 100)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("FROM YOUR PAGE").font(MiraTheme.Fonts.inter(9.5).weight(.semibold)).tracking(1.2).foregroundStyle(MiraTheme.faint)
+                            Text("\(d.weekdayName.prefix(3)), \(Labels.shortMonthName(d.month)) \(d.day)").font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
+                            Text("Open the page →").font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                }
+            }
+            .buttonStyle(PressScale())
+        }
     }
 
     private func save() {
         let t = topic.trimmingCharacters(in: .whitespaces)
-        guard title != note.title || text != note.body || (t.isEmpty ? nil : t) != note.topic else { return }
+        guard note.deletedAt == nil, title != note.title || text != note.body || (t.isEmpty ? nil : t) != note.topic else { return }
         var d = EntryDraft(note)
         d.title = title
         d.body = text

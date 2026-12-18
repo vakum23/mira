@@ -223,6 +223,18 @@ extension Queries {
             sortBy: [SortDescriptor(\.dayISO, order: .reverse), SortDescriptor(\.createdAt, order: .reverse)]))) ?? []
     }
 
+    /// Pages whose words (written or typed) contain the text, newest first.
+    public func pages(matching text: String) -> [Page] {
+        let q = text.trimmingCharacters(in: .whitespaces).lowercased()
+        guard !q.isEmpty else { return pages() }
+        return pages().filter { p in
+            (p.typedText ?? "").lowercased().contains(q) || (p.lines ?? []).contains { $0.text.lowercased().contains(q) }
+        }
+    }
+
+    /// How many pages have writing Mira hasn't read yet.
+    public func unparsedPageCount() -> Int { pages().filter(\.hasUnparsedChanges).count }
+
     /// A page by its id, for links from the Library and search.
     public func page(id: UUID) -> Page? {
         (try? context.fetch(FetchDescriptor<Page>(predicate: #Predicate { $0.id == id })))?.first

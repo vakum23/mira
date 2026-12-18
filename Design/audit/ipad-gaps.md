@@ -71,3 +71,10 @@ Glance pane (the day beside the page while writing, landscape) is in the hand-of
 - [x] F7 Vision anytime: "12 to do", Mira's order | Newest | By project, Add, serif rows with project and Mira's pencil hint, This week card.
 - [x] F3 Project page: area kicker, italic title, status / deadline / In focus / Edit pills, % ring, Why and Done means, milestones on a timeline (current one glows), tasks with subtasks to tick, ON TODAY, add a task, next step card, notes filed to the project with a write box, Linked.
 - [x] F5 Habit page: rhythm kicker, streak, Edit · Pause · Archive, Today ring with Log it, This week pips, the month as a line, History by month (new monthsMet query).
+- [x] G1 Library notebook: "14 pages · 1 not parsed", New page, Open notebook, Search your handwriting (highlights the words), month groups with page thumbnails in her hand on their paper, date · time · lines, "not parsed · Parse".
+- [x] G2 Notes: count, By topic | By date, New note; pinned ruled cards with a pink margin; topic cards in columns with her hand, dates and project/@person chips; Add a topic; by date: This week, Earlier in December, months.
+- [x] G3 Note page: italic title, topic · date, Handwriting | Text, Topic menu, Pinned, Delete, ruled paper, Links, From your page.
+- [x] G4 Collections: each drawn as itself (shelf of spines with the one being read face-out, taped posters, boxed games, records with the playing one turning, recipe cards, franked stamps), "+", Open, and what's under way.
+- [x] G5 Collection page: count, Edit, Add, the reading strip with +10 pages, Status filter, designed covers in a grid with status words and stars, Delete collection.
+- [x] G6 People: count, Add person, birthdays coming up (with the Anytime gift note), Everyone with mentions and tear-off dates.
+- [x] G7 Person page: warm header with avatar, about, birthday badge and project chips, Tasks with + Task, Notes, In your notebook with the name highlighted.
