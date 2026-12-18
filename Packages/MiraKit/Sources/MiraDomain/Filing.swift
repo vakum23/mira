@@ -119,10 +119,10 @@ extension Commands {
         page.parsedAt = Date()
         try? context.save()
 
-        let undo = Undo(summary.label) { [weak self] in
-            for model in created.reversed() { self?.context.delete(model) }
+        let undo = Undo(summary.label) { [self] in
+            for model in created.reversed() { self.context.delete(model) }
             page.parsedAt = before
-            try? self?.context.save()
+            try? self.context.save()
         }
         return (summary, undo)
     }
@@ -220,9 +220,9 @@ extension Commands {
         page.typedText = [before, t].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: "\n")
         page.updatedAt = Date()
         try? context.save()
-        return Undo("Line added") { [weak self] in
+        return Undo("Line added") { [self] in
             page.typedText = before
-            try? self?.context.save()
+            try? self.context.save()
         }
     }
 
@@ -233,10 +233,10 @@ extension Commands {
         let items = deleteItems ? (page.lines ?? []).compactMap(\.entry).filter { $0.deletedAt == nil } : []
         for e in items { e.deletedAt = now }
         try? context.save()
-        return Undo("Page deleted") { [weak self] in
+        return Undo("Page deleted") { [self] in
             page.deletedAt = nil
             for e in items { e.deletedAt = nil }
-            try? self?.context.save()
+            try? self.context.save()
         }
     }
 }

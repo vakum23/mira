@@ -32,10 +32,10 @@ extension Commands {
         r.intention = intention.trimmingCharacters(in: .whitespacesAndNewlines)
         r.startedAt = Date()
         try? context.save()
-        return Undo("Day started") { [weak self] in
+        return Undo("Day started") { [self] in
             r.intention = before.0
             r.startedAt = before.1
-            try? self?.context.save()
+            try? self.context.save()
         }
     }
 
@@ -43,9 +43,9 @@ extension Commands {
         let r = record(for: day)
         r.dismissedStart = true
         try? context.save()
-        return Undo("Hidden for today") { [weak self] in
+        return Undo("Hidden for today") { [self] in
             r.dismissedStart = false
-            try? self?.context.save()
+            try? self.context.save()
         }
     }
 
@@ -62,11 +62,11 @@ extension Commands {
         r.closeNote = note.trimmingCharacters(in: .whitespacesAndNewlines)
         try? context.save()
         let n = open.count
-        return Undo(n == 0 ? "Day closed" : "Day closed · \(n) moved to tomorrow") { [weak self] in
+        return Undo(n == 0 ? "Day closed" : "Day closed · \(n) moved to tomorrow") { [self] in
             for m in moves.reversed() { try m.revert() }
             r.closedAt = before.0
             r.closeNote = before.1
-            try? self?.context.save()
+            try? self.context.save()
         }
     }
 
@@ -75,9 +75,9 @@ extension Commands {
         let before = r.closedAt
         r.closedAt = nil
         try? context.save()
-        return Undo("Day reopened") { [weak self] in
+        return Undo("Day reopened") { [self] in
             r.closedAt = before
-            try? self?.context.save()
+            try? self.context.save()
         }
     }
 
@@ -93,10 +93,10 @@ extension Commands {
             if doneToday == wasDone { habitUndo = log(habit, on: day) }
         }
         try? context.save()
-        return Undo(wasDone ? "Not done" : "Done") { [weak self] in
+        return Undo(wasDone ? "Not done" : "Done") { [self] in
             if wasDone { r.doneStepIDs.append(id) } else { r.doneStepIDs.removeAll { $0 == id } }
             try habitUndo?.revert()
-            try? self?.context.save()
+            try? self.context.save()
         }
     }
 }

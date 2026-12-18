@@ -41,9 +41,9 @@ public final class Commands {
         entry.sortOrder = Date().timeIntervalSinceReferenceDate
         save()
         let message = entry.state == .inbox ? "Kept in Inbox" : "Added"
-        return (entry, Undo(message) { [weak self] in
-            self?.context.delete(entry)
-            self?.save()
+        return (entry, Undo(message) { [self] in
+            self.context.delete(entry)
+            self.save()
         })
     }
 
@@ -63,9 +63,9 @@ public final class Commands {
             if let newDay = d.day, newDay != day { occ.movedToDay = newDay }
             occ.updatedAt = Date()
             save()
-            return Undo("Saved for this day") { [weak self] in
+            return Undo("Saved for this day") { [self] in
                 before.apply(to: occ)
-                self?.save()
+                self.save()
             }
         }
 
@@ -76,9 +76,9 @@ public final class Commands {
         let before = EntryDraft(entry)
         d.apply(to: entry)
         save()
-        return Undo("Saved") { [weak self] in
+        return Undo("Saved") { [self] in
             before.apply(to: entry)
-            self?.save()
+            self.save()
         }
     }
 
@@ -92,9 +92,9 @@ public final class Commands {
             occ.status = done ? .done : .open
             occ.doneAt = done ? Date() : nil
             save()
-            return Undo(done ? "Done" : "Not done") { [weak self] in
+            return Undo(done ? "Done" : "Not done") { [self] in
                 before.apply(to: occ)
-                self?.save()
+                self.save()
             }
         }
         let before = (entry.status, entry.doneAt)
@@ -103,10 +103,10 @@ public final class Commands {
         entry.doneAt = done ? Date() : nil
         entry.updatedAt = Date()
         save()
-        return Undo(done ? "Done" : "Not done") { [weak self] in
+        return Undo(done ? "Done" : "Not done") { [self] in
             entry.status = before.0
             entry.doneAt = before.1
-            self?.save()
+            self.save()
         }
     }
 
@@ -132,9 +132,9 @@ public final class Commands {
             }
             occ.updatedAt = Date()
             save()
-            return Undo(message) { [weak self] in
+            return Undo(message) { [self] in
                 before.apply(to: occ)
-                self?.save()
+                self.save()
             }
         }
 
@@ -154,9 +154,9 @@ public final class Commands {
         if d.state == .inbox { d.state = .filed }
         d.apply(to: entry)
         save()
-        return Undo(message) { [weak self] in
+        return Undo(message) { [self] in
             before.apply(to: entry)
-            self?.save()
+            self.save()
         }
     }
 
@@ -167,18 +167,18 @@ public final class Commands {
             let before = OccurrenceSnapshot(occ)
             occ.status = .letGo
             save()
-            return Undo("Let go") { [weak self] in
+            return Undo("Let go") { [self] in
                 before.apply(to: occ)
-                self?.save()
+                self.save()
             }
         }
         let before = entry.status
         entry.status = .letGo
         entry.updatedAt = Date()
         save()
-        return Undo("Let go") { [weak self] in
+        return Undo("Let go") { [self] in
             entry.status = before
-            self?.save()
+            self.save()
         }
     }
 
@@ -188,10 +188,10 @@ public final class Commands {
         entry.state = .filed
         entry.suggestion = nil
         save()
-        return Undo("Filed") { [weak self] in
+        return Undo("Filed") { [self] in
             entry.state = .inbox
             entry.suggestion = suggestion
-            self?.save()
+            self.save()
         }
     }
 
@@ -237,9 +237,9 @@ public final class Commands {
     public func delete(_ entry: Entry) -> Undo {
         entry.deletedAt = Date()
         save()
-        return Undo("Deleted") { [weak self] in
+        return Undo("Deleted") { [self] in
             entry.deletedAt = nil
-            self?.save()
+            self.save()
         }
     }
 
@@ -247,9 +247,9 @@ public final class Commands {
         let before = entry.deletedAt
         entry.deletedAt = nil
         save()
-        return Undo("Restored") { [weak self] in
+        return Undo("Restored") { [self] in
             entry.deletedAt = before
-            self?.save()
+            self.save()
         }
     }
 
@@ -259,8 +259,7 @@ public final class Commands {
         let items = Queries(context).trash()
         pendingPurge.append(contentsOf: items)
         for e in items { e.isPurging = true }
-        return Undo("Trash emptied") { [weak self] in
-            guard let self else { return }
+        return Undo("Trash emptied") { [self] in
             for e in items { e.isPurging = false }
             self.pendingPurge.removeAll { p in items.contains { $0 === p } }
         }
@@ -285,9 +284,9 @@ public final class Commands {
         p.area = area
         context.insert(p)
         save()
-        return (p, Undo("Project added") { [weak self] in
-            self?.context.delete(p)
-            self?.save()
+        return (p, Undo("Project added") { [self] in
+            self.context.delete(p)
+            self.save()
         })
     }
 
@@ -298,18 +297,18 @@ public final class Commands {
         if project.title.trimmingCharacters(in: .whitespaces).isEmpty { project.title = before.title }
         project.updatedAt = Date()
         save()
-        return Undo("Saved") { [weak self] in
+        return Undo("Saved") { [self] in
             before.apply(to: project)
-            self?.save()
+            self.save()
         }
     }
 
     public func delete(_ project: Project) -> Undo {
         project.deletedAt = Date()
         save()
-        return Undo("Project deleted") { [weak self] in
+        return Undo("Project deleted") { [self] in
             project.deletedAt = nil
-            self?.save()
+            self.save()
         }
     }
 
@@ -321,9 +320,9 @@ public final class Commands {
         m.project = project
         context.insert(m)
         save()
-        return (m, Undo("Milestone added") { [weak self] in
-            self?.context.delete(m)
-            self?.save()
+        return (m, Undo("Milestone added") { [self] in
+            self.context.delete(m)
+            self.save()
         })
     }
 
@@ -335,26 +334,26 @@ public final class Commands {
         if value == nil, !habit.rhythm.isAmount, !existing.isEmpty {
             for l in existing { l.deletedAt = Date() }
             save()
-            return Undo("Not done") { [weak self] in
+            return Undo("Not done") { [self] in
                 for l in existing { l.deletedAt = nil }
-                self?.save()
+                self.save()
             }
         }
         let log = HabitLog(day: day, value: value ?? 1, habit: habit)
         context.insert(log)
         save()
-        return Undo("Logged") { [weak self] in
-            self?.context.delete(log)
-            self?.save()
+        return Undo("Logged") { [self] in
+            self.context.delete(log)
+            self.save()
         }
     }
 
     public func setPaused(_ habit: Habit, _ paused: Bool) -> Undo {
         habit.isPaused = paused
         save()
-        return Undo(paused ? "Paused" : "Resumed") { [weak self] in
+        return Undo(paused ? "Paused" : "Resumed") { [self] in
             habit.isPaused = !paused
-            self?.save()
+            self.save()
         }
     }
 
@@ -362,9 +361,9 @@ public final class Commands {
     public func archive(_ habit: Habit) -> Undo {
         habit.archivedAt = Date()
         save()
-        return Undo("Archived") { [weak self] in
+        return Undo("Archived") { [self] in
             habit.archivedAt = nil
-            self?.save()
+            self.save()
         }
     }
 
@@ -374,9 +373,9 @@ public final class Commands {
         let log = TrackerLog(day: day, value: value, label: label, tracker: tracker)
         context.insert(log)
         save()
-        return Undo("Logged") { [weak self] in
-            self?.context.delete(log)
-            self?.save()
+        return Undo("Logged") { [self] in
+            self.context.delete(log)
+            self.save()
         }
     }
 
