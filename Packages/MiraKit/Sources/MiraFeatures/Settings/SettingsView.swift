@@ -674,6 +674,11 @@ struct RitualSettings: View {
                 MiraSegment([.init(Weekday.monday, "Mon"), .init(.sunday, "Sun"), .init(.saturday, "Sat")],
                             selection: session.pref(\.weekStart), small: true)
             }
+            SwitchRow(title: "Weekly reset", detail: "Look back, move what's open, plan the next week",
+                      isOn: Binding(get: { session.preferences.resetOn != false }, set: { session.preferences.resetOn = $0 }))
+            if session.preferences.resetOn != false {
+                settingRow("Reset on") { ResetDayPicker() }
+            }
         }
     }
 }

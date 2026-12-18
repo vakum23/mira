@@ -55,6 +55,12 @@ public struct Preferences: Codable, Equatable, Sendable {
     public var keepHomeTime: Bool?
     /// Notebook › More › First-week review: Parse shows each line to check before filing.
     public var firstWeekReview: Bool?
+    /// The weekly reset: its day (nil is Sunday), whether it's on (nil is on), and which week
+    /// (by its first day) it was done or dismissed for. Optional so older preferences decode.
+    public var resetDay: Weekday?
+    public var resetOn: Bool?
+    public var resetDoneWeek: String?
+    public var resetDismissedWeek: String?
 
     /// Changes whenever a colour choice does, so the screen redraws in the new colours.
     public var themeKey: String { "\(lightTheme ?? "studio")-\(darkTheme ?? "ink")-\(accentHex.map(String.init) ?? "")-\(paperTone ?? 0)" }

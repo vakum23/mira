@@ -406,6 +406,10 @@ struct CalendarsSheet: View {
                                              session.pref(\.weekStart).wrappedValue = w
                                              session.toasts.show(message: "Weeks start on \(w == .monday ? "Monday" : "Sunday")")
                                          }))
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Weekly reset day").font(MiraTheme.Fonts.inter(12.5).weight(.semibold)).foregroundStyle(MiraTheme.sub)
+                ResetDayPicker()
+            }
             Spacer(minLength: 0)
         }
         .padding(24)

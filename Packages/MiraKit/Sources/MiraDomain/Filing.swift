@@ -516,8 +516,9 @@ extension Page {
 }
 
 extension Page {
-    /// The lines Mira read that are still on the page: erased writing is left out everywhere.
-    public var shownLines: [CaptureLine] { (lines ?? []).filter { !$0.isErased } }
+    /// The lines Mira read that are still on the page, top to bottom: erased writing is left out
+    /// everywhere. Sorted here because a relationship has no order of its own.
+    public var shownLines: [CaptureLine] { (lines ?? []).filter { !$0.isErased }.sorted { $0.order < $1.order } }
 }
 
 extension CaptureLine {

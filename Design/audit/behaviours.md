@@ -71,20 +71,20 @@ States to try for every feature, beyond the happy path:
   → kept with Undo (house rule) (d3b8c7c)
 - [x] `cal.ws` — toast: “Weeks start on …”  
   → fixed: "Weeks start on Monday/Sunday" (d3b8c7c)
-- [ ] `cal.rd`  
-  → not yet: weekly reset day
-- [ ] `reset.dismiss` — toast: “Reset dismissed for this week [undo]”  
-  → not yet: weekly reset card
-- [ ] `reset.go`  
-  → not yet: weekly reset sheet
-- [ ] `reset.finish` — toast: “Weekly reset done. Next week is set.” — closes the sheet  
-  → not yet: weekly reset sheet
-- [ ] `reset.open` — toast: “… · … [undo]”  
-  → not yet: weekly reset sheet
-- [ ] `reset.focus`  
-  → not yet: weekly reset sheet
-- [ ] `reset.pick` — ignores if missing: a  
-  → not yet: weekly reset sheet
+- [x] `cal.rd`    
+  → built: "Weekly reset day" chips in Calendar settings; "Weekly reset on <day>" (reset commit)
+- [x] `reset.dismiss` — toast: “Reset dismissed for this week [undo]”    
+  → built: × on the card, "Reset dismissed for this week" with Undo (reset commit)
+- [x] `reset.go`    
+  → built: step dots, Back, Next, Skip this step (reset commit)
+- [x] `reset.finish` — toast: “Weekly reset done. Next week is set.” — closes the sheet    
+  → built: "Weekly reset done. Next week is set.", closes; the look-back line is kept in Notes (reset commit)
+- [x] `reset.open` — toast: “… · … [undo]”    
+  → built: Next week / Anytime / Let go, each with its own toast and Undo (reset commit)
+- [x] `reset.focus`    
+  → built: "<project> · in focus" with Undo (reset commit)
+- [x] `reset.pick` — ignores if missing: a    
+  → built: + chips move an Anytime item to next week (reset commit)
 - [x] `ml.new` — animates the changed item  
   → kept: Mira asks for a name (call-out 6) (d3b8c7c)
 - [x] `ml.rename` — ignores if missing: l  
@@ -381,12 +381,12 @@ States to try for every feature, beyond the happy path:
   → n/a: never triggered, automatic in iOS, or by design (⌘K opens Search)
 - [ ] `pick.time`  
   → not yet: toast after a time setting
-- [ ] `pick.day`  
-  → not yet: reset day
+- [x] `pick.day`    
+  → built: the reset day picker (reset commit)
 - [x] `set.week`  
   → match (System sweep)
-- [ ] `set.reset`  
-  → not yet: weekly reset day and time
+- [x] `set.reset`    
+  → built: Settings › Planner › Your week: Weekly reset switch and day (reset commit)
 - [ ] `set.paper`  
   → not yet: grid paper
 - [x] `set.flow`  

@@ -561,7 +561,7 @@ struct WeekPage: View {
         let days = (0..<7).map { start.adding(days: $0) }
         let events = reader.events(from: start, through: start.adding(days: 6))
         VStack(alignment: .leading, spacing: 18) {
-            if days.contains(today) { ResetPill() }
+            if days.contains(today) { WeeklyResetCard(today: today) }
             switch style {
             case .blocks: WeekGrid(days: days, today: today, layout: layout, reader: reader, events: events, open: open, openDay: openDay)
             case .list: WeekList(days: days, today: today, layout: layout, reader: reader, events: events, open: open, openDay: openDay)
@@ -573,21 +573,6 @@ struct WeekPage: View {
             }
             if style != .spread { Color.clear.frame(height: 60) }
         }
-    }
-}
-
-/// "Weekly reset · Sunday · Start early" (prototype `reset-quiet`).
-struct ResetPill: View {
-    @Environment(\.openPlace) private var openPlace
-    var body: some View {
-        HStack(spacing: 8) {
-            LineIcon(.loop, size: 13)
-            Text("Weekly reset · Sunday")
-            Button("Start early") { openPlace(.vision) }.buttonStyle(MiraButtonStyle(kind: .link, small: true))
-        }
-        .font(MiraTheme.Fonts.serifItalic(14)).foregroundStyle(MiraTheme.sub)
-        .padding(.horizontal, 14).padding(.vertical, 6)
-        .background(MiraTheme.paper2, in: Capsule())
     }
 }
 
