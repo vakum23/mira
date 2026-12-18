@@ -301,6 +301,9 @@ struct DataSettings: View {
                 Button("Empty Trash") { session.emptyTrash() }.buttonStyle(MiraButtonStyle(kind: .danger, small: true))
             }
         }
+        #if DEBUG
+        SampleDayCard()
+        #endif
         Card {
             CardHeader("Delete everything")
             Text("Removes all your data from this device and iCloud. This can't be undone.")
@@ -349,3 +352,33 @@ struct DataSettings: View {
         exportURL = url
     }
 }
+
+#if DEBUG
+/// Test builds only: open on the prototype's sample day (Thu Dec 17), or see the welcome again.
+struct SampleDayCard: View {
+    @Environment(MiraSession.self) private var session
+    @State private var on = UserDefaults.standard.bool(forKey: "MiraPreviewWorld")
+    @State private var changed = false
+
+    var body: some View {
+        Card {
+            CardHeader("Testing")
+            SwitchRow(title: "Sample day", detail: "Open on Thursday, Dec 17 with sample tasks, projects and habits. Your own planner is kept as it is.",
+                      isOn: Binding(get: { on }, set: { value in
+                          on = value
+                          changed = true
+                          UserDefaults.standard.set(value, forKey: "MiraPreviewWorld")
+                          UserDefaults.standard.set(value, forKey: "MiraKeepSampleDay")
+                      }))
+            if changed {
+                Text("Close Mira and open it again to switch.")
+                    .font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.accentInk)
+            }
+            Button("Show the welcome again") {
+                session.preferences.finishedOnboarding = false
+            }
+            .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
+        }
+    }
+}
+#endif

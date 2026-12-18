@@ -53,13 +53,17 @@ public struct NotebookView: View {
                         ForEach(Array((page?.typedLines ?? []).enumerated()), id: \.offset) { _, line in
                             TypedLine(text: line, mark: mark(for: line, on: page))
                         }
-                        TextField("Write a line", text: $typed)
-                            .font(MiraTheme.Fonts.body)
-                            .foregroundStyle(MiraTheme.ink)
-                            .textFieldStyle(.plain)
-                            .frame(height: 32)
-                            .onSubmit { addLine(on: current) }
+                        if !Device.isPad {
+                            TextField("Write a line", text: $typed)
+                                .font(MiraTheme.Fonts.body)
+                                .foregroundStyle(MiraTheme.ink)
+                                .textFieldStyle(.plain)
+                                .frame(height: 32)
+                                .onSubmit { addLine(on: current) }
+                        }
                     }
+                    // On iPad the whole page takes ink, so typed lines never catch the Pencil.
+                    .allowsHitTesting(!Device.isPad)
                     .padding(.leading, 64)
                     .padding(.trailing, 24)
                     .padding(.top, 26)
@@ -183,12 +187,38 @@ public struct NotebookView: View {
         guard let page else { return }
         parsing = true
         defer { parsing = false }
+        let (summary, undo) = await PageParser.parse(page, day: day, session: session)
+        session.show(undo)
+        withAnimation(MiraTheme.Motion.spring) { chip = summary.label }
+        try? await Task.sleep(for: .seconds(2.5))
+        withAnimation(MiraTheme.Motion.ease) { chip = nil }
+    }
 
+    private func mark(for line: String, on page: Page?) -> String? {
+        guard session.showMarks else { return nil }
+        return (page?.lines ?? []).first { $0.text == line && $0.bounds == nil }?.mark
+    }
+
+    private func inkLines(_ page: Page?) -> [CaptureLine] {
+        (page?.lines ?? []).filter { $0.bounds != nil }
+    }
+}
+
+// MARK: - Parse
+
+/// Reads a page (typed lines and ink) and files each line, with one Undo for the lot.
+@MainActor
+enum PageParser {
+    static func parse(_ page: Page, day: LocalDay, session: MiraSession) async -> (FileSummary, Undo) {
         var lines: [(text: String, bounds: LineBounds?, legibility: Double)] = page.typedLines.map { ($0, nil, 1) }
         #if canImport(PencilKit) && os(iOS)
         if let data = page.drawing, let drawing = try? PKDrawing(data: data), !drawing.strokes.isEmpty {
             let rect = drawing.bounds.insetBy(dx: -20, dy: -20)
-            let image = drawing.image(from: rect, scale: 2)
+            // Read dark ink on white, whatever the theme, so dark mode reads as well as light.
+            var image = UIImage()
+            UITraitCollection(userInterfaceStyle: .light).performAsCurrent {
+                image = drawing.image(from: rect, scale: 2)
+            }
             if let cg = image.cgImage, let read = try? await TextRecognizer.lines(in: cg) {
                 lines += read.map { r in
                     // Back into page points.
@@ -200,7 +230,7 @@ public struct NotebookView: View {
         }
         #endif
 
-        let context = parseContext(day: day)
+        let context = parseContext(day: day, session: session)
         let pipeline = ParsePipeline()
         var toFile: [LineToFile] = []
         for line in lines {
@@ -210,26 +240,13 @@ public struct NotebookView: View {
             }
             toFile.append(LineToFile(parsed: parsed, bounds: line.bounds, legibility: line.legibility))
         }
-        let (summary, undo) = session.commands.file(toFile, on: page, gate: pipeline.gate)
-        session.show(undo)
-        withAnimation(MiraTheme.Motion.spring) { chip = summary.label }
-        try? await Task.sleep(for: .seconds(2.5))
-        withAnimation(MiraTheme.Motion.ease) { chip = nil }
+        return session.commands.file(toFile, on: page, gate: pipeline.gate)
     }
 
-    private func parseContext(day: LocalDay) -> ParseContext {
+    private static func parseContext(day: LocalDay, session: MiraSession) -> ParseContext {
         let q = session.queries
         let people = (try? session.commands.context.fetch(FetchDescriptor<Person>(predicate: #Predicate { $0.deletedAt == nil })))?.map(\.name) ?? []
         return ParseContext(pageDay: day, people: people, projects: q.projects().map(\.title), habits: q.habits().map(\.title))
-    }
-
-    private func mark(for line: String, on page: Page?) -> String? {
-        guard session.showMarks else { return nil }
-        return (page?.lines ?? []).first { $0.text == line && $0.bounds == nil }?.mark
-    }
-
-    private func inkLines(_ page: Page?) -> [CaptureLine] {
-        (page?.lines ?? []).filter { $0.bounds != nil }
     }
 }
 
@@ -304,12 +321,16 @@ struct InkCanvas: UIViewRepresentable {
     let canvas: PKCanvasView
     let tool: InkTool
     let drawing: Data?
+    /// The notebook follows the system: with a Pencil paired, only the Pencil writes.
+    var drawingPolicy: PKCanvasViewDrawingPolicy = .default
     let onChange: (Data) -> Void
 
     func makeUIView(context: Context) -> PKCanvasView {
         canvas.backgroundColor = .clear
         canvas.isOpaque = false
-        canvas.drawingPolicy = .default
+        canvas.drawingPolicy = drawingPolicy
+        // The page scrolls, not the canvas, so a finger drag moves the page.
+        canvas.isScrollEnabled = false
         canvas.delegate = context.coordinator
         if let drawing, let d = try? PKDrawing(data: drawing) { canvas.drawing = d }
         return canvas

@@ -25,6 +25,11 @@ struct MiraApp: App {
         #if DEBUG
         // Run with -MiraPreviewWorld YES (in the scheme, off by default) to open on the
         // prototype's world, pinned to Thu Dec 17 at 2:20 PM, in memory only.
+        // -MiraKeepSampleDay YES turns it on for good (Settings > Data turns it off), so a
+        // device install opens on the sample day from the Home Screen too.
+        if UserDefaults.standard.bool(forKey: "MiraKeepSampleDay") {
+            UserDefaults.standard.set(true, forKey: "MiraPreviewWorld")
+        }
         if UserDefaults.standard.bool(forKey: "MiraPreviewWorld") {
             let container = PreviewWorld.makeContainer()
             self.container = container
@@ -32,7 +37,8 @@ struct MiraApp: App {
                                       minuteNow: { 14 * 60 + 20 })
             self._session = State(initialValue: session)
             self._connections = State(initialValue: PreviewWorld.connections())
-            session.preferences.finishedOnboarding = true
+            // -MiraShowWelcome YES opens on the welcome steps instead, for testing them.
+            session.preferences.finishedOnboarding = !UserDefaults.standard.bool(forKey: "MiraShowWelcome")
             return
         }
         #endif
@@ -81,6 +87,7 @@ struct MiraApp: App {
         .commands {
             CommandGroup(replacing: .newItem) {}
             CommandMenu("Go") {
+                Button("Notebook") { Place.open(.notebook) }.keyboardShortcut("0", modifiers: .command)
                 ForEach(Array(Place.bar.enumerated()), id: \.offset) { i, p in
                     Button(p.menuTitle) { Place.open(p) }
                         .keyboardShortcut(KeyEquivalent(Character("\(i + 1)")), modifiers: .command)

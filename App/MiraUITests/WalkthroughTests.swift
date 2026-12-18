@@ -9,6 +9,7 @@ final class WalkthroughTests: XCTestCase {
 
     override func setUp() async throws {
         continueAfterFailure = true
+        try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .pad, "The iPad has its own shell; see PadWalkthroughTests")
         app = XCUIApplication()
         app.launchArguments += ["-MiraPreviewWorld", "YES"]
         app.launch()

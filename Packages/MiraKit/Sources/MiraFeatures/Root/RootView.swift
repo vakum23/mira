@@ -9,11 +9,12 @@ import MiraDesign
 
 /// Mira's places. The bar holds the first five; Inbox, Search and Settings sit apart.
 public enum Place: String, CaseIterable, Identifiable, Sendable {
-    case today, calendar, ask, vision, library, inbox, search, settings
+    case notebook, today, calendar, ask, vision, library, inbox, search, settings
     public var id: String { rawValue }
 
     public var word: String {
         switch self {
+        case .notebook: return "Notebook"
         case .today: return "Today"
         case .calendar: return "Calendar"
         case .ask: return "Mira"
@@ -37,29 +38,76 @@ public enum Place: String, CaseIterable, Identifiable, Sendable {
 
     public var menuTitle: String { self == .ask ? "Ask Mira" : word }
     static let tools: [Place] = [.search, .inbox, .settings]
+
+    /// The rail's words. The Mac puts Notebook first; the iPad reaches it from the switch at the top.
+    @MainActor static var railWords: [Place] { Device.isMac ? [.notebook] + bar : bar }
+}
+
+/// Which kind of device the app is running on, for the shells that differ by device.
+enum Device {
+    @MainActor static var isPad: Bool {
+        #if os(iOS)
+        UIDevice.current.userInterfaceIdiom == .pad
+        #else
+        false
+        #endif
+    }
+
+    static var isMac: Bool {
+        #if os(macOS)
+        true
+        #else
+        false
+        #endif
+    }
 }
 
 /// The app's frame.
 ///
-/// iPhone and iPad portrait: a bar of words along the bottom with the orb in the middle, and
-/// Search, Inbox and Settings at the top right. iPad landscape and Mac: a rail of words down the
-/// left with the tools at its foot. Inbox, Search and Settings show a back link to where you were.
+/// iPad: a Notebook | Mira switch at the top, opening to the notebook page, where you write with
+/// Pencil. Mira's pages use a rail in landscape and the word bar in portrait.
+/// iPhone: a bar of words along the bottom with the orb in the middle, and Search, Inbox and
+/// Settings at the top right. Mac: a rail of words down the left, Notebook first, with the tools
+/// at its foot. Inbox, Search and Settings show a back link to where you were.
 public struct RootView: View {
     @Environment(MiraSession.self) private var session
     @Environment(\.horizontalSizeClass) private var sizeClass
-    @State private var place: Place = .today
+    @State private var place: Place
     @State private var previous: Place = .today
+    /// The Mira page to go back to from the notebook.
+    @State private var lastMira: Place = .today
     @State private var onboarding = false
     /// The bottom bar steps aside while the keyboard is up, so it never rides above it.
     @State private var keyboardUp = false
 
-    public init() {}
+    public init() {
+        _place = State(initialValue: Device.isPad ? .notebook : .today)
+    }
 
     public var body: some View {
         GeometryReader { geo in
             let rail = sizeClass != .compact && geo.size.width > geo.size.height && geo.size.width >= 1000
             Group {
-                if rail {
+                if Device.isPad {
+                    VStack(spacing: 0) {
+                        PadHeader(place: place, inboxCount: inboxCount, showTools: place == .notebook || !rail,
+                                  switchTo: switchHalf, go: go)
+                        if place == .notebook {
+                            NotebookView()
+                        } else if rail {
+                            HStack(spacing: 0) {
+                                WordRail(selection: placeBinding, inboxCount: inboxCount)
+                                Divider().overlay(MiraTheme.line)
+                                content(showTools: Place.tools.contains(place), toolButtons: false)
+                            }
+                        } else {
+                            content(showTools: Place.tools.contains(place), toolButtons: false)
+                            if !keyboardUp {
+                                WordBar(selection: placeBinding)
+                            }
+                        }
+                    }
+                } else if rail {
                     HStack(spacing: 0) {
                         WordRail(selection: placeBinding, inboxCount: inboxCount)
                         Divider().overlay(MiraTheme.line)
@@ -83,6 +131,7 @@ public struct RootView: View {
         .environment(\.openPlace) { go($0) }
         .preferredColorScheme(session.preferences.colorScheme)
         .onAppear { onboarding = !session.preferences.finishedOnboarding }
+        .onChange(of: session.preferences.finishedOnboarding) { _, done in onboarding = !done }
         #if os(iOS)
         .fullScreenCover(isPresented: $onboarding) { OnboardingView { onboarding = false } }
         #else
@@ -112,8 +161,20 @@ public struct RootView: View {
 
     private func go(_ p: Place) {
         guard p != place else { return }
-        if !Place.tools.contains(place) { previous = place }
+        if !Place.tools.contains(place) && place != .notebook { previous = place }
         withAnimation(MiraTheme.Motion.spring) { place = p }
+    }
+
+    /// The iPad's switch: Notebook keeps your place in Mira; Mira goes back to it.
+    private func switchHalf(toNotebook: Bool) {
+        if toNotebook {
+            guard place != .notebook else { return }
+            lastMira = place
+            withAnimation(MiraTheme.Motion.spring) { place = .notebook }
+        } else {
+            guard place == .notebook else { return }
+            withAnimation(MiraTheme.Motion.spring) { place = lastMira }
+        }
     }
 
     private var inboxCount: Int {
@@ -122,7 +183,7 @@ public struct RootView: View {
     }
 
     @ViewBuilder
-    private func content(showTools: Bool) -> some View {
+    private func content(showTools: Bool, toolButtons: Bool = true) -> some View {
         VStack(spacing: 0) {
             if showTools {
                 HStack(spacing: 14) {
@@ -138,7 +199,7 @@ public struct RootView: View {
                         .keyboardShortcut(.escape, modifiers: [])
                     }
                     Spacer()
-                    if showTools {
+                    if toolButtons {
                         ToolButtons(place: place, inboxCount: inboxCount, go: go)
                     }
                 }
@@ -154,6 +215,7 @@ public struct RootView: View {
     @ViewBuilder
     private var screen: some View {
         switch place {
+        case .notebook: NotebookView()
         case .today: TodayView()
         case .calendar: CalendarView()
         case .ask: AskView()
@@ -260,7 +322,7 @@ struct WordRail: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            ForEach(Place.bar) { word($0) }
+            ForEach(Place.railWords) { word($0) }
             Spacer()
             ForEach(Place.tools) { word($0) }
         }
@@ -276,6 +338,7 @@ struct WordRail: View {
         } label: {
             HStack(spacing: 6) {
                 if p == .ask { Orb(size: 18) }
+                if p == .notebook { Image(systemName: "pencil.tip").font(.system(size: 13, weight: .medium)) }
                 Text(p.word)
                     .font(selection == p ? MiraTheme.Fonts.bodyStrong : MiraTheme.Fonts.body)
                     .foregroundStyle(selection == p ? MiraTheme.ink : MiraTheme.sub)
@@ -286,5 +349,66 @@ struct WordRail: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selection == p ? .isSelected : [])
+    }
+}
+
+/// The iPad's top bar: the Notebook | Mira switch in the middle, Search, Inbox and Settings on the right.
+struct PadHeader: View {
+    let place: Place
+    let inboxCount: Int
+    let showTools: Bool
+    let switchTo: (_ toNotebook: Bool) -> Void
+    let go: (Place) -> Void
+
+    var body: some View {
+        ZStack {
+            HStack {
+                Spacer()
+                if showTools { ToolButtons(place: place, inboxCount: inboxCount, go: go) }
+            }
+            NotebookMiraSwitch(onNotebook: place == .notebook, switchTo: switchTo)
+        }
+        .padding(.horizontal, 16)
+        .frame(height: 52)
+        .background(MiraTheme.paper)
+        .overlay(alignment: .bottom) { Divider().overlay(MiraTheme.line) }
+    }
+}
+
+/// Notebook | Mira: the two halves of the iPad app.
+struct NotebookMiraSwitch: View {
+    let onNotebook: Bool
+    let switchTo: (_ toNotebook: Bool) -> Void
+
+    var body: some View {
+        HStack(spacing: 2) {
+            half(isOn: onNotebook, label: "Notebook") {
+                Image(systemName: "pencil.tip").font(.system(size: 13, weight: .medium))
+            } action: { switchTo(true) }
+            half(isOn: !onNotebook, label: "Mira") {
+                Orb(size: 14)
+            } action: { switchTo(false) }
+        }
+        .padding(3)
+        .background(MiraTheme.paper2, in: Capsule())
+    }
+
+    private func half<Icon: View>(isOn: Bool, label: String, @ViewBuilder icon: () -> Icon,
+                                  action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                icon()
+                Text(label).font(isOn ? MiraTheme.Fonts.bodyStrong : MiraTheme.Fonts.body)
+            }
+            .foregroundStyle(isOn ? MiraTheme.ink : MiraTheme.sub)
+            .padding(.horizontal, 16)
+            .frame(height: 34)
+            .background(isOn ? MiraTheme.paper : .clear, in: Capsule())
+            .shadow(color: MiraTheme.ink.opacity(isOn ? 0.08 : 0), radius: 2, y: 1)
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }
