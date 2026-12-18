@@ -50,9 +50,9 @@ struct TrackersGrid: View {
         case .sleep:
             let goal = t.goal ?? 8
             TrackerTile(name: "Sleep", value: value > 0 ? Labels.duration(minutes: Int(value * 60)) : "—",
-                        goal: "goal \(Int(goal))h", tint: MiraTheme.Tracker.sleep) {
+                        goal: "goal \(Int(goal))h", tint: MiraTheme.Tracker.sleep, art: {
                 HabitRing(progress: value / goal, tint: MiraTheme.Tracker.sleep, lineWidth: 6).frame(width: 52, height: 52)
-            }
+            })
         case .mood:
             MoodTile(tracker: t, today: today)
         case .countdown:
