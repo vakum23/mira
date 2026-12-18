@@ -7,6 +7,11 @@ public enum Labels {
                                      "August", "September", "October", "November", "December"]
 
     /// "Today", "Tomorrow", or "Fri, Dec 18" (with the year when it isn't `today`'s year).
+    /// A number as she'd write it: 8, 2.5, 10000 (no trailing .0).
+    public static func number(_ v: Double) -> String {
+        v.rounded() == v ? String(Int(v)) : String(format: "%.1f", v)
+    }
+
     public static func day(_ day: LocalDay, today: LocalDay) -> String {
         if day == today { return "Today" }
         if day == today.adding(days: 1) { return "Tomorrow" }

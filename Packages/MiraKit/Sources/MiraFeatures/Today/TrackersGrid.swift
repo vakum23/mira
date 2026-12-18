@@ -18,6 +18,8 @@ struct TrackersGrid: View {
     @State private var health: [HealthMetric: Double] = [:]
     @State private var picking: Tracker?
     @State private var library = false
+    @State private var amount: Tracker?
+    @State private var counts: [UUID: Int] = [:]
     @State private var width: CGFloat = 0
 
     var body: some View {
@@ -42,6 +44,7 @@ struct TrackersGrid: View {
         .padding(.top, 10)
         .sheet(item: $picking) { t in MoodSheet(tracker: t, today: today) }
         .sheet(isPresented: $library) { TrackerLibrarySheet() }
+        .sheet(item: $amount) { t in AmountSheet(tracker: t) { v in if t.mode == .thing { logThing(t, v) } else { log(t, v) } } }
         .task(id: "\(today.iso)-\(session.revision)-\(connections?.revision ?? 0)") { await readHealth(trackers) }
     }
 
@@ -50,7 +53,7 @@ struct TrackersGrid: View {
     /// Rows of cells; steps, reading and watching take two columns when there are two or more.
     private func pack(_ trackers: [Tracker]) -> [[Cell]] {
         var cells = trackers.map { t in
-            Cell(key: t.id.uuidString, tracker: t, span: columns >= 2 && [.steps, .reading, .watching].contains(t.kind) ? 2 : 1)
+            Cell(key: t.id.uuidString, tracker: t, span: columns >= 2 && ([.steps, .reading, .watching].contains(t.kind) || t.mode == .thing) ? 2 : 1)
         }
         if showsAdd { cells.append(Cell(key: "add", tracker: nil, span: 1)) }
         // Dense packing, like CSS grid-auto-flow: dense, so a wide tile never leaves a hole.
@@ -69,16 +72,24 @@ struct TrackersGrid: View {
         guard let source = connections?.health, source.isAvailable else { return }
         var out: [HealthMetric: Double] = [:]
         for t in trackers where t.readsHealth {
-            guard let metric = HealthMetric(tracker: t.kind) else { continue }
+            guard let metric = HealthMetric(config: t.config, kind: t.kind) else { continue }
             if let v = await source.value(metric, on: today) { out[metric] = v }
         }
         health = out
+        // Calendar counts ("date nights this month") are read here too, never stored.
+        var n: [UUID: Int] = [:]
+        if let cal = connections?.calendar, cal.hasAccess {
+            for t in trackers where t.config.from == .calendar {
+                n[t.id] = cal.count(phrase: t.config.phrase ?? "", period: t.config.resolvedPeriod, today: today, weekStart: session.preferences.weekStart)
+            }
+        }
+        counts = n
     }
 
     /// The day's value: Health's reading when there is one, else what was logged.
     private func reading(of t: Tracker) -> Double {
         let logged = t.total(on: today)
-        guard t.readsHealth, let metric = HealthMetric(tracker: t.kind), let h = health[metric] else { return logged }
+        guard t.readsHealth, let metric = HealthMetric(config: t.config, kind: t.kind), let h = health[metric] else { return logged }
         return metric == .sleepMinutes ? h / 60 : h
     }
 
@@ -177,64 +188,75 @@ struct TrackersGrid: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         case .custom:
-            TrackerShell {
-                VStack(alignment: .leading, spacing: 3) {
-                    TileKicker(t.name, color: MiraTheme.sub)
-                    BigValue("\(Int(value))", small: t.unit.map { " \($0)" } ?? "")
-                    TileButton("+1", color: MiraTheme.sub) { log(t, 1) }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
+            if t.mode == .thing { mediaTile(t, today: value) } else { CustomTile(tracker: t, today: today, value: value, count: counts[t.id],
+                                                                                 pickFace: { picking = t }, askAmount: { amount = t }) }
         }
     }
 
+    /// A thing being tracked: its cover, how far along, and today's log in its own unit (pages,
+    /// episodes, chapters, or one tap for a film or a game). At the end, Mira asks once.
     @ViewBuilder
     private func mediaTile(_ t: Tracker, today todayValue: Double) -> some View {
-        let isReading = t.kind == .reading
-        let item = t.itemID.flatMap { session.queries.collectionItem(id: $0) }
-        let color = Color(miraHex: isReading ? "#4FA87E" : "#C2577A")
-        let total = session.queries.runningTotal(of: t, through: today)
-        let goal = t.goal ?? (isReading ? 300 : 8)
+        let item = session.queries.item(of: t)
+        let type = item?.itemType ?? t.config.itemType ?? (t.kind == .reading ? .book : t.kind == .watching ? .show : .other)
+        let unit = ThingUnit.of(type)
+        let color = Color(miraHex: type == .book || type == .manga ? "#4FA87E" : type == .game ? "#5E7FD0" : "#C2577A")
+        let done = session.queries.runningTotal(of: t, through: today)
+        let total = item?.total ?? t.goal
+        let finished = item?.isDone == true
+        let asking = session.queries.asksToFinish(t, through: today)
         TrackerShell {
             HStack(alignment: .top, spacing: 12) {
-                CoverArt(title: item?.title ?? t.name, width: 56, height: 82)
+                ZStack {
+                    CoverArt(title: item?.title ?? t.name, width: 56, height: 82)
+                    if let item, item.coverRef != nil || item.photo != nil { CoverView(item: item, width: 56).frame(height: 82).clipped() }
+                }
+                .frame(width: 56, height: 82)
                 VStack(alignment: .leading, spacing: 3) {
-                    TileKicker(isReading ? "Reading" : "Watching", color: color)
+                    TileKicker(unit.isYes ? (type == .film ? "Watching" : type == .game ? "Playing" : t.name) : type == .book || type == .manga ? "Reading" : "Watching", color: color)
                     Text(item?.title ?? t.name.capitalizedFirst).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink).lineLimit(1)
-                    if isReading {
-                        let left = max(0, Int(((goal - total) / 40).rounded()))
-                        Text("p. \(Int(total)) of \(Int(goal))\(left > 0 ? " · about \(left)h left" : "")")
+                    if unit.isYes {
+                        let days = (t.logs ?? []).filter { $0.deletedAt == nil }.count
+                        Text(finished ? "Finished" : todayValue > 0 ? "\(unit.prompt.capitalizedFirst) ✓" : days > 0 ? "\(days) \(days == 1 ? "day" : "days") so far" : "Not yet")
                             .font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub).lineLimit(1)
-                        GeometryReader { g in
-                            Capsule().fill(color.opacity(0.18))
-                                .overlay(alignment: .leading) { Capsule().fill(color).frame(width: g.size.width * min(1, total / max(1, goal))) }
-                        }
-                        .frame(height: 5)
-                        .padding(.vertical, 3)
-                        .animation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.9), value: total)
-                        HStack(spacing: 8) {
-                            TileButton("+10 pages", color: color) { log(t, 10) }
-                            if todayValue > 0 {
-                                Text("\(Int(todayValue)) pages today").font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint)
+                        if asking { FinishAsk(tracker: t, color: color) } else {
+                            TileButton(todayValue > 0 ? "Done today" : unit.prompt.capitalizedFirst, color: color) {
+                                if todayValue == 0 { logThing(t, 1) }
                             }
                         }
                     } else {
-                        let finished = total >= goal
-                        Text(finished ? "Season finished" : "Up next · ep. \(Int(total) + 1)")
+                        let u = unit.unit ?? ""
+                        Text(total.map { "\(Int(min(done, $0))) of \(Int($0)) \(u)" } ?? "\(Int(done)) \(u)")
                             .font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub).lineLimit(1)
-                        HStack(spacing: 3) {
-                            ForEach(0..<Int(goal), id: \.self) { i in
-                                Capsule().fill(Double(i) < total ? color : Color(miraHex: "#F1D3DD")).frame(width: 14, height: 5)
+                        if let total, total > 0 {
+                            GeometryReader { g in
+                                Capsule().fill(color.opacity(0.18))
+                                    .overlay(alignment: .leading) { Capsule().fill(color).frame(width: g.size.width * min(1, done / total)) }
                             }
+                            .frame(height: 5)
+                            .padding(.vertical, 3)
+                            .animation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.9), value: done)
                         }
-                        .padding(.top, 5).padding(.bottom, 2)
-                        .animation(.easeInOut(duration: 0.4), value: total)
-                        TileButton(finished ? "Finished" : "Watched it", color: color) { if !finished { log(t, 1) } }
+                        if asking { FinishAsk(tracker: t, color: color) } else { HStack(spacing: 8) {
+                            let step: Double = type == .book ? 10 : 1
+                            TileButton(type == .book ? "+10 pages" : "+1 \(u.hasSuffix("s") ? String(u.dropLast()) : u)", color: color) { logThing(t, step) }
+                            Button { amount = t } label: {
+                                Text(todayValue > 0 ? "\(Int(todayValue)) today" : "More…").font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint)
+                            }
+                            .buttonStyle(.plain)
+                            .padding(.top, 3)
+                        } }
                     }
                 }
                 Spacer(minLength: 0)
             }
         }
+    }
+
+    /// "Mark as finished?" asks in the tile itself, from what's logged, so it waits there until
+    /// she answers.
+    private func logThing(_ t: Tracker, _ v: Double) {
+        session.perform { $0.logThing(t, amount: v, on: today).undo }
     }
 
     private var addTile: some View {
@@ -269,14 +291,14 @@ struct TrackerShell<Content: View>: View {
     }
 }
 
-private struct TileKicker: View {
+struct TileKicker: View {
     let text: String
     let color: Color
     init(_ text: String, color: Color) { self.text = text; self.color = color }
     var body: some View { Text(text.uppercased()).font(MiraTheme.Fonts.kicker).tracking(1.2).foregroundStyle(color) }
 }
 
-private struct BigValue: View {
+struct BigValue: View {
     let value: String
     var small = ""
     var size: CGFloat = 24
@@ -288,7 +310,7 @@ private struct BigValue: View {
     }
 }
 
-private struct TileButton: View {
+struct TileButton: View {
     let label: String
     let color: Color
     let action: () -> Void
@@ -511,52 +533,6 @@ struct MoodSheet: View {
                 .rotationEffect(.degrees(configuration.isPressed ? -4 : 0))
                 .animation(MiraTheme.Motion.pop, value: configuration.isPressed)
         }
-    }
-}
-
-/// Which trackers sit on Today: tap to add one, or take one off.
-struct TrackerLibrarySheet: View {
-    @Environment(MiraSession.self) private var session
-
-    static let kinds: [(TrackerKind, String, String)] = [
-        (.mood, "Mood", "A face for how the day feels"), (.water, "Water", "Glasses through the day"),
-        (.steps, "Steps", "From Apple Health, or by hand"), (.sleep, "Sleep", "Last night, from Apple Health"),
-        (.mindful, "Mindful", "Minutes of quiet"), (.reading, "Reading", "Pages of the book you're on"),
-        (.watching, "Watching", "Episodes of the show you're on"), (.countdown, "Countdown", "Days until something"),
-    ]
-
-    var body: some View {
-        let _ = session.revision
-        let on = session.queries.trackers().filter { $0.placement == .today }
-        VStack(alignment: .leading, spacing: 0) {
-            SheetHeader("Trackers") { Text("Tap to put one on Today, or take it off.") }
-            VStack(spacing: 0) {
-                ForEach(Self.kinds, id: \.0) { kind, name, about in
-                    let existing = on.first { $0.kind == kind }
-                    Button {
-                        if let existing { session.perform { $0.remove(existing) } }
-                        else { session.perform { $0.addTracker(kind).1 } }
-                    } label: {
-                        HStack(spacing: 12) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(name).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
-                                Text(about).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub)
-                            }
-                            Spacer()
-                            Check(isDone: existing != nil, size: 20) {}
-                                .allowsHitTesting(false)
-                        }
-                        .padding(.vertical, 10)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .overlay(alignment: .bottom) { Rectangle().fill(MiraTheme.line).frame(height: 1) }
-                    .accessibilityAddTraits(existing != nil ? .isSelected : [])
-                }
-            }
-            .padding(.top, 12)
-        }
-        .miraSheet(.small)
     }
 }
 

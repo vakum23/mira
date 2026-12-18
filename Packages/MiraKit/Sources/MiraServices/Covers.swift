@@ -58,6 +58,16 @@ public actor OpenLibrary {
 
     /// The cover's image data, from the disk cache or Open Library.
     public func cover(_ ref: String, size: String = "M") async -> Data? {
+        // Covers from other catalogues (TMDB, AniList, iTunes, Wikipedia) are plain URLs.
+        if ref.hasPrefix("url:"), let url = URL(string: String(ref.dropFirst(4))), url.scheme == "https" {
+            let name = String(ref.utf8.reduce(UInt64(5381)) { ($0 &* 33) &+ UInt64($1) }, radix: 36)
+            let file = cacheFolder.appending(path: "u-\(name).img")
+            if let data = try? Data(contentsOf: file) { return data }
+            guard let (data, response) = try? await session.data(from: url),
+                  (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+            try? data.write(to: file)
+            return data
+        }
         guard ref.hasPrefix("ol:") else { return nil }
         let id = ref.dropFirst(3)
         let file = cacheFolder.appending(path: "\(id)-\(size).jpg")

@@ -9,7 +9,7 @@ import CoreData
 /// It uses a throwaway local store, so nothing on the device changes.
 public enum CloudKitSchema {
     public static func initialize(containerID: String) throws {
-        guard let model = NSManagedObjectModel.makeManagedObjectModel(for: MiraSchemaV1.models) else {
+        guard let model = NSManagedObjectModel.makeManagedObjectModel(for: MiraSchemaCurrent.models) else {
             throw CocoaError(.featureUnsupported)
         }
         let url = FileManager.default.temporaryDirectory.appending(path: "MiraSchema-\(UUID().uuidString).store")

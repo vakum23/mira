@@ -14,4 +14,7 @@ MIRA_WIDGET_ENTITLEMENTS =
 MIRA_WATCH_ENTITLEMENTS =
 MIRA_MAC_ENTITLEMENTS = App/MiraMac/MiraMac.entitlements
 
+// Shows and films are looked up on TMDB, which needs a free API key. Put yours in
+// Local.xcconfig as MIRA_TMDB_KEY; without one, film and TV collections are photo lists.
+MIRA_TMDB_KEY =
 #include? "Local.xcconfig"

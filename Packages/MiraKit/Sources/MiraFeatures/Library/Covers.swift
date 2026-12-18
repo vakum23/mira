@@ -518,6 +518,24 @@ struct CollectionStage: View {
 
     var body: some View {
         let shown = Array(Self.ordered(items).prefix(max))
+        if collection.source == .photoList || shown.contains(where: { $0.photo != nil }) {
+            // A photo list: each one her own photo, its name underneath.
+            ScaledToFit {
+                HStack(alignment: .top, spacing: 14) {
+                    ForEach(shown.prefix(4)) { it in
+                        Button { open(it) } label: { PhotoTile(item: it, width: 108) }.buttonStyle(PressScale())
+                    }
+                }
+                .padding(.vertical, 14).padding(.horizontal, 8)
+            }
+            .frame(maxWidth: .infinity, minHeight: 200)
+        } else {
+            stage(shown)
+        }
+    }
+
+    @ViewBuilder
+    private func stage(_ shown: [CollectionItem]) -> some View {
         switch collection.style {
         case .shelf:
             let face = shown.first { $0.status == "in progress" }
@@ -610,5 +628,30 @@ struct ScaledToFit<Content: View>: View {
                     .onGeometryChange(for: CGSize.self) { $0.size } action: { natural = $0 }
                     .scaleEffect(scale)
             }
+    }
+}
+
+
+/// A photo-list item: her photo, a little tilted like a print, with its name underneath.
+struct PhotoTile: View {
+    let item: CollectionItem
+    var width: CGFloat = 120
+    var body: some View {
+        VStack(spacing: 8) {
+            ZStack {
+                Rectangle().fill(MiraTheme.paper2)
+                if let img = PhotoData.image(item.photo) { img.resizable().scaledToFill() }
+                else if item.coverRef != nil { CoverView(item: item, width: width) }
+                else { LineIcon(.camera, size: 20).foregroundStyle(MiraTheme.faint) }
+            }
+            .frame(width: width, height: width)
+            .clipped()
+            .padding(6)
+            .padding(.bottom, 4)
+            .background(Color.white)
+            .shadow(color: Color(red: 0.24, green: 0.16, blue: 0.08).opacity(0.18), radius: 6, y: 4)
+            Text(item.title).font(MiraTheme.Fonts.hand(19)).foregroundStyle(MiraTheme.ink)
+                .lineLimit(2).multilineTextAlignment(.center).frame(width: width + 12)
+        }
     }
 }

@@ -38,7 +38,9 @@ Tick items off as they land.
 - [x] No Spotify anywhere.
 
 ## Trackers and collections, modelled on Nebula's "new card"
-- [ ] Trackers are user-made: "New tracker" asks what kind:
+- [x] Trackers are user-made: "New tracker" asks what kind. Built as agreed in
+      [collections-and-trackers.md](collections-and-trackers.md): a daily check, a number, or a
+      thing; "a few words" and "a place" were folded into those when we agreed the kinds.
   - **A thing:** books, shows and films, anime, manga, podcasts, Apple Music, video games,
     recipes, art, any link.
   - **A daily check:** faces (the 15 mood faces), 1–5 scale, yes or no, or a number from Apple Health.
@@ -46,8 +48,8 @@ Tick items off as they land.
     entered by hand, or come from Apple Health or the calendar.
   - **A few words.**
   - **A place.**
-- [ ] The existing Reading and Watching trackers can be edited, and every tracker can be removed or reordered.
-- [ ] Collections: either a plain list (a name and items), or a "thing" collection linked to any
+- [x] The existing Reading and Watching trackers can be edited, and every tracker can be removed or reordered.
+- [x] Collections: either a plain list (a name and items), or a "thing" collection linked to any
       supported source, not only books. Sources:
   - Books: Open Library.
   - Films and shows: TMDB, or a keyless alternative.

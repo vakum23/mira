@@ -50,17 +50,18 @@ targets:
         UILaunchScreen: {}
         MiraCloudKitContainer: $(MIRA_CLOUDKIT_CONTAINER)
         MiraAppGroup: $(MIRA_APP_GROUP)
+        MiraTMDBKey: $(MIRA_TMDB_KEY)
         UIBackgroundModes:
           - remote-notification
           - fetch
         BGTaskSchedulerPermittedIdentifiers:
           - app.mira.nudges
         NSCalendarsFullAccessUsageDescription: Mira shows your calendar events beside your plans, and can add events you plan in Mira.
-        NSHealthShareUsageDescription: Mira reads your steps, sleep and mindful minutes for your trackers and habits.
+        NSHealthShareUsageDescription: Mira reads the Health values you choose to track, such as steps, sleep or mindful minutes, for your trackers and habits.
         NSLocationWhenInUseUsageDescription: Mira uses your rough location for the weather and today's sunset on Today.
         NSMicrophoneUsageDescription: Mira listens only while the mic is on, so you can add things by voice.
         NSSpeechRecognitionUsageDescription: Mira turns what you say into tasks, events and notes, on your device where it can.
-        NSCameraUsageDescription: Mira reads a photo of a page or a sticky note and files what's on it.
+        NSCameraUsageDescription: Mira reads a photo of a page or a sticky note and files what's on it, and keeps photos you take for your collections.
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: true
         UISupportedInterfaceOrientations:
@@ -141,6 +142,7 @@ targets:
         LSApplicationCategoryType: public.app-category.productivity
         MiraCloudKitContainer: $(MIRA_CLOUDKIT_CONTAINER)
         MiraAppGroup: $(MIRA_APP_GROUP)
+        MiraTMDBKey: $(MIRA_TMDB_KEY)
         NSCalendarsFullAccessUsageDescription: Mira shows your calendar events beside your plans, and can add events you plan in Mira.
         NSLocationUsageDescription: Mira uses your rough location for the weather and today's sunset on Today.
         NSMicrophoneUsageDescription: Mira listens only while the mic is on, so you can add things by voice.

@@ -11,6 +11,26 @@ public enum MiraSchemaV1: VersionedSchema {
             Entry.self, Occurrence.self,
             Area.self, Project.self, Milestone.self,
             Habit.self, HabitLog.self, Routine.self,
+            MiraSchemaV1.Tracker.self, MiraSchemaV1.TrackerLog.self,
+            Person.self, MiraSchemaV1.LibraryCollection.self, MiraSchemaV1.CollectionItem.self,
+            MasterList.self, DayRecord.self, CalendarLink.self,
+            Page.self, CaptureLine.self,
+        ]
+    }
+}
+
+/// Version 2: trackers of any kind (a daily check, a number, a thing) with their settings in one
+/// blob, and collections that know their catalogue and keep their own photos. Every new field
+/// is optional, so the stage is light; after it, each old tracker and collection is given the
+/// settings it always implied (mood is a daily check with faces, reading follows a book).
+public enum MiraSchemaV2: VersionedSchema {
+    public static var versionIdentifier: Schema.Version { Schema.Version(2, 0, 0) }
+
+    public static var models: [any PersistentModel.Type] {
+        [
+            Entry.self, Occurrence.self,
+            Area.self, Project.self, Milestone.self,
+            Habit.self, HabitLog.self, Routine.self,
             Tracker.self, TrackerLog.self,
             Person.self, LibraryCollection.self, CollectionItem.self,
             MasterList.self, DayRecord.self, CalendarLink.self,
@@ -19,9 +39,20 @@ public enum MiraSchemaV1: VersionedSchema {
     }
 }
 
+/// The schema the app runs on now.
+public typealias MiraSchemaCurrent = MiraSchemaV2
+
 public enum MiraMigrationPlan: SchemaMigrationPlan {
-    public static var schemas: [any VersionedSchema.Type] { [MiraSchemaV1.self] }
-    public static var stages: [MigrationStage] { [] }
+    public static var schemas: [any VersionedSchema.Type] { [MiraSchemaV1.self, MiraSchemaV2.self] }
+    public static var stages: [MigrationStage] { [v1toV2] }
+
+    static let v1toV2 = MigrationStage.custom(
+        fromVersion: MiraSchemaV1.self, toVersion: MiraSchemaV2.self,
+        willMigrate: nil,
+        didMigrate: { context in
+            LibraryUpgrade.fill(context)
+            try context.save()
+        })
 }
 
 /// Where the store lives and whether it syncs.
@@ -45,7 +76,7 @@ public struct StoreOptions: Sendable {
 public enum MiraStoreFactory {
     /// Makes the one store the app, widgets and intents share.
     public static func makeContainer(_ options: StoreOptions = StoreOptions()) throws -> ModelContainer {
-        let schema = Schema(versionedSchema: MiraSchemaV1.self)
+        let schema = Schema(versionedSchema: MiraSchemaCurrent.self)
         let cloud: ModelConfiguration.CloudKitDatabase =
             options.cloudKitContainer.map { .private($0) } ?? .none
 

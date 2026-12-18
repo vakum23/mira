@@ -12,3 +12,6 @@ MIRA_BUNDLE_ID = app.mira.Mira
 // MIRA_WIDGET_ENTITLEMENTS = App/MiraWidgets/MiraWidgets.entitlements
 // MIRA_WATCH_ENTITLEMENTS = App/MiraWidgets/MiraWidgets.entitlements
 // MIRA_MAC_ENTITLEMENTS = App/MiraMac/MiraMacSync.entitlements
+
+// TMDB, for shows and films: your v3 API key from themoviedb.org › Settings › API.
+// MIRA_TMDB_KEY = your-key

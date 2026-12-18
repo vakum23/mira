@@ -16,7 +16,7 @@ struct CoverView: View {
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 6).fill(MiraTheme.paper2)
-            if let image {
+            if let image = image ?? PhotoData.image(item.photo) {
                 image.resizable().scaledToFill()
             } else {
                 Text(item.title)
@@ -105,59 +105,6 @@ struct CollectionsList: View {
     }
 }
 
-struct CollectionEditSheet: View {
-    let collection: LibraryCollection?
-    @Environment(MiraSession.self) private var session
-    @Environment(\.dismiss) private var dismiss
-    @State private var title = ""
-    @State private var style: CollectionStyle = .shelf
-    @State private var statuses = "want to, in progress, finished"
-    @State private var failed = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text(collection == nil ? "New collection" : "Edit collection").font(MiraTheme.Fonts.title).foregroundStyle(MiraTheme.ink)
-            FieldLabel("Name")
-            PlainField(placeholder: "Books, films, recipes", text: $title, failed: failed, submit: save)
-            if failed { Text("Give it a name and at least one status.").font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.danger) }
-            FieldLabel("Style")
-            FlowLayout(spacing: 6) {
-                ForEach(CollectionStyle.allCases, id: \.self) { s in ChipButton(s.label, isOn: style == s) { style = s } }
-            }
-            FieldLabel("Statuses, in order, separated by commas")
-            PlainField(placeholder: "want to, in progress, finished", text: $statuses)
-            Spacer()
-            HStack {
-                Button("Cancel") { dismiss() }.buttonStyle(MiraButtonStyle(kind: .ghost)).keyboardShortcut(.cancelAction)
-                Spacer()
-                Button("Save", action: save).buttonStyle(MiraButtonStyle(kind: .dark)).keyboardShortcut(.defaultAction)
-            }
-        }
-        .padding(24)
-        .background(MiraTheme.paper)
-        .onAppear {
-            guard let collection else { return }
-            title = collection.title
-            style = collection.style
-            statuses = collection.statuses.joined(separator: ", ")
-        }
-    }
-
-    private func save() {
-        let list = statuses.split(separator: ",").map { String($0) }
-        do {
-            if let collection {
-                try session.perform { try $0.update(collection, title: title, style: style, statuses: list) }
-            } else {
-                try session.perform { try $0.addCollection(title: title, style: style, statuses: list).1 }
-            }
-            dismiss()
-        } catch {
-            failed = true
-        }
-    }
-}
-
 /// One collection (prototype `.lib-*`): name and count, Edit and Add; what's under way with its
 /// tracker; a status filter; covers in a grid with title, maker, status and stars.
 struct CollectionPage: View {
@@ -230,6 +177,9 @@ struct CollectionPage: View {
     private func cell(_ item: CollectionItem, _ kind: CollectionKind) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             Group {
+                if item.photo != nil || collection.source == .photoList {
+                    PhotoTile(item: item, width: 104).frame(maxWidth: .infinity)
+                } else {
                 switch collection.style {
                 case .card: RecipeCardArt(item: item, width: 120).frame(maxWidth: .infinity)
                 case .stamp: StampArt(item: item, width: 92).frame(maxWidth: .infinity)
@@ -241,10 +191,13 @@ struct CollectionPage: View {
                     }
                     .aspectRatio(collection.style == .box ? 0.74 : 0.67, contentMode: .fit)
                 }
+                }
             }
             .shadow(color: Color(red: 0.24, green: 0.16, blue: 0.08).opacity(0.22), radius: 8, y: 7)
             .saturation(item.status == "dropped" ? 0.3 : 1)
-            Text(item.title).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink).lineLimit(2).multilineTextAlignment(.leading).padding(.top, 8)
+            if item.photo == nil && collection.source != .photoList {
+                Text(item.title).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink).lineLimit(2).multilineTextAlignment(.leading).padding(.top, 8)
+            }
             if let c = item.creator, !c.isEmpty { Text(c).font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub).lineLimit(1) }
             HStack(spacing: 6) {
                 Text(kind.label(item.status)).font(MiraTheme.Fonts.inter(10.5).weight(.semibold)).foregroundStyle(MiraTheme.chipInk)
@@ -292,74 +245,6 @@ struct CollectionPage: View {
         .frame(maxWidth: 400, alignment: .leading)
         .background(MiraTheme.card, in: RoundedRectangle(cornerRadius: 16))
         .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(MiraTheme.line))
-    }
-}
-
-/// Add to a collection: search Open Library for books, or type a title.
-struct AddItemSheet: View {
-    let collection: LibraryCollection
-    @Environment(MiraSession.self) private var session
-    @Environment(\.dismiss) private var dismiss
-    @State private var query = ""
-    @State private var matches: [BookMatch] = []
-    @State private var searching = false
-    @State private var failed = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Add to \(collection.title)").font(MiraTheme.Fonts.title).foregroundStyle(MiraTheme.ink)
-            HStack(spacing: 8) {
-                PlainField(placeholder: "Title or author", text: $query, failed: failed, submit: search)
-                Button("Find", action: search).buttonStyle(MiraButtonStyle(kind: .soft, small: true))
-            }
-            if searching { Text("Looking on Open Library…").font(MiraTheme.Fonts.hand).foregroundStyle(MiraTheme.pencil) }
-            ScrollView {
-                VStack(alignment: .leading, spacing: 8) {
-                    ForEach(matches) { m in
-                        Button { add(m.title, creator: m.author, cover: m.coverRef) } label: {
-                            HStack {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(m.title).font(MiraTheme.Fonts.bodyStrong).foregroundStyle(MiraTheme.ink)
-                                    Text([m.author, m.year.map(String.init)].compactMap { $0 }.joined(separator: " · "))
-                                        .font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub)
-                                }
-                                Spacer()
-                                Image(systemName: "plus.circle").foregroundStyle(MiraTheme.accent)
-                            }
-                            .frame(minHeight: 40)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
-            HStack {
-                Button("Cancel") { dismiss() }.buttonStyle(MiraButtonStyle(kind: .ghost)).keyboardShortcut(.cancelAction)
-                Spacer()
-                Button("Add as typed") { add(query, creator: nil, cover: nil) }
-                    .buttonStyle(MiraButtonStyle(kind: .dark))
-            }
-        }
-        .padding(24)
-        .background(MiraTheme.paper)
-    }
-
-    private func search() {
-        guard !query.trimmingCharacters(in: .whitespaces).isEmpty else { failed = true; return }
-        searching = true
-        Task {
-            matches = (try? await OpenLibrary.shared.search(query)) ?? []
-            searching = false
-        }
-    }
-
-    private func add(_ title: String, creator: String?, cover: String?) {
-        do {
-            try session.perform { try $0.addItem(title, creator: creator, to: collection, coverRef: cover).1 }
-            dismiss()
-        } catch {
-            failed = true
-        }
     }
 }
 

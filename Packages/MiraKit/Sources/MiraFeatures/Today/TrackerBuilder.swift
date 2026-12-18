@@ -1,0 +1,525 @@
+import SwiftUI
+import MiraCore
+import MiraModel
+import MiraDomain
+import MiraServices
+import MiraDesign
+
+// MARK: - The trackers sheet
+
+/// Trackers (prototype `tracker-library`): the ones on Today in order, each to edit, move or
+/// take off; a new tracker of any kind; and the built-in ones to put back.
+struct TrackerLibrarySheet: View {
+    @Environment(MiraSession.self) private var session
+    @State private var building: TrackerDraftTarget?
+
+    static let builtIns: [(TrackerKind, String, String)] = [
+        (.mood, "Mood", "A face for how the day feels"), (.water, "Water", "Glasses through the day"),
+        (.steps, "Steps", "From Apple Health, or by hand"), (.sleep, "Sleep", "Last night, from Apple Health"),
+        (.mindful, "Mindful", "Minutes of quiet"), (.countdown, "Countdown", "Days until something"),
+    ]
+
+    var body: some View {
+        let _ = session.revision
+        let on = session.queries.trackers().filter { $0.placement == .today }
+        VStack(alignment: .leading, spacing: 0) {
+            SheetHeader("Trackers") { Text("Yours, in the order they sit on Today.") }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(on.enumerated()), id: \.element.id) { i, t in row(t, index: i, all: on) }
+                    Button { building = .new } label: {
+                        HStack(spacing: 6) { LineIcon(.plus, size: 13); Text("New tracker") }
+                    }
+                    .buttonStyle(MiraButtonStyle(kind: .dark))
+                    .padding(.top, 14)
+                    let missing = Self.builtIns.filter { b in !on.contains { $0.kind == b.0 } }
+                    if !missing.isEmpty {
+                        FieldLabel("Put back").padding(.top, 18)
+                        FlowLayout(spacing: 6) {
+                            ForEach(missing, id: \.0) { kind, name, _ in
+                                ChipButton("+ \(name)") { session.perform { $0.addTracker(kind).1 } }
+                            }
+                        }
+                        .padding(.top, 6)
+                    }
+                }
+                .padding(.top, 12)
+            }
+        }
+        .miraSheet(.medium)
+        .sheet(item: $building) { target in
+            switch target {
+            case .new: TrackerBuilderSheet(tracker: nil)
+            case .edit(let t): TrackerBuilderSheet(tracker: t)
+            }
+        }
+    }
+
+    private func row(_ t: Tracker, index: Int, all: [Tracker]) -> some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(t.name.capitalizedFirst).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
+                Text(TrackerDescribe.line(t, session: session)).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub).lineLimit(1)
+            }
+            Spacer()
+            iconButton(.chevR, label: "Move up", rotate: -90, disabled: index == 0) { move(all, index, -1) }
+            iconButton(.chevR, label: "Move down", rotate: 90, disabled: index == all.count - 1) { move(all, index, 1) }
+            iconButton(.pencil, label: "Edit \(t.name)") { building = .edit(t) }
+            iconButton(.close, label: "Take \(t.name) off Today") { session.perform { $0.remove(t) } }
+        }
+        .padding(.vertical, 10)
+        .overlay(alignment: .bottom) { Rectangle().fill(MiraTheme.line).frame(height: 1) }
+    }
+
+    private func iconButton(_ icon: MiraIcon, label: String, rotate: Double = 0, disabled: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            LineIcon(icon, size: 14).rotationEffect(.degrees(rotate))
+                .foregroundStyle(disabled ? MiraTheme.line : MiraTheme.sub)
+                .frame(width: 30, height: 30)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(disabled)
+        .accessibilityLabel(label)
+    }
+
+    private func move(_ all: [Tracker], _ i: Int, _ by: Int) {
+        var list = all
+        list.swapAt(i, i + by)
+        withAnimation(MiraTheme.Motion.spring) { session.perform { $0.reorder(list) } }
+    }
+}
+
+enum TrackerDraftTarget: Identifiable {
+    case new
+    case edit(Tracker)
+    var id: String {
+        switch self {
+        case .new: "new"
+        case .edit(let t): t.id.uuidString
+        }
+    }
+}
+
+/// One plain line about a tracker: "Daily check · faces", "Days until Mar 1".
+enum TrackerDescribe {
+    @MainActor
+    static func line(_ t: Tracker, session: MiraSession) -> String {
+        let c = t.config
+        switch c.resolvedMode {
+        case .check:
+            switch c.check ?? .yesNo {
+            case .faces: return "Daily check · faces"
+            case .scale: return "Daily check · 1 to 5"
+            case .yesNo: return "Daily check · yes or no"
+            case .count: return "Daily check · \(t.goal.map { "\(Int($0)) " } ?? "")\(t.unit ?? "a count")"
+            case .health: return "From Apple Health · \(HealthMetric(config: c, kind: t.kind)?.label.lowercased() ?? "")"
+            }
+        case .number:
+            switch c.resolvedFrom {
+            case .calendar: return "Events called “\(c.phrase ?? "")” \(c.resolvedPeriod.label)"
+            case .health: return "From Apple Health · \(HealthMetric(config: c, kind: t.kind)?.label.lowercased() ?? "")"
+            case .typed:
+                switch c.number ?? .total {
+                case .goal: return "Toward \(t.goal.map { Labels.number($0) } ?? "a goal")\(t.unit.map { " \($0)" } ?? "")"
+                case .total: return "A running total\(t.unit.map { " of \($0)" } ?? "")"
+                case .since: return "Days since \(c.day.map { Labels.day($0, today: session.today) } ?? "a day")"
+                case .until: return "Days until \(c.day.map { Labels.day($0, today: session.today) } ?? "a day")"
+                }
+            }
+        case .thing:
+            let item = session.queries.item(of: t)
+            return [item?.title, ThingUnit.of(c.itemType ?? item?.itemType ?? .other).unit].compactMap { $0 }.joined(separator: " · ")
+        }
+    }
+}
+
+// MARK: - New and edit tracker
+
+/// A new tracker (Nebula's new card, in Mira's look): name it, pick what kind (a daily check,
+/// a number, or a thing), then how it's answered or where its number comes from.
+struct TrackerBuilderSheet: View {
+    let tracker: Tracker?
+    @Environment(MiraSession.self) private var session
+    @Environment(Connections.self) private var connections: Connections?
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+    @State private var config = TrackerConfig(mode: nil)
+    @State private var unit = ""
+    @State private var goal = ""
+    @State private var day: LocalDay?
+    @State private var thing: ThingPick?
+    @State private var healthHas: [HealthMetric]?
+    @State private var failed: String?
+    @State private var started = false
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                Text(tracker == nil ? "New tracker" : "Edit tracker").font(MiraTheme.Fonts.sheetTitle).foregroundStyle(MiraTheme.ink)
+                PlainField(placeholder: "Name it: energy, date nights, saving for Japan…", text: $name, failed: failed == "name")
+                    .onChange(of: name) { _, n in guessKind(n) }
+                if tracker == nil || tracker?.kind == .custom || tracker?.mode == .thing {
+                    FieldLabel("What kind?")
+                    VStack(spacing: 8) {
+                        kindRow(.check, "A daily check", "Faces, 1 to 5, yes or no, a count, or Apple Health")
+                        kindRow(.number, "A number", "A goal, a running total, days since or until, or a count of events")
+                        kindRow(.thing, "A thing", "A book, show, film or game you're on")
+                    }
+                }
+                if config.mode != nil { options.transition(.opacity) }
+                if let failed, failed != "name" {
+                    Text(failed).font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.danger)
+                }
+                HStack(spacing: 10) {
+                    Button(tracker == nil ? "Add to Today" : "Save", action: save).buttonStyle(MiraButtonStyle(kind: .dark))
+                        .disabled(config.mode == nil)
+                    Button("Cancel") { dismiss() }.buttonStyle(MiraButtonStyle(kind: .ghost))
+                    Spacer()
+                }
+                .padding(.top, 6)
+            }
+            .animation(MiraTheme.Motion.ease, value: config.mode)
+        }
+        .overlay(alignment: .topTrailing) { SheetClose() }
+        .miraSheet(.medium)
+        .onAppear(perform: load)
+    }
+
+    // MARK: Kind
+
+    private func kindRow(_ mode: TrackerMode, _ title: String, _ about: String) -> some View {
+        let on = config.mode == mode
+        return Button {
+            config.mode = mode
+            if mode == .check && config.check == nil { config.check = .yesNo }
+            if mode == .number && config.number == nil { config.number = .total }
+        } label: {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
+                    Text(about).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub)
+                }
+                Spacer()
+                Check(isDone: on, size: 20) {}.allowsHitTesting(false)
+            }
+            .padding(12)
+            .background(on ? MiraTheme.accentSoft : MiraTheme.card, in: RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(on ? MiraTheme.accent.opacity(0.5) : MiraTheme.line))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    @ViewBuilder
+    private var options: some View {
+        switch config.mode ?? .check {
+        case .check: checkOptions
+        case .number: numberOptions
+        case .thing: ThingChooser(pick: $thing)
+        }
+    }
+
+    // MARK: Daily check
+
+    @ViewBuilder
+    private var checkOptions: some View {
+        FieldLabel("Answer with")
+        FlowLayout(spacing: 6) {
+            ForEach([(CheckStyle.faces, "Faces"), (.scale, "1 to 5"), (.yesNo, "Yes or no"), (.count, "A count"), (.health, "Apple Health")], id: \.0) { s, label in
+                ChipButton(label, isOn: config.check == s) { config.check = s }
+            }
+        }
+        switch config.check ?? .yesNo {
+        case .scale:
+            HStack(spacing: 8) {
+                PlainField(placeholder: "1 means… (rough)", text: Binding(get: { config.scaleLow ?? "" }, set: { config.scaleLow = $0.isEmpty ? nil : $0 }))
+                PlainField(placeholder: "5 means… (great)", text: Binding(get: { config.scaleHigh ?? "" }, set: { config.scaleHigh = $0.isEmpty ? nil : $0 }))
+            }
+        case .count:
+            HStack(spacing: 8) {
+                NumberField(placeholder: "Daily goal", text: $goal)
+                PlainField(placeholder: "Unit (glasses, pages)", text: $unit)
+            }
+        case .health:
+            healthList
+        case .faces, .yesNo:
+            EmptyView()
+        }
+    }
+
+    // MARK: Number
+
+    @ViewBuilder
+    private var numberOptions: some View {
+        FieldLabel("Comes from")
+        FlowLayout(spacing: 6) {
+            ChipButton("I type it in", isOn: config.resolvedFrom == .typed) { config.from = .typed }
+            ChipButton("Apple Health", isOn: config.from == .health) { config.from = .health }
+            ChipButton("My calendar", isOn: config.from == .calendar) { config.from = .calendar }
+        }
+        switch config.resolvedFrom {
+        case .typed:
+            FieldLabel("Show it as")
+            FlowLayout(spacing: 6) {
+                ForEach([(NumberKind.goal, "Progress to a goal"), (.total, "A running total"), (.since, "Days since"), (.until, "Days until")], id: \.0) { k, label in
+                    ChipButton(label, isOn: config.number == k) { config.number = k }
+                }
+            }
+            switch config.number ?? .total {
+            case .goal:
+                HStack(spacing: 8) {
+                    NumberField(placeholder: "Goal", text: $goal)
+                    NumberField(placeholder: "Starting at", text: Binding(get: { config.start.map(Labels.number) ?? "" }, set: { config.start = Double($0) }))
+                    PlainField(placeholder: "Unit ($, km)", text: $unit)
+                }
+            case .total:
+                PlainField(placeholder: "Unit (books, km, $)", text: $unit)
+            case .since, .until:
+                FieldLabel(config.number == .since ? "Since" : "Until")
+                DayPicker(day: $day, today: session.today, noneLabel: nil)
+            }
+        case .health:
+            healthList
+        case .calendar:
+            FieldLabel("Count events called")
+            PlainField(placeholder: "date night", text: Binding(get: { config.phrase ?? "" }, set: { config.phrase = $0 }),
+                       failed: failed == "phrase")
+            FlowLayout(spacing: 6) {
+                ForEach(CountPeriod.allCases, id: \.self) { p in
+                    ChipButton(p.label.capitalizedFirst, isOn: config.resolvedPeriod == p) { config.period = p }
+                }
+            }
+            if let phrase = config.phrase, !phrase.isEmpty, let cal = connections?.calendar, cal.hasAccess {
+                let n = cal.count(phrase: phrase, period: config.resolvedPeriod, today: session.today, weekStart: session.preferences.weekStart)
+                PencilNote("\(n) so far \(config.resolvedPeriod.label)", size: 17)
+            }
+        }
+    }
+
+    /// What Health actually has for her, to pick from.
+    @ViewBuilder
+    private var healthList: some View {
+        FieldLabel("From Apple Health")
+        if let has = healthHas {
+            if has.isEmpty {
+                Text("Mira can't see anything in Health yet. Connect it in Settings › Connections, or pick one to fill in later.")
+                    .font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub).fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text("Here's what Mira can read from Health. What do you want to track?")
+                    .font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
+            }
+            FlowLayout(spacing: 6) {
+                ForEach(has.isEmpty ? HealthMetric.allCases : has, id: \.self) { m in
+                    ChipButton(m.label, isOn: config.healthMetric == m.rawValue) {
+                        config.healthMetric = m.rawValue
+                        if unit.isEmpty { unit = m.unit }
+                        if goal.isEmpty, let g = m.suggestedGoal { goal = Labels.number(m == .sleepMinutes ? g / 60 : g) }
+                        if name.isEmpty { name = m.label.lowercased() }
+                    }
+                }
+            }
+        } else {
+            Text("Looking in Health…").font(MiraTheme.Fonts.hand(18)).foregroundStyle(MiraTheme.pencil)
+                .task {
+                    healthHas = await connections?.health.available(before: session.today) ?? []
+                }
+        }
+    }
+
+    // MARK: Load and save
+
+    private func load() {
+        guard !started else { return }
+        started = true
+        guard let t = tracker else { return }
+        name = t.name
+        config = t.config
+        unit = t.unit ?? ""
+        goal = t.goal.map(Labels.number) ?? ""
+        day = t.config.day ?? t.targetDay
+        if let item = session.queries.item(of: t) {
+            thing = ThingPick(itemID: item.id, title: item.title, creator: item.creator, type: item.itemType)
+        }
+    }
+
+    /// "Steps", "sleep", "reading": the name suggests the kind, until she picks one.
+    private func guessKind(_ n: String) {
+        guard tracker == nil, config.mode == nil else { return }
+        let l = n.lowercased()
+        if let m = HealthMetric.allCases.first(where: { l.contains($0.label.lowercased()) }) {
+            config.mode = .check; config.check = .health; config.healthMetric = m.rawValue
+        } else if SourceMatcher.match(l) != nil, ["reading", "watching", "playing"].contains(where: l.contains) {
+            config.mode = .thing
+        }
+    }
+
+    private func save() {
+        let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        var c = config
+        c.day = (c.number == .since || c.number == .until) ? day : c.day
+        if c.resolvedMode == .number && c.from == .calendar && (c.phrase ?? "").trimmingCharacters(in: .whitespaces).isEmpty {
+            failed = "phrase"; return
+        }
+        if (c.number == .since || c.number == .until) && c.resolvedMode == .number && c.resolvedFrom == .typed && day == nil {
+            failed = "Pick the day"; return
+        }
+        let g = Double(goal.replacingOccurrences(of: ",", with: ""))
+        let u = unit.trimmingCharacters(in: .whitespaces).isEmpty ? nil : unit.trimmingCharacters(in: .whitespaces)
+        do {
+            if c.resolvedMode == .thing {
+                guard let thing else { failed = "Pick what you're tracking"; return }
+                if let tracker {
+                    try session.perform { try $0.update(tracker, name: n.isEmpty ? thing.title : n, config: tracker.config, unit: tracker.unit, goal: tracker.goal) }
+                } else {
+                    try session.perform { try $0.trackThing(thing, name: n).2 }
+                }
+            } else {
+                guard !n.isEmpty else { failed = "name"; return }
+                if let tracker {
+                    try session.perform { try $0.update(tracker, name: n, config: c, unit: u, goal: g) }
+                } else {
+                    try session.perform { try $0.addTracker(name: n, config: c, unit: u, goal: g).1 }
+                }
+            }
+            dismiss()
+        } catch {
+            failed = "name"
+        }
+    }
+}
+
+// MARK: - Choosing a thing
+
+/// "Track something from your collection?": her items first; or something new, found in its
+/// catalogue (and added to the matching collection quietly when she saves).
+struct ThingChooser: View {
+    @Binding var pick: ThingPick?
+    @Environment(MiraSession.self) private var session
+    @State private var fromLibrary = true
+    @State private var type: ItemType = .book
+    @State private var query = ""
+    @State private var found: [CatalogueMatch] = []
+    @State private var searching = false
+    private let catalogues = Catalogues()
+
+    private static let types: [ItemType] = [.book, .show, .film, .anime, .manga, .podcast, .game, .other]
+
+    var body: some View {
+        let items = session.queries.collections().flatMap { session.queries.items(in: $0) }
+            .filter { !$0.isDone }
+        VStack(alignment: .leading, spacing: 10) {
+            if let pick {
+                HStack(spacing: 10) {
+                    RemoteCover(ref: pick.coverRef ?? pick.itemID.flatMap { session.queries.collectionItem(id: $0)?.coverRef }, title: pick.title, width: 34)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(pick.title).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
+                        Text("Logs \(ThingUnit.of(pick.type).prompt)").font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub)
+                    }
+                    Spacer()
+                    Button("Change") { self.pick = nil }.buttonStyle(MiraButtonStyle(kind: .link, small: true))
+                }
+                .padding(10)
+                .background(MiraTheme.accentSoft.opacity(0.6), in: RoundedRectangle(cornerRadius: 12))
+            } else {
+                if !items.isEmpty {
+                    Text("Track something from your collection?").font(MiraTheme.Fonts.serif(17)).foregroundStyle(MiraTheme.ink)
+                    MiraSegment([.init(true, "Yes"), .init(false, "Something new")], selection: $fromLibrary, small: true).fixedSize()
+                }
+                if fromLibrary && !items.isEmpty {
+                    ScrollView {
+                        VStack(spacing: 0) {
+                            ForEach(items) { it in
+                                Button {
+                                    pick = ThingPick(itemID: it.id, title: it.title, creator: it.creator, type: it.itemType, coverRef: it.coverRef, total: it.total)
+                                } label: {
+                                    HStack(spacing: 10) {
+                                        RemoteCover(ref: it.coverRef, title: it.title, width: 28)
+                                        VStack(alignment: .leading, spacing: 1) {
+                                            Text(it.title).font(MiraTheme.Fonts.inter(14).weight(.medium)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                                            Text([it.collection?.title, it.status].compactMap { $0 }.joined(separator: " · "))
+                                                .font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint)
+                                        }
+                                        Spacer()
+                                    }
+                                    .padding(.vertical, 6)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                    .frame(maxHeight: 260)
+                } else {
+                    FlowLayout(spacing: 6) {
+                        ForEach(Self.types, id: \.self) { t in
+                            ChipButton(t == .other ? "Something else" : t.rawValue.capitalizedFirst, isOn: type == t) { type = t; found = [] }
+                        }
+                    }
+                    let source = SourceMatcher.match(type.plural)?.source
+                    HStack(spacing: 8) {
+                        PlainField(placeholder: "Its name", text: $query, submit: { Task { await search(source) } })
+                            .autocorrectionDisabled()
+                        if let source, catalogues.canSearch(source) {
+                            Button(searching ? "Looking…" : "Find") { Task { await search(source) } }
+                                .buttonStyle(MiraButtonStyle(kind: .soft, small: true))
+                        }
+                    }
+                    Color.clear.frame(height: 0)
+                        .task(id: "\(type.rawValue)|\(query)") {
+                            try? await Task.sleep(for: .milliseconds(450))
+                            guard !Task.isCancelled, query.count >= 2 else { return }
+                            await search(source)
+                        }
+                    ForEach(found.prefix(6)) { m in
+                        Button {
+                            Task {
+                                let full = await catalogues.details(m)
+                                pick = ThingPick(title: full.title, creator: full.creator, type: full.type, sourceID: full.sourceID,
+                                                 coverRef: full.coverRef, total: full.total, runtime: full.runtime)
+                            }
+                        } label: {
+                            HStack(spacing: 10) {
+                                RemoteCover(ref: m.coverRef, title: m.title, width: 28)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(m.title).font(MiraTheme.Fonts.inter(14).weight(.medium)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                                    if !m.byline.isEmpty { Text(m.byline).font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint) }
+                                }
+                                Spacer()
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    if !query.trimmingCharacters(in: .whitespaces).isEmpty {
+                        Button("Use “\(query)”") { pick = ThingPick(title: query.trimmingCharacters(in: .whitespaces), type: type) }
+                            .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
+                    }
+                }
+            }
+        }
+    }
+
+    private func search(_ source: CollectionSource?) async {
+        guard let source else { return }
+        searching = true
+        found = await catalogues.search(query, in: source, type: type)
+        searching = false
+    }
+}
+
+/// A number typed in: digits only, in the same field as every other sheet.
+struct NumberField: View {
+    let placeholder: String
+    @Binding var text: String
+    var body: some View {
+        PlainField(placeholder: placeholder, text: Binding(get: { text }, set: { new in
+            text = String(new.filter { $0.isNumber || $0 == "." || $0 == "," })
+        }))
+        #if os(iOS)
+        .keyboardType(.decimalPad)
+        #endif
+        .frame(maxWidth: 140)
+    }
+}

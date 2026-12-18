@@ -1,0 +1,228 @@
+import Foundation
+import SwiftData
+import MiraCore
+import MiraModel
+
+/// Something picked to track: an item already in the library, or one found in a catalogue.
+public struct ThingPick: Sendable {
+    public var itemID: UUID?
+    public var title: String
+    public var creator: String?
+    public var type: ItemType
+    public var sourceID: String?
+    public var coverRef: String?
+    public var total: Double?
+    public var runtime: Int?
+
+    public init(itemID: UUID? = nil, title: String, creator: String? = nil, type: ItemType,
+                sourceID: String? = nil, coverRef: String? = nil, total: Double? = nil, runtime: Int? = nil) {
+        self.itemID = itemID; self.title = title; self.creator = creator; self.type = type
+        self.sourceID = sourceID; self.coverRef = coverRef; self.total = total; self.runtime = runtime
+    }
+}
+
+extension Queries {
+    /// The collection a type of thing belongs in: one holding that type, or one whose catalogue
+    /// brings it (so an anime finds "Anime & manga").
+    public func collection(for type: ItemType) -> LibraryCollection? {
+        let all = collections()
+        return all.first { $0.itemType == type }
+            ?? all.first { c in SourceMatcher.match(c.title)?.type == type }
+            ?? all.first { $0.source != .photoList && $0.source == SourceMatcher.match(type.plural)?.source }
+    }
+
+    /// The item a thing tracker follows.
+    public func item(of tracker: Tracker) -> CollectionItem? {
+        tracker.itemID.flatMap { collectionItem(id: $0) }
+    }
+
+    /// Whether "Mark as finished?" is waiting for her on this tracker: it reached the end, the
+    /// item isn't done, and she hasn't answered yet.
+    public func asksToFinish(_ tracker: Tracker, through day: LocalDay) -> Bool {
+        guard let item = item(of: tracker) else { return false }
+        return ThingRules.shouldAskToFinish(type: item.itemType, total: item.total ?? tracker.goal,
+                                            logged: runningTotal(of: tracker, through: day),
+                                            isDone: item.isDone, alreadyAsked: tracker.config.askedToFinish == true)
+    }
+
+    /// How far along a thing tracker is: what's logged against the item's total.
+    public func thingProgress(_ tracker: Tracker, through day: LocalDay) -> (logged: Double, total: Double?) {
+        (runningTotal(of: tracker, through: day), item(of: tracker)?.total ?? tracker.goal)
+    }
+}
+
+extension Commands {
+    // MARK: Making and arranging trackers
+
+    /// A new tracker after the others, set up as she chose.
+    public func addTracker(name: String, config: TrackerConfig, unit: String? = nil, goal: Double? = nil,
+                           kind: TrackerKind = .custom) throws -> (Tracker, Undo) {
+        let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !n.isEmpty else { throw DomainError.emptyTitle }
+        let t = Tracker(kind: kind, name: n, style: Self.style(for: config), unit: unit, goal: goal)
+        t.config = config
+        t.readsHealth = config.check == .health || config.from == .health
+        t.targetDayISO = config.number == .until ? config.dayISO : nil
+        t.sortOrder = (Queries(context).trackers().map(\.sortOrder).max() ?? 0) + 1
+        context.insert(t)
+        persist()
+        return (t, Undo("Added \(n)") { [self] in
+            t.deletedAt = Date()
+            self.persist()
+        })
+    }
+
+    /// Changes a tracker's name and settings. Its history stays.
+    public func update(_ tracker: Tracker, name: String, config: TrackerConfig, unit: String?, goal: Double?) throws -> Undo {
+        let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !n.isEmpty else { throw DomainError.emptyTitle }
+        let before = (tracker.name, tracker.configData, tracker.unit, tracker.goal, tracker.styleRaw, tracker.readsHealth, tracker.targetDayISO)
+        tracker.name = n
+        tracker.config = config
+        tracker.unit = unit
+        tracker.goal = goal
+        tracker.style = Self.style(for: config)
+        tracker.readsHealth = config.check == .health || config.from == .health
+        tracker.targetDayISO = config.number == .until ? config.dayISO : tracker.targetDayISO
+        persist()
+        return Undo("Saved") { [self] in
+            (tracker.name, tracker.configData, tracker.unit, tracker.goal, tracker.styleRaw, tracker.readsHealth, tracker.targetDayISO) = before
+            self.persist()
+        }
+    }
+
+    /// Puts trackers in this order.
+    public func reorder(_ trackers: [Tracker]) -> Undo {
+        let before = trackers.map { ($0, $0.sortOrder) }
+        for (i, t) in trackers.enumerated() { t.sortOrder = Double(i + 1) }
+        persist()
+        return Undo("Moved") { [self] in
+            for (t, o) in before { t.sortOrder = o }
+            self.persist()
+        }
+    }
+
+    private func persist() { try? context.save() }
+
+    static func style(for c: TrackerConfig) -> TrackerStyle {
+        switch c.resolvedMode {
+        case .check:
+            switch c.check ?? .yesNo {
+            case .faces: .faces
+            case .scale: .scale
+            case .yesNo: .yesNo
+            case .count: .count
+            case .health: .number
+            }
+        case .number, .thing: .number
+        }
+    }
+
+    // MARK: Things
+
+    /// Tracks a thing. One that isn't in the library yet is added quietly to the matching
+    /// collection (made if there is none), so the library stays the single list; one she
+    /// wanted to start moves to in progress.
+    public func trackThing(_ pick: ThingPick, name: String? = nil) throws -> (Tracker, CollectionItem, Undo) {
+        let q = Queries(context)
+        var undos: [Undo] = []
+        let item: CollectionItem
+        if let id = pick.itemID, let existing = q.collectionItem(id: id) {
+            item = existing
+        } else {
+            let collection: LibraryCollection
+            if let c = q.collection(for: pick.type) {
+                collection = c
+            } else {
+                let title = pick.type.plural.prefix(1).uppercased() + pick.type.plural.dropFirst()
+                let match = SourceMatcher.match(pick.type.plural) ?? SourceMatch(.photoList, pick.type)
+                let (c, u) = try addCollection(title: String(title), source: match.source, type: pick.type)
+                collection = c
+                undos.append(u)
+            }
+            let (i, u) = try addItem(pick.title, creator: pick.creator, to: collection, coverRef: pick.coverRef)
+            i.sourceID = pick.sourceID
+            i.itemType = pick.type
+            i.total = pick.total
+            i.runtime = pick.runtime
+            item = i
+            undos.append(u)
+        }
+        var config = TrackerConfig(mode: .thing)
+        config.itemType = item.itemType
+        let unit = ThingUnit.of(item.itemType)
+        let (t, u) = try addTracker(name: name?.isEmpty == false ? name! : item.title, config: config,
+                                    unit: unit.unit, goal: item.total,
+                                    kind: item.itemType == .book ? .reading : [.show, .anime].contains(item.itemType) ? .watching : .custom)
+        t.itemID = item.id
+        undos.append(u)
+        if let next = ThingRules.statusOnStart(current: item.status, statuses: item.collection?.statuses ?? []) {
+            undos.append(setStatus(item, next))
+        }
+        persist()
+        let all = undos
+        return (t, item, Undo("Tracking \(item.title)") {
+            for u in all.reversed() { try u.revert() }
+        })
+    }
+
+    /// Logs today's pages, episodes or a yes. `askToFinish` is true once, when the log reaches
+    /// the end of the thing (or a film is watched) and it isn't marked done yet.
+    public func logThing(_ tracker: Tracker, amount: Double, on day: LocalDay, note: String? = nil) -> (undo: Undo, askToFinish: Bool) {
+        let q = Queries(context)
+        let log = TrackerLog(day: day, value: amount, tracker: tracker)
+        log.note = note?.isEmpty == true ? nil : note
+        context.insert(log)
+        var statusUndo: Undo?
+        let item = q.item(of: tracker)
+        if let item, let next = ThingRules.statusOnStart(current: item.status, statuses: item.collection?.statuses ?? []) {
+            statusUndo = setStatus(item, next)
+        }
+        persist()
+        // Trackers from before version 2 kept the length as their goal.
+        let ask = q.asksToFinish(tracker, through: day)
+        return (Undo("Logged") { [self] in
+            try statusUndo?.revert()
+            self.context.delete(log)
+            self.persist()
+        }, ask)
+    }
+
+    /// Her answer to "Mark as finished?". Either way Mira won't ask again for this tracker.
+    public func answerFinish(_ tracker: Tracker, finished: Bool) -> Undo {
+        let configBefore = tracker.configData
+        var c = tracker.config
+        c.askedToFinish = true
+        tracker.config = c
+        var statusUndo: Undo?
+        if finished, let item = Queries(context).item(of: tracker), let done = ThingRules.doneStatus(item.collection?.statuses ?? []) {
+            statusUndo = setStatus(item, done)
+        }
+        persist()
+        return Undo(finished ? "Marked as finished" : "Kept going") { [self] in
+            try statusUndo?.revert()
+            tracker.configData = configBefore
+            self.persist()
+        }
+    }
+
+    // MARK: Collections with a source
+
+    /// A collection that looks things up in `source` (a photo list when there's none).
+    public func addCollection(title: String, source: CollectionSource, type: ItemType? = nil,
+                              statuses: [String]? = nil) throws -> (LibraryCollection, Undo) {
+        let (c, u) = try addCollection(title: title, style: source.style, statuses: statuses)
+        c.source = source
+        c.itemType = type ?? source.defaultType
+        persist()
+        return (c, u)
+    }
+
+    /// Adds a photo-list item: her photo with its name.
+    public func addPhotoItem(_ title: String, photo: Data?, to collection: LibraryCollection) throws -> (CollectionItem, Undo) {
+        let (i, u) = try addItem(title, to: collection)
+        i.photo = photo
+        persist()
+        return (i, u)
+    }
+}

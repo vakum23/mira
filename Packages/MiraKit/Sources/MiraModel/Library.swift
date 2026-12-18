@@ -20,6 +20,8 @@ public final class Tracker {
     public var itemID: UUID?
     public var sortOrder: Double = 0
     public var deletedAt: Date?
+    /// Everything else it's set to (a `TrackerConfig`), as JSON. nil reads as what `kind` implies.
+    public var configData: Data?
 
     @Relationship(deleteRule: .cascade, inverse: \TrackerLog.tracker)
     public var logs: [TrackerLog]? = []
@@ -54,6 +56,38 @@ extension Tracker {
         set { targetDayISO = newValue?.iso }
     }
 
+    /// Its settings. A tracker from before version 2 reads as what its kind always meant.
+    public var config: TrackerConfig {
+        get { BlobCoding.decode(TrackerConfig.self, from: configData) ?? Self.implied(kind: kind, style: style, targetDayISO: targetDayISO) }
+        set { configData = BlobCoding.encode(newValue) }
+    }
+
+    public var mode: TrackerMode { config.resolvedMode }
+
+    /// What the built-in trackers are, in the new terms.
+    public static func implied(kind: TrackerKind, style: TrackerStyle, targetDayISO: String?) -> TrackerConfig {
+        var c = TrackerConfig()
+        switch kind {
+        case .mood: c.mode = .check; c.check = .faces
+        case .water: c.mode = .check; c.check = .count
+        case .steps: c.mode = .check; c.check = .health; c.healthMetric = "steps"
+        case .sleep: c.mode = .check; c.check = .health; c.healthMetric = "sleepMinutes"
+        case .mindful: c.mode = .check; c.check = .health; c.healthMetric = "mindfulMinutes"
+        case .reading: c.mode = .thing; c.itemType = .book
+        case .watching: c.mode = .thing; c.itemType = .show
+        case .countdown: c.mode = .number; c.number = .until; c.dayISO = targetDayISO
+        case .custom:
+            switch style {
+            case .faces: c.mode = .check; c.check = .faces
+            case .scale: c.mode = .check; c.check = .scale
+            case .yesNo: c.mode = .check; c.check = .yesNo
+            case .count: c.mode = .check; c.check = .count
+            case .number: c.mode = .number; c.number = .total
+            }
+        }
+        return c
+    }
+
     public func total(on day: LocalDay) -> Double {
         (logs ?? []).filter { $0.dayISO == day.iso && $0.deletedAt == nil }.reduce(0) { $0 + $1.value }
     }
@@ -71,6 +105,8 @@ public final class TrackerLog {
     public var value: Double = 0
     /// For mood: the word picked, such as "calm".
     public var label: String?
+    /// A few words with the log ("finished it on the train").
+    public var note: String?
     public var createdAt: Date = Date()
     public var deletedAt: Date?
     public var tracker: Tracker?
@@ -123,6 +159,10 @@ public final class LibraryCollection {
     public var statuses: [String] = ["want to", "in progress", "finished"]
     public var sortOrder: Double = 0
     public var deletedAt: Date?
+    /// The catalogue it looks things up in (`CollectionSource`); nil reads as a photo list.
+    public var sourceRaw: String?
+    /// What its items are (`ItemType`), so trackers count them right.
+    public var itemTypeRaw: String?
 
     @Relationship(deleteRule: .cascade, inverse: \CollectionItem.collection)
     public var items: [CollectionItem]? = []
@@ -139,6 +179,30 @@ extension LibraryCollection {
         get { CollectionStyle(rawValue: styleRaw) ?? .shelf }
         set { styleRaw = newValue.rawValue }
     }
+
+    /// Its catalogue. One from before version 2 that wasn't filled in yet reads from its name,
+    /// then its look.
+    public var source: CollectionSource {
+        get { sourceRaw.flatMap(CollectionSource.init(rawValue:)) ?? implied.source }
+        set { sourceRaw = newValue.rawValue }
+    }
+
+    public var itemType: ItemType {
+        get { itemTypeRaw.flatMap(ItemType.init(rawValue:)) ?? (sourceRaw == nil ? implied.type : source.defaultType) }
+        set { itemTypeRaw = newValue.rawValue }
+    }
+
+    private var implied: SourceMatch { SourceMatcher.match(title) ?? SourceMatcher.byStyle(style) }
+}
+
+extension CollectionItem {
+    public var itemType: ItemType {
+        get { itemTypeRaw.flatMap(ItemType.init(rawValue:)) ?? collection?.itemType ?? .other }
+        set { itemTypeRaw = newValue.rawValue }
+    }
+
+    /// Done is her last status.
+    public var isDone: Bool { status == collection?.statuses.last }
 }
 
 @Model
@@ -156,6 +220,19 @@ public final class CollectionItem {
     public var coverRef: String?
     public var createdAt: Date = Date()
     public var deletedAt: Date?
+    /// The catalogue's own id ("/works/OL45883W", "tmdb:tv:1396").
+    public var sourceID: String?
+    /// What it is (`ItemType`); nil reads as its collection's type.
+    public var itemTypeRaw: String?
+    /// How long it is, when the catalogue knows: pages, episodes or chapters.
+    public var total: Double?
+    /// A film's runtime in minutes.
+    public var runtime: Int?
+    public var year: Int?
+    /// Where it came from (a recipe or any link).
+    public var link: String?
+    /// Her own photo, for a photo list. Synced as an asset, not inline.
+    @Attribute(.externalStorage) public var photo: Data?
 
     public var collection: LibraryCollection?
 

@@ -4,11 +4,18 @@ import MiraCore
 import HealthKit
 #endif
 
-/// What Mira reads from Health. Nothing is copied into Mira's store.
+/// What Mira can read from Health. Nothing is copied into Mira's store.
 public enum HealthMetric: String, Sendable, CaseIterable {
     case steps
     case sleepMinutes
     case mindfulMinutes
+    case exerciseMinutes
+    case activeEnergy
+    case distance
+    case flights
+    case water
+    case restingHeartRate
+    case weight
 
     public init?(tracker: TrackerKind) {
         switch tracker {
@@ -16,6 +23,55 @@ public enum HealthMetric: String, Sendable, CaseIterable {
         case .sleep: self = .sleepMinutes
         case .mindful: self = .mindfulMinutes
         default: return nil
+        }
+    }
+
+    /// The tracker's metric, from its settings or its kind.
+    public init?(config: TrackerConfig, kind: TrackerKind) {
+        if let raw = config.healthMetric, let m = HealthMetric(rawValue: raw) { self = m } else { self.init(tracker: kind) }
+    }
+
+    public var label: String {
+        switch self {
+        case .steps: "Steps"
+        case .sleepMinutes: "Sleep"
+        case .mindfulMinutes: "Mindful minutes"
+        case .exerciseMinutes: "Exercise minutes"
+        case .activeEnergy: "Active energy"
+        case .distance: "Walking and running distance"
+        case .flights: "Flights climbed"
+        case .water: "Water"
+        case .restingHeartRate: "Resting heart rate"
+        case .weight: "Weight"
+        }
+    }
+
+    /// The unit it reads in, as shown.
+    public var unit: String {
+        switch self {
+        case .steps: "steps"
+        case .sleepMinutes, .mindfulMinutes, .exerciseMinutes: "minutes"
+        case .activeEnergy: "kcal"
+        case .distance: "km"
+        case .flights: "flights"
+        case .water: "ml"
+        case .restingHeartRate: "bpm"
+        case .weight: "kg"
+        }
+    }
+
+    /// A sensible daily goal to start from.
+    public var suggestedGoal: Double? {
+        switch self {
+        case .steps: 10_000
+        case .sleepMinutes: 480
+        case .mindfulMinutes: 10
+        case .exerciseMinutes: 30
+        case .activeEnergy: 500
+        case .distance: 5
+        case .flights: 10
+        case .water: 2000
+        case .restingHeartRate, .weight: nil
         }
     }
 }
@@ -26,6 +82,20 @@ public protocol HealthSource: AnyObject {
     func requestAccess() async -> Bool
     /// The day's total, or nil when Health has nothing or access was declined.
     func value(_ metric: HealthMetric, on day: LocalDay) async -> Double?
+}
+
+extension HealthSource {
+    /// What Health actually has for her: each metric with a value in the past week.
+    public func available(before day: LocalDay) async -> [HealthMetric] {
+        guard isAvailable, await requestAccess() else { return [] }
+        var out: [HealthMetric] = []
+        for m in HealthMetric.allCases {
+            for back in 0..<7 {
+                if let v = await value(m, on: day.adding(days: -back)), v > 0 { out.append(m); break }
+            }
+        }
+        return out
+    }
 }
 
 /// Fixed values, for previews and when Health is off.
@@ -49,7 +119,25 @@ public final class HealthKitSource: HealthSource {
     public var isAvailable: Bool { HKHealthStore.isHealthDataAvailable() }
 
     private var readTypes: Set<HKObjectType> {
-        [HKQuantityType(.stepCount), HKCategoryType(.sleepAnalysis), HKCategoryType(.mindfulSession)]
+        [HKQuantityType(.stepCount), HKCategoryType(.sleepAnalysis), HKCategoryType(.mindfulSession),
+         HKQuantityType(.appleExerciseTime), HKQuantityType(.activeEnergyBurned), HKQuantityType(.distanceWalkingRunning),
+         HKQuantityType(.flightsClimbed), HKQuantityType(.dietaryWater), HKQuantityType(.restingHeartRate), HKQuantityType(.bodyMass)]
+    }
+
+    private func sum(_ id: HKQuantityTypeIdentifier, _ unit: HKUnit, _ range: NSPredicate) async -> Double? {
+        let descriptor = HKStatisticsQueryDescriptor(
+            predicate: HKSamplePredicate.quantitySample(type: HKQuantityType(id), predicate: range), options: .cumulativeSum)
+        guard let result = try? await descriptor.result(for: store),
+              let q = (result as HKStatistics?)?.sumQuantity() else { return nil }
+        return q.doubleValue(for: unit)
+    }
+
+    private func average(_ id: HKQuantityTypeIdentifier, _ unit: HKUnit, _ range: NSPredicate) async -> Double? {
+        let descriptor = HKStatisticsQueryDescriptor(
+            predicate: HKSamplePredicate.quantitySample(type: HKQuantityType(id), predicate: range), options: .discreteAverage)
+        guard let result = try? await descriptor.result(for: store),
+              let q = (result as HKStatistics?)?.averageQuantity() else { return nil }
+        return q.doubleValue(for: unit)
     }
 
     public func requestAccess() async -> Bool {
@@ -94,6 +182,19 @@ public final class HealthKitSource: HealthSource {
                 sortDescriptors: [])
             guard let samples = try? await descriptor.result(for: store), !samples.isEmpty else { return nil }
             return samples.reduce(0.0) { $0 + $1.endDate.timeIntervalSince($1.startDate) } / 60
+        case .exerciseMinutes: return await sum(.appleExerciseTime, .minute(), range)
+        case .activeEnergy: return await sum(.activeEnergyBurned, .kilocalorie(), range)
+        case .distance: return await sum(.distanceWalkingRunning, .meterUnit(with: .kilo), range)
+        case .flights: return await sum(.flightsClimbed, .count(), range)
+        case .water: return await sum(.dietaryWater, .literUnit(with: .milli), range)
+        case .restingHeartRate: return await average(.restingHeartRate, .count().unitDivided(by: .minute()), range)
+        case .weight:
+            // The latest weighing up to that day.
+            let upTo = HKQuery.predicateForSamples(withStart: nil, end: end)
+            let descriptor = HKSampleQueryDescriptor(
+                predicates: [.quantitySample(type: HKQuantityType(.bodyMass), predicate: upTo)],
+                sortDescriptors: [SortDescriptor(\.endDate, order: .reverse)], limit: 1)
+            return (try? await descriptor.result(for: store))?.first?.quantity.doubleValue(for: .gramUnit(with: .kilo))
         }
     }
 }

@@ -147,3 +147,12 @@ public final class EventKitCalendarSource: CalendarSource {
     }
 }
 #endif
+
+extension CalendarSource {
+    /// How many events this week, month or year have the phrase in their title ("date night").
+    public func count(phrase: String, period: CountPeriod, today: LocalDay, weekStart: Weekday = .monday) -> Int {
+        let range = period.range(around: today, weekStart: weekStart)
+        let events = events(from: range.lowerBound, through: range.upperBound).map { CalendarCount.Event(title: $0.title, day: $0.day) }
+        return CalendarCount.count(events, phrase: phrase, period: period, today: today, weekStart: weekStart)
+    }
+}
