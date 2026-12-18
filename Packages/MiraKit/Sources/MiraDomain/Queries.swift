@@ -129,6 +129,22 @@ public struct Queries {
     // MARK: Projects
 
     /// Projects in focus first, then by area order, then by title.
+    /// Life areas in their order, archived ones left out.
+    public func areas() -> [Area] {
+        ((try? context.fetch(FetchDescriptor<Area>(predicate: #Predicate { $0.deletedAt == nil }))) ?? [])
+            .filter { $0.archivedAt == nil }
+            .sorted { $0.sortOrder < $1.sortOrder }
+    }
+
+    /// A project's first open task in milestone order: the one "Next" ticks off.
+    public func nextTask(of project: Project) -> Entry? {
+        let order = Dictionary(uniqueKeysWithValues: project.orderedMilestones.enumerated().map { ($1.id, $0) })
+        return tasks(of: project)
+            .filter { $0.status == .open }
+            .sorted { (($0.milestone.flatMap { order[$0.id] }) ?? .max, $0.sortOrder) < (($1.milestone.flatMap { order[$0.id] }) ?? .max, $1.sortOrder) }
+            .first
+    }
+
     public func projects(status: ProjectStatus? = nil) -> [Project] {
         let all = (try? context.fetch(FetchDescriptor<Project>(predicate: #Predicate { $0.deletedAt == nil }))) ?? []
         return all

@@ -6,6 +6,53 @@ import MiraModel
 extension Commands {
     private func commitVision() { try? context.save() }
 
+    // MARK: Routines
+
+    /// A new routine with its steps; blank steps are dropped. An empty name is refused.
+    public func addRoutine(title: String, timeMinute: Int?, steps: [String]) throws -> (Routine, Undo) {
+        let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { throw DomainError.emptyTitle }
+        let lines = steps.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        let r = Routine(title: t, timeMinute: timeMinute, steps: lines.map { RoutineStep(title: $0) })
+        r.sortOrder = (Queries(context).routines().map(\.sortOrder).max() ?? 0) + 1
+        context.insert(r)
+        commitVision()
+        return (r, Undo("Routine added") { [self] in
+            context.delete(r)
+            commitVision()
+        })
+    }
+
+    /// Renames a routine, moves its time, and rewrites its steps. Steps keep their identity (and
+    /// today's ticks) when their wording is unchanged.
+    public func update(_ routine: Routine, title: String, timeMinute: Int?, steps: [String]) throws -> Undo {
+        let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { throw DomainError.emptyTitle }
+        let before = (routine.title, routine.timeMinute, routine.steps)
+        let old = routine.steps
+        let lines = steps.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        routine.title = t
+        routine.timeMinute = timeMinute
+        routine.steps = lines.map { line in old.first { $0.title == line } ?? RoutineStep(title: line) }
+        commitVision()
+        return Undo("Routine saved") { [self] in
+            routine.title = before.0
+            routine.timeMinute = before.1
+            routine.steps = before.2
+            commitVision()
+        }
+    }
+
+    /// Deletes a routine (soft, so Undo brings it back).
+    public func delete(_ routine: Routine) -> Undo {
+        routine.deletedAt = Date()
+        commitVision()
+        return Undo("Routine deleted") { [self] in
+            routine.deletedAt = nil
+            commitVision()
+        }
+    }
+
     // MARK: Habits
 
     public func addHabit(title: String, rhythm: HabitRhythm, unit: String? = nil) throws -> (Habit, Undo) {

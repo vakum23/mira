@@ -18,6 +18,25 @@ struct PlanningTests {
     var queries: Queries { Queries(context) }
     let today = PreviewWorld.today
 
+    @Test func routinesAddEditKeepTicksAndUndo() throws {
+        let (r, undoAdd) = try commands.addRoutine(title: "  evening wind-down ", timeMinute: 21 * 60, steps: ["tea", " ", "stretch"])
+        #expect(r.title == "evening wind-down")
+        #expect(r.steps.map(\.title) == ["tea", "stretch"])
+        #expect(queries.routines().contains { $0.id == r.id })
+        let tea = r.steps[0]
+        _ = commands.toggleStep(tea, on: today)
+        let undoEdit = try commands.update(r, title: "wind-down", timeMinute: 21 * 60 + 30, steps: ["tea", "read", "stretch"])
+        #expect(r.steps.first?.id == tea.id)
+        #expect(queries.routineProgress(on: today).first { $0.routine.id == r.id }.map { ($0.done, $0.total) } ?? (0, 0) == (1, 3))
+        try undoEdit.revert()
+        #expect(r.title == "evening wind-down")
+        #expect(r.steps.count == 2)
+        #expect(throws: DomainError.emptyTitle) { try commands.update(r, title: " ", timeMinute: nil, steps: []) }
+        _ = commands.delete(r)
+        #expect(!queries.routines().contains { $0.id == r.id })
+        try undoAdd.revert()
+    }
+
     @Test func masterListLinesEditDeleteAndUndo() throws {
         let (list, _) = try commands.addList("Books to read")
         _ = try commands.addLine("Middlemarch", to: list)

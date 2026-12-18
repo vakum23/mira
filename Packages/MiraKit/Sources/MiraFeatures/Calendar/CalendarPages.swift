@@ -195,7 +195,7 @@ struct DayMainCard: View {
     }
 }
 
-private struct DashedRule: Shape {
+struct DashedRule: Shape {
     func path(in rect: CGRect) -> Path { Path { p in p.move(to: CGPoint(x: 0, y: rect.midY)); p.addLine(to: CGPoint(x: rect.maxX, y: rect.midY)) } }
 }
 
