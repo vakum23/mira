@@ -747,12 +747,11 @@ enum PageParser {
 /// The pen in hand: tool, colour and size (`V.tool`, `V.color`, `V.size`).
 struct InkState: Equatable {
     enum Tool: String, CaseIterable {
-        case fountain, ballpoint, brush, highlighter, eraser, lasso, text
+        case fountain, ballpoint, highlighter, eraser, lasso, text
         var label: String {
             switch self {
             case .fountain: return "Fountain pen"
             case .ballpoint: return "Ballpoint"
-            case .brush: return "Brush"
             case .highlighter: return "Highlighter"
             case .eraser: return "Eraser"
             case .lasso: return "Lasso"
@@ -763,7 +762,6 @@ struct InkState: Equatable {
             switch self {
             case .fountain: return .fountain
             case .ballpoint: return .ballpoint
-            case .brush: return .brush
             case .highlighter: return .highlighter
             case .eraser: return .eraser
             case .lasso: return .lasso
@@ -776,6 +774,8 @@ struct InkState: Equatable {
     static let hilites = ["#F2CF55", "#9BD3A4", "#F2A6BE", "#9CC4EE"]
 
     var tool: Tool = .fountain
+    /// The fountain pen's Brush nib (`V.brush`), switched in the pen's pop-over.
+    var brush = false
     var color = "#2E3A5A"
     var hilite = "#F2CF55"
     var size = 2
@@ -1054,13 +1054,6 @@ struct NotebookBar: View {
         .overlay(alignment: .bottom) {
             Rectangle().fill(Color(red: 60 / 255, green: 40 / 255, blue: 20 / 255).opacity(0.08)).frame(height: 1)
         }
-        .overlay(alignment: .top) {
-            if toolPop && Device.isPad {
-                ToolPopover(ink: $ink)
-                    .offset(y: 42)
-                    .transition(.offset(y: -6).combined(with: .opacity))
-            }
-        }
         .zIndex(2)
     }
 
@@ -1120,7 +1113,7 @@ struct NotebookBar: View {
                         toolPop = false
                     }
                 } label: {
-                    LineIcon(t.icon, size: 18)
+                    LineIcon(t == .fountain && ink.brush ? .brush : t.icon, size: 18)
                         .foregroundStyle(on ? MiraTheme.accentInk : Color(miraHex: "#5A5148"))
                         .frame(width: layout == .padP ? 33 : 36, height: 36)
                         .background(on ? MiraTheme.accentSoft : .clear, in: RoundedRectangle(cornerRadius: 10))
@@ -1138,14 +1131,21 @@ struct NotebookBar: View {
                         if ink.tool == .highlighter { ink.hilite = c } else { ink.color = c }
                     }
                 }
-                // In portrait the sizes live in the pen menu (tap the pen again), so the bar fits.
-                if ink.tool != .text && layout != .padP {
+                if ink.tool != .text {
                     Rectangle().fill(Color(red: 60 / 255, green: 40 / 255, blue: 20 / 255).opacity(0.12)).frame(width: 1, height: 14).padding(.horizontal, 4)
                     ForEach(1...3, id: \.self) { z in SizeDot(size: z, isOn: ink.size == z) { ink.size = z } }
                 }
             }
         }
         .sensoryFeedback(.selection, trigger: ink)
+        // The pen's pop-over hangs under the tools, as in the prototype (`.nbt-c .nbt-pop`).
+        .overlay(alignment: .topLeading) {
+            if toolPop && Device.isPad {
+                ToolPopover(ink: $ink)
+                    .offset(x: 50, y: 44)
+                    .transition(.offset(y: -6).combined(with: .opacity))
+            }
+        }
     }
 
     private var divider: some View {
@@ -1258,6 +1258,16 @@ struct ToolPopover: View {
         let hl = ink.tool == .highlighter
         let colours = hl ? InkState.hilites : InkState.pens + ink.customInks
         VStack(alignment: .leading, spacing: 12) {
+            if ink.tool == .fountain {
+                // The prototype's `.nbt-pk`: the fountain pen's nib, Fountain or Brush.
+                HStack(spacing: 4) {
+                    kind("Fountain", icon: .fountain, on: !ink.brush) { ink.brush = false }
+                    kind("Brush", icon: .brush, on: ink.brush) { ink.brush = true }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.bottom, 10)
+                .overlay(alignment: .bottom) { Rectangle().fill(MiraTheme.line).frame(height: 1) }
+            }
             HStack(spacing: 8) {
                 ForEach(colours, id: \.self) { c in
                     InkDot(color: c, isOn: ink.current == c) {
@@ -1318,7 +1328,7 @@ struct ToolPopover: View {
                     ForEach(1...3, id: \.self) { z in SizeDot(size: z, isOn: ink.size == z) { ink.size = z } }
                     StrokePreview()
                         .stroke(Color(miraHex: ink.current).opacity(hl ? 0.55 : 1),
-                                style: StrokeStyle(lineWidth: (hl ? 7 : ink.tool == .brush ? 3 : 1.2) * (0.7 + CGFloat(ink.size) * 0.45), lineCap: .round))
+                                style: StrokeStyle(lineWidth: (hl ? 7 : ink.tool == .fountain && ink.brush ? 3 : 1.2) * (0.7 + CGFloat(ink.size) * 0.45), lineCap: .round))
                         .frame(width: 120, height: 20)
                         .padding(.leading, 8)
                 }
@@ -1330,6 +1340,21 @@ struct ToolPopover: View {
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color(red: 60 / 255, green: 40 / 255, blue: 20 / 255).opacity(0.08)))
         .shadow(color: Color(red: 60 / 255, green: 40 / 255, blue: 20 / 255).opacity(0.3), radius: 16, y: 12)
         .onAppear { custom = ColorWheelPicker.value(ink.color) ?? custom }
+    }
+}
+
+extension ToolPopover {
+    func kind(_ label: String, icon: MiraIcon, on: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 6) { LineIcon(icon, size: 18); Text(label) }
+                .font(Font.custom("Inter", size: 12.5, relativeTo: .caption).weight(.medium))
+                .foregroundStyle(on ? MiraTheme.accentInk : MiraTheme.sub)
+                .padding(.horizontal, 10)
+                .frame(height: 30)
+                .background(on ? MiraTheme.accentSoft : .clear, in: RoundedRectangle(cornerRadius: 8))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 
@@ -1585,8 +1610,9 @@ struct InkCanvas: UIViewRepresentable {
         let color = UIColor(Color(miraHex: ink.current))
         let scale = 0.7 + CGFloat(ink.size) * 0.45
         switch ink.tool {
-        case .fountain: view.tool = PKInkingTool(.fountainPen, color: color, width: 4 * scale)
-        case .brush: view.tool = PKInkingTool(.watercolor, color: color, width: 9 * scale)
+        case .fountain:
+            view.tool = ink.brush ? PKInkingTool(.watercolor, color: color, width: 9 * scale)
+                                  : PKInkingTool(.fountainPen, color: color, width: 4 * scale)
         case .ballpoint, .text: view.tool = PKInkingTool(.monoline, color: color, width: 2.2 * scale)
         case .highlighter: view.tool = PKInkingTool(.marker, color: color.withAlphaComponent(0.55), width: 16 * scale)
         case .eraser: view.tool = PKEraserTool(.vector)

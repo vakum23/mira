@@ -93,10 +93,10 @@ private struct BoxCanvas: UIViewRepresentable {
         let color = UIColor(Color(miraHex: ink.current))
         let size = (0.7 + CGFloat(ink.size) * 0.45) * scale
         switch ink.tool {
-        case .brush: view.tool = PKInkingTool(.watercolor, color: color, width: 9 * size)
         case .ballpoint, .text: view.tool = PKInkingTool(.monoline, color: color, width: 2.2 * size)
         case .highlighter: view.tool = PKInkingTool(.marker, color: color.withAlphaComponent(0.55), width: 16 * size)
-        default: view.tool = PKInkingTool(.fountainPen, color: color, width: 4 * size)
+        default: view.tool = ink.brush ? PKInkingTool(.watercolor, color: color, width: 9 * size)
+                                       : PKInkingTool(.fountainPen, color: color, width: 4 * size)
         }
     }
 
