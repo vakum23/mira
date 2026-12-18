@@ -94,7 +94,7 @@ public struct FoundationGallery: View {
                          notes: [(minute: 14 * 60 + 30, text: "deck is in Library"), (minute: 18 * 60 + 15, text: "leave by 6:05")],
                          onToggle: { b in
                              if let item = items.first(where: { $0.id == b.id }) {
-                                 session.perform { $0.toggleDone(item.entry, on: item.day) }
+                                 session.tick(item.entry, on: item.day)
                              }
                          },
                          onOpen: { b in
@@ -109,7 +109,7 @@ public struct FoundationGallery: View {
             CardHeader("Today", detail: tasks.isEmpty ? nil : "\(tasks.filter(\.isDone).count) of \(tasks.count)")
             FewThenMore(tasks, limit: 5) { item in
                 TaskRow(item: item,
-                        toggle: { session.perform { $0.toggleDone(item.entry, on: item.day) } },
+                        toggle: { session.tick(item.entry, on: item.day) },
                         open: { editing = EditTarget(mode: .edit(item.entry, day: item.day)) },
                         move: { moving = item },
                         tomorrow: { session.perform { $0.move(item.entry, to: .day(today.adding(days: 1))) } },

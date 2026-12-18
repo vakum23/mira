@@ -379,7 +379,7 @@ struct ItemDetailSheet: View {
             FlowLayout(spacing: 8) {
                 if entry.kind == .task {
                     Button(done ? "Mark not done" : "Mark done") {
-                        session.perform { $0.toggleDone(entry, on: on) }
+                        session.tick(entry, on: on)
                     }
                     .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
                     if !done {

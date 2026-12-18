@@ -314,7 +314,7 @@ struct RoutineCard: View {
             VStack(spacing: 2) {
                 ForEach(routine.steps) { step in
                     let isDone = doneIDs.contains(step.id.uuidString)
-                    Button { session.perform { $0.toggleStep(step, on: today) } } label: {
+                    Button { session.performQuietly { $0.toggleStep(step, on: today) } } label: {
                         HStack(spacing: 10) {
                             ZStack {
                                 Circle().strokeBorder(isDone ? MiraTheme.ink : MiraTheme.faint, lineWidth: 1.4)
@@ -870,7 +870,7 @@ struct AnytimeList: View {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(items.enumerated()), id: \.element.id) { i, e in
                     HStack(alignment: .top, spacing: 14) {
-                        Button { session.perform { $0.toggleDone(e) } } label: {
+                        Button { session.tick(e, leaves: true) } label: {
                             Circle().strokeBorder(MiraTheme.faint, lineWidth: 1.4).frame(width: 18, height: 18)
                                 .overlay { if e.isDone { Circle().fill(MiraTheme.ink); TickShape().stroke(.white, lineWidth: 1.8).padding(5) } }
                         }

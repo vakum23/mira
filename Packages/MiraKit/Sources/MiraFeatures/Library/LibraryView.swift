@@ -362,6 +362,7 @@ struct NotesList: View {
     @State private var topicName = ""
     @State private var topicFailed = false
     @State private var deleting: String?
+    @State private var merging: (from: String, into: String)?
 
     var body: some View {
         let notes = session.queries.notes()
@@ -392,6 +393,19 @@ struct NotesList: View {
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .sheet(isPresented: Binding(get: { merging != nil }, set: { if !$0 { merging = nil } })) {
+            if let m = merging {
+                let n = notes.filter { $0.topic == m.from }.count
+                ConfirmSheet(title: "Merge into \(m.into)?",
+                             message: "\(m.from)’s \(n) \(n == 1 ? "note joins" : "notes join") \(m.into). No note is deleted.",
+                             confirmLabel: "Merge", danger: false) {
+                    if let u = try? session.commands.renameTopic(m.from, to: m.into) {
+                        session.show(Undo("Merged into \(m.into)", revert: u.revert))
+                        renaming = nil
+                    }
+                }
+            }
+        }
         .sheet(isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
             if let t = deleting {
                 let n = notes.filter { $0.topic == t }.count
@@ -499,8 +513,14 @@ struct NotesList: View {
     }
 
     private func rename(_ old: String) {
+        let t = newName.trimmingCharacters(in: .whitespacesAndNewlines)
         // The same name again just closes the field.
-        if newName.trimmingCharacters(in: .whitespacesAndNewlines) == old { renaming = nil; return }
+        if t == old { renaming = nil; return }
+        // A name another topic has merges the two: ask first (call-out 17).
+        if let other = session.queries.notes().compactMap(\.topic).first(where: { $0 != old && $0.caseInsensitiveCompare(t) == .orderedSame }) {
+            merging = (old, other)
+            return
+        }
         if (try? session.perform({ try $0.renameTopic(old, to: newName) })) != nil { renaming = nil }
     }
 }

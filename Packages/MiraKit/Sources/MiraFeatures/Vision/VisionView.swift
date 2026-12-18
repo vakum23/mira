@@ -291,7 +291,7 @@ struct FocusProjectCard: View {
                     Text("NEXT").font(MiraTheme.Fonts.inter(10).weight(.semibold)).tracking(1.4).foregroundStyle(MiraTheme.faint)
                     if let next {
                         Button {
-                            session.perform { $0.toggleDone(next, on: next.day ?? session.today) }
+                            session.tick(next, on: next.day ?? session.today, leaves: true)
                         } label: {
                             HStack(spacing: 10) {
                                 Circle().strokeBorder(MiraTheme.faint, lineWidth: 1.4).frame(width: 18, height: 18)
@@ -697,7 +697,7 @@ struct ProjectPage: View {
     private func milestone(_ m: Milestone, tasks: [Entry], reached: Bool, isCurrent: Bool, last: Bool) -> some View {
         HStack(alignment: .top, spacing: 14) {
             VStack(spacing: 0) {
-                Button { session.perform { $0.toggleDone(m) } } label: {
+                Button { session.performQuietly { $0.toggleDone(m) } } label: {
                     ZStack {
                         Circle().fill(MiraTheme.card)
                         Circle().strokeBorder(reached ? MiraTheme.sub : isCurrent ? MiraTheme.accent : MiraTheme.faint, lineWidth: 1.5)
@@ -724,7 +724,7 @@ struct ProjectPage: View {
                 }
                 .padding(.vertical, 4)
                 .contextMenu {
-                    Button(m.isDone ? "Not reached" : "Mark reached") { session.perform { $0.toggleDone(m) } }
+                    Button(m.isDone ? "Not reached" : "Mark reached") { session.performQuietly { $0.toggleDone(m) } }
                     Button("Delete milestone", role: .destructive) { session.perform { $0.delete(m) } }
                 }
                 if !reached {
@@ -740,7 +740,7 @@ struct ProjectPage: View {
         let onToday = e.day == session.today && !e.isDone
         return VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 10) {
-                Button { session.perform { $0.toggleDone(e) } } label: {
+                Button { session.tick(e) } label: {
                     ZStack {
                         Circle().strokeBorder(e.isDone ? MiraTheme.ink : MiraTheme.faint, lineWidth: 1.4)
                         if e.isDone { Circle().fill(MiraTheme.ink); TickShape().stroke(.white, lineWidth: 1.8).padding(5) }
@@ -762,7 +762,7 @@ struct ProjectPage: View {
                 .buttonStyle(.plain)
             }
             ForEach(e.subtasks) { st in
-                Button { session.perform { $0.toggleSubtask(st.id, of: e) } } label: {
+                Button { session.performQuietly { $0.toggleSubtask(st.id, of: e) } } label: {
                     HStack(spacing: 8) {
                         TaskSquare(done: st.isDone, size: 15)
                         Text(st.title).font(MiraTheme.Fonts.inter(13.5))
@@ -791,7 +791,7 @@ struct ProjectPage: View {
         if let next = session.queries.nextTask(of: project) {
             VStack(alignment: .leading, spacing: 8) {
                 Text("NEXT STEP").font(MiraTheme.Fonts.inter(10.5).weight(.semibold)).tracking(1.5).foregroundStyle(MiraTheme.faint)
-                Button { session.perform { $0.toggleDone(next) } } label: {
+                Button { session.tick(next, leaves: true) } label: {
                     HStack(spacing: 12) {
                         Circle().strokeBorder(MiraTheme.faint, lineWidth: 1.5).frame(width: 22, height: 22)
                         Text(next.title).font(MiraTheme.Fonts.serif(21)).foregroundStyle(MiraTheme.ink).multilineTextAlignment(.leading)

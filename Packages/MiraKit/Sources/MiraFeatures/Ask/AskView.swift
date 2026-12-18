@@ -164,7 +164,8 @@ public struct AskView: View {
         guard !text.isEmpty else { return }
         question = ""
         let engine = AskEngine(queries: session.queries, today: session.today, minute: session.minuteNow(),
-                               weekStart: session.weekStart)
+                               weekStart: session.weekStart,
+                               readsNotes: session.preferences.askReadsNotes, readsPeople: session.preferences.askReadsPeople)
         let answer = engine.answer(text)
         let turn = Turn(question: text, answer: answer, text: answer.text)
         turns.append(turn)

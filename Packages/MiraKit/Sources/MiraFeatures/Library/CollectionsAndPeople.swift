@@ -646,7 +646,7 @@ struct PersonPage: View {
             if tasks.isEmpty { Text("Nothing with \(person.name) yet.").font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub) }
             ForEach(tasks) { e in
                 HStack(alignment: .top, spacing: 10) {
-                    Button { session.perform { $0.toggleDone(e) } } label: {
+                    Button { session.tick(e) } label: {
                         ZStack {
                             Circle().strokeBorder(e.isDone ? MiraTheme.ink : MiraTheme.faint, lineWidth: 1.4)
                             if e.isDone { Circle().fill(MiraTheme.ink); TickShape().stroke(.white, lineWidth: 1.8).padding(5) }

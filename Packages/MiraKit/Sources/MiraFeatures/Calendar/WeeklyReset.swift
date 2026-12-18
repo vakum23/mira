@@ -184,7 +184,7 @@ struct WeeklyResetSheet: View {
                         .buttonStyle(MiraButtonStyle(kind: .soft, small: true))
                     Button("Anytime") { session.perform { $0.move(e, to: .anytime) } }
                         .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
-                    Button("Let go") { session.perform { $0.letGo(e) } }
+                    Button("Let go") { session.perform { Undo("Let go of \(e.title)", revert: $0.delete(e).revert) } }   // deletes it, with Undo (call-out 5)
                         .buttonStyle(MiraButtonStyle(kind: .danger, small: true))
                 }
             }

@@ -140,11 +140,14 @@ public struct ConfirmSheet: View {
     let confirm: () -> Void
     let secondaryLabel: String?
     let secondary: (() -> Void)?
+    let danger: Bool
     @Environment(\.dismiss) private var dismiss
 
+    /// `danger: false` for a choice that loses nothing (a merge, say): the button is dark, not red.
     /// `secondaryLabel` adds a quieter second choice on the left, e.g. "Delete the whole series".
-    public init(title: String, message: String? = nil, confirmLabel: String,
+    public init(title: String, message: String? = nil, confirmLabel: String, danger: Bool = true,
                 secondaryLabel: String? = nil, secondary: (() -> Void)? = nil, confirm: @escaping () -> Void) {
+        self.danger = danger
         self.title = title
         self.message = message
         self.confirmLabel = confirmLabel
@@ -175,7 +178,7 @@ public struct ConfirmSheet: View {
                     dismiss()
                     confirm()
                 }
-                .buttonStyle(MiraButtonStyle(kind: .danger))
+                .buttonStyle(MiraButtonStyle(kind: danger ? .danger : .dark))
             }
             .padding(.top, 6)
         }

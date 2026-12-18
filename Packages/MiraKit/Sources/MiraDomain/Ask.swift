@@ -41,12 +41,18 @@ public struct AskEngine {
     public let today: LocalDay
     public let minute: Int
     public var weekStart: Weekday = .monday
+    /// Settings › What Ask may read. Tasks and events are always read.
+    public var readsNotes = true
+    public var readsPeople = true
 
-    public init(queries: Queries, today: LocalDay, minute: Int, weekStart: Weekday = .monday) {
+    public init(queries: Queries, today: LocalDay, minute: Int, weekStart: Weekday = .monday,
+                readsNotes: Bool = true, readsPeople: Bool = true) {
         self.queries = queries
         self.today = today
         self.minute = minute
         self.weekStart = weekStart
+        self.readsNotes = readsNotes
+        self.readsPeople = readsPeople
     }
 
     /// Questions shown as chips before the user types.
@@ -63,7 +69,10 @@ public struct AskEngine {
         guard !q.isEmpty else { return AskAnswer(text: "Ask me about your day, projects, habits or people.", citations: [], action: nil, facts: []) }
 
         if let a = actionAnswer(q, original: question) { return a }
-        if q.contains("birthday") { return birthdays() }
+        if q.contains("birthday") {
+            return readsPeople ? birthdays()
+                : AskAnswer(text: "I don’t read People. You can let me in Settings › AI.", citations: [], action: nil, facts: [])
+        }
         if q.contains("inbox") { return inbox() }
         if q.contains("habit") || q.contains("streak") { return habits() }
         if q.contains("due") || q.contains("deadline") { return due() }
@@ -174,6 +183,7 @@ public struct AskEngine {
         let stop: Set<String> = ["what", "whats", "what's", "when", "is", "my", "the", "a", "an", "about", "do", "i", "have", "any", "find", "show", "me", "where", "who", "did", "of", "for"]
         let words = question.lowercased().split(whereSeparator: { $0.isWhitespace || $0 == "?" }).map(String.init).filter { !stop.contains($0) }
         let hits = queries.search(words.joined(separator: " "), today: today, weekStart: weekStart)
+            .filter { (readsNotes || $0.doc.kind != .note) && (readsPeople || $0.doc.kind != .person) }
         guard !hits.isEmpty else { return AskAnswer(text: "I couldn't find anything about that.", citations: [], action: nil, facts: []) }
         let top = hits.prefix(5).map(\.doc)
         return AskAnswer(text: (["Here's what I found:"] + top.map { "• \($0.title)" }).joined(separator: "\n"),

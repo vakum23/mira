@@ -184,7 +184,7 @@ struct DayMainCard: View {
 
     private func toggle(_ l: CalLine) {
         guard case .item(let i)? = l.thing else { return }
-        session.perform { $0.toggleDone(i.entry, on: i.day) }
+        session.tick(i.entry, on: i.day)
     }
 
     private func tap(_ l: CalLine) {
@@ -464,7 +464,7 @@ struct DueOnDayCard: View {
             ForEach(tasks) { t in
                 HStack(spacing: 12) {
                     Button {
-                        if case .item(let i)? = t.thing { session.perform { $0.toggleDone(i.entry, on: i.day) } }
+                        if case .item(let i)? = t.thing { session.tick(i.entry, on: i.day) }
                     } label: { TaskSquare(done: t.done, size: 18) }
                     .buttonStyle(PressScale())
                     Button { if let th = t.thing { open(th) } } label: {
@@ -925,7 +925,7 @@ struct WeekList: View {
                 HStack(spacing: 8) {
                     if l.glyph == .task {
                         Button {
-                            if case .item(let i)? = l.thing { session.perform { $0.toggleDone(i.entry, on: i.day) } }
+                            if case .item(let i)? = l.thing { session.tick(i.entry, on: i.day) }
                         } label: { TaskSquare(done: l.done, size: 16) }.buttonStyle(PressScale())
                     } else if let s = l.start {
                         Text(hourLabel(s, period: false)).font(MiraTheme.Fonts.inter(10.5).weight(.semibold)).foregroundStyle(MiraTheme.sub).frame(width: 34, alignment: .leading)

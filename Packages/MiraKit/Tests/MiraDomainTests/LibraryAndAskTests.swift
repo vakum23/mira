@@ -231,3 +231,39 @@ struct InboxWordingTests {
     }
 }
 #endif
+
+#if canImport(SwiftData)
+@MainActor
+@Suite("Call-outs of Dec 18")
+struct CalloutTests {
+    let container = PreviewWorld.makeContainer()
+    var context: ModelContext { container.mainContext }
+    var commands: Commands { PreviewWorld.commands(context) }
+    var queries: Queries { Queries(context) }
+
+    @Test func aTaskCanBecomeAHabitOrAProjectAndComeBack() throws {
+        let (e, _) = try commands.add(EntryDraft(kind: .task, title: "stretch", isAnytime: true))
+        let undo = try commands.turnIntoHabit(e, title: "stretch")
+        #expect(undo.message == "Now a habit: stretch")
+        #expect(queries.habits().contains { $0.title == "stretch" })
+        #expect(e.deletedAt != nil)
+        try undo.revert()
+        #expect(!queries.habits().contains { $0.title == "stretch" })
+        #expect(e.deletedAt == nil)
+
+        let (f, _) = try commands.add(EntryDraft(kind: .note, title: "garden plan", body: "more light"))
+        let p = try commands.turnIntoProject(f, title: "garden plan")
+        #expect(queries.projects().first { $0.title == "garden plan" }?.why == "more light")
+        try p.revert()
+        #expect(!queries.projects().contains { $0.title == "garden plan" })
+    }
+
+    @Test func askKeepsOutNotesAndPeopleWhenTurnedOff() {
+        var engine = AskEngine(queries: queries, today: PreviewWorld.today, minute: 600, readsNotes: false, readsPeople: false)
+        #expect(engine.answer("whose birthday is coming up").facts.isEmpty)
+        #expect(!engine.answer("book swap").citations.contains { $0.kind == .note })
+        engine.readsNotes = true
+        #expect(engine.answer("book swap").citations.contains { $0.kind == .note })
+    }
+}
+#endif

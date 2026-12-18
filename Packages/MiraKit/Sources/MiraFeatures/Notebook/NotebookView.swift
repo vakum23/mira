@@ -464,7 +464,7 @@ public struct NotebookView: View {
     }
 
     private func newPage() {
-        let (p, undo) = session.commands.newPage(on: session.today)
+        let (p, undo) = session.commands.newPage(on: session.today, paper: session.preferences.paper.pageID)
         session.show(undo)
         withAnimation(MiraTheme.Motion.ease) { pageID = p.id }
     }
@@ -488,14 +488,10 @@ public struct NotebookView: View {
         defer { parsing = false }
         let lines = await PageParser.read(page, day: page.day ?? session.today, session: session)
         // Nothing is filed until she's seen it: everything Mira read, to edit, then "Add to Mira".
-        // (Turned off in the page menu, Parse files straight away, as before.)
-        if session.preferences.firstWeekReview != false, !lines.isEmpty {
-            review = ReviewBatch(page: page, lines: lines,
-                                 context: PageParser.parseContext(day: page.day ?? session.today, session: session))
-            return
-        }
-        let (summary, undo) = session.commands.file(lines, on: page, gate: ParsePipeline().gate)
-        finishParse(summary, undo)
+        // Always, not a setting (call-out 14, Dec 18).
+        guard !lines.isEmpty else { return }
+        review = ReviewBatch(page: page, lines: lines,
+                             context: PageParser.parseContext(day: page.day ?? session.today, session: session))
     }
 
     private func finishParse(_ summary: FileSummary, _ undo: Undo) {
@@ -1659,7 +1655,21 @@ struct NotebookMoreSheet: View {
                         }
                     }
                     .padding(.vertical, 12)
-                    .overlay(alignment: .bottom) { Rectangle().fill(MiraTheme.line).frame(height: 1) }
+                    let isDefault = Preferences.Paper(pageID: page.paper) == session.preferences.paper
+                    // Call-out 13: a button, not a switch that can't be turned off.
+                    if isDefault {
+                        Text("New pages use this paper").font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.faint)
+                            .padding(.bottom, 12)
+                    } else {
+                        Button("Use for new pages") {
+                            let was = session.preferences.paper
+                            session.preferences.paper = Preferences.Paper(pageID: page.paper)
+                            session.show(Undo("Default paper saved") { [session] in session.preferences.paper = was })
+                        }
+                        .buttonStyle(MiraButtonStyle(kind: .soft, small: true))
+                        .padding(.bottom, 12)
+                    }
+                    Rectangle().fill(MiraTheme.line).frame(height: 1)
                 }
                 Button { dismiss(); newPage() } label: { menuLabel(.plus, "New page") }.buttonStyle(.plain)
                 menuRow(icon: .pencil, "Mira's marks") {
@@ -1670,11 +1680,6 @@ struct NotebookMoreSheet: View {
                                 selection: Binding(get: { session.preferences.pageFlow ?? "flip" },
                                                    set: { session.preferences.pageFlow = $0 }), small: true)
                         .fixedSize()
-                }
-                menuRow(icon: .check, "Check before adding") {
-                    Toggle("", isOn: Binding(get: { session.preferences.firstWeekReview != false },
-                                             set: { session.preferences.firstWeekReview = $0 }))
-                        .labelsHidden().tint(MiraTheme.accent)
                 }
                 Button { dismiss(); allPages() } label: { menuLabel(.book, "All pages and search") }.buttonStyle(.plain)
                 #if os(iOS)

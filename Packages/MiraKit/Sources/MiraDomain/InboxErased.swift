@@ -102,3 +102,19 @@ extension Commands {
         return (copy, Undo("Duplicated", revert: added.revert))
     }
 }
+
+extension Commands {
+    /// Turns a task, event or note into a habit (every day) or a project, as Add could have made
+    /// it (call-out 28). The item goes to Trash; one Undo brings it back and removes what it became.
+    public func turnIntoHabit(_ entry: Entry, title: String) throws -> Undo {
+        let (_, made) = try addHabit(title: title, rhythm: .daily)
+        let gone = delete(entry)
+        return Undo.combined("Now a habit: \(title)", [made, gone])
+    }
+
+    public func turnIntoProject(_ entry: Entry, title: String) throws -> Undo {
+        let (_, made) = try addProject(title: title, why: entry.body)
+        let gone = delete(entry)
+        return Undo.combined("Now a project: \(title)", [made, gone])
+    }
+}

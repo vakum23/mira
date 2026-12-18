@@ -328,9 +328,8 @@ struct ScheduleCard: View {
                                    compact: compact, foldBefore: foldBefore, sunset: sky?.sunset, asleep: asleep, notes: notes,
                                    toggle: { e in
                                        if let item = items.first(where: { $0.id == e.id }) {
-                                           // Ticking a schedule line names it ("Call the vet · done"); unticking is quiet.
-                                           let u = session.performQuietly { $0.toggleDone(item.entry, on: item.day) }
-                                           if u.message == "Done" { session.show(Undo("\(item.entry.title) · done", revert: u.revert)) }
+                                           // One rule for ticks: quiet, the check is the feedback.
+                                           session.tick(item.entry, on: item.day)
                                        }
                                    },
                                    open: { e in
@@ -463,11 +462,9 @@ struct TasksCard: View {
         .miraEntrance(delay: 0.08)
     }
 
-    /// On iPad and Mac a tick is its own feedback, so no toast; on iPhone a tick shows "Done" with Undo.
-    /// Unticking is always quiet.
+    /// One rule for ticks, on every device: quiet, the check is the feedback (call-outs 2 and 10).
     private func toggleTask(_ item: DayItem) {
-        let u = session.performQuietly { $0.toggleDone(item.entry, on: item.day) }
-        if u.message == "Done", !(Device.isPad || Device.isMac) { session.show(u) }
+        session.tick(item.entry, on: item.day)
     }
 
     @ViewBuilder

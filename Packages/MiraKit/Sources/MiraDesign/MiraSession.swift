@@ -96,6 +96,17 @@ public final class MiraSession {
         return undo
     }
 
+    /// One rule for ticks (call-outs 2 and 10): a tick is quiet, the check itself is the feedback
+    /// and tapping again takes it back. Only when the ticked thing leaves the screen (the next
+    /// step moves on, Anytime drops it) is there a toast, since Undo is then the only way back.
+    public func tick(_ entry: Entry, on day: LocalDay? = nil, leaves: Bool = false) {
+        let undo = commands.toggleDone(entry, on: day)
+        changed()
+        if leaves, undo.message == "Done" {
+            toasts.show(tracked(Undo("\(entry.title) · done", revert: undo.revert)))
+        }
+    }
+
     /// Shows a toast for an Undo made elsewhere (a parse, say), and keeps views in step.
     public func show(_ undo: Undo, onExpire: (() -> Void)? = nil) {
         changed()

@@ -26,7 +26,7 @@ wrong, and what Mira could do instead.
 | 14 | Notebook settings ("First-week review") | Off by default, named as if temporary | Mira calls it "Check before adding" and has it on | Pick one name and default || Remove the first-week review setting entirely; the review sheet before filing covers it (Dec 18) |
 | 15 | Notes (`nt.new`) | Stores "write here…" as the note's first line | Cards show it as content | Use a placeholder (Mira does) || Placeholder (Dec 18) |
 | 16 | Notes (`nt.addTopic`) | Leaves an empty "New topic" behind if you don't rename it | Litter | Only add a topic once it has a name (Mira does) || Only add once named (Dec 18) |
-| 17 | Notes (`nt.rename`) | Renaming to an existing topic merges the two silently | Surprising | Say so, or refuse || Asked astrid: Mira asks "Merge into …?" before merging (held) (Dec 18) |
+| 17 | Notes (`nt.rename`) | Renaming to an existing topic merges the two silently | Surprising | Say so, or refuse || Mira asks "Merge into …?" (Merge / Cancel) before merging, with Undo after (Dec 18) |
 | 18 | Notes / collections (`nt.pin`, `cl.rate`, `cl.made`) | No Undo or no feedback, unlike every other change | Inconsistent | Mira gives Undo || Give Undo (Dec 18) |
 | 19 | behaviours.md itself | A few rows are misattributed by the script (`ml.add` "Line removed", `nb.addInk` "Nothing new to parse", `cl.untag` shake, `cl.delCol` "Added to") | Misleading checklist | Corrected in the notes under those rows || Internal checklist fix, nothing for astrid (Dec 18) |
 | 20 | Inbox (`ib.fold`) | The button says "File these" but only folds the list | The label promises filing | Either file them, or call it "Hide these" || Call it "Hide these" (Dec 18) |
@@ -40,3 +40,17 @@ wrong, and what Mira could do instead.
 | 28 | Edit sheet (`edit.kind`) | Only Task or Event | Habits, notes and projects can't be made here | Offer the same choices as Add || Yes, same choices as Add (Dec 18) |
 | 29 | Calendar (`cal.del`) | Deleting a repeat from one day deletes the whole series | Surprising and hard to spot | Only that day, with "Delete the whole series" as its own choice (fixed in d3b8c7c as a bug) || Yes (Dec 18) |
 | 30 | behaviours.md itself | The script pinned some actions to the wrong screen (`set.week` under Calendar, `ob.sign` under Settings) | Misleading checklist | Noted under those rows || Internal checklist fix, nothing for astrid (Dec 18) |
+
+## Applied in the app (Dec 18)
+
+1 already in place ("Logged" with Undo). 2, 10: one rule, `MiraSession.tick`: quiet everywhere;
+a toast only where the ticked thing leaves the screen (Vision's next step, Anytime). 5: Let go in
+the weekly reset deletes, with Undo. 13: "Use for new pages" in the page's paper menu; new pages
+take that paper (Settings › Paper now has Grid too). 14: the "Check before adding" switch is gone;
+the review before filing always shows. 17: "Merge into …?" before a topic merge. 18: stars and
+tags act at once with Undo; pin already had it; "made N times" waits on a schema change. 20: Mira's
+button files the lines for real, so it keeps "File these". 22: Settings › AI's "What Ask may read"
+switches now limit Ask (they did nothing before); the rest were already wired. 25: sign-in was
+already optional ("Not now"). 26: "Sign out" in place; "Birthdays from Contacts" comes with the
+Contacts import. 28: the editor offers Habit and Project too; Save turns the item into one, with
+one Undo.

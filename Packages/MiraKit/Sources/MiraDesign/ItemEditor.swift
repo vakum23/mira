@@ -27,6 +27,9 @@ public struct ItemEditor: View {
     @State private var askScope = false
     @State private var confirmDelete = false
     @State private var newSubtask = ""
+    /// Edit offers what Add does (call-out 28): a habit or a project is made on Save.
+    @State private var becomes: Becomes?
+    enum Becomes { case habit, project }
     @FocusState private var titleFocused: Bool
 
     public init(_ mode: Mode, projects: [Project] = [], areas: [Area] = [], people: [Person] = []) {
@@ -61,10 +64,16 @@ public struct ItemEditor: View {
             VStack(alignment: .leading, spacing: 18) {
                 titleField
                 kindRow
-                if draft.kind != .note { whenSection }
-                linksSection
-                if draft.kind == .task { subtasksSection }
-                notesSection
+                if let becomes {
+                    Text(becomes == .habit ? "Save makes this a habit you keep every day. You can change how often in Vision."
+                                           : "Save makes this a project, with its notes as the why.")
+                        .font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub)
+                } else {
+                    if draft.kind != .note { whenSection }
+                    linksSection
+                    if draft.kind == .task { subtasksSection }
+                    notesSection
+                }
             }
             .padding(24)
         }
@@ -127,9 +136,10 @@ public struct ItemEditor: View {
     }
 
     private var kindRow: some View {
-        HStack(spacing: 6) {
+        FlowLayout(spacing: 6) {
             ForEach(EntryKind.allCases, id: \.self) { k in
-                ChipButton(k.label, isOn: draft.kind == k) {
+                ChipButton(k.label, isOn: becomes == nil && draft.kind == k) {
+                    becomes = nil
                     draft.kind = k
                     // An event needs a day and a time: today at 9 AM until she picks.
                     if k == .event {
@@ -137,6 +147,11 @@ public struct ItemEditor: View {
                         if draft.startMinute == nil { draft.startMinute = 9 * 60; draft.durationMinutes = draft.durationMinutes ?? 60 }
                     }
                 }
+            }
+            // Same choices as Add (call-out 28). New items go through Add itself.
+            if entry != nil && !(entry?.isRepeating ?? false) {
+                ChipButton("Habit", isOn: becomes == .habit) { becomes = .habit }
+                ChipButton("Project", isOn: becomes == .project) { becomes = .project }
             }
         }
     }
@@ -297,7 +312,7 @@ public struct ItemEditor: View {
             titleFlagged = true
             return
         }
-        if let entry, entry.isRepeating, openedDay != nil {
+        if let entry, entry.isRepeating, openedDay != nil, becomes == nil {
             askScope = true
             return
         }
@@ -306,7 +321,12 @@ public struct ItemEditor: View {
 
     private func commit(_ scope: RepeatScope) {
         do {
-            if let entry {
+            if let entry, let becomes, let title = draft.validTitle {
+                switch becomes {
+                case .habit: try session.perform { try $0.turnIntoHabit(entry, title: title) }
+                case .project: try session.perform { try $0.turnIntoProject(entry, title: title) }
+                }
+            } else if let entry {
                 try session.perform { try $0.save(entry, draft: draft, scope: scope, day: openedDay) }
             } else {
                 try session.perform { try $0.add(draft).1 }

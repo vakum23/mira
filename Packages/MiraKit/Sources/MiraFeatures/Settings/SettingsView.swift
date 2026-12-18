@@ -258,6 +258,7 @@ extension Preferences.Paper {
         case .dot: return "Dotted"
         case .lined: return "Lined"
         case .plain: return "Plain"
+        case .grid: return "Grid"
         }
     }
 }
@@ -768,6 +769,11 @@ struct PaperSwatchPattern: View {
                     while x < size.width { ctx.fill(Path(ellipseIn: CGRect(x: x, y: y, width: 1.6, height: 1.6)), with: .color(MiraTheme.ruleDot)); x += 10 }
                     y += 10
                 }
+            case .grid:
+                var y: CGFloat = 12
+                while y < size.height { ctx.fill(Path(CGRect(x: 0, y: y, width: size.width, height: 0.6)), with: .color(MiraTheme.rule)); y += 12 }
+                var x: CGFloat = 12
+                while x < size.width { ctx.fill(Path(CGRect(x: x, y: 0, width: 0.6, height: size.height)), with: .color(MiraTheme.rule)); x += 12 }
             case .plain: break
             }
         }

@@ -6,7 +6,28 @@ import MiraCore
 public struct Preferences: Codable, Equatable, Sendable {
     public enum Appearance: String, Codable, Sendable, CaseIterable { case auto, light, dark }
     public enum Handedness: String, Codable, Sendable, CaseIterable { case right, left }
-    public enum Paper: String, Codable, Sendable, CaseIterable { case dot, lined, plain }
+    public enum Paper: String, Codable, Sendable, CaseIterable {
+        case lined, dot, grid, plain
+
+        /// The page's own word for it ("dotted", "blank", …).
+        public var pageID: String {
+            switch self {
+            case .dot: "dotted"
+            case .lined: "lined"
+            case .grid: "grid"
+            case .plain: "blank"
+            }
+        }
+
+        public init(pageID: String) {
+            switch pageID {
+            case "dot", "dotted": self = .dot
+            case "grid": self = .grid
+            case "blank", "plain": self = .plain
+            default: self = .lined
+            }
+        }
+    }
     public enum Proactivity: String, Codable, Sendable, CaseIterable { case quiet, gentle, chatty }
 
     public var appearance: Appearance = .auto
@@ -53,8 +74,6 @@ public struct Preferences: Codable, Equatable, Sendable {
     public var typedFont: String?
     public var autoTimeZone: Bool?
     public var keepHomeTime: Bool?
-    /// Notebook › More › First-week review: Parse shows each line to check before filing.
-    public var firstWeekReview: Bool?
     /// The weekly reset: its day (nil is Sunday), whether it's on (nil is on), and which week
     /// (by its first day) it was done or dismissed for. Optional so older preferences decode.
     public var resetDay: Weekday?
