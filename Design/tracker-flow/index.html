@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mira tracker walkthrough</title>
+<meta name="claude:search" content="A screen-by-screen walkthrough of how adding a tracker will work in the Mira planner app on iPad. Each step shows a mock-up sheet in Mira's warm paper style, from naming a tracker to logging progress, with notes on what each screen does. Like an app flow storyboard for review.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600&family=Inter:wght@400;500;600&family=Caveat:wght@500&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--paper:light-dark(#F4F1EC,#1E1B19);--card:light-dark(#fff,#2A2623);--line:light-dark(#E6DED0,#3A3430);--ink:light-dark(#2A2622,#F2ECE3);--sub:light-dark(#6F6960,#B9B0A4);--faint:light-dark(#A39C92,#8A8278);--acc:light-dark(#D18A26,#E9A84A);--acc-soft:light-dark(#FBF0DC,#3A2E1E);--acc-ink:light-dark(#9A6420,#E2B06A);--chip:light-dark(#F1ECE3,#34302B);--chip-ink:light-dark(#6F6252,#C9BFB1);--dark:light-dark(#2B2320,#F2ECE3);--on-dark:light-dark(#fff,#1E1B19);--danger:#B9503A;--serif:'Fraunces',Georgia,serif;--sans:'Inter',system-ui,sans-serif;--hand:'Caveat',cursive}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.5 var(--sans);overflow-x:clip}
+header{max-width:1240px;margin:0 auto;padding:40px 20px 8px}
+h1{font:600 clamp(32px,5vw,48px)/1.05 var(--serif);margin:0 0 12px}
+header p{max-width:68ch;color:var(--sub);margin:0 0 8px}
+.nav{display:flex;gap:8px;max-width:1240px;margin:8px auto 0;padding:0 20px}
+.nav button{font:500 15px var(--sans);min-height:44px;padding:0 16px;border-radius:22px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+.rail{display:flex;gap:28px;overflow-x:auto;scroll-snap-type:x mandatory;padding:24px max(20px,calc((100vw - 1240px)/2)) 40px}
+.step{flex:0 0 min(400px,86vw);scroll-snap-align:start;display:flex;flex-direction:column;gap:14px}
+.num{font:600 13px var(--sans);color:var(--acc-ink)}
+.step h2{font:600 22px/1.15 var(--serif);margin:0}
+.step p{margin:0;color:var(--sub);font-size:15px}
+.step p b{color:var(--ink);font-weight:600}
+.dev{background:var(--paper);border:1px solid var(--line);border-radius:28px;padding:16px;box-shadow:0 30px 80px -40px rgba(40,25,10,.45)}
+.sheet{background:var(--card);border-radius:22px;padding:18px;box-shadow:0 0 0 1px rgba(60,40,20,.06),0 10px 30px -22px rgba(90,60,20,.35);display:flex;flex-direction:column;gap:12px}
+.bar{display:flex;align-items:center;justify-content:space-between;font-size:15px}
+.bar .t{font:600 17px var(--serif)}
+.ghost{color:var(--sub)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;background:var(--dark);color:var(--on-dark);font:600 14px var(--sans);border-radius:18px;padding:8px 16px;border:0}
+.btn.soft{background:var(--chip);color:var(--ink)}
+.field{border:1.5px solid var(--acc);border-radius:14px;padding:12px 14px;font:500 17px var(--serif)}
+.field .ph{color:var(--faint);font-family:var(--sans);font-size:15px}
+.k{font:600 12px var(--sans);color:var(--faint)}
+.hint{font-size:13px;color:var(--sub)}
+.opt{display:flex;gap:12px;align-items:center;border:1px solid var(--line);border-radius:16px;padding:10px 12px}
+.opt.on{border-color:var(--acc);background:var(--acc-soft)}
+.ic{flex:none;width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--chip)}
+.opt b{display:block;font-size:15px}.opt span{font-size:13px;color:var(--sub)}
+.radio{margin-left:auto;flex:none;width:20px;height:20px;border-radius:50%;border:2px solid var(--line)}
+.on .radio{border:6px solid var(--acc)}
+.sug{display:inline-block;font:600 11px var(--sans);color:var(--acc-ink);background:var(--acc-soft);border-radius:8px;padding:1px 7px;margin-left:6px;vertical-align:2px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.chip{font:500 13px var(--sans);background:var(--chip);color:var(--chip-ink);border-radius:14px;padding:5px 11px}
+.chip.on{background:var(--acc);color:#fff}
+.res{display:flex;gap:12px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
+.res:last-child{border:0}
+.cov{flex:none;width:38px;height:56px;border-radius:5px;background:linear-gradient(160deg,#2E5E8C,#1B3550);position:relative;overflow:hidden}
+.cov::after{content:"";position:absolute;inset:auto 0 8px 0;height:2px;background:rgba(255,255,255,.5)}
+.cov.b{background:linear-gradient(160deg,#9C4B6A,#4E2236)}.cov.c{background:linear-gradient(160deg,#5B8C5A,#2D4A2C)}
+.res b{display:block;font-size:14px}.res span{font-size:12px;color:var(--sub)}
+.yours{font:600 11px var(--sans);color:#fff;background:#4FA87E;border-radius:8px;padding:1px 7px;margin-left:6px}
+.search{display:flex;align-items:center;gap:8px;border-radius:12px;background:var(--chip);padding:10px 12px;font-size:15px}
+.tile{display:flex;gap:14px;background:var(--card);border-radius:22px;padding:16px;box-shadow:0 0 0 1px rgba(60,40,20,.05),0 10px 30px -22px rgba(90,60,20,.35)}
+.tile .cov{width:64px;height:94px;border-radius:7px}
+.tk{font:600 12px var(--sans)}
+.tt{font:600 19px/1.15 var(--serif);margin:2px 0}
+.meter{height:6px;border-radius:3px;background:var(--chip);overflow:hidden;margin:8px 0}
+.meter i{display:block;height:100%;border-radius:3px}
+.big{font:600 56px/1 var(--serif);text-align:center}
+.pm{display:flex;align-items:center;justify-content:center;gap:28px}
+.pm span{width:44px;height:44px;border-radius:50%;background:var(--chip);display:grid;place-items:center;font-size:22px}
+.note{font:500 20px/1.2 var(--hand);color:var(--acc-ink)}
+.faces{display:flex;justify-content:space-between}
+.faces svg{width:44px;height:44px}
+.confirm{text-align:center;display:flex;flex-direction:column;gap:10px}
+.confirm .t{font:600 18px var(--serif)}
+.stack{display:flex;flex-direction:column;gap:8px}
+.why{border-left:3px solid var(--acc);padding:2px 0 2px 12px;font-size:14px;color:var(--sub)}
+footer{max-width:1240px;margin:0 auto;padding:0 20px 48px}
+footer h2{font:600 24px var(--serif);margin:24px 0 8px}
+footer li{margin:4px 0;max-width:75ch}
+@media(prefers-reduced-motion:no-preference){.rail{scroll-behavior:smooth}}
+</style></head><body>
+<header>
+<h1>Adding a tracker, screen by screen</h1>
+<p>This is how adding a tracker would work in Mira on your iPad. It follows Nebula's "new card" steps, which I recorded in the simulator, but in Mira's look. The living widgets from the prototype stay. Nothing here is built yet: tell me what to change and I'll build it once you say yes.</p>
+<p class="hint">Sample content: the Wrinkle in Time book, the Energy check and the water glass are examples.</p>
+</header>
+<div class="nav"><button id="prev" aria-label="Previous step">‹ Back</button><button id="next" aria-label="Next step">Next ›</button></div>
+<div class="rail" id="rail">
+
+<section class="step"><span class="num">Step 1 of 9</span><h2>Start from Today</h2>
+<div class="dev"><div class="stack">
+<div class="tile"><svg width="60" height="86" viewBox="0 0 120 170"><defs><clipPath id="g"><path d="M18 12 L102 12 L91 150 Q90 160 80 160 L40 160 Q30 160 29 150 Z"/></clipPath></defs><path d="M18 12 L102 12 L91 150 Q90 160 80 160 L40 160 Q30 160 29 150 Z" fill="rgba(244,248,254,.9)"/><g clip-path="url(#g)"><path d="M0 70 q15 -7 30 0 t30 0 t30 0 t30 0 V200 H0 Z" fill="#7DB0EA"/></g><path d="M18 12 L102 12 L91 150 Q90 160 80 160 L40 160 Q30 160 29 150 Z" fill="none" stroke="#9DB8DC" stroke-width="2.4"/></svg><div><div class="tk" style="color:#5E97E0">Water</div><div class="tt">5 <small style="font-size:14px;color:var(--sub)">of 8</small></div><span class="btn" style="background:#5E97E0;color:#fff">+ Glass</span></div></div>
+<div class="tile" style="justify-content:center;align-items:center;border:1.5px dashed var(--line);box-shadow:none;background:transparent;min-height:72px"><b style="color:var(--acc-ink)">+ Add a tracker</b></div>
+</div></div>
+<p>The trackers keep the prototype's living widgets: the water glass, steps path, sleep ring, breathing orb, covers, countdown and mood faces. <b>"+ Add a tracker"</b> is at the end of the row.</p></section>
+
+<section class="step"><span class="num">Step 2 of 9</span><h2>Name it, then pick what kind</h2>
+<div class="dev"><div class="sheet">
+<div class="bar"><span class="ghost">Cancel</span><span class="t">New tracker</span><span class="btn">Next</span></div>
+<div class="field">Reading</div>
+<div class="hint">Shows on the tile and when Close out the day asks about it.</div>
+<div class="k">What will you track?</div>
+<div class="opt on"><span class="ic">📗</span><div><b>A thing <span class="sug">suggested</span></b><span>A book, show, game or recipe, with its picture</span></div><i class="radio"></i></div>
+<div class="opt"><span class="ic">✓</span><div><b>A daily check</b><span>One tap a day: mood, energy, moved my body</span></div><i class="radio"></i></div>
+<div class="opt"><span class="ic">#</span><div><b>A number</b><span>Water, steps, savings, days until</span></div><i class="radio"></i></div>
+<div class="opt"><span class="ic">Aa</span><div><b>A few words</b><span>A mantra, an intention, a question</span></div><i class="radio"></i></div>
+<div class="opt"><span class="ic">◉</span><div><b>A place</b><span>Where you are, or where you're headed</span></div><i class="radio"></i></div>
+</div></div>
+<p>The name chooses the kind for you: <b>"Reading"</b> picks <b>A thing</b>, <b>"Energy"</b> picks A daily check, <b>"Water"</b> picks A number. You can still pick another.</p></section>
+
+<section class="step"><span class="num">Step 3 of 9</span><h2>Look it up from</h2>
+<div class="dev"><div class="sheet">
+<div class="bar"><span class="ghost">‹ Back</span><span class="t">Look it up from</span><span class="btn">Next</span></div>
+<div class="opt on"><div><b>Books <span class="sug">suggested</span></b><span>Covers and authors · your Books collection</span></div><i class="radio"></i></div>
+<div class="opt"><div><b>Shows and films</b><span>Posters, seasons and episodes</span></div><i class="radio"></i></div>
+<div class="opt"><div><b>Anime and manga</b><span>Series and volumes, with covers</span></div><i class="radio"></i></div>
+<div class="opt"><div><b>Podcasts and audiobooks</b><span>What you listen to</span></div><i class="radio"></i></div>
+<div class="opt"><div><b>Video games</b><span>What you're playing, with its art</span></div><i class="radio"></i></div>
+<div class="opt"><div><b>Any link or my own photo</b><span>Recipes, art, anything else</span></div><i class="radio"></i></div>
+</div></div>
+<p>The best source is picked for you, with the full list under it. It also links to your matching collection, so whatever you track lands in <b>Books</b>.</p></section>
+
+<section class="step"><span class="num">Step 4 of 9</span><h2>Find the book</h2>
+<div class="dev"><div class="sheet">
+<div class="bar"><span class="ghost">‹ Back</span><span class="t">Reading</span><span class="btn soft">Scan</span></div>
+<div class="search">🔍 a wrinkle in time</div>
+<div class="k">In your Books</div>
+<div class="res"><i class="cov"></i><div><b>A Wrinkle in Time <span class="yours">yours</span></b><span>Madeleine L'Engle · To be read</span></div></div>
+<div class="k">From Open Library</div>
+<div class="res"><i class="cov b"></i><div><b>A Wrinkle in Time (graphic novel)</b><span>Hope Larson · 2012</span></div></div>
+<div class="res"><i class="cov c"></i><div><b>A Wind in the Door</b><span>Madeleine L'Engle · 1973</span></div></div>
+</div></div>
+<p>A second sheet opens for searching. <b>Your own things come first</b>, marked "yours", so even a 5,000-item collection is one search, never a long list. <b>Scan</b> reads the barcode on the iPad's camera.</p></section>
+
+<section class="step"><span class="num">Step 5 of 9</span><h2>Set it up and add</h2>
+<div class="dev"><div class="sheet">
+<div class="bar"><span class="ghost">‹ Back</span><span class="t">Reading</span><span class="btn">Add</span></div>
+<div class="row" style="flex-wrap:nowrap;gap:14px"><i class="cov" style="width:70px;height:104px;border-radius:7px"></i><div><div class="tt">A Wrinkle in Time</div><div class="hint">Madeleine L'Engle</div><div class="hint" style="margin-top:6px">256 pages · I'm on page <b style="color:var(--ink)">40</b></div></div></div>
+<div class="k">Tile</div>
+<div class="row"><span class="chip on">Cover and progress</span><span class="chip">Progress ring</span><span class="chip">Just the number</span></div>
+<div class="k">Goal</div>
+<div class="row"><span class="chip on">20 pages a day</span><span class="chip">Finish by a date</span><span class="chip">No goal</span></div>
+<div class="note">I'll tag it "Reading" in your Books</div>
+</div></div>
+<p>The page count fills in from the book. The tile style is picked to match the kind, and you can change it. Your <b>start tag</b> goes on the book for you.</p></section>
+
+<section class="step"><span class="num">Step 6 of 9</span><h2>The tile on Today</h2>
+<div class="dev"><div class="tile"><i class="cov"></i><div style="flex:1"><div class="tk" style="color:#4FA87E">Reading</div><div class="tt">A Wrinkle in Time</div><div class="hint">p. 40 of 256 · about 5h left</div><div class="meter"><i style="width:16%;background:#4FA87E"></i></div><div class="row"><span class="btn" style="background:#4FA87E;color:#fff">Log pages</span><span class="hint">20 pages yesterday</span></div></div></div></div>
+<p>This is the prototype's reading tile as it is. Tap the cover to open the book, or <b>Log pages</b> to say where you stopped.</p></section>
+
+<section class="step"><span class="num">Step 7 of 9</span><h2>Where did you stop?</h2>
+<div class="dev"><div class="sheet">
+<div class="bar"><span class="ghost">Cancel</span><span class="t">A Wrinkle in Time</span><span class="btn">Save</span></div>
+<div class="hint" style="text-align:center">Where did you stop? Tap the number to type it.</div>
+<div class="pm"><span>−</span><div class="big">60</div><span>+</span></div>
+<div class="row" style="justify-content:center"><span class="chip">+10</span><span class="chip">+20</span><span class="chip">+50</span></div>
+<div class="meter"><i style="width:23%;background:#4FA87E"></i></div>
+<div class="row" style="justify-content:space-between"><span class="hint">Page 60 of 256</span><span class="hint">Today 40 → 60 · 20 pages</span></div>
+<span class="btn soft">I finished it</span>
+</div></div>
+<p>As in Nebula: you give the page you're on, not a sum. <b>"I finished it"</b> asks "Mark as finished?" once, then swaps your Reading tag for Completed.</p></section>
+
+<section class="step"><span class="num">Step 8 of 9</span><h2>Other kinds, same steps</h2>
+<div class="dev"><div class="stack">
+<div class="sheet"><div class="bar"><span class="t">Energy</span><span class="hint">a daily check</span></div>
+<div class="faces">
+<svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="20" fill="#C9C2E8"/><circle cx="15" cy="19" r="2" fill="#2A2622"/><circle cx="29" cy="19" r="2" fill="#2A2622"/><path d="M14 31 q8 -6 16 0" stroke="#2A2622" stroke-width="2" fill="none"/></svg>
+<svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="20" fill="#BFD6EC"/><circle cx="15" cy="19" r="2" fill="#2A2622"/><circle cx="29" cy="19" r="2" fill="#2A2622"/><path d="M15 30 h14" stroke="#2A2622" stroke-width="2"/></svg>
+<svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="20" fill="#CFE6C8"/><circle cx="15" cy="19" r="2" fill="#2A2622"/><circle cx="29" cy="19" r="2" fill="#2A2622"/><path d="M14 28 q8 5 16 0" stroke="#2A2622" stroke-width="2" fill="none"/></svg>
+<svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="20" fill="#F6D9A6" stroke="#D18A26" stroke-width="3"/><circle cx="15" cy="19" r="2" fill="#2A2622"/><circle cx="29" cy="19" r="2" fill="#2A2622"/><path d="M13 27 q9 8 18 0" stroke="#2A2622" stroke-width="2" fill="none"/></svg>
+<svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="20" fill="#F3C1A8"/><path d="M12 19 q3 -3 6 0 M26 19 q3 -3 6 0" stroke="#2A2622" stroke-width="2" fill="none"/><path d="M13 26 q9 10 18 0 z" fill="#2A2622"/></svg>
+</div><div class="hint">One tap a day. The scale and faces are picked from the name.</div></div>
+<div class="sheet"><div class="bar"><span class="t">Steps</span><span class="hint">a number</span></div>
+<div class="k">Where it comes from</div>
+<div class="row"><span class="chip">I add it</span><span class="chip on">Apple Health</span><span class="chip">Count in my calendar</span></div>
+<div class="hint">From Apple Health: the tile shows the live value and has no add button.</div></div>
+</div></div>
+<p>A daily check and a number follow the same three steps: <b>name, kind, where it comes from</b>. Health and calendar trackers fill themselves in.</p></section>
+
+<section class="step"><span class="num">Step 9 of 9</span><h2>If you remove the book</h2>
+<div class="dev"><div class="sheet confirm">
+<i class="cov" style="margin:0 auto;width:56px;height:82px"></i>
+<div class="t">This is on your Reading tracker</div>
+<div class="hint">Remove it there too?</div>
+<span class="btn">Keep it on the tracker</span>
+<span class="btn soft" style="color:var(--danger)">Remove from both</span>
+</div></div>
+<p>The tracker keeps <b>its own copy</b> of the title, cover and the last page you reached, so it never breaks. If you remove it from both, the tile asks what you're reading next.</p></section>
+
+</div>
+<footer>
+<h2>What I'd like you to check</h2>
+<ul>
+<li>Is the order right: name, kind, look it up from, find it, set it up, add?</li>
+<li>Should the goal (pages a day) be on step 5, or added later from the tile?</li>
+<li>Are the three tile styles the right choices, or should each kind only have its prototype widget?</li>
+</ul>
+<p class="hint">Nebula's own screens for comparison are in the repo, in Design/nebula-flow.</p>
+</footer>
+<script>
+{const r=document.getElementById('rail'),s=[...r.querySelectorAll('.step')];
+const go=d=>{const x=r.scrollLeft+8;let i=s.findIndex(e=>e.offsetLeft-r.offsetLeft>=x-10);if(i<0)i=s.length-1;const t=s[Math.max(0,Math.min(s.length-1,i+(d>0?1:-1)))];t.scrollIntoView({behavior:'smooth',inline:'start',block:'nearest'})};
+document.getElementById('next').onclick=()=>go(1);document.getElementById('prev').onclick=()=>go(-1);
+addEventListener('keydown',e=>{if(e.key==='ArrowRight')go(1);if(e.key==='ArrowLeft')go(-1)});}
+</script>
+</body></html>
