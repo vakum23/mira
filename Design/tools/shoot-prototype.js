@@ -7,7 +7,7 @@ const routes = ['/notebook','/onboarding','/today','/calendar/day','/calendar/we
   for (const d of ['padL','padP']) {
     const p = await b.newPage({ viewport: { width: 1600, height: 1200 }, deviceScaleFactor: 1 });
     for (const r of routes) {
-      const url = 'file://' + path.resolve('__dirname + "/../prototype/index.html"') + `#d=${d}&t=mid&p=${r}`;
+      const url = 'file://' + path.resolve(__dirname, '../prototype/index.html') + `#d=${d}&t=mid&p=${r}`;
       await p.goto('about:blank'); await p.goto(url); await p.waitForTimeout(1800);
       const el = await p.$('.stage-in') || await p.$('.stage');
       await el.screenshot({ path: `${out}/${d}${r.replace(/\//g,'_')}.png` });
