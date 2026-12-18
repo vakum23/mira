@@ -23,7 +23,9 @@ public struct NotebookView: View {
     @State private var canvas = PKCanvasView()
     #endif
 
-    public init() {}
+    public init(startDay: LocalDay? = nil) {
+        _day = State(initialValue: startDay)
+    }
 
     public var body: some View {
         let _ = session.revision

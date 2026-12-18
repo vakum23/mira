@@ -4,33 +4,39 @@ import MiraModel
 import MiraDomain
 import MiraDesign
 
-/// The places in Mira's bar. Phase 4 adds Mira (the orb) and Library, which holds the notebook.
+/// Mira's places. The bar holds the first five; Inbox, Search and Settings sit apart.
 public enum Place: String, CaseIterable, Identifiable, Sendable {
-    case today, calendar, vision, notebook, inbox
+    case today, calendar, ask, vision, library, inbox, search, settings
     public var id: String { rawValue }
 
     var word: String {
         switch self {
         case .today: return "Today"
         case .calendar: return "Calendar"
+        case .ask: return "Mira"
         case .vision: return "Vision"
-        case .notebook: return "Notebook"
+        case .library: return "Library"
         case .inbox: return "Inbox"
+        case .search: return "Search"
+        case .settings: return "Settings"
         }
     }
 
-    /// Places in the word bar. Inbox sits apart, with its count.
-    static let bar: [Place] = [.today, .calendar, .vision, .notebook]
+    static let bar: [Place] = [.today, .calendar, .ask, .vision, .library]
+    static let tools: [Place] = [.search, .inbox, .settings]
 }
 
 /// The app's frame.
 ///
-/// iPhone and iPad portrait: a bar of words along the bottom, with Inbox and its count.
-/// iPad landscape: a rail of words down the left, Inbox at the foot of the rail.
+/// iPhone and iPad portrait: a bar of words along the bottom with the orb in the middle, and
+/// Search, Inbox and Settings at the top right. iPad landscape and Mac: a rail of words down the
+/// left with the tools at its foot. Inbox, Search and Settings show a back link to where you were.
 public struct RootView: View {
     @Environment(MiraSession.self) private var session
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var place: Place = .today
+    @State private var previous: Place = .today
+    @State private var onboarding = false
 
     public init() {}
 
@@ -40,21 +46,49 @@ public struct RootView: View {
             Group {
                 if rail {
                     HStack(spacing: 0) {
-                        WordRail(selection: $place, inboxCount: inboxCount)
+                        WordRail(selection: placeBinding, inboxCount: inboxCount)
                         Divider().overlay(MiraTheme.line)
-                        screen.frame(maxWidth: .infinity, maxHeight: .infinity)
+                        content(showTools: false)
                     }
                 } else {
                     VStack(spacing: 0) {
-                        screen.frame(maxWidth: .infinity, maxHeight: .infinity)
-                        WordBar(selection: $place, inboxCount: inboxCount)
+                        content(showTools: true)
+                        WordBar(selection: placeBinding)
                     }
                 }
             }
         }
         .background(MiraTheme.paper.ignoresSafeArea())
         .toastHost(session.toasts)
-        .environment(\.openPlace) { place = $0 }
+        .environment(\.openPlace) { go($0) }
+        .preferredColorScheme(session.preferences.colorScheme)
+        .onAppear { onboarding = !session.preferences.finishedOnboarding }
+        #if os(iOS)
+        .fullScreenCover(isPresented: $onboarding) { OnboardingView { onboarding = false } }
+        #else
+        .sheet(isPresented: $onboarding) { OnboardingView { onboarding = false } }
+        #endif
+        .background {
+            // Keyboard: ⌘K search, ⌘1 to ⌘5 the places.
+            Group {
+                Button("") { go(.search) }.keyboardShortcut("k", modifiers: .command)
+                ForEach(Array(Place.bar.enumerated()), id: \.offset) { i, p in
+                    Button("") { go(p) }.keyboardShortcut(KeyEquivalent(Character("\(i + 1)")), modifiers: .command)
+                }
+            }
+            .opacity(0)
+            .accessibilityHidden(true)
+        }
+    }
+
+    private var placeBinding: Binding<Place> {
+        Binding(get: { place }, set: { go($0) })
+    }
+
+    private func go(_ p: Place) {
+        guard p != place else { return }
+        if !Place.tools.contains(place) { previous = place }
+        withAnimation(MiraTheme.Motion.spring) { place = p }
     }
 
     private var inboxCount: Int {
@@ -63,98 +97,165 @@ public struct RootView: View {
     }
 
     @ViewBuilder
+    private func content(showTools: Bool) -> some View {
+        VStack(spacing: 0) {
+            if showTools || Place.tools.contains(place) {
+                HStack(spacing: 14) {
+                    if Place.tools.contains(place) {
+                        Button { go(previous) } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: "chevron.left").font(.system(size: 13, weight: .semibold))
+                                Text(previous.word).font(MiraTheme.Fonts.callout)
+                            }
+                            .foregroundStyle(MiraTheme.sub)
+                        }
+                        .buttonStyle(.plain)
+                        .keyboardShortcut(.escape, modifiers: [])
+                    }
+                    Spacer()
+                    if showTools {
+                        ToolButtons(place: place, inboxCount: inboxCount, go: go)
+                    }
+                }
+                .padding(.horizontal, 16)
+                .frame(height: 40)
+            }
+            screen.frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    @ViewBuilder
     private var screen: some View {
         switch place {
         case .today: TodayView()
         case .calendar: CalendarView()
+        case .ask: AskView()
         case .vision: VisionView()
-        case .notebook: NotebookView()
+        case .library: LibraryView()
         case .inbox: InboxView()
+        case .search: SearchView()
+        case .settings: SettingsView()
         }
     }
 }
 
 extension EnvironmentValues {
-    /// Opens another place, for links such as "Sort the Inbox" or "Plan tomorrow".
+    /// Opens another place, for links such as "Sort the Inbox".
     @Entry var openPlace: (Place) -> Void = { _ in }
 }
 
-/// A word in the bar or rail. The current place is ink, the rest are grey.
-struct PlaceWord: View {
+/// Search, Inbox with its count, and the monogram that opens Settings.
+struct ToolButtons: View {
     let place: Place
-    let isOn: Bool
-    let count: Int
+    let inboxCount: Int
+    let go: (Place) -> Void
 
     var body: some View {
-        HStack(spacing: 4) {
-            Text(place.word)
-                .font(isOn ? MiraTheme.Fonts.bodyStrong : MiraTheme.Fonts.body)
-                .foregroundStyle(isOn ? MiraTheme.ink : MiraTheme.sub)
-                .lineLimit(1)
-            if count > 0 {
-                Text("\(count)")
-                    .font(MiraTheme.Fonts.label)
-                    .foregroundStyle(MiraTheme.accentInk)
-                    .padding(.horizontal, 6)
-                    .frame(height: 16)
-                    .background(MiraTheme.accentSoft, in: Capsule())
-                    .accessibilityLabel("\(count) waiting")
+        HStack(spacing: 14) {
+            Button { go(.search) } label: {
+                Image(systemName: "magnifyingglass").font(.system(size: 16, weight: .medium)).foregroundStyle(MiraTheme.ink)
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Search")
+            Button { go(.inbox) } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "tray").font(.system(size: 16, weight: .medium)).foregroundStyle(MiraTheme.ink)
+                    if inboxCount > 0 { CountBadge(count: inboxCount) }
+                }
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Inbox")
+            .accessibilityValue(inboxCount > 0 ? "\(inboxCount) waiting" : "Empty")
+            Button { go(.settings) } label: {
+                Text("M")
+                    .font(MiraTheme.Fonts.calloutStrong)
+                    .foregroundStyle(MiraTheme.onDark)
+                    .frame(width: 28, height: 28)
+                    .background(MiraTheme.dark, in: Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Settings")
         }
     }
 }
 
-/// The bottom bar of plain words.
+struct CountBadge: View {
+    let count: Int
+    var body: some View {
+        Text("\(count)")
+            .font(MiraTheme.Fonts.label)
+            .foregroundStyle(MiraTheme.accentInk)
+            .padding(.horizontal, 6)
+            .frame(height: 16)
+            .background(MiraTheme.accentSoft, in: Capsule())
+    }
+}
+
+/// The bottom bar: four words and the orb in the middle.
 struct WordBar: View {
     @Binding var selection: Place
-    let inboxCount: Int
 
     var body: some View {
         HStack(spacing: 0) {
-            ForEach(Place.bar + [.inbox]) { p in
+            ForEach(Place.bar) { p in
                 Button {
-                    withAnimation(MiraTheme.Motion.spring) { selection = p }
+                    selection = p
                 } label: {
-                    PlaceWord(place: p, isOn: selection == p, count: p == .inbox ? inboxCount : 0)
-                        .frame(maxWidth: .infinity, minHeight: 48)
-                        .contentShape(Rectangle())
+                    Group {
+                        if p == .ask {
+                            Orb(size: selection == .ask ? 38 : 32)
+                        } else {
+                            Text(p.word)
+                                .font(selection == p ? MiraTheme.Fonts.bodyStrong : MiraTheme.Fonts.body)
+                                .foregroundStyle(selection == p ? MiraTheme.ink : MiraTheme.sub)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.85)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 50)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(p.word)
                 .accessibilityAddTraits(selection == p ? .isSelected : [])
             }
         }
-        .padding(.horizontal, 8)
+        .padding(.horizontal, 6)
         .background(MiraTheme.paper.ignoresSafeArea(edges: .bottom))
         .overlay(alignment: .top) { Divider().overlay(MiraTheme.line) }
     }
 }
 
-/// The left rail on iPad landscape: the places, then Inbox at the foot.
+/// The left rail: the orb, the places, then Search, Inbox and Settings at the foot.
 struct WordRail: View {
     @Binding var selection: Place
     let inboxCount: Int
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Orb(size: 30)
-                .padding(.bottom, 18)
             ForEach(Place.bar) { word($0) }
             Spacer()
-            word(.inbox)
+            ForEach(Place.tools) { word($0) }
         }
         .padding(.vertical, 24)
         .padding(.horizontal, 18)
-        .frame(width: 148, alignment: .leading)
+        .frame(width: 150, alignment: .leading)
         .background(MiraTheme.paper2.ignoresSafeArea())
     }
 
     private func word(_ p: Place) -> some View {
         Button {
-            withAnimation(MiraTheme.Motion.spring) { selection = p }
+            selection = p
         } label: {
-            PlaceWord(place: p, isOn: selection == p, count: p == .inbox ? inboxCount : 0)
-                .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
-                .contentShape(Rectangle())
+            HStack(spacing: 6) {
+                if p == .ask { Orb(size: 18) }
+                Text(p.word)
+                    .font(selection == p ? MiraTheme.Fonts.bodyStrong : MiraTheme.Fonts.body)
+                    .foregroundStyle(selection == p ? MiraTheme.ink : MiraTheme.sub)
+                if p == .inbox, inboxCount > 0 { CountBadge(count: inboxCount) }
+            }
+            .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selection == p ? .isSelected : [])

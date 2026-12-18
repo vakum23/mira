@@ -25,10 +25,11 @@ struct MiraApp: App {
         if UserDefaults.standard.bool(forKey: "MiraPreviewWorld") {
             let container = PreviewWorld.makeContainer()
             self.container = container
-            self._session = State(initialValue: MiraSession(context: container.mainContext,
-                                                            today: { PreviewWorld.today },
-                                                            minuteNow: { 14 * 60 + 20 }))
+            let session = MiraSession(context: container.mainContext, today: { PreviewWorld.today },
+                                      minuteNow: { 14 * 60 + 20 })
+            self._session = State(initialValue: session)
             self._connections = State(initialValue: PreviewWorld.connections())
+            session.preferences.finishedOnboarding = true
             return
         }
         #endif

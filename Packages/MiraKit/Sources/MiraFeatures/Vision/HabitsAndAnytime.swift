@@ -341,7 +341,7 @@ struct AnytimeList: View {
             Card {
                 ForEach(items) { e in
                     HStack(spacing: 10) {
-                        Check(isDone: e.isDone, size: 20) { session.perform { $0.toggleDone(e) } }
+                        Check(isDone: e.isDone, size: 20, label: e.title) { session.perform { $0.toggleDone(e) } }
                         Button { editing = EditorTarget(mode: .edit(e, day: nil)) } label: {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(e.title).font(MiraTheme.Fonts.body).foregroundStyle(MiraTheme.ink)

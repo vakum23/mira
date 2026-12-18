@@ -67,6 +67,19 @@ targets:
         TARGETED_DEVICE_FAMILY: "1,2"
         CODE_SIGN_STYLE: Automatic
         CODE_SIGN_ENTITLEMENTS: $(MIRA_ENTITLEMENTS)
+  MiraUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - App/MiraUITests
+    dependencies:
+      - target: Mira
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(MIRA_BUNDLE_ID).uitests
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGN_STYLE: Automatic
+        GENERATE_INFOPLIST_FILE: YES
 schemes:
   Mira:
     build:
@@ -78,6 +91,7 @@ schemes:
         - package: MiraKit/MiraCoreTests
         - package: MiraKit/MiraParseTests
         - package: MiraKit/MiraDomainTests
+        - MiraUITests
     run:
       commandLineArguments:
         "-MiraPreviewWorld YES": false

@@ -1,0 +1,119 @@
+#if canImport(SwiftData)
+import Foundation
+import SwiftData
+import Testing
+import MiraCore
+import MiraModel
+@testable import MiraDomain
+import MiraPreviewData
+
+/// Phase 4: notes, people, collections, search, Ask Mira and import, on the Dec 17 world.
+@MainActor
+@Suite("Library and Ask")
+struct LibraryAndAskTests {
+    let container = PreviewWorld.makeContainer()
+    var context: ModelContext { container.mainContext }
+    var commands: Commands { PreviewWorld.commands(context) }
+    var queries: Queries { Queries(context) }
+    let today = PreviewWorld.today
+
+    @Test func pinnedNotesComeFirst() throws {
+        let (n, _) = try commands.addNote(title: "Packing list", body: "socks")
+        _ = commands.setPinned(n, true)
+        #expect(queries.notes().first?.id == n.id)
+    }
+
+    @Test func renamingATopicMovesEveryNote() throws {
+        _ = try commands.addNote(title: "a", topic: "Ideas")
+        _ = try commands.addNote(title: "b", topic: "Ideas")
+        let undo = try commands.renameTopic("Ideas", to: "Sparks")
+        #expect(queries.notes().filter { $0.topic == "Sparks" }.count >= 2)
+        #expect(!queries.noteTopics().contains("Ideas"))
+        try undo.revert()
+        #expect(queries.noteTopics().contains("Ideas"))
+    }
+
+    @Test func peopleSortByNextBirthday() throws {
+        _ = try commands.addPerson(name: "Later", birthday: MonthDay(month: 6, day: 1))
+        _ = try commands.addPerson(name: "Soon", birthday: MonthDay(month: 12, day: 20))
+        let names = queries.people(today: today).map(\.name)
+        #expect(names.firstIndex(of: "Soon")! < names.firstIndex(of: "Later")!)
+        #expect(throws: DomainError.emptyTitle) { try commands.addPerson(name: " ") }
+    }
+
+    @Test func finishingAnItemRecordsTheDateAndUndoClearsIt() throws {
+        let (c, _) = try commands.addCollection(title: "Books", style: .shelf)
+        let (item, _) = try commands.addItem("Beloved", creator: "Toni Morrison", to: c)
+        #expect(item.status == "want to")
+        let undo = commands.setStatus(item, "finished")
+        #expect(item.finishedAt != nil)
+        try undo.revert()
+        #expect(item.finishedAt == nil)
+        #expect(item.status == "want to")
+    }
+
+    @Test func movingAnItemPicksAStatusTheNewCollectionHas() throws {
+        let (books, _) = try commands.addCollection(title: "Books", style: .shelf)
+        let (films, _) = try commands.addCollection(title: "Films", style: .poster, statuses: ["to watch", "watched"])
+        let (item, _) = try commands.addItem("Paris, Texas", to: books)
+        var change = Commands.ItemChange(item)
+        change.collection = films
+        let undo = try commands.update(item, change)
+        #expect(item.collection?.id == films.id)
+        #expect(item.status == "to watch")
+        try undo.revert()
+        #expect(item.collection?.id == books.id)
+        #expect(item.status == "want to")
+    }
+
+    @Test func searchFindsEntriesPeopleAndItems() throws {
+        let (c, _) = try commands.addCollection(title: "Books", style: .shelf)
+        _ = try commands.addItem("The Overstory", to: c)
+        #expect(queries.search("overstory", today: today).first?.doc.kind == .collection)
+        #expect(!queries.search("design review", today: today).isEmpty)
+    }
+
+    @Test func askListsWhatIsLeftToday() {
+        let engine = AskEngine(queries: queries, today: today, minute: 14 * 60 + 20)
+        let a = engine.answer("What's left today?")
+        #expect(a.action == nil)
+        #expect(!a.citations.isEmpty)
+        #expect(a.text.contains("today"))
+    }
+
+    @Test func askOffersAMoveAndApplyingItUsesTheCommands() throws {
+        let (e, _) = try commands.add(EntryDraft(title: "renew passport", day: today))
+        let engine = AskEngine(queries: queries, today: today, minute: 9 * 60)
+        let a = engine.answer("move renew passport to tomorrow")
+        #expect(a.action == .move(entryID: e.id, to: today.adding(days: 1)))
+        let undo = try engine.apply(a.action!, with: commands)
+        #expect(e.day == today.adding(days: 1))
+        try undo.revert()
+        #expect(e.day == today)
+    }
+
+    @Test func askAddReadsTheWords() throws {
+        let engine = AskEngine(queries: queries, today: today, minute: 9 * 60)
+        let a = engine.answer("remind me to call mum tomorrow at 6pm")
+        #expect(a.action == .add(text: "call mum tomorrow at 6pm"))
+        _ = try engine.apply(a.action!, with: commands)
+        #expect(queries.items(on: today.adding(days: 1)).contains { $0.startMinute == 18 * 60 && $0.title.contains("mum") })
+    }
+
+    @Test func importPutsEachLineInInbox() throws {
+        let before = queries.inbox().count
+        let (n, undo) = commands.importLines("- buy stamps\n\n* dentist friday 3pm\n\"quoted, line\"\n")
+        #expect(n == 3)
+        #expect(queries.inbox().count == before + 3)
+        try undo.revert()
+        #expect(queries.inbox().count == before)
+    }
+
+    @Test func exportHasEverything() {
+        let export = queries.export(today: today)
+        #expect(!export.items.isEmpty)
+        #expect(!export.projects.isEmpty)
+        #expect(!export.habits.isEmpty)
+    }
+}
+#endif

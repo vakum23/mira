@@ -43,8 +43,13 @@ enum CalendarThing: Identifiable {
         return false
     }
 
+    /// "9 AM", or "9 AM to 5 PM" for long blocks such as a work day.
     var timeLabel: String? {
-        startMinute.map { Labels.time(minute: $0) }
+        guard let start = startMinute else { return nil }
+        if let d = durationMinutes, d >= 240 {
+            return "\(Labels.time(minute: start)) to \(Labels.time(minute: (start + d) % (24 * 60)))"
+        }
+        return Labels.time(minute: start)
     }
 }
 
@@ -95,7 +100,7 @@ struct ThingRow: View {
             switch thing {
             case .item(let item):
                 if item.kind == .task {
-                    Check(isDone: item.isDone, size: 20) { toggle(item) }
+                    Check(isDone: item.isDone, size: 20, label: item.title) { toggle(item) }
                 } else {
                     Circle().fill(MiraTheme.accent).frame(width: 8, height: 8).frame(width: 20)
                 }

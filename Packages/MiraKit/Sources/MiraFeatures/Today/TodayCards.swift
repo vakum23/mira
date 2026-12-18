@@ -17,7 +17,8 @@ struct RitualCard: View {
     var body: some View {
         let _ = session.revision
         let record = session.queries.dayRecord(on: today)
-        let phase = DayPhase(minute: minute)
+        let prefs = session.preferences
+        let phase: DayPhase = minute >= prefs.closeFrom ? .evening : DayPhase(minute: min(minute, prefs.closeFrom - 1)) == .evening ? .midday : DayPhase(minute: minute)
 
         Group {
             if let closed = record?.closedAt {
@@ -35,7 +36,7 @@ struct RitualCard: View {
                             .buttonStyle(MiraButtonStyle(kind: .ghost))
                     }
                 }
-            } else if phase == .evening {
+            } else if phase == .evening && prefs.closeRitual {
                 Card(warm: true) {
                     CardHeader("Close out the night")
                     let open = session.queries.items(on: today).filter { $0.kind == .task && !$0.isDone }
@@ -55,7 +56,7 @@ struct RitualCard: View {
                         .buttonStyle(MiraButtonStyle(kind: .dark))
                     }
                 }
-            } else if record?.startedAt == nil && record?.dismissedStart != true {
+            } else if phase != .evening && prefs.startRitual && record?.startedAt == nil && record?.dismissedStart != true {
                 Card(warm: true) {
                     CardHeader("Start the day") {
                         Button {
@@ -214,7 +215,7 @@ struct TasksCard: View {
                 if anytimeOpen {
                     FewThenMore(anytime, limit: 5) { entry in
                         HStack(spacing: 12) {
-                            Check(isDone: entry.isDone, size: 18) { session.perform { $0.toggleDone(entry) } }
+                            Check(isDone: entry.isDone, size: 18, label: entry.title) { session.perform { $0.toggleDone(entry) } }
                             Text(entry.title).font(MiraTheme.Fonts.body).foregroundStyle(MiraTheme.ink)
                             Spacer()
                             Button("Today") { session.perform { $0.move(entry, to: .day(today)) } }
@@ -263,7 +264,7 @@ struct HabitsCard: View {
                             .frame(width: 52, height: 52)
                             Text(h.title).font(MiraTheme.Fonts.caption).foregroundStyle(MiraTheme.sub)
                                 .lineLimit(2).multilineTextAlignment(.center)
-                            Text(h.rhythm.label(unit: h.unit)).font(MiraTheme.Fonts.label).foregroundStyle(MiraTheme.faint)
+                            Text(h.rhythm.label(unit: h.unit)).font(MiraTheme.Fonts.label).foregroundStyle(MiraTheme.faint).fixedSize(horizontal: false, vertical: true)
                                 .lineLimit(1)
                         }
                     }

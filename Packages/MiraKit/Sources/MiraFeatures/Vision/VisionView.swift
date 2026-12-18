@@ -37,8 +37,8 @@ public struct VisionView: View {
                     }
                 }
             }
-            .frame(maxWidth: 860)
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: 860, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, sizeClass == .compact ? 16 : 28)
             .padding(.vertical, 20)
         }
@@ -132,7 +132,7 @@ struct ProgressBar: View {
         }
         .frame(height: 5)
         .animation(MiraTheme.Motion.ease, value: fraction)
-        .accessibilityValue("\(Int(fraction * 100)) percent")
+        .accessibilityValue("\(Int((fraction * 100).rounded())) percent")
     }
 }
 
@@ -217,6 +217,7 @@ struct ProjectPage: View {
     var body: some View {
         let progress = session.queries.progress(of: project)
         let tasks = session.queries.tasks(of: project).filter { $0.status != .letGo }
+            .sorted { ($0.sortOrder, $0.createdAt) < ($1.sortOrder, $1.createdAt) }
         let milestones = project.orderedMilestones
         let today = session.today
 
@@ -265,12 +266,13 @@ struct ProjectPage: View {
 
         ForEach(milestones) { m in
             let mTasks = tasks.filter { $0.milestone?.id == m.id }
+            let reached = m.isDone || (!mTasks.isEmpty && mTasks.allSatisfy(\.isDone))
             Card {
                 HStack(spacing: 10) {
-                    Check(isDone: m.isDone, size: 20) { session.perform { $0.toggleDone(m) } }
+                    Check(isDone: reached, size: 20, label: m.title) { session.perform { $0.toggleDone(m) } }
                     Text(m.title).font(MiraTheme.Fonts.bodyStrong).foregroundStyle(MiraTheme.ink)
                     Spacer()
-                    if let d = m.day { Text(Labels.day(d, today: today)).font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub) }
+                    if let d = m.day { Text(today.days(until: d) > 14 ? Labels.monthDay(d) : Labels.day(d, today: today)).font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub) }
                 }
                 .contextMenu {
                     Button("Delete milestone", role: .destructive) { session.perform { $0.delete(m) } }
@@ -309,7 +311,7 @@ struct ProjectPage: View {
 
     private func taskRow(_ e: Entry) -> some View {
         HStack(spacing: 10) {
-            Check(isDone: e.isDone, size: 20) { session.perform { $0.toggleDone(e) } }
+            Check(isDone: e.isDone, size: 20, label: e.title) { session.perform { $0.toggleDone(e) } }
             Button { editing = EditorTarget(mode: .edit(e, day: e.day)) } label: {
                 HStack {
                     Text(e.title)

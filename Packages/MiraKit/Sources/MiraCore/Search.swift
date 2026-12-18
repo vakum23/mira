@@ -1,0 +1,95 @@
+import Foundation
+
+/// What a search result is.
+public enum SearchKind: String, Sendable, CaseIterable, Codable {
+    case item, note, person, collection, project
+}
+
+/// One searchable thing, as plain values.
+public struct SearchDoc: Sendable, Equatable, Identifiable {
+    public var id: String
+    public var kind: SearchKind
+    public var title: String
+    public var body: String
+    public var day: LocalDay?
+
+    public init(id: String, kind: SearchKind, title: String, body: String = "", day: LocalDay? = nil) {
+        self.id = id
+        self.kind = kind
+        self.title = title
+        self.body = body
+        self.day = day
+    }
+}
+
+public struct SearchHit: Sendable, Equatable, Identifiable {
+    public var doc: SearchDoc
+    public var score: Double
+    public var id: String { doc.id }
+}
+
+/// Plain-words search: every word must appear in the title or body, title matches and word
+/// starts count more. A date phrase ("tomorrow", "this week", "friday", "dec 24") narrows to days.
+public enum Search {
+    public static func run(_ query: String, in docs: [SearchDoc], kinds: Set<SearchKind> = Set(SearchKind.allCases),
+                           today: LocalDay, weekStart: Weekday = .monday) -> [SearchHit] {
+        var text = query.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        var range: ClosedRange<LocalDay>?
+
+        if let r = phraseRange(&text, today: today, weekStart: weekStart) { range = r }
+        let words = text.split(whereSeparator: { $0.isWhitespace || $0.isPunctuation }).map(String.init)
+        guard !words.isEmpty || range != nil else { return [] }
+
+        var hits: [SearchHit] = []
+        for doc in docs where kinds.contains(doc.kind) {
+            if let range {
+                guard let d = doc.day, range.contains(d) else { continue }
+            }
+            let title = doc.title.lowercased()
+            let body = doc.body.lowercased()
+            var score = 0.0
+            var all = true
+            for w in words {
+                if title.hasPrefix(w) { score += 4 }
+                else if title.contains(" " + w) { score += 3 }
+                else if title.contains(w) { score += 2 }
+                else if body.contains(w) { score += 1 }
+                else { all = false; break }
+            }
+            guard all else { continue }
+            if words.isEmpty { score = 1 }
+            if title == text { score += 5 }
+            hits.append(SearchHit(doc: doc, score: score))
+        }
+        return hits.sorted {
+            if $0.score != $1.score { return $0.score > $1.score }
+            switch ($0.doc.day, $1.doc.day) {
+            case let (a?, b?): return a < b
+            default: return $0.doc.title.localizedStandardCompare($1.doc.title) == .orderedAscending
+            }
+        }
+    }
+
+    /// Pulls a date phrase out of the query and returns the days it means.
+    static func phraseRange(_ text: inout String, today: LocalDay, weekStart: Weekday) -> ClosedRange<LocalDay>? {
+        let phrases: [(String, () -> ClosedRange<LocalDay>)] = [
+            ("this week", { let s = today.startOfWeek(weekStart); return s...s.adding(days: 6) }),
+            ("next week", { let s = today.startOfWeek(weekStart).adding(days: 7); return s...s.adding(days: 6) }),
+            ("this month", { let s = today.firstOfMonth; return s...s.adding(days: LocalDay.daysIn(month: s.month, year: s.year) - 1) }),
+        ]
+        for (phrase, range) in phrases where text.contains(phrase) {
+            text = text.replacingOccurrences(of: phrase, with: " ")
+            return range()
+        }
+        // Single days: try the last one or two words as a day.
+        let words = text.split(separator: " ").map(String.init)
+        for n in [2, 1] where words.count >= n {
+            let tail = words.suffix(n).joined(separator: " ")
+            if let day = WhenParser.day(tail, today: today) {
+                text = words.dropLast(n).joined(separator: " ")
+                return day...day
+            }
+        }
+        return nil
+    }
+}

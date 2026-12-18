@@ -202,12 +202,15 @@ public struct PressScale: ButtonStyle {
 public struct Check: View {
     let isDone: Bool
     let size: CGFloat
+    /// What VoiceOver reads as the check's name, usually the item's title.
+    let label: String?
     let action: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    public init(isDone: Bool, size: CGFloat = 22, action: @escaping () -> Void) {
+    public init(isDone: Bool, size: CGFloat = 22, label: String? = nil, action: @escaping () -> Void) {
         self.isDone = isDone
         self.size = size
+        self.label = label
         self.action = action
     }
 
@@ -229,7 +232,8 @@ public struct Check: View {
         }
         .buttonStyle(PressScale())
         .sensoryFeedback(.success, trigger: isDone) { _, new in new }
-        .accessibilityLabel(isDone ? "Done" : "Not done")
+        .accessibilityLabel(label ?? "Done")
+        .accessibilityValue(isDone ? "Done" : "Not done")
         .accessibilityAddTraits(.isToggle)
     }
 }
