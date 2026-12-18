@@ -18,6 +18,9 @@ public struct NotebookView: View {
     @State private var parsing = false
     @State private var chip: String?
     @State private var tool: InkTool = .pen
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    #endif
     @State private var confirmDelete = false
     #if canImport(PencilKit) && os(iOS)
     @State private var canvas = PKCanvasView()
@@ -97,12 +100,30 @@ public struct NotebookView: View {
             Button { self.day = day.adding(days: -1) } label: { Image(systemName: "chevron.left") }
                 .accessibilityLabel("Previous page")
             Text(Labels.day(day, today: today)).font(MiraTheme.Fonts.bodyStrong).foregroundStyle(MiraTheme.ink)
+                .lineLimit(1)
+                .fixedSize()
             Button { self.day = day.adding(days: 1) } label: { Image(systemName: "chevron.right") }
                 .accessibilityLabel("Next page")
 
             Spacer()
 
             #if canImport(PencilKit) && os(iOS)
+            if sizeClass == .compact {
+                // A phone is too narrow for four tool buttons and Parse: pick the tool from one button.
+                Menu {
+                    Picker("Tool", selection: $tool) {
+                        ForEach(InkTool.allCases, id: \.self) { t in
+                            Label(t.label, systemImage: t.symbol).tag(t)
+                        }
+                    }
+                } label: {
+                    Image(systemName: tool.symbol)
+                        .foregroundStyle(MiraTheme.ink)
+                        .frame(width: 30, height: 30)
+                        .background(MiraTheme.paper2, in: Circle())
+                }
+                .accessibilityLabel("Tool: \(tool.label)")
+            } else {
             ForEach(InkTool.allCases, id: \.self) { t in
                 Button { tool = t } label: {
                     Image(systemName: t.symbol)
@@ -111,6 +132,7 @@ public struct NotebookView: View {
                         .background(tool == t ? MiraTheme.paper2 : .clear, in: Circle())
                 }
                 .accessibilityLabel(t.label)
+            }
             }
             Button { canvas.undoManager?.undo() } label: { Image(systemName: "arrow.uturn.backward") }
                 .accessibilityLabel("Undo ink")
@@ -132,7 +154,9 @@ public struct NotebookView: View {
                         Circle().fill(MiraTheme.accent).frame(width: 7, height: 7)
                     }
                     Text(parsing ? "Parsing…" : "Parse")
+                        .lineLimit(1)
                 }
+                .fixedSize()
             }
             .buttonStyle(MiraButtonStyle(kind: .dark))
             .disabled(parsing || page == nil)
