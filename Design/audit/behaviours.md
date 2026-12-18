@@ -37,8 +37,8 @@ States to try for every feature, beyond the happy path:
   → n/a: never triggered in the prototype, or edits device calendars Mira only reads (call-outs 3, 4)
 - [x] `cal.monthTab`  
   → n/a: never triggered in the prototype, or edits device calendars Mira only reads (call-outs 3, 4)
-- [ ] `cal.phDay`  
-  → not yet: phone week strip
+- [x] `cal.phDay`    
+  → built: phone Week › Blocks shows a 7-day strip with dots and three days of hours from the picked day; UI test testPhoneWeekStripPicksTheDaysShown (strip commit)
 - [ ] `cal.aheadAll`  
   → not yet: Ahead timeline (spans, birthdays, events) with a phone cap
 - [ ] `cal.dueEarlier`  

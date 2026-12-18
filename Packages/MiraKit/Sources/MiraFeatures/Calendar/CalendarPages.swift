@@ -556,13 +556,24 @@ struct WeekPage: View {
     let open: (CalendarThing) -> Void
     let openDay: (LocalDay) -> Void
     @Environment(MiraSession.self) private var session
+    /// The phone's picked day in the strip; nil follows today (or the week's first day).
+    @State private var picked: LocalDay?
 
     var body: some View {
         let days = (0..<7).map { start.adding(days: $0) }
         let events = reader.events(from: start, through: start.adding(days: 6))
+        let selected = picked.flatMap { days.contains($0) ? $0 : nil } ?? (days.contains(today) ? today : start)
         VStack(alignment: .leading, spacing: 18) {
             if days.contains(today) { WeeklyResetCard(today: today) }
             switch style {
+            case .blocks where layout == .phone:
+                // Seven days don't fit a phone's hours: a strip to pick from, then three days of hours.
+                let first = min(max(0, start.days(until: selected)), 4)
+                let three = Array(days[first..<(first + 3)])
+                PhoneWeekStrip(days: days, today: today, selected: selected, shown: three) { d in
+                    withAnimation(MiraTheme.Motion.ease) { picked = d }
+                }
+                WeekGrid(days: three, today: today, layout: layout, reader: reader, events: events, open: open, openDay: openDay)
             case .blocks: WeekGrid(days: days, today: today, layout: layout, reader: reader, events: events, open: open, openDay: openDay)
             case .list: WeekList(days: days, today: today, layout: layout, reader: reader, events: events, open: open, openDay: openDay)
             case .spread: WeekSpread(days: days, today: today, openDay: openDay)
@@ -573,6 +584,49 @@ struct WeekPage: View {
             }
             if style != .spread { Color.clear.frame(height: 60) }
         }
+    }
+}
+
+/// The phone's seven-day strip (prototype `wk-strip`): the weekday's letter, the date, and a dot
+/// for each thing that day, up to four. The three days shown below are marked as a range.
+struct PhoneWeekStrip: View {
+    let days: [LocalDay]
+    let today: LocalDay
+    let selected: LocalDay
+    let shown: [LocalDay]
+    let pick: (LocalDay) -> Void
+    @Environment(MiraSession.self) private var session
+
+    var body: some View {
+        let _ = session.revision
+        HStack(spacing: 0) {
+            ForEach(days, id: \.self) { d in
+                let n = session.queries.items(on: d).count
+                let on = shown.contains(d)
+                Button { pick(d) } label: {
+                    VStack(spacing: 3) {
+                        Text(d.weekday.initial).font(MiraTheme.Fonts.inter(10.5).weight(.semibold))
+                            .foregroundStyle(d == today ? MiraTheme.accentInk : MiraTheme.faint)
+                        Text("\(d.day)").font(MiraTheme.Fonts.serif(18))
+                            .foregroundStyle(d < today ? MiraTheme.faint : MiraTheme.ink)
+                            .frame(width: 32, height: 32)
+                            .background(d == selected ? MiraTheme.accent2.opacity(0.45) : .clear, in: Circle())
+                        HStack(spacing: 2) {
+                            ForEach(0..<min(4, n), id: \.self) { _ in Circle().fill(MiraTheme.sub).frame(width: 4, height: 4) }
+                        }
+                        .frame(height: 4)
+                    }
+                    .frame(maxWidth: .infinity).padding(.vertical, 6)
+                    .background(on ? MiraTheme.paper2 : .clear)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(d.weekday.fullName) \(d.day), \(n) \(n == 1 ? "thing" : "things")")
+                .accessibilityAddTraits(d == selected ? .isSelected : [])
+            }
+        }
+        .background(MiraTheme.card, in: RoundedRectangle(cornerRadius: 16))
+        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(MiraTheme.line))
     }
 }
 
@@ -596,7 +650,9 @@ struct WeekGrid: View {
     var body: some View {
         let now = session.minuteNow()
         let byDay = Dictionary(uniqueKeysWithValues: days.map { ($0, reader.lines(on: $0, events: events)) })
-        let spans = reader.spans(from: days[0], through: days[6], events: events)
+        // Seven days, or the phone's three: nothing below assumes a whole week.
+        let last = days.count - 1
+        let spans = reader.spans(from: days[0], through: days[last], events: events)
         Card {
             VStack(spacing: 0) {
                 HStack(spacing: 0) {
@@ -620,12 +676,12 @@ struct WeekGrid: View {
                 HStack(alignment: .top, spacing: 0) {
                     rowLabel("ALL DAY")
                     GeometryReader { g in
-                        let w = g.size.width / 7
+                        let w = g.size.width / CGFloat(days.count)
                         ForEach(Array(spans.enumerated()), id: \.element.id) { i, s in
-                            let a = max(0, days[0].days(until: s.from)), b = min(6, days[0].days(until: s.to))
+                            let a = max(0, days[0].days(until: s.from)), b = min(last, days[0].days(until: s.to))
                             HStack(spacing: 4) {
                                 Text(s.title).font(MiraTheme.Fonts.serif(13.5)).foregroundStyle(MiraTheme.ink).lineLimit(1)
-                                if s.to > days[6] && layout != .phone {
+                                if s.to > days[last] && layout != .phone {
                                     Spacer(minLength: 4)
                                     Text("continues to \(Labels.shortMonthName(s.to.month)) \(s.to.day) →").font(MiraTheme.Fonts.serifItalic(12)).foregroundStyle(MiraTheme.sub).lineLimit(1)
                                 }

@@ -93,6 +93,22 @@ final class WalkthroughTests: XCTestCase {
         shot("31-calendar-next-day")
     }
 
+    /// The phone's week in Blocks: a strip of seven days and three days of hours. Picking Monday
+    /// in the strip shows Monday to Wednesday (this view once crashed on fewer than seven days).
+    func testPhoneWeekStripPicksTheDaysShown() {
+        place("Calendar")
+        app.buttons["Week"].firstMatch.tap()
+        app.buttons["Blocks"].firstMatch.tap()
+        let monday = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Monday 14")).firstMatch
+        XCTAssertTrue(monday.waitForExistence(timeout: 5), "No week strip")
+        shot("32-calendar-week-strip")
+        monday.tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Monday 14")).firstMatch.isSelected,
+                      "Monday isn't picked")
+        XCTAssertTrue(app.state == .runningForeground, "Mira closed")
+        shot("33-calendar-week-monday")
+    }
+
     func testVisionProjectsHabitsAnytime() {
         place("Vision")
         shot("40-projects")
