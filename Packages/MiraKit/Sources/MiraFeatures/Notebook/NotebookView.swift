@@ -515,6 +515,7 @@ public struct NotebookView: View {
         try? lastParse.revert()
         self.lastParse = nil
         session.changed()
+        session.toasts.show(message: "Parse undone")
         withAnimation(MiraTheme.Motion.ease) { chip = nil }
     }
 
@@ -1101,7 +1102,12 @@ struct MarkPopover: View {
                 }
                 .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
                 if let entry, entry.kind != .note {
-                    Button("Not a task") { try? session.perform { try $0.refile(line, as: .note) } }
+                    Button("Not a task") {
+                        if let u = try? session.commands.refile(line, as: .note) {
+                            session.show(Undo("Kept as a note", revert: u.revert))
+                        }
+                        close()
+                    }
                         .buttonStyle(MiraButtonStyle(kind: .link, small: true))
                 }
             }

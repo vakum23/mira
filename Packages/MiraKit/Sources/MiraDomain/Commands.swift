@@ -267,7 +267,7 @@ public final class Commands {
         let before = entry.deletedAt
         entry.deletedAt = nil
         save()
-        return Undo("Restored") { [self] in
+        return Undo("Restored \(entry.title)") { [self] in
             entry.deletedAt = before
             self.save()
         }
@@ -279,7 +279,7 @@ public final class Commands {
         let items = Queries(context).trash()
         pendingPurge.append(contentsOf: items)
         for e in items { e.isPurging = true }
-        return Undo("Trash emptied") { [self] in
+        return Undo("Emptied \(items.count) from Trash") { [self] in
             for e in items { e.isPurging = false }
             self.pendingPurge.removeAll { p in items.contains { $0 === p } }
         }

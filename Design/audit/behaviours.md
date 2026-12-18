@@ -25,12 +25,12 @@ States to try for every feature, beyond the happy path:
 ## core.js (1 actions)
 
 - [x] `nav.back` — ignores if missing: host  
-  → match (Calendar commit)
+  → match (4ec0289)
 
 ## pages/calendar.js (48 actions)
 
 - [x] `cal.view` — closes the sheet  
-  → fixed: a day with no page falls back to Agenda instead of an empty Journal (Calendar commit)
+  → fixed: a day with no page falls back to Agenda instead of an empty Journal (4ec0289)
 - [x] `cal.dayTab`  
   → n/a: never triggered in the prototype, or edits device calendars Mira only reads (call-outs 3, 4)
 - [x] `cal.weekTab`  
@@ -46,7 +46,7 @@ States to try for every feature, beyond the happy path:
 - [ ] `cal.pv` — closes the sheet  
   → not yet: phone-only view sets
 - [x] `cal.addTask` — toast: “… · … [undo]” — animates the changed item; ignores if missing: t  
-  → fixed: "<title> · tomorrow" with Undo, field keeps focus for the next one (Calendar commit)
+  → fixed: "<title> · tomorrow" with Undo, field keeps focus for the next one (4ec0289)
 - [x] `cal.rename`  
   → n/a: never triggered in the prototype, or edits device calendars Mira only reads (call-outs 3, 4)
 - [x] `cal.newCal` — toast: “… added [undo]” — ignores if missing: n  
@@ -54,23 +54,23 @@ States to try for every feature, beyond the happy path:
 - [x] `cal.q`  
   → n/a: never triggered in the prototype, or edits device calendars Mira only reads (call-outs 3, 4)
 - [x] `cal.mSel`  
-  → match (Calendar commit)
+  → match (4ec0289)
 - [x] `cal.tray`  
-  → match (caps differ slightly; noted) (Calendar commit)
+  → match (caps differ slightly; noted) (4ec0289)
 - [x] `cal.openJournal` — navigates  
-  → match in part: Page opens the Notebook; see not-yet list (Calendar commit)
+  → match in part: Page opens the Notebook; see not-yet list (4ec0289)
 - [x] `cal.toNotebook` — toast: “Older pages open in the Notebook on iPad”  
-  → match: opens the Notebook (call-out 9) (Calendar commit)
+  → match: opens the Notebook (call-out 9) (4ec0289)
 - [x] `cal.task` — toast: “Checked off [undo]” — animates the changed item; ignores if missing: x  
-  → kept Done/Not done Undo (call-out 10) (Calendar commit)
+  → kept Done/Not done Undo (call-out 10) (4ec0289)
 - [ ] `cal.mo` — animates the changed item  
   → not yet: "sometime in a month" items need a schema change
 - [x] `cal.plan`  
-  → fixed wording via move: "<title> · moved to <day>" (Calendar commit)
+  → fixed wording via move: "<title> · moved to <day>" (4ec0289)
 - [x] `cal.hide`  
-  → kept with Undo (house rule) (Calendar commit)
+  → kept with Undo (house rule) (4ec0289)
 - [x] `cal.ws` — toast: “Weeks start on …”  
-  → fixed: "Weeks start on Monday/Sunday" (Calendar commit)
+  → fixed: "Weeks start on Monday/Sunday" (4ec0289)
 - [ ] `cal.rd`  
   → not yet: weekly reset day
 - [ ] `reset.dismiss` — toast: “Reset dismissed for this week [undo]”  
@@ -86,17 +86,17 @@ States to try for every feature, beyond the happy path:
 - [ ] `reset.pick` — ignores if missing: a  
   → not yet: weekly reset sheet
 - [x] `ml.new` — animates the changed item  
-  → kept: Mira asks for a name (call-out 6) (Calendar commit)
+  → kept: Mira asks for a name (call-out 6) (4ec0289)
 - [x] `ml.rename` — ignores if missing: l  
-  → kept: refuses an empty name, with a shake (call-out 6) (Calendar commit)
+  → kept: refuses an empty name, with a shake (call-out 6) (4ec0289)
 - [x] `ml.add` — toast: “Line removed [undo]” — ignores if missing: l  
-  → match: Undo kept; the audit's "Line removed" belongs to ml.edit (call-out 19) (Calendar commit)
+  → match: Undo kept; the audit's "Line removed" belongs to ml.edit (call-out 19) (4ec0289)
 - [x] `ml.edit`  
-  → fixed: an empty line is refused with a red border and a shake (call-out 7) (Calendar commit)
+  → fixed: an empty line is refused with a red border and a shake (call-out 7) (4ec0289)
 - [x] `ml.del` — toast: “Line removed [undo]” — ignores if missing: l  
-  → fixed: "Line removed" with Undo; nothing happens if the line is gone (Calendar commit)
+  → fixed: "Line removed" with Undo; nothing happens if the line is gone (4ec0289)
 - [x] `ml.anytime` — toast: “… · sent to Anytime [undo]”  
-  → fixed: "<line> · sent to Anytime" with Undo, casing kept (Calendar commit)
+  → fixed: "<line> · sent to Anytime" with Undo, casing kept (4ec0289)
 - [x] `jump.m`  
   → n/a: never triggered in the prototype, or edits device calendars Mira only reads (call-outs 3, 4)
 - [ ] `jump.scale`  
@@ -104,9 +104,9 @@ States to try for every feature, beyond the happy path:
 - [ ] `jump.go` — closes the sheet; navigates  
   → not yet: quick chips that jump on tap
 - [x] `move.go` — closes the sheet; ignores if missing: x  
-  → fixed wording: "<title> · moved to <day>" (Calendar commit)
+  → fixed wording: "<title> · moved to <day>" (4ec0289)
 - [x] `cal.del` — toast: “Deleted … [undo]” — asks to confirm; ignores if missing: g, x  
-  → fixed (bug): deleting a repeating item removes only that day ("Removed from this day"); "Delete the whole series" is a separate choice; otherwise "Deleted <title> · in Trash" (Calendar commit)
+  → fixed (bug): deleting a repeating item removes only that day ("Removed from this day"); "Delete the whole series" is a separate choice; otherwise "Deleted <title> · in Trash" (4ec0289)
 - [ ] `span.cal`  
   → not yet: editing multi-day items (Mira only reads them today)
 - [ ] `span.save` — toast: “Saved · … – … [undo]” — closes the sheet; ignores if missing: st.value, x  
@@ -128,292 +128,498 @@ States to try for every feature, beyond the happy path:
 
 ## pages/library.js (86 actions)
 
-- [ ] `nb.pick`
-- [ ] `nb.addInk` — toast: “Nothing new to parse” — animates the changed item; ignores if missing: cur, cv, hd
-- [ ] `nb.parse`
-- [ ] `nb.undoParse` — toast: “Parse undone”
-- [ ] `nb.marks`
-- [ ] `nb.tool`
-- [ ] `nb.brush`
-- [ ] `nb.focusType`
-- [ ] `nb.color`
-- [ ] `nb.size`
-- [ ] `nb.undo` — ignores if missing: k
-- [ ] `nb.redo` — ignores if missing: k
-- [ ] `nb.lassoDel` — toast: “Deleted … stroke… [undo]”
-- [ ] `nb.lassoDone`
-- [ ] `nb.flip` — navigates
-- [ ] `nb.new` — toast: “New page [undo]” — navigates
-- [ ] `nb.type` — ignores if missing: t
-- [ ] `nb.voice` — toast: “Heard: remember to water the monstera”
-- [ ] `nb.pop`
-- [ ] `nb.popClose`
-- [ ] `nb.re` — toast: “Changed to  [undo]” — animates the changed item
-- [ ] `nb.undoLine` — toast: “Undone. Your ink stays. [undo]”
-- [ ] `nb.notTask` — toast: “Kept as a note [undo]” — animates the changed item
-- [ ] `nb.paper`
-- [ ] `nb.mode`
-- [ ] `nb.def` — toast: “Default paper saved” — ignores if missing: cv
-- [ ] `nb.toolS`
-- [ ] `nb.newS` — closes the sheet
-- [ ] `nb.marksS`
-- [ ] `nb.review`
-- [ ] `nb.pdf` — toast: “PDF of this page is ready to share” — closes the sheet
-- [ ] `nb.del` — toast: “d.keep === '0' ? 'Page and its items deleted' : 'Page delete [undo]” — closes the sheet; navigates
-- [ ] `pr.toggle`
-- [ ] `pr.kind`
-- [ ] `pr.w`
-- [ ] `pr.p`
-- [ ] `pr.file` — closes the sheet
-- [ ] `pr.inbox` — closes the sheet; ignores if missing: el, q
-- [ ] `nb.parseFrom` — navigates
-- [ ] `nb.qclear`
-- [ ] `nb.ovm`
-- [ ] `nt.by`
-- [ ] `nt.edit`
-- [ ] `nt.rename` — toast: “Renamed to … [undo]”
-- [ ] `nt.mvTopic`
-- [ ] `nt.delTopic` — toast: “… deleted [undo]” — asks to confirm
-- [ ] `nt.addTopic`
-- [ ] `nt.new` — navigates
-- [ ] `nt.mode`
-- [ ] `nt.pin` — toast: “n.pinned ? 'Pinned to the top of Notes' : 'Unpinned'); });  ”
-- [ ] `nt.copy` — toast: “Text copied”
-- [ ] `nt.titleEd`
-- [ ] `nt.title` — ignores if missing: el, n
-- [ ] `nt.setTopic` — toast: “Moved to … [undo]” — closes the sheet
-- [ ] `nt.newTopic` — rejects empty/bad input with a shake
-- [ ] `nt.del` — toast: “Note deleted [undo]” — asks to confirm; closes the sheet; navigates
-- [ ] `nt.modeS` — animates the changed item; ignores if missing: club
-- [ ] `cl.fs`
-- [ ] `cl.page`
-- [ ] `cl.f`
-- [ ] `cl.fclear` — animates the changed item; ignores if missing: it
-- [ ] `cl.edit`
-- [ ] `cl.details` — toast: “Saved [undo]” — rejects empty/bad input with a shake
-- [ ] `cl.move` — toast: “Moved to … [undo]” — ignores if missing: to
-- [ ] `cl.made` — animates the changed item
-- [ ] `cl.finish` — toast: “… · … [undo]” — animates the changed item
-- [ ] `cl.status` — toast: “lab(colOf(it.id), d.v), () => { Object.assign(it, was); M.st [undo]” — animates the changed item
-- [ ] `cl.remove` — toast: “Removed from … [undo]” — asks to confirm; closes the sheet
-- [ ] `cl.rate`
-- [ ] `cl.tagEd`
-- [ ] `cl.tag`
-- [ ] `cl.untag` — rejects empty/bad input with a shake; ignores if missing: D, c, el
-- [ ] `cl.sty`
-- [ ] `cl.stadd`
-- [ ] `cl.strm`
-- [ ] `cl.stmv`
-- [ ] `cl.saveCol` — toast: “… created [undo]”; “Collection saved [undo]” — closes the sheet; navigates
-- [ ] `cl.delCol` — toast: “… deleted [undo]”; “Added to … [undo]” — asks to confirm; animates the changed item; closes the sheet; navigates; ignores if missing: el, q
-- [ ] `cl.add`
-- [ ] `cl.photo`
-- [ ] `pp.tab`
-- [ ] `pp.task` — rejects empty/bad input with a shake
-- [ ] `pp.save` — toast: “Saved [undo]”; “… added [undo]” — closes the sheet; navigates
-- [ ] `pp.del` — toast: “… deleted [undo]” — asks to confirm; closes the sheet; navigates
-- [ ] `pp.pick`
-- [ ] `pp.import` — toast: “… birthday… added [undo]” — closes the sheet
+- [x] `nb.pick`  
+  → match (Library sweep)
+- [x] `nb.addInk` — toast: “Nothing new to parse” — animates the changed item; ignores if missing: cur, cv, hd  
+  → match (Library sweep)
+- [x] `nb.parse`  
+  → match (Library sweep)
+- [x] `nb.undoParse` — toast: “Parse undone”  
+  → fixed: "Parse undone" (Library commit)
+- [x] `nb.marks`  
+  → match (Library sweep)
+- [x] `nb.tool`  
+  → match (Library sweep)
+- [x] `nb.brush`  
+  → match (Library sweep)
+- [x] `nb.focusType`  
+  → match (Library sweep)
+- [x] `nb.color`  
+  → match (Library sweep)
+- [x] `nb.size`  
+  → match (Library sweep)
+- [ ] `nb.undo` — ignores if missing: k  
+  → not yet: disable undo/redo when there is nothing to undo
+- [ ] `nb.redo` — ignores if missing: k  
+  → not yet: disable undo/redo when there is nothing to redo
+- [x] `nb.lassoDel` — toast: “Deleted … stroke… [undo]”  
+  → match (Library sweep)
+- [x] `nb.lassoDone`  
+  → match (Library sweep)
+- [x] `nb.flip` — navigates  
+  → match (Library sweep)
+- [ ] `nb.new` — toast: “New page [undo]” — navigates  
+  → not yet: new pages take the current or default paper
+- [ ] `nb.type` — ignores if missing: t  
+  → not yet: first typed line on an empty page becomes its heading
+- [x] `nb.voice` — toast: “Heard: remember to water the monstera”  
+  → match (Library sweep)
+- [x] `nb.pop`  
+  → match (Library sweep)
+- [x] `nb.popClose`  
+  → match (Library sweep)
+- [ ] `nb.re` — toast: “Changed to  [undo]” — animates the changed item  
+  → not yet: Inbox and weekend chips in the line pop-over
+- [x] `nb.undoLine` — toast: “Undone. Your ink stays. [undo]”  
+  → fixed: "Undone. Your ink stays." (Library commit)
+- [x] `nb.notTask` — toast: “Kept as a note [undo]” — animates the changed item  
+  → fixed: "Kept as a note" with Undo, pop-over closes (Library commit)
+- [x] `nb.paper`  
+  → match (Library sweep)
+- [x] `nb.mode`  
+  → match (Library sweep)
+- [ ] `nb.def` — toast: “Default paper saved” — ignores if missing: cv  
+  → not yet: a default paper for new pages
+- [x] `nb.toolS`  
+  → n/a: never triggered in the prototype (call-out 3)
+- [x] `nb.newS` — closes the sheet  
+  → match (Library sweep)
+- [x] `nb.marksS`  
+  → match (Library sweep)
+- [ ] `nb.review`  
+  → not yet: astrid to choose the name and default (call-out 14)
+- [x] `nb.pdf` — toast: “PDF of this page is ready to share” — closes the sheet  
+  → match (Library sweep)
+- [x] `nb.del` — toast: “d.keep === '0' ? 'Page and its items deleted' : 'Page delete [undo]” — closes the sheet; navigates  
+  → fixed: "Page deleted · items kept" or "Page and its items deleted" (Library commit)
+- [x] `pr.toggle`  
+  → match (Library sweep)
+- [x] `pr.kind`  
+  → match (Library sweep)
+- [ ] `pr.w`  
+  → not yet: When chips per line in the review
+- [ ] `pr.p`  
+  → not yet: Project chips per line in the review
+- [x] `pr.file` — closes the sheet  
+  → match (Library sweep)
+- [x] `pr.inbox` — closes the sheet; ignores if missing: el, q  
+  → match (Library sweep)
+- [ ] `nb.parseFrom` — navigates  
+  → not yet: parse from the overview should open the page and review
+- [x] `nb.qclear`  
+  → match (Library sweep)
+- [x] `nb.ovm`  
+  → n/a: never triggered in the prototype (call-out 3)
+- [x] `nt.by`  
+  → match (Library sweep)
+- [ ] `nt.edit`  
+  → not yet: reorder and delete topics
+- [x] `nt.rename` — toast: “Renamed to … [undo]”  
+  → fixed: "Renamed to <topic>"; the same name just closes the field (Library commit)
+- [ ] `nt.mvTopic`  
+  → not yet: topic order needs a schema change
+- [ ] `nt.delTopic` — toast: “… deleted [undo]” — asks to confirm  
+  → not yet: delete a topic
+- [ ] `nt.addTopic`  
+  → not yet: kept: a topic is made with its first note
+- [ ] `nt.new` — navigates  
+  → not yet: title "Untitled note"
+- [x] `nt.mode`  
+  → match (Library sweep)
+- [x] `nt.pin` — toast: “n.pinned ? 'Pinned to the top of Notes' : 'Unpinned'); });  ”  
+  → fixed: "Pinned to the top of Notes" / "Unpinned", Undo kept (call-out 18) (Library commit)
+- [ ] `nt.copy` — toast: “Text copied”  
+  → not yet: Copy text button
+- [x] `nt.titleEd`  
+  → match (Library sweep)
+- [ ] `nt.title` — ignores if missing: el, n  
+  → not yet: restore the old title when emptied
+- [ ] `nt.setTopic` — toast: “Moved to … [undo]” — closes the sheet  
+  → not yet: "Moved to <topic>" toast
+- [ ] `nt.newTopic` — rejects empty/bad input with a shake  
+  → not yet: "New topic…" in the topic menu
+- [x] `nt.del` — toast: “Note deleted [undo]” — asks to confirm; closes the sheet; navigates  
+  → fixed: deleting the note on show goes back to Notes (Library commit)
+- [x] `nt.modeS` — animates the changed item; ignores if missing: club  
+  → match (Library sweep)
+- [ ] `cl.fs`  
+  → not yet: when and rating filters
+- [x] `cl.page`  
+  → n/a: never triggered in the prototype (call-out 3)
+- [x] `cl.f`  
+  → match (Library sweep)
+- [x] `cl.fclear` — animates the changed item; ignores if missing: it  
+  → match (Library sweep)
+- [ ] `cl.edit`  
+  → not yet: started and finished date pickers
+- [x] `cl.details` — toast: “Saved [undo]” — rejects empty/bad input with a shake  
+  → fixed: empty title shakes (Library commit)
+- [x] `cl.move` — toast: “Moved to … [undo]” — ignores if missing: to  
+  → fixed: "Moved to <collection>" when only the collection changed (Library commit)
+- [ ] `cl.made` — animates the changed item  
+  → not yet: "made N times" for recipes needs a schema change
+- [x] `cl.finish` — toast: “… · … [undo]” — animates the changed item  
+  → fixed (bug): finishing via tags in the item sheet now records the day it was finished (Library commit)
+- [ ] `cl.status` — toast: “lab(colOf(it.id), d.v), () => { Object.assign(it, was); M.st [undo]” — animates the changed item  
+  → not yet: tags act at once in the item sheet
+- [x] `cl.remove` — toast: “Removed from … [undo]” — asks to confirm; closes the sheet  
+  → fixed: "Removed from <collection>" (Library commit)
+- [ ] `cl.rate`  
+  → not yet: stars act at once
+- [x] `cl.tagEd`  
+  → match (Library sweep)
+- [ ] `cl.tag`  
+  → not yet: strip a leading #
+- [x] `cl.untag` — rejects empty/bad input with a shake; ignores if missing: D, c, el  
+  → match (Library sweep)
+- [x] `cl.sty`  
+  → match (Library sweep)
+- [x] `cl.stadd`  
+  → match (Library sweep)
+- [x] `cl.strm`  
+  → match (Library sweep)
+- [x] `cl.stmv`  
+  → match (Library sweep)
+- [x] `cl.saveCol` — toast: “… created [undo]”; “Collection saved [undo]” — closes the sheet; navigates  
+  → fixed: "<name> created" and the new collection opens; edits say "Collection saved" (Library commit)
+- [x] `cl.delCol` — toast: “… deleted [undo]”; “Added to … [undo]” — asks to confirm; animates the changed item; closes the sheet; navigates; ignores if missing: el, q  
+  → fixed: "<name> deleted", back to Collections (Library commit)
+- [x] `cl.add`  
+  → match: "Added to <collection>" with Undo (Library commit)
+- [x] `cl.photo`  
+  → match (Library sweep)
+- [ ] `pp.tab`  
+  → not yet: events on a person page
+- [x] `pp.task` — rejects empty/bad input with a shake  
+  → match (Library sweep)
+- [x] `pp.save` — toast: “Saved [undo]”; “… added [undo]” — closes the sheet; navigates  
+  → fixed: "Add a person" / "Edit <name>", "<name> added" and the person opens, hint "Add a name" (Library commit)
+- [x] `pp.del` — toast: “… deleted [undo]” — asks to confirm; closes the sheet; navigates  
+  → fixed: "<name> deleted", back to People (Library commit)
+- [ ] `pp.pick`  
+  → not yet: birthdays from Contacts
+- [ ] `pp.import` — toast: “… birthday… added [undo]” — closes the sheet  
+  → not yet: birthdays from Contacts
 
 ## pages/system.js (76 actions)
 
-- [ ] `ib.top` — animates the changed item
-- [ ] `ib.all`
-- [ ] `ib.tab`
-- [ ] `ib.accept` — ignores if missing: it
-- [ ] `ib.resolve` — ignores if missing: it
-- [ ] `ib.delete`
-- [ ] `ib.change`
-- [ ] `ib.opt` — ignores if missing: e
-- [ ] `ib.type`
-- [ ] `ib.typed`
-- [ ] `ib.acceptAll` — toast: “Filed … [undo]” — animates the changed item
-- [ ] `ib.fold` — toast: “Folded … into Unsorted [undo]” — asks to confirm; animates the changed item; ignores if missing: m, old.length, q
-- [ ] `ask.q`
-- [ ] `ask.send`
-- [ ] `ask.tab`
-- [ ] `ask.voice` — ignores if missing: i
-- [ ] `ask.act` — asks to confirm; animates the changed item
-- [ ] `log.undo` — toast: “Undone · … [undo]” — animates the changed item; ignores if missing: l
-- [ ] `log.redo` — asks to confirm; ignores if missing: l
-- [ ] `cf.tog`
-- [ ] `cf.go` — toast: “Moved … to Friday [undo]”; “Reminder added ·  [undo]” — animates the changed item; closes the sheet; ignores if missing: el, list.length
-- [ ] `sr.filter`
-- [ ] `sr.set` — animates the changed item
-- [ ] `sr.clear`
-- [ ] `sr.ask` — navigates
-- [ ] `sr.handoff` — toast: “m); };   const sysSet = (fn, flash) => { fn(); if (flash) M.” — animates the changed item; navigates; ignores if missing: on.length, sec
-- [ ] `set.theme` — toast: “… theme”
-- [ ] `set.accent`
-- [ ] `set.paperTone`
-- [ ] `set.custReset` — toast: “Back to the theme’s colours [undo]” — asks to confirm; ignores if missing: el
-- [ ] `tr.restore` — toast: “Restored … [undo]”
-- [ ] `tr.all`
-- [ ] `tr.empty` — toast: “Emptied … from Trash [undo]” — asks to confirm
-- [ ] `set.appear`
-- [ ] `set.ai`
-- [ ] `set.pro` — ignores if missing: d.moved, drag, h
-- [ ] `set.tog`
-- [ ] `set.hour` — toast: “p.day ? `… · …` : `… · ${” — ignores if missing: b, pick, scr
-- [ ] `pick.time`
-- [ ] `pick.day`
-- [ ] `set.week`
-- [ ] `set.reset`
-- [ ] `set.paper`
-- [ ] `set.flow`
-- [ ] `set.hand`
-- [ ] `set.max`
-- [ ] `set.kind`
-- [ ] `set.travel`
-- [ ] `set.loc`
-- [ ] `set.contacts` — toast: “Contacts”
-- [ ] `set.signout` — toast: “Signed out [undo]”; “Signed back in”
-- [ ] `set.export` — toast: “Exported · mira-export-2026-12-17.zip”
-- [ ] `set.pdf` — toast: “PDF of Dec 1–17 ready to share”
-- [ ] `set.backup`
-- [ ] `set.import`
-- [ ] `key.prov`
-- [ ] `key.save` — toast: “Key saved to your Keychain” — rejects empty/bad input with a shake; closes the sheet
-- [ ] `set.notify` — toast: “We’ll tell you once” — asks to confirm; ignores if missing: el
-- [ ] `set.delete` — toast: “Everything deleted” — rejects empty/bad input with a shake; closes the sheet
-- [ ] `nudge.preview` — toast: “msg, undo); }    [undo]” — navigates; ignores if missing: scr
-- [ ] `nudge.do`
-- [ ] `ob.next`
-- [ ] `ob.back`
-- [ ] `ob.sign`
-- [ ] `ob.cal`
-- [ ] `ob.health`
-- [ ] `ob.hand`
-- [ ] `ob.imp`
-- [ ] `ob.sample`
-- [ ] `ob.voice`
-- [ ] `ob.photo` — toast: “Read 3 lines from your photo”
-- [ ] `ob.finish` — toast: “Welcome, Vera [undo]” — navigates
-- [ ] `obw.next`
-- [ ] `obw.pick`
-- [ ] `obw.done` — toast: “Complications added” — animates the changed item; navigates
-- [ ] `wn.do`
+- [ ] `ib.top` — animates the changed item  
+  → not yet: iPhone stack with "next up"
+- [ ] `ib.all`  
+  → not yet: with ib.top
+- [x] `ib.tab`  
+  → fixed: "Waiting" with no count when empty (System commit)
+- [ ] `ib.accept` — ignores if missing: it  
+  → not yet: "Filed · <where>" toast
+- [ ] `ib.resolve` — ignores if missing: it  
+  → not yet: an Erased card, and Merge / Keep both wording
+- [x] `ib.delete`  
+  → fixed: "Deleted from Inbox", labelled Delete (System commit)
+- [ ] `ib.change`  
+  → not yet: the As / When / Project drawer
+- [ ] `ib.opt` — ignores if missing: e  
+  → not yet: with ib.change
+- [ ] `ib.type`  
+  → not yet: "Type it" copy, focus, and "Yes, that"
+- [ ] `ib.typed`  
+  → not yet: "Filed “…” to <where>"
+- [x] `ib.acceptAll` — toast: “Filed … [undo]” — animates the changed item  
+  → match (System sweep)
+- [ ] `ib.fold` — toast: “Folded … into Unsorted [undo]” — asks to confirm; animates the changed item; ignores if missing: m, old.length, q  
+  → not yet: astrid to say whether this files or folds (call-out)
+- [x] `ask.q`  
+  → match (System sweep)
+- [x] `ask.send`  
+  → match (System sweep)
+- [x] `ask.tab`  
+  → match (System sweep)
+- [x] `ask.voice` — ignores if missing: i  
+  → match (System sweep)
+- [ ] `ask.act` — asks to confirm; animates the changed item  
+  → not yet: per-item choice before Mira acts
+- [ ] `log.undo` — toast: “Undone · … [undo]” — animates the changed item; ignores if missing: l  
+  → not yet: "Undone · …" with redo
+- [ ] `log.redo` — asks to confirm; ignores if missing: l  
+  → not yet: Redo in the log
+- [ ] `cf.tog`  
+  → not yet: with ask.act
+- [ ] `cf.go` — toast: “Moved … to Friday [undo]”; “Reminder added ·  [undo]” — animates the changed item; closes the sheet; ignores if missing: el, list.length  
+  → not yet: batch move and reminders
+- [ ] `sr.filter`  
+  → not yet: single-choice filter with counts and groups
+- [x] `sr.set` — animates the changed item  
+  → fixed: picking a recent search resets the filter (System commit)
+- [x] `sr.clear`  
+  → fixed: clears the filter and puts the cursor back (System commit)
+- [x] `sr.ask` — navigates  
+  → fixed: "Nothing for “…”" with "Ask Mira instead" (System commit)
+- [x] `sr.handoff` — toast: “m); };   const sysSet = (fn, flash) => { fn(); if (flash) M.” — animates the changed item; navigates; ignores if missing: on.length, sec  
+  → n/a: never triggered, automatic in iOS, or by design (⌘K opens Search)
+- [ ] `set.theme` — toast: “… theme”  
+  → not yet: theme toast and matching light/dark
+- [x] `set.accent`  
+  → match (System sweep)
+- [x] `set.paperTone`  
+  → match (System sweep)
+- [ ] `set.custReset` — toast: “Back to the theme’s colours [undo]” — asks to confirm; ignores if missing: el  
+  → not yet: toast with Undo
+- [x] `tr.restore` — toast: “Restored … [undo]”  
+  → fixed: "Restored <title>" (System commit)
+- [ ] `tr.all`  
+  → not yet: cap Trash at 5 with "+N more"
+- [x] `tr.empty` — toast: “Emptied … from Trash [undo]” — asks to confirm  
+  → fixed: asks first ("Empty the trash?", "N items will be gone for good."), then "Emptied N from Trash" with Undo (System commit)
+- [ ] `set.appear`  
+  → not yet: "Match sunset" or "Match your device": astrid to choose
+- [ ] `set.ai`  
+  → not yet: Settings › AI with her key (smarter Mira step)
+- [x] `set.pro` — ignores if missing: d.moved, drag, h  
+  → match (System sweep)
+- [ ] `set.tog`  
+  → not yet: only the real switches; the rest belong to later features
+- [x] `set.hour` — toast: “p.day ? `… · …` : `… · ${” — ignores if missing: b, pick, scr  
+  → n/a: never triggered, automatic in iOS, or by design (⌘K opens Search)
+- [ ] `pick.time`  
+  → not yet: toast after a time setting
+- [ ] `pick.day`  
+  → not yet: reset day
+- [x] `set.week`  
+  → match (System sweep)
+- [ ] `set.reset`  
+  → not yet: weekly reset day and time
+- [ ] `set.paper`  
+  → not yet: grid paper
+- [x] `set.flow`  
+  → match (System sweep)
+- [x] `set.hand`  
+  → match (System sweep)
+- [ ] `set.max`  
+  → not yet: clamp 1–12
+- [ ] `set.kind`  
+  → not yet: Phone / Watch / Off per nudge kind
+- [ ] `set.travel`  
+  → not yet: time zone choice
+- [ ] `set.loc`  
+  → not yet: location choice
+- [ ] `set.contacts` — toast: “Contacts”  
+  → not yet: birthdays from Contacts
+- [x] `set.signout` — toast: “Signed out [undo]”; “Signed back in”  
+  → fixed: "Signed out" (System commit)
+- [ ] `set.export` — toast: “Exported · mira-export-2026-12-17.zip”  
+  → not yet: "Exported · <file>" toast
+- [ ] `set.pdf` — toast: “PDF of Dec 1–17 ready to share”  
+  → not yet: PDF export
+- [x] `set.backup`  
+  → n/a: never triggered, automatic in iOS, or by design (⌘K opens Search)
+- [x] `set.import`  
+  → match (System sweep)
+- [ ] `key.prov`  
+  → not yet: her key sheet (smarter Mira step)
+- [ ] `key.save` — toast: “Key saved to your Keychain” — rejects empty/bad input with a shake; closes the sheet  
+  → not yet: her key sheet (smarter Mira step)
+- [ ] `set.notify` — toast: “We’ll tell you once” — asks to confirm; ignores if missing: el  
+  → not yet: no paid tier, per astrid; drop from prototype
+- [x] `set.delete` — toast: “Everything deleted” — rejects empty/bad input with a shake; closes the sheet  
+  → fixed: "Keep my data", the typed word clears, "Everything deleted" (System commit)
+- [ ] `nudge.preview` — toast: “msg, undo); }    [undo]” — navigates; ignores if missing: scr  
+  → not yet: a live preview
+- [ ] `nudge.do`  
+  → not yet: toast for Later
+- [x] `ob.next`  
+  → match (System sweep)
+- [x] `ob.back`  
+  → match (System sweep)
+- [x] `ob.sign`  
+  → match (System sweep)
+- [x] `ob.cal`  
+  → match (System sweep)
+- [x] `ob.health`  
+  → match (System sweep)
+- [x] `ob.hand`  
+  → match (System sweep)
+- [x] `ob.imp`  
+  → match (System sweep)
+- [x] `ob.sample`  
+  → match (System sweep)
+- [ ] `ob.voice`  
+  → not yet: "Say it" in onboarding
+- [ ] `ob.photo` — toast: “Read 3 lines from your photo”  
+  → not yet: "Photo of a list" in onboarding
+- [x] `ob.finish` — toast: “Welcome, Vera [undo]” — navigates  
+  → fixed: "Welcome, <name>" (System commit)
+- [x] `obw.next`  
+  → n/a: never triggered, automatic in iOS, or by design (⌘K opens Search)
+- [x] `obw.pick`  
+  → n/a: never triggered, automatic in iOS, or by design (⌘K opens Search)
+- [x] `obw.done` — toast: “Complications added” — animates the changed item; navigates  
+  → n/a: never triggered, automatic in iOS, or by design (⌘K opens Search)
+- [ ] `wn.do`  
+  → not yet: Tomorrow on the Watch nudge
 
 ## pages/today.js (31 actions)
 
 - [x] `nb.back` — navigates  
-  → match (phone segment) (Today commit)
+  → match (phone segment) (85f27ea)
 - [x] `today.half` — navigates  
-  → match (Today commit)
+  → match (85f27ea)
 - [x] `today.planner` — navigates  
-  → match (Today commit)
+  → match (85f27ea)
 - [x] `today.tab`  
-  → match (Today commit)
+  → match (85f27ea)
 - [x] `planner.marks`  
-  → match (Today commit)
+  → match (85f27ea)
 - [x] `planner.page`  
-  → match (Today commit)
+  → match (85f27ea)
 - [x] `planner.prev` — navigates  
-  → match (Today commit)
+  → match (85f27ea)
 - [x] `planner.next` — navigates  
-  → match (Today commit)
+  → match (85f27ea)
 - [x] `notebook.parse` — toast: “Already filed”; “Filed … things”  
-  → match: Parse is disabled and reads "Parsed" when nothing is new; the chip says "Filed N · M in Inbox" (Today commit)
+  → match: Parse is disabled and reads "Parsed" when nothing is new; the chip says "Filed N · M in Inbox" (85f27ea)
 - [x] `task.toggle` — toast: “Done [undo]” — animates the changed item; ignores if missing: t  
-  → fixed: no toast on iPad/Mac, "Done" with Undo on iPhone, unticking quiet (Today commit)
+  → fixed: no toast on iPad/Mac, "Done" with Undo on iPhone, unticking quiet (85f27ea)
 - [x] `sched.toggle` — toast: “… · done [undo]” — animates the changed item; ignores if missing: x  
-  → fixed: "<title> · done" with Undo, unticking quiet (Today commit)
+  → fixed: "<title> · done" with Undo, unticking quiet (85f27ea)
 - [x] `session.toggle` — toast: “Walk logged · +… steps [undo]” — animates the changed item; ignores if missing: x  
-  → n/a: the walk session is a mock; Health steps are read, not added (Today commit)
+  → n/a: the walk session is a mock; Health steps are read, not added (85f27ea)
 - [x] `sched.unfold`  
-  → match (Today commit)
+  → match (85f27ea)
 - [x] `habit.log` — animates the changed item; ignores if missing: hb  
-  → fixed: quiet, the ring is the feedback (Today commit)
+  → fixed: quiet, the ring is the feedback (85f27ea)
 - [x] `tracker.water` — toast: “8 glasses. Water done for today.”  
-  → fixed: quiet until the goal, then "8 glasses. Water done for today." with Undo (Today commit)
+  → fixed: quiet until the goal, then "8 glasses. Water done for today." with Undo (85f27ea)
 - [x] `tracker.steps` — animates the changed item  
-  → kept "Logged" with Undo (call-out 1) (Today commit)
+  → kept "Logged" with Undo (call-out 1) (85f27ea)
 - [x] `tracker.pages` — animates the changed item  
-  → kept "Logged" with Undo (call-out 1) (Today commit)
+  → kept "Logged" with Undo (call-out 1) (85f27ea)
 - [x] `tracker.ep`  
-  → kept "Logged" with Undo (call-out 1) (Today commit)
+  → kept "Logged" with Undo (call-out 1) (85f27ea)
 - [x] `tracker.mindful`  
-  → kept "Logged" with Undo (call-out 1) (Today commit)
+  → kept "Logged" with Undo (call-out 1) (85f27ea)
 - [x] `mood.set` — toast: “Mood logged · ” — animates the changed item; closes the sheet  
-  → fixed: "Mood logged · <mood>" with Undo, sheet closes (Today commit)
+  → fixed: "Mood logged · <mood>" with Undo, sheet closes (85f27ea)
 - [x] `anytime.toggle`  
-  → match (Today commit)
+  → match (85f27ea)
 - [x] `anytime.toggle1` — animates the changed item  
-  → fixed: quiet (Today commit)
+  → fixed: quiet (85f27ea)
 - [x] `anytime.today` — toast: “Moved to today [undo]”  
-  → fixed: "Moved to today" with Undo (Today commit)
+  → fixed: "Moved to today" with Undo (85f27ea)
 - [x] `task.tomorrow` — toast: “… · moved to Fri [undo]”; “… · moved to Fri [undo]”  
-  → fixed: "<title> · moved to tomorrow" with Undo (Today commit)
+  → fixed: "<title> · moved to tomorrow" with Undo (85f27ea)
 - [x] `task.letgo` — toast: “Let go of … [undo]”; “Let go of … [undo]”  
-  → fixed: "Let go of <title>" with Undo (Today commit)
+  → fixed: "Let go of <title>" with Undo (85f27ea)
 - [x] `ritual.start` — toast: “Day started”  
-  → match: "Day started" (Today commit)
+  → match: "Day started" (85f27ea)
 - [x] `ritual.dismissStart` — toast: “Start the day dismissed [undo]”  
-  → fixed: "Start the day dismissed" with Undo (Today commit)
+  → fixed: "Start the day dismissed" with Undo (85f27ea)
 - [x] `ritual.close` — toast: “n ? `Day closed · … moved to Fri` : 'Day closed', () => M [undo]”  
-  → match: "Day closed · N moved to tomorrow", Undo reopens (Today commit)
+  → match: "Day closed · N moved to tomorrow", Undo reopens (85f27ea)
 - [x] `ritual.reopen`  
-  → fixed: quiet (Today commit)
+  → fixed: quiet (85f27ea)
 - [ ] `suggest.add` — toast: “Added at  [undo]” — ignores if missing: g  
-  → not yet: comes with Plan my day (smarter Mira) (Today commit)
+  → not yet: comes with Plan my day (smarter Mira) (85f27ea)
 - [ ] `suggest.dismiss` — toast: “Dismissed [undo]”  
-  → not yet: comes with Plan my day (smarter Mira) (Today commit)
+  → not yet: comes with Plan my day (smarter Mira) (85f27ea)
 
 ## pages/watch.js (1 actions)
 
-- [ ] `watch.voice`
+- [ ] `watch.voice`  
+  → not yet: Watch voice should parse like the phone, not only go to Inbox
 
 ## pickers.js (6 actions)
 
-- [ ] `pk.date`
-- [ ] `pk.dopen`
-- [ ] `pk.month` — rejects empty/bad input with a shake; ignores if missing: el, st
-- [ ] `pk.time`
-- [ ] `pk.topen` — ignores if missing: st
-- [ ] `pk.rep` — ignores if missing: st
+- [x] `pk.date`  
+  → match in part (see not-yet) (System commit)
+- [x] `pk.dopen`  
+  → match (System sweep)
+- [x] `pk.month` — rejects empty/bad input with a shake; ignores if missing: el, st  
+  → match (System sweep)
+- [x] `pk.time`  
+  → by design: Apple's time wheel (Dec 18) (System commit)
+- [ ] `pk.topen` — ignores if missing: st  
+  → not yet: label "Pick a time…"
+- [x] `pk.rep` — ignores if missing: st  
+  → match (label "Daily") (System commit)
 
 ## sheets/core-sheets.js (13 actions)
 
-- [ ] `add.kind` — rejects empty/bad input with a shake; ignores if missing: el
-- [ ] `add.try`
-- [ ] `add.inbox` — toast: “In your Inbox” — rejects empty/bad input with a shake; closes the sheet
-- [ ] `add.save` — toast: “Added at 12 PM · tap to set the time [undo]”; “Added to …… [undo]”; “Added to your schedule at … [undo]” — rejects empty/bad input with a shake; closes the sheet; ignores if missing: x
-- [ ] `item.tomorrow` — closes the sheet
-- [ ] `item.anytime` — toast: “Moved to Anytime [undo]” — animates the changed item; closes the sheet; ignores if missing: r
-- [ ] `routine.step` — animates the changed item; ignores if missing: hb
-- [ ] `search.set`
-- [ ] `search.go` — asks to confirm; navigates
-- [ ] `confirm.yes` — asks to confirm; closes the sheet
-- [ ] `trash.restore` — toast: “Restored … [undo]” — ignores if missing: r
-- [ ] `trash.empty` — toast: “Trash emptied [undo]” — asks to confirm
-- [ ] `habit.toggle` — animates the changed item; ignores if missing: el, hb
+- [x] `add.kind` — rejects empty/bad input with a shake; ignores if missing: el  
+  → match (System sweep)
+- [x] `add.try`  
+  → match (System sweep)
+- [x] `add.inbox` — toast: “In your Inbox” — rejects empty/bad input with a shake; closes the sheet  
+  → match (System sweep)
+- [ ] `add.save` — toast: “Added at 12 PM · tap to set the time [undo]”; “Added to …… [undo]”; “Added to your schedule at … [undo]” — rejects empty/bad input with a shake; closes the sheet; ignores if missing: x  
+  → not yet: Habit and Project open their editors
+- [x] `item.tomorrow` — closes the sheet  
+  → match (System sweep)
+- [x] `item.anytime` — toast: “Moved to Anytime [undo]” — animates the changed item; closes the sheet; ignores if missing: r  
+  → match (System sweep)
+- [x] `routine.step` — animates the changed item; ignores if missing: hb  
+  → fixed: quiet (System commit)
+- [x] `search.set`  
+  → n/a: never triggered, automatic in iOS, or by design (⌘K opens Search)
+- [x] `search.go` — asks to confirm; navigates  
+  → n/a: never triggered, automatic in iOS, or by design (⌘K opens Search)
+- [x] `confirm.yes` — asks to confirm; closes the sheet  
+  → match (System sweep)
+- [x] `trash.restore` — toast: “Restored … [undo]” — ignores if missing: r  
+  → fixed: "Restored <title>" (System commit)
+- [x] `trash.empty` — toast: “Trash emptied [undo]” — asks to confirm  
+  → fixed: as tr.empty (System commit)
+- [x] `habit.toggle` — animates the changed item; ignores if missing: el, hb  
+  → fixed: quiet, "Log it" ↔ "Undo today" (System commit)
 
 ## sheets/edit-capture.js (19 actions)
 
-- [ ] `edit.kind`
-- [ ] `edit.pick`
-- [ ] `edit.person`
-- [ ] `edit.dl`
-- [ ] `edit.subtoggle`
-- [ ] `edit.subdel`
-- [ ] `edit.subadd` — ignores if missing: t
-- [ ] `edit.save` — toast: “Saved [undo]”; “f.seriesChoice === 'one' ? 'Saved for this day' : 'Saved for [undo]”; “where && where !== 'Today' && where !== 'project' && L.list  [undo]” — closes the sheet; ignores if missing: L, f
-- [ ] `edit.series`
-- [ ] `edit.dup` — toast: “Duplicated [undo]” — closes the sheet; ignores if missing: L
-- [ ] `edit.delete` — asks to confirm; ignores if missing: f
-- [ ] `edit.delete.do` — toast: “Removed from this day [undo]”; “Deleted … · in Trash [undo]” — ignores if missing: L
-- [ ] `voice.again`
-- [ ] `voice.stop`
-- [ ] `voice.file` — toast: “Filed: 1 task updated, 1 event on Friday [undo]” — closes the sheet
-- [ ] `photo.take`
-- [ ] `photo.retake`
-- [ ] `photo.keep`
-- [ ] `photo.file` — toast: “Filed … items from your photo [undo]” — closes the sheet
+- [ ] `edit.kind`  
+  → not yet: Event sets 9 AM today when empty
+- [x] `edit.pick`  
+  → match (System sweep)
+- [x] `edit.person`  
+  → match (System sweep)
+- [ ] `edit.dl`  
+  → not yet: soft target / hard deadline
+- [x] `edit.subtoggle`  
+  → match (System sweep)
+- [x] `edit.subdel`  
+  → match (System sweep)
+- [x] `edit.subadd` — ignores if missing: t  
+  → match (System sweep)
+- [x] `edit.save` — toast: “Saved [undo]”; “f.seriesChoice === 'one' ? 'Saved for this day' : 'Saved for [undo]”; “where && where !== 'Today' && where !== 'project' && L.list  [undo]” — closes the sheet; ignores if missing: L, f  
+  → fixed in part: "Add a title" with a shake (System commit)
+- [ ] `edit.series`  
+  → not yet: title copy
+- [ ] `edit.dup` — toast: “Duplicated [undo]” — closes the sheet; ignores if missing: L  
+  → not yet: Duplicate
+- [x] `edit.delete` — asks to confirm; ignores if missing: f  
+  → match (System sweep)
+- [x] `edit.delete.do` — toast: “Removed from this day [undo]”; “Deleted … · in Trash [undo]” — ignores if missing: L  
+  → fixed (bug): one day of a repeat, "Removed from this day"; otherwise "Deleted <title> · in Trash" (System commit)
+- [x] `voice.again`  
+  → match (System sweep)
+- [x] `voice.stop`  
+  → match (System sweep)
+- [ ] `voice.file` — toast: “Filed: 1 task updated, 1 event on Friday [undo]” — closes the sheet  
+  → not yet: fallback words when nothing filed
+- [x] `photo.take`  
+  → match (System sweep)
+- [x] `photo.retake`  
+  → match (System sweep)
+- [x] `photo.keep`  
+  → match (System sweep)
+- [x] `photo.file` — toast: “Filed … items from your photo [undo]” — closes the sheet  
+  → match (System sweep)
 
 ## shell.js (5 actions)
 
-- [ ] `stage.device`
-- [ ] `stage.time`
-- [ ] `stage.theme`
-- [ ] `stage.reset` — toast: “Mock data reset”
-- [ ] `nav.half` — navigates
+- [x] `stage.device`  
+  → n/a: prototype stage controls
+- [x] `stage.time`  
+  → n/a: prototype stage controls
+- [x] `stage.theme`  
+  → n/a: prototype stage controls
+- [x] `stage.reset` — toast: “Mock data reset”  
+  → n/a: prototype stage controls
+- [x] `nav.half` — navigates  
+  → n/a: prototype stage controls

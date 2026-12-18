@@ -97,7 +97,7 @@ extension Commands {
     public func setPinned(_ note: Entry, _ pinned: Bool) -> Undo {
         note.isPinned = pinned
         commitLibrary()
-        return Undo(pinned ? "Pinned" : "Unpinned") { [self] in
+        return Undo(pinned ? "Pinned to the top of Notes" : "Unpinned") { [self] in
             note.isPinned = !pinned
             commitLibrary()
         }
@@ -107,10 +107,11 @@ extension Commands {
     public func renameTopic(_ old: String, to new: String) throws -> Undo {
         let t = new.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { throw DomainError.emptyTitle }
+        guard t != old else { throw DomainError.notFound }   // nothing to change, nothing to say
         let notes = Queries(context).notes().filter { $0.topic == old }
         for n in notes { n.topic = t }
         commitLibrary()
-        return Undo("Topic renamed") { [self] in
+        return Undo("Renamed to \(t)") { [self] in
             for n in notes { n.topic = old }
             commitLibrary()
         }
@@ -124,7 +125,7 @@ extension Commands {
         let p = Person(name: n, about: about, birthday: birthday)
         context.insert(p)
         commitLibrary()
-        return (p, Undo("Person added") { [self] in
+        return (p, Undo("\(n) added") { [self] in
             context.delete(p)
             commitLibrary()
         })
@@ -151,7 +152,7 @@ extension Commands {
         let entries = person.entries ?? []
         person.deletedAt = Date()
         commitLibrary()
-        return Undo("Person deleted") { [self] in
+        return Undo("\(person.name) deleted") { [self] in
             person.deletedAt = nil
             person.entries = entries
             commitLibrary()
@@ -171,7 +172,7 @@ extension Commands {
         context.insert(c)
         setUpTags(c, tags, smart)
         commitLibrary()
-        return (c, Undo("Collection added") { [self] in
+        return (c, Undo("\(t) created") { [self] in
             context.delete(c)
             commitLibrary()
         })
@@ -217,7 +218,7 @@ extension Commands {
             if out != item.tags { item.tags = out }
         }
         commitLibrary()
-        return Undo("Saved") { [self] in
+        return Undo("Collection saved") { [self] in
             collection.title = before.0
             collection.style = before.1
             collection.tags = before.2
@@ -231,7 +232,7 @@ extension Commands {
     public func delete(_ collection: LibraryCollection) -> Undo {
         collection.deletedAt = Date()
         commitLibrary()
-        return Undo("Collection deleted") { [self] in
+        return Undo("\(collection.title) deleted") { [self] in
             collection.deletedAt = nil
             commitLibrary()
         }
@@ -324,11 +325,24 @@ extension Commands {
         c.tags = Self.cleanTags(c.tags)
         let tagsBefore = (change.collection ?? item.collection)?.tags
         let target = change.collection ?? item.collection
+        let dates = (item.startedAt, item.finishedAt)
+        let moved = change.collection.map { $0.id != item.collection?.id } ?? false
         apply(c)
+        // Tags chosen in the sheet count like tags set anywhere else: the finish tag records the
+        // day it was finished, the start tag the day it was started.
+        if item.isDone { item.finishedAt = item.finishedAt ?? Date() } else { item.finishedAt = nil }
+        if item.isStarted, item.startedAt == nil { item.startedAt = Date() }
         commitLibrary()
-        return Undo("Saved") { [self] in
+        var onlyMoved = before
+        onlyMoved.collection = c.collection
+        let words = moved && onlyMoved.title == t && onlyMoved.creator == c.creator && onlyMoved.rating == c.rating
+            && Self.cleanTags(onlyMoved.tags) == c.tags && onlyMoved.note == c.note
+            ? "Moved to \(target?.title ?? "")" : "Saved"
+        return Undo(words) { [self] in
             if let tagsBefore { target?.tags = tagsBefore }
             apply(before)
+            item.startedAt = dates.0
+            item.finishedAt = dates.1
             commitLibrary()
         }
     }
@@ -336,7 +350,7 @@ extension Commands {
     public func remove(_ item: CollectionItem) -> Undo {
         item.deletedAt = Date()
         commitLibrary()
-        return Undo("Removed") { [self] in
+        return Undo(item.collection.map { "Removed from \($0.title)" } ?? "Removed") { [self] in
             item.deletedAt = nil
             commitLibrary()
         }

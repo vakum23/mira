@@ -386,7 +386,7 @@ struct RoutineSheet: View {
                 ForEach(routine.steps) { step in
                     let isDone = done.contains(step.id.uuidString)
                     HStack(spacing: 12) {
-                        Check(isDone: isDone, label: step.title) { session.perform { $0.toggleStep(step, on: day) } }
+                        Check(isDone: isDone, label: step.title) { session.performQuietly { $0.toggleStep(step, on: day) } }
                         Text(step.title).font(MiraTheme.Fonts.serif(16))
                             .foregroundStyle(isDone ? MiraTheme.pencil : MiraTheme.ink)
                             .strikethrough(isDone, color: MiraTheme.ink.opacity(0.55))

@@ -528,6 +528,8 @@ public struct OnboardingView: View {
         Task { _ = await connections?.nudges?.scheduler.requestAccess() }
         session.preferences.finishedOnboarding = true
         finish()
+        let first = session.preferences.name?.split(separator: " ").first.map(String.init)
+        session.toasts.show(message: first.map { "Welcome, \($0)" } ?? "Welcome to Mira")
     }
 }
 

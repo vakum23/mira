@@ -462,6 +462,7 @@ struct DateBadge: View {
 
 struct PersonEditSheet: View {
     let person: Person?
+    var created: (Person) -> Void = { _ in }
     @Environment(MiraSession.self) private var session
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
@@ -471,10 +472,10 @@ struct PersonEditSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(person == nil ? "New person" : "Edit person").font(MiraTheme.Fonts.title).foregroundStyle(MiraTheme.ink)
+            Text(person.map { "Edit \($0.name)" } ?? "Add a person").font(MiraTheme.Fonts.title).foregroundStyle(MiraTheme.ink)
             FieldLabel("Name")
             PlainField(placeholder: "Name", text: $name, failed: failed, submit: save)
-            if failed { Text("Give them a name.").font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.danger) }
+            if failed { Text("Add a name").font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.danger) }
             FieldLabel("About")
             PlainField(placeholder: "How you know them", text: $about)
             FieldLabel("Birthday")
@@ -502,7 +503,9 @@ struct PersonEditSheet: View {
             if let person {
                 try session.perform { try $0.update(person, name: name, birthday: b, about: about) }
             } else {
-                try session.perform { try $0.addPerson(name: name, birthday: b, about: about).1 }
+                let (p, u) = try session.commands.addPerson(name: name, birthday: b, about: about)
+                session.show(u)
+                created(p)
             }
             dismiss()
         } catch {

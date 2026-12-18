@@ -81,6 +81,25 @@ struct TrackerAndCollectionTests {
         #expect(c.tags == ["TBR", "Reading", "Gave away"])
     }
 
+    @Test func finishingInTheItemSheetRecordsTheDayAndMovingSaysWhere() throws {
+        let (c, _) = try commands.addCollection(title: "Books", style: .shelf, tags: ["To be read", "Reading", "Read"],
+                                                smart: (start: "Reading", finish: "Read"))
+        let (other, _) = try commands.addCollection(title: "Shelf two", style: .shelf)
+        let (a, _) = try commands.addItem("Beloved", to: c, tags: ["To be read"])
+        var change = Commands.ItemChange(a)
+        change.tags = ["Read"]
+        let undo = try commands.update(a, change)
+        #expect(undo.message == "Saved")
+        #expect(a.finishedAt != nil)
+        try undo.revert()
+        #expect(a.finishedAt == nil)
+        #expect(a.tags == ["To be read"])
+        var move = Commands.ItemChange(a)
+        move.collection = other
+        #expect(try commands.update(a, move).message == "Moved to Shelf two")
+        #expect(commands.remove(a).message == "Removed from Shelf two")
+    }
+
     @Test func reachingTheEndAsksOnce() throws {
         let (t, item, _) = try commands.trackThing(ThingPick(title: "Short one", type: .book, total: 100))
         let first = commands.logThing(t, amount: 60, on: today)

@@ -349,6 +349,7 @@ struct AccountSettings: View {
                 settingRow("Sign out") {
                     Button("Sign out") {
                         session.preferences.appleUserID = nil
+                        session.toasts.show(message: "Signed out")
                     }
                     .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
                 }
@@ -896,6 +897,7 @@ struct DataSettings: View {
     @State private var exportURL: URL?
     @State private var confirmText = ""
     @State private var showDelete = false
+    @State private var confirmEmpty = false
 
     var body: some View {
         let _ = session.revision
@@ -926,7 +928,12 @@ struct DataSettings: View {
                 }
             }
             if !trash.isEmpty {
-                Button("Empty Trash") { session.emptyTrash() }.buttonStyle(MiraButtonStyle(kind: .danger, small: true))
+                Button("Empty trash") { confirmEmpty = true }.buttonStyle(MiraButtonStyle(kind: .danger, small: true))
+                    .sheet(isPresented: $confirmEmpty) {
+                        ConfirmSheet(title: "Empty the trash?",
+                                     message: "\(trash.count) \(trash.count == 1 ? "item" : "items") will be gone for good.",
+                                     confirmLabel: "Empty trash") { session.emptyTrash() }
+                    }
             }
         }
         #if DEBUG
@@ -951,12 +958,14 @@ struct DataSettings: View {
                 Text("Type delete to confirm.").font(MiraTheme.Fonts.body).foregroundStyle(MiraTheme.sub)
                 PlainField(placeholder: "delete", text: $confirmText)
                 HStack {
-                    Button("Cancel") { showDelete = false }.buttonStyle(MiraButtonStyle(kind: .ghost)).keyboardShortcut(.cancelAction)
+                    Button("Keep my data") { showDelete = false; confirmText = "" }.buttonStyle(MiraButtonStyle(kind: .ghost)).keyboardShortcut(.cancelAction)
                     Spacer()
                     Button("Delete everything") {
                         session.commands.deleteEverything()
                         session.changed()
                         showDelete = false
+                        confirmText = ""
+                        session.toasts.show(message: "Everything deleted")
                     }
                     .buttonStyle(MiraButtonStyle(kind: .danger))
                     .disabled(confirmText.lowercased() != "delete")

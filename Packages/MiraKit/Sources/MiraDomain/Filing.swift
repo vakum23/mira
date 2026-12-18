@@ -341,7 +341,7 @@ extension Commands {
         line.page = nil
         page?.updatedAt = now
         try? context.save()
-        return Undo("Line taken back") { [self] in
+        return Undo("Undone. Your ink stays.") { [self] in
             entry?.deletedAt = nil
             line.mark = mark
             line.page = page
@@ -392,7 +392,7 @@ extension Commands {
         let items = deleteItems ? (page.lines ?? []).compactMap(\.entry).filter { $0.deletedAt == nil } : []
         for e in items { e.deletedAt = now }
         try? context.save()
-        return Undo("Page deleted") { [self] in
+        return Undo(items.isEmpty ? "Page deleted · items kept" : "Page and its items deleted") { [self] in
             page.deletedAt = nil
             for e in items { e.deletedAt = nil }
             try? self.context.save()

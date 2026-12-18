@@ -553,11 +553,11 @@ struct HabitPage: View {
                         Text("from Apple Health").font(MiraTheme.Fonts.inter(12.5).weight(.semibold)).foregroundStyle(MiraTheme.ink)
                             .padding(.horizontal, 10).padding(.vertical, 5).background(MiraTheme.chip, in: Capsule())
                     } else if done && !habit.rhythm.isAmount {
-                        Button("Undo") { session.perform { $0.clearLog(habit, on: today) } }
+                        Button("Undo today") { session.performQuietly { $0.clearLog(habit, on: today) } }
                             .font(MiraTheme.Fonts.inter(12.5).weight(.semibold)).foregroundStyle(MiraTheme.sub).buttonStyle(.plain)
                     } else if !habit.isPaused {
                         Button {
-                            session.perform { s in
+                            session.performQuietly { s in
                                 habit.rhythm.isAmount
                                     ? s.log(habit, on: today, value: stats.todayValue + max(1, (habit.rhythm.dailyGoal / 2).rounded()))
                                     : s.log(habit, on: today)

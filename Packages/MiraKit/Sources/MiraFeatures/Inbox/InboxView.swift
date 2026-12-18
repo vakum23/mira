@@ -56,7 +56,7 @@ public struct InboxView: View {
                     waitingList(waiting)
                     UnsortedCard(entries: older)
                 } else {
-                    SectionTabs([(Tab.waiting, "Waiting · \(waiting.count)"), (.filed, "Filed"), (.unsorted, "Unsorted")], selection: $tab)
+                    SectionTabs([(Tab.waiting, waiting.isEmpty ? "Waiting" : "Waiting · \(waiting.count)"), (.filed, "Filed"), (.unsorted, "Unsorted")], selection: $tab)
                     switch tab {
                     case .waiting: waitingList(waiting)
                     case .filed: FiledTodayCard()
@@ -144,8 +144,11 @@ struct InboxCard: View {
                     HStack(spacing: 4) { LineIcon(.pencil, size: 10); Text(from) }.font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint)
                 }
                 Spacer()
-                Button { session.perform { $0.delete(entry) } } label: { LineIcon(.close, size: 12).foregroundStyle(MiraTheme.faint) }
-                    .buttonStyle(.plain).accessibilityLabel("Dismiss \(entry.title)")
+                Button {
+                    let u = session.performQuietly { $0.delete(entry) }
+                    session.show(Undo("Deleted from Inbox", revert: u.revert))
+                } label: { LineIcon(.close, size: 12).foregroundStyle(MiraTheme.faint) }
+                    .buttonStyle(.plain).accessibilityLabel("Delete \(entry.title)")
             }
             switch kind {
             case .notSure:

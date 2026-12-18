@@ -44,6 +44,15 @@ public struct LibraryView: View {
         }
     }
 
+    private var detailIsGone: Bool {
+        switch detail {
+        case .note(let n)?: return n.deletedAt != nil
+        case .collection(let c)?: return c.deletedAt != nil
+        case .person(let p)?: return p.deletedAt != nil
+        default: return false
+        }
+    }
+
     public var body: some View {
         let _ = session.revision
         if case .page(let id)? = detail {
@@ -81,8 +90,10 @@ public struct LibraryView: View {
                 .padding(.bottom, 60)
             }
             .background(MiraTheme.paper)
-            .sheet(isPresented: $addingCollection) { CollectionEditSheet(collection: nil) }
-            .sheet(isPresented: $addingPerson) { PersonEditSheet(person: nil) }
+            .sheet(isPresented: $addingCollection) { CollectionEditSheet(collection: nil, created: { detail = .collection($0) }) }
+            .sheet(isPresented: $addingPerson) { PersonEditSheet(person: nil, created: { detail = .person($0) }) }
+            // Deleting the note, collection or person on show goes back to its list.
+            .onChange(of: session.revision) { if detailIsGone { detail = nil } }
             .task {
                 if let t = UserDefaults.standard.string(forKey: "MiraLibraryOpen"), detail == nil {
                     if let c = session.queries.collections().first(where: { $0.title == t }) { detail = .collection(c) }
@@ -472,6 +483,8 @@ struct NotesList: View {
     }
 
     private func rename(_ old: String) {
+        // The same name again just closes the field.
+        if newName.trimmingCharacters(in: .whitespacesAndNewlines) == old { renaming = nil; return }
         if (try? session.perform({ try $0.renameTopic(old, to: newName) })) != nil { renaming = nil }
     }
 }

@@ -72,7 +72,7 @@ public struct SearchView: View {
                 .focused($focused).submitLabel(.search)
                 .onSubmit { remember(text) }
             if !text.isEmpty {
-                Button { text = "" } label: { LineIcon(.close, size: 12).foregroundStyle(MiraTheme.faint) }
+                Button { text = ""; kinds = []; focused = true } label: { LineIcon(.close, size: 12).foregroundStyle(MiraTheme.faint) }
                     .buttonStyle(.plain).accessibilityLabel("Clear")
             }
             Button {
@@ -99,7 +99,7 @@ public struct SearchView: View {
                 Text("Recent").font(MiraTheme.Fonts.serifItalic(21)).foregroundStyle(MiraTheme.ink)
                 FlowLayout(spacing: 6) {
                     ForEach(recent, id: \.self) { r in
-                        Button { text = r } label: {
+                        Button { text = r; kinds = [] } label: {
                             HStack(spacing: 5) { LineIcon(.search, size: 10); Text(r) }
                                 .font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.ink)
                                 .padding(.horizontal, 10).frame(height: 26).background(MiraTheme.chip, in: Capsule())
@@ -204,7 +204,14 @@ public struct SearchView: View {
             }
         }
         if hits.isEmpty {
-            Text("Nothing found.").font(MiraTheme.Fonts.hand(20)).foregroundStyle(MiraTheme.pencil)
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Nothing for “\(text)”").font(MiraTheme.Fonts.hand(20)).foregroundStyle(MiraTheme.pencil)
+                Button {
+                    session.pendingQuestion = text
+                    openPlace(.ask)
+                } label: { HStack(spacing: 6) { Orb(size: 14, breathes: false); Text("Ask Mira instead") } }
+                    .buttonStyle(MiraButtonStyle(kind: .soft, small: true))
+            }
         } else {
             Card {
                 ForEach(hits.prefix(60)) { hit in
