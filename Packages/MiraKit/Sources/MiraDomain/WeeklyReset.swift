@@ -70,3 +70,25 @@ extension Commands {
         return Undo("Kept in Notes · \(title)", revert: undo.revert)
     }
 }
+
+extension Queries {
+    /// Deadlines and birthdays for the Ahead timeline. Calendar plans are added by the view,
+    /// which reads the device calendars.
+    public func ahead(today: LocalDay) -> [AheadItem] {
+        let end = today.adding(days: Ahead.days)
+        var out: [AheadItem] = deadlines(in: today...end).map { d in
+            let kind = d.kind == .hard ? "hard deadline" : "soft deadline"
+            let sub = d.milestone == nil ? kind : "\(kind) · \(d.project.title)"
+            return AheadItem(id: "dl-\(d.id)", day: d.day, title: d.title, kind: d.kind == .hard ? .hard : .soft, detail: sub)
+        }
+        for p in people(today: today) {
+            guard let b = p.birthday else { continue }
+            var day = b.next(onOrAfter: today)
+            while day <= end {
+                out.append(AheadItem(id: "bd-\(p.id)-\(day.iso)", day: day, title: "\(p.name)’s birthday", kind: .birthday, detail: "Birthdays"))
+                day = b.next(onOrAfter: day.adding(days: 1))
+            }
+        }
+        return out
+    }
+}

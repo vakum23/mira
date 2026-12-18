@@ -64,3 +64,23 @@ struct WeeklyResetTests {
     }
 }
 #endif
+
+#if canImport(SwiftData)
+@MainActor
+@Suite("Ahead from the sample world")
+struct AheadQueryTests {
+    let container = PreviewWorld.makeContainer()
+
+    @Test func birthdaysAndDeadlinesAreOnTheTimeline() {
+        let q = Queries(container.mainContext)
+        let items = q.ahead(today: PreviewWorld.today)
+        let mom = items.first { $0.title == "Mom’s birthday" }
+        #expect(mom?.day.iso == "2027-01-09")
+        #expect(mom?.kind == .birthday)
+        // Each birthday once in the window, not twice.
+        #expect(items.filter { $0.title == "Mom’s birthday" }.count == 1)
+        #expect(items.contains { $0.kind == .hard || $0.kind == .soft })
+        #expect(items.allSatisfy { $0.day >= PreviewWorld.today })
+    }
+}
+#endif

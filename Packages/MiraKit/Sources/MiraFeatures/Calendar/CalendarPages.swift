@@ -1551,7 +1551,7 @@ struct YearPage: View {
         case .lists:
             MasterListsView()
         case .ahead:
-            DueList(range: max(first, today)...last.adding(days: 365), today: today)
+            AheadTimeline(today: today, layout: layout, reader: reader, openDay: openDay)
         }
     }
 
