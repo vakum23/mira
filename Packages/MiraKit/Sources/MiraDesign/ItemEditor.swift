@@ -244,6 +244,7 @@ public struct ItemEditor: View {
                 .keyboardShortcut(.cancelAction)
             Button(isNew ? "Add" : "Save", action: save)
                 .buttonStyle(MiraButtonStyle(kind: .dark))
+                .accessibilityIdentifier("editor.save")
                 .keyboardShortcut(.defaultAction)
         }
         .padding(.top, 4)

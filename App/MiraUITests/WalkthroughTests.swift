@@ -14,7 +14,9 @@ final class WalkthroughTests: XCTestCase {
         app.launch()
     }
 
-    private func shot(_ name: String) {
+    private func shot(_ name: String, settle: Bool = true) {
+        // Let page changes and cross-fades finish, so each picture shows one screen.
+        if settle { Thread.sleep(forTimeInterval: 1.2) }
         let a = XCTAttachment(screenshot: app.screenshot())
         a.name = name
         a.lifetime = .keepAlways
@@ -42,15 +44,16 @@ final class WalkthroughTests: XCTestCase {
         field.tap()
         field.typeText("water the ferns")
         shot("10-add-sheet")
-        app.buttons["Save"].firstMatch.tap()
+        // A new item's button reads "Add"; the identifier tells it apart from Today's + button.
+        app.buttons["editor.save"].firstMatch.tap()
         place("To do")
         XCTAssertTrue(app.staticTexts["water the ferns"].waitForExistence(timeout: 5), "New task not on Today")
-        shot("11-added")
+        // The toast only stays a few seconds, so take its picture without waiting.
         let undo = app.buttons["Undo"].firstMatch
-        if undo.waitForExistence(timeout: 3) {
-            undo.tap()
-            XCTAssertFalse(app.staticTexts["water the ferns"].waitForExistence(timeout: 2), "Undo left the task")
-        }
+        XCTAssertTrue(undo.waitForExistence(timeout: 3), "No Undo after adding")
+        shot("11-added", settle: false)
+        undo.tap()
+        XCTAssertTrue(app.staticTexts["water the ferns"].waitForNonExistence(timeout: 3), "Undo left the task")
         shot("12-undone")
     }
 
@@ -83,8 +86,11 @@ final class WalkthroughTests: XCTestCase {
         app.buttons["Anytime"].firstMatch.tap()
         shot("42-anytime")
         app.buttons["Projects"].firstMatch.tap()
-        let first = app.scrollViews.buttons.element(boundBy: 5)
-        if first.exists { first.tap(); shot("43-project") }
+        let first = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Of All the Stars")).firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout: 5), "No first project card")
+        first.tap()
+        XCTAssertTrue(app.staticTexts["Of All the Stars"].waitForExistence(timeout: 5), "Project page didn't open")
+        shot("43-project")
     }
 
     func testAskMiraAnswersASuggestion() {
@@ -92,15 +98,26 @@ final class WalkthroughTests: XCTestCase {
         let chip = app.buttons["What's left today?"].firstMatch
         XCTAssertTrue(chip.waitForExistence(timeout: 5))
         chip.tap()
-        sleep(1)
+        let answer = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "things today")).firstMatch
+        XCTAssertTrue(answer.waitForExistence(timeout: 5), "No answer to What's left today?")
         shot("60-ask")
+        let thinking = app.staticTexts["Thinking…"]
+        XCTAssertFalse(thinking.waitForExistence(timeout: 1) && !thinking.waitForNonExistence(timeout: 20),
+                       "Thinking… never went away")
+        let times = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "12 PM: lunch")).firstMatch
+        XCTAssertTrue(times.exists, "The answer lost its times after rewording")
+        let count = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "8 things today")).firstMatch
+        XCTAssertTrue(count.exists, "The answer no longer says how many things are left")
+        shot("61-ask-settled")
     }
 
     func testSearchFindsTheVet() {
         place("Search")
         let field = app.textFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 5))
-        field.typeText("design")
+        field.typeText("vet")
+        let hit = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "vet")).firstMatch
+        XCTAssertTrue(hit.waitForExistence(timeout: 5), "Search found nothing for vet")
         shot("70-search")
     }
 
@@ -121,8 +138,10 @@ final class WalkthroughTests: XCTestCase {
         field.typeText("call the vet friday at 10am\n")
         shot("50-notebook-typed")
         let parse = app.buttons["Parse"].firstMatch
-        if parse.exists { parse.tap() }
-        sleep(2)
+        XCTAssertTrue(parse.waitForExistence(timeout: 5), "No Parse button")
+        parse.tap()
+        let filed = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Filed")).firstMatch
+        XCTAssertTrue(filed.waitForExistence(timeout: 5), "Parse didn't file the line")
         shot("51-notebook-parsed")
     }
 }
