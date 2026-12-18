@@ -24,8 +24,9 @@ Tick items off as they land.
 ## Fixes
 - [ ] Calendar truncation in iPad portrait.
 - [ ] Deleted / Undo toast truncation in iPad portrait.
-- [ ] Notes: Handwriting mode is a real full-page Pencil canvas (a notepad like Apple Notes or
-      Nebula's iPad notes), not a handwriting font. Give the note page a real design.
+- [ ] Notes in Library are text only (astrid, later the same day): no Handwriting toggle, no
+      Pencil canvas; to write by hand you use the Notebook. The note editor is a full-page text
+      notepad like Apple Notes, with a real design.
 - [ ] New person: birthday is a plain date picker (shared MiraTheme picker), not day chips.
 
 ## Product
