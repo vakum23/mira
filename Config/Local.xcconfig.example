@@ -11,3 +11,4 @@ MIRA_BUNDLE_ID = app.mira.Mira
 // MIRA_ENTITLEMENTS = App/Mira/MiraSync.entitlements
 // MIRA_WIDGET_ENTITLEMENTS = App/MiraWidgets/MiraWidgets.entitlements
 // MIRA_WATCH_ENTITLEMENTS = App/MiraWidgets/MiraWidgets.entitlements
+// MIRA_MAC_ENTITLEMENTS = App/MiraMac/MiraMacSync.entitlements
