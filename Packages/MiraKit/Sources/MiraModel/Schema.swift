@@ -58,12 +58,27 @@ public enum MiraSchemaV3: VersionedSchema {
     }
 }
 
+/// Version 4 (Dec 18): filing that learns. What Mira learned from her corrections, and the
+/// "Mira did" list of what Mira filed on her own. Two new models, nothing else changes, so the
+/// stage is light.
+public enum MiraSchemaV4: VersionedSchema {
+    public static var versionIdentifier: Schema.Version { Schema.Version(4, 0, 0) }
+
+    public static var models: [any PersistentModel.Type] {
+        MiraSchemaV3.models + [FilingRule.self, MiraAction.self]
+    }
+}
+
 /// The schema the app runs on now.
-public typealias MiraSchemaCurrent = MiraSchemaV3
+public typealias MiraSchemaCurrent = MiraSchemaV4
 
 public enum MiraMigrationPlan: SchemaMigrationPlan {
-    public static var schemas: [any VersionedSchema.Type] { [MiraSchemaV1.self, MiraSchemaV2.self, MiraSchemaV3.self] }
-    public static var stages: [MigrationStage] { [v1toV2, v2toV3] }
+    public static var schemas: [any VersionedSchema.Type] {
+        [MiraSchemaV1.self, MiraSchemaV2.self, MiraSchemaV3.self, MiraSchemaV4.self]
+    }
+    public static var stages: [MigrationStage] { [v1toV2, v2toV3, v3toV4] }
+
+    static let v3toV4 = MigrationStage.lightweight(fromVersion: MiraSchemaV3.self, toVersion: MiraSchemaV4.self)
 
     static let v2toV3 = MigrationStage.custom(
         fromVersion: MiraSchemaV2.self, toVersion: MiraSchemaV3.self,

@@ -424,6 +424,23 @@ public enum PreviewWorld {
             ("finished ember year!!", "", ""), ("supper club thursdays w/ zoya", "", ""),
             ("call mom sunday re: jan 9", "", ""), ("stretch every morning", "", ""), ("pricing??", "", "")], parsed: false)
 
+        // What Mira did from this morning's page, with why, so "Mira did" has something to show.
+        // Stamped from now, so they stay inside the week whenever the sample is opened.
+        let pageLines = (try? context.fetch(FetchDescriptor<CaptureLine>()))?
+            .filter { $0.page?.dayISO == today.iso && $0.entry != nil }
+            .sorted { $0.order < $1.order } ?? []
+        for (i, line) in pageLines.prefix(4).enumerated() {
+            guard let e = line.entry else { continue }
+            let what = e.kind == EntryKind.event ? "a plan" : e.kind == EntryKind.note ? "a note" : "a task"
+            let place = e.project.map { " in \($0.title)" } ?? ""
+            let why = e.project != nil ? "It names \(e.project!.title)"
+                : e.startMinute != nil ? "You wrote a time"
+                : line.text.contains("!!") ? "You wrote it twice as loud" : "It reads like a thing to do"
+            let a = MiraAction(.filed, what: "Filed “\(e.title)” as \(what)\(place)", why: why, targetID: e.id)
+            a.at = Date().addingTimeInterval(-Double(4 - i) * 600)
+            context.insert(a)
+        }
+
         // Today's ritual
         let record = DayRecord(day: today)
         record.intention = "protect the afternoon for design"

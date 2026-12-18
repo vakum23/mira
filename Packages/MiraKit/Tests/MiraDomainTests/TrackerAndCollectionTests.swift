@@ -277,7 +277,8 @@ struct SchemaMigrationTests {
             }
             try ctx.save()
         }
-        let schema = Schema(versionedSchema: MiraSchemaV3.self)
+        // All the way to the schema the app runs on, through every stage after V2.
+        let schema = Schema(versionedSchema: MiraSchemaCurrent.self)
         let c = try ModelContainer(for: schema, migrationPlan: MiraMigrationPlan.self,
                                    configurations: [ModelConfiguration(schema: schema, url: url, cloudKitDatabase: .none)])
         let ctx = ModelContext(c)
@@ -293,6 +294,11 @@ struct SchemaMigrationTests {
         #expect(items.first { $0.title == "Beloved" }?.tags == ["Completed", "re-read"])
         #expect(items.first { $0.title == "Beloved" }?.isDone == true)
         #expect(items.first { $0.title == "Agate" }?.tags == ["Polished"])
+        // V4's new models start empty and take inserts.
+        #expect(try ctx.fetch(FetchDescriptor<FilingRule>()).isEmpty)
+        ctx.insert(MiraAction(.filed, what: "Filed “x”", why: "test", targetID: nil))
+        try ctx.save()
+        #expect(try ctx.fetchCount(FetchDescriptor<MiraAction>()) == 1)
     }
 }
 #endif

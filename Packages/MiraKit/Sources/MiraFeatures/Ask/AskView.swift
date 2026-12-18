@@ -315,7 +315,8 @@ struct MiraDidCard: View {
     @Environment(MiraSession.self) private var session
     var body: some View {
         let _ = session.revision
-        let filings = session.queries.recentFilings(since: session.today.adding(days: -1))
+        // What she filed from pages and voice, each with why and a Take back that lasts.
+        let filings = session.queries.miraDid(since: Calendar.current.date(byAdding: .day, value: -1, to: Date())!)
         Card {
             CalCardHead("What Mira did")
             if session.actionLog.isEmpty && filings.isEmpty {
@@ -332,8 +333,11 @@ struct MiraDidCard: View {
                     }
                 }
             }
-            ForEach(Array(filings.prefix(Swift.max(0, (max ?? .max) - session.actionLog.count)).enumerated()), id: \.offset) { _, f in
-                row(at: f.at, text: "Filed “\(f.text)” → \(f.filedTo)", undone: false) { EmptyView() }
+            ForEach(Array(filings.prefix(Swift.max(0, (max ?? .max) - session.actionLog.count)))) { a in
+                row(at: a.at, text: a.what, undone: false) {
+                    Button { session.perform { $0.takeBack(a) } } label: { HStack(spacing: 4) { LineIcon(.undo, size: 11); Text("Take back") } }
+                        .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
+                }
             }
         }
     }

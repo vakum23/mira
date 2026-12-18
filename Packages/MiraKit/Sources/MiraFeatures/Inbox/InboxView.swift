@@ -48,18 +48,19 @@ public struct InboxView: View {
                     // Mac and iPad landscape: the list beside Filed today and Unsorted.
                     HStack(alignment: .top, spacing: 22) {
                         waitingList(waiting).frame(maxWidth: .infinity)
-                        VStack(spacing: 18) { FiledTodayCard(); UnsortedCard(entries: older) }.frame(width: Device.isMac ? 380 : 320)
+                        VStack(spacing: 18) { FiledTodayCard(); InboxMiraDidCard(); UnsortedCard(entries: older) }.frame(width: Device.isMac ? 380 : 320)
                     }
                 } else if sizeClass != .compact {
                     // iPad portrait: Filed today, then what's waiting, then Unsorted.
                     FiledTodayCard(columns: 2)
+                    InboxMiraDidCard()
                     waitingList(waiting)
                     UnsortedCard(entries: older)
                 } else {
                     SectionTabs([(Tab.waiting, waiting.isEmpty ? "Waiting" : "Waiting · \(waiting.count)"), (.filed, "Filed"), (.unsorted, "Unsorted")], selection: $tab)
                     switch tab {
                     case .waiting: waitingList(waiting)
-                    case .filed: FiledTodayCard()
+                    case .filed: FiledTodayCard(); InboxMiraDidCard()
                     case .unsorted: UnsortedCard(entries: older)
                     }
                 }
@@ -339,6 +340,46 @@ struct FiledTodayCard: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .overlay(alignment: .top) { Rectangle().fill(MiraTheme.line).frame(height: 1) }
             }
+            }
+        }
+    }
+}
+
+/// What Mira did on her own this week: what changed, why, and a "Take back" on each.
+/// Shows nothing until she has done something.
+struct InboxMiraDidCard: View {
+    @Environment(MiraSession.self) private var session
+    @State private var showAll = false
+    var body: some View {
+        let _ = session.revision
+        let did = session.queries.miraDid()
+        if !did.isEmpty {
+            Card {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Mira did").font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink)
+                    Spacer()
+                    Text("this week").font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint)
+                }
+                ForEach(showAll ? did : Array(did.prefix(5))) { a in
+                    HStack(alignment: .top, spacing: 10) {
+                        Orb(size: 10, breathes: false).padding(.top, 5)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(a.what).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink).lineLimit(2)
+                            Text(a.why).font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub).lineLimit(2)
+                        }
+                        Spacer(minLength: 8)
+                        Button("Take back") { session.perform { $0.takeBack(a) } }
+                            .font(MiraTheme.Fonts.inter(12).weight(.semibold)).foregroundStyle(MiraTheme.sub)
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Take back: \(a.what)")
+                    }
+                    .padding(.vertical, 7)
+                    .overlay(alignment: .top) { Rectangle().fill(MiraTheme.line).frame(height: 1) }
+                }
+                if did.count > 5 {
+                    Button(showAll ? "Show fewer" : "Show all \(did.count)") { withAnimation(MiraTheme.Motion.ease) { showAll.toggle() } }
+                        .buttonStyle(MiraButtonStyle(kind: .link, small: true))
+                }
             }
         }
     }

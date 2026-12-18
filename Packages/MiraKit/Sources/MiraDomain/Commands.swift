@@ -54,6 +54,13 @@ public final class Commands {
     /// Saves the editor's changes. For a repeating entry the user picks a scope:
     /// "this day only" stores an override for `day`, "every time" changes the series.
     public func save(_ entry: Entry, draft: EntryDraft, scope: RepeatScope = .everyTime, day: LocalDay? = nil) throws -> Undo {
+        try save(entry, draft: draft, scope: scope, day: day, learning: true)
+    }
+
+    /// `learning`: when she corrects how a line Mira read was filed (what it is, its project or
+    /// topic), Mira remembers, so the next line like it files that way. Retyping doesn't teach.
+    func save(_ entry: Entry, draft: EntryDraft, scope: RepeatScope = .everyTime, day: LocalDay? = nil,
+              learning: Bool) throws -> Undo {
         guard let title = draft.validTitle else { throw DomainError.emptyTitle }
         var d = draft
         d.title = title
@@ -78,12 +85,17 @@ public final class Commands {
         if entry.isRepeating, let day, d.day == day { d.day = entry.day }
 
         let before = EntryDraft(entry)
+        let line = entry.sourceLine?.text ?? (entry.state == .inbox ? entry.title : nil)
         d.apply(to: entry)
         save()
-        return Undo("Saved") { [self] in
+        let saved = Undo("Saved") { [self] in
             before.apply(to: entry)
             self.save()
         }
+        if learning, let line, let learned = learn(from: before, to: d, line: line) {
+            return Undo.combined("Saved", [saved, learned])
+        }
+        return saved
     }
 
     /// Checks or unchecks an entry. For a repeating entry, only `day` changes.
@@ -229,7 +241,7 @@ public final class Commands {
         d.topic = p.topic
         if let name = p.project { d.project = queries.projects().first { $0.title == name } }
         d.people = people.filter { p.people.contains($0.name) }
-        let edit = try save(entry, draft: d)
+        let edit = try save(entry, draft: d, learning: false)
         let filed = file(entry)
         return Undo.combined("Filed", [edit, filed])
     }

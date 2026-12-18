@@ -49,9 +49,13 @@ extension Commands {
         let projects = queries.projects()
         let people = (try? context.fetch(FetchDescriptor<Person>(predicate: #Predicate { $0.deletedAt == nil }))) ?? []
         let today = page.day ?? self.today()
+        let collections = queries.collections()
+        // The whole page is read at once: a line that is just a project's or a collection's name
+        // is a heading, and the lines under it go there until the next heading.
+        var heading: (name: String, project: Project?, collection: LibraryCollection?)?
 
         for item in lines {
-            let p = item.parsed
+            var p = item.parsed
             guard !existing.contains(p.source.lowercased()) else {
                 summary.skipped += 1
                 continue
@@ -74,12 +78,47 @@ extension Commands {
                 continue
             }
 
+            let bare = p.source.trimmingCharacters(in: .whitespacesAndNewlines)
+                .trimmingCharacters(in: CharacterSet(charactersIn: ":")).lowercased()
+            if p.day == nil, p.startMinute == nil, !bare.isEmpty {
+                if let project = projects.first(where: { $0.title.lowercased() == bare }) {
+                    heading = (project.title, project, nil)
+                    capture.mark = "heading · \(project.title)"
+                    continue
+                }
+                if let col = collections.first(where: { $0.title.lowercased() == bare }) {
+                    heading = (col.title, nil, col)
+                    capture.mark = "heading · \(col.title)"
+                    continue
+                }
+            }
+
+            // Under a collection's heading, plain lines are things for it ("Books:" then "Piranesi").
+            if let col = heading?.collection, p.kind == .task || p.kind == .note, p.day == nil, p.startMinute == nil,
+               p.repeatRule == nil {
+                let title = (p.title.isEmpty ? p.source : p.title).trimmingCharacters(in: .whitespacesAndNewlines)
+                let thing = CollectionItem(title: title, creator: nil, status: "", collection: col)
+                context.insert(thing)
+                created.append(thing)
+                capture.mark = "\(col.title.lowercased()) · added"
+                created.append(record(.added, what: "Added “\(title)” to \(col.title)",
+                                      why: "It was under “\(col.title)” on the page", target: thing.id))
+                summary.filed += 1
+                continue
+            }
+
+            let rule = applyRule(to: &p, projects: projects)
+            let underHeading = heading?.project != nil && p.project == nil
+            if underHeading { p.project = heading?.name }
+
             switch p.kind {
             case .mood:
                 if let tracker = queries.trackers().first(where: { $0.kind == .mood }) {
                     let log = TrackerLog(day: p.day ?? today, value: MoodScale.value(for: p.mood ?? ""), label: p.mood, tracker: tracker)
                     context.insert(log)
                     created.append(log)
+                    created.append(record(.logged, what: "Logged your mood as \(p.mood ?? "")",
+                                          why: "You wrote how you feel", target: log.id))
                 }
                 capture.mark = "mood · \(p.mood ?? "")"
                 summary.filed += 1
@@ -89,6 +128,8 @@ extension Commands {
                     let log = HabitLog(day: p.day ?? today, value: 1, habit: habit)
                     context.insert(log)
                     created.append(log)
+                    created.append(record(.logged, what: "Checked off \(habit.title)",
+                                          why: "It names your habit", target: log.id))
                     let streak = queries.stats(for: habit, today: p.day ?? today).streak
                     capture.mark = "habit · day \(streak)"
                 } else {
@@ -107,6 +148,29 @@ extension Commands {
                 let name = item.collection?.title.lowercased() ?? "library"
                 capture.mark = "\(name) · finished\nmarked finished in \(item.collection?.title ?? "Library")"
                 reverts.append { item.tags = before.0; item.finishedAt = before.1 }
+                let done = record(.tagged, what: "Marked \(item.title) finished", why: "You wrote “finished”", target: item.id)
+                done.tagsBefore = before.0
+                done.startedBefore = item.startedAt
+                done.finishedBefore = before.1
+                created.append(done)
+                summary.filed += 1
+
+            case _ where Self.startWords.contains(where: { p.source.lowercased().hasPrefix($0) }) && finishedItem(p.source) != nil:
+                // "started piranesi": tag it started in its collection.
+                let item = finishedItem(p.source)!
+                let before = (item.tags, item.startedAt)
+                if let next = ThingRules.tagsOnStart(item.tags, start: item.collection?.startTag, finish: item.collection?.finishTag) {
+                    item.tags = next
+                }
+                item.startedAt = item.startedAt ?? Date()
+                let name = item.collection?.title.lowercased() ?? "library"
+                capture.mark = "\(name) · started"
+                reverts.append { item.tags = before.0; item.startedAt = before.1 }
+                let started = record(.tagged, what: "Marked \(item.title) started", why: "You wrote that you started it", target: item.id)
+                started.tagsBefore = before.0
+                started.startedBefore = before.1
+                started.finishedBefore = item.finishedAt
+                created.append(started)
                 summary.filed += 1
 
             case .task where p.repeatRule != nil && p.startMinute == nil && p.confidence >= gate:
@@ -114,6 +178,7 @@ extension Commands {
                 let habit = Habit(title: p.title.isEmpty ? p.source : p.title, rhythm: .daily)
                 context.insert(habit)
                 created.append(habit)
+                created.append(record(.habit, what: "Made a habit: \(habit.title)", why: "You wrote how often", target: habit.id))
                 capture.mark = "habit · every day\nnew habit"
                 summary.filed += 1
 
@@ -135,7 +200,14 @@ extension Commands {
                 context.insert(e)
                 created.append(e)
                 capture.mark = confident ? mark(for: p, today: today) : "in Inbox"
-                if confident { summary.filed += 1 } else { summary.inInbox += 1 }
+                if confident {
+                    summary.filed += 1
+                    let what = kind == .note ? "a note" : kind == .event ? "a plan" : "a task"
+                    let place = e.project.map { " in \($0.title)" } ?? (e.topic.map { " under \($0)" } ?? "")
+                    created.append(record(.filed, what: "Filed “\(e.title)” as \(what)\(place)",
+                                          why: Self.why(for: p, rule: rule, heading: underHeading ? heading?.name : nil, today: today),
+                                          target: e.id))
+                } else { summary.inInbox += 1 }
             }
         }
 
@@ -160,6 +232,8 @@ extension Commands {
         f.dateFormat = gap > 1 && gap < 7 ? "EEE" : "MMM d"
         return f.string(from: d.date())
     }
+
+    static let startWords = ["started ", "starting ", "began ", "start reading ", "started reading ", "started watching "]
 
     /// A collection item a "finished …" line names, such as "Ember Year" in "finished ember year!!".
     func finishedItem(_ source: String) -> CollectionItem? {
@@ -476,12 +550,13 @@ extension Commands {
     /// Each line becomes a task, event or note when Mira is sure (no day said means today, as in
     /// Add anything); anything she isn't sure of waits in Inbox with her guess.
     public func fileCaptured(_ parsed: [ParsedLine], gate: Double = 0.7) -> (FileSummary, Undo) {
-        var created: [Entry] = []
+        var created: [any PersistentModel] = []
         var summary = FileSummary(filed: 0, inInbox: 0, skipped: 0)
         let today = self.today()
         let projects = Queries(context).projects()
         let people = (try? context.fetch(FetchDescriptor<Person>(predicate: #Predicate { $0.deletedAt == nil }))) ?? []
-        for p in parsed {
+        for var p in parsed {
+            let rule = applyRule(to: &p, projects: projects)
             let title = (p.title.isEmpty ? p.source : p.title).trimmingCharacters(in: .whitespacesAndNewlines)
             guard !title.isEmpty else { summary.skipped += 1; continue }
             let fileable = p.kind == .task || p.kind == .event || p.kind == .note
@@ -503,7 +578,12 @@ extension Commands {
             }
             context.insert(e)
             created.append(e)
-            if confident { summary.filed += 1 } else { summary.inInbox += 1 }
+            if confident {
+                summary.filed += 1
+                let what = kind == .note ? "a note" : kind == .event ? "a plan" : "a task"
+                created.append(record(.filed, what: "Filed “\(e.title)” as \(what)",
+                                      why: Self.why(for: p, rule: rule, heading: nil, today: today), target: e.id))
+            } else { summary.inInbox += 1 }
         }
         try? context.save()
         let undo = Undo(summary.label) { [self] in
