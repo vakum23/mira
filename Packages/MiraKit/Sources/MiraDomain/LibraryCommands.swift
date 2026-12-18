@@ -344,6 +344,17 @@ extension Commands {
         }
     }
 
+    /// Rates an item at once from its sheet; the same star again clears it.
+    public func setRating(_ item: CollectionItem, _ rating: Int?) -> Undo {
+        let was = item.rating
+        item.rating = rating.map { min(5, max(1, $0)) }
+        commitLibrary()
+        return Undo(item.rating.map { "Rated \($0) of 5" } ?? "Rating cleared") { [self] in
+            item.rating = was
+            commitLibrary()
+        }
+    }
+
     /// Adds or takes off one tag.
     public func toggleTag(_ item: CollectionItem, _ tag: String) -> Undo {
         if item.tags.contains(tag) {

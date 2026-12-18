@@ -305,7 +305,12 @@ struct ItemSheet: View {
                 FieldLabel("Rating")
                 HStack(spacing: 4) {
                     ForEach(1...5, id: \.self) { n in
-                        Button { change?.rating = change?.rating == n ? nil : n } label: {
+                        Button {
+                            // Stars act at once, with Undo (call-out 18); Save keeps the rest.
+                            let r = change?.rating == n ? nil : n
+                            change?.rating = r
+                            session.perform { $0.setRating(item, r) }
+                        } label: {
                             Image(systemName: (change?.rating ?? 0) >= n ? "star.fill" : "star")
                                 .foregroundStyle(MiraTheme.accent)
                                 .frame(width: 32, height: 32)
@@ -316,6 +321,11 @@ struct ItemSheet: View {
                 }
                 FieldLabel("Tags")
                 ItemTagPicker(tags: $tags, offered: (change?.collection ?? item.collection)?.tags ?? [])
+                    // Tags (and the status they carry, like reading or finished) act at once, with Undo.
+                    .onChange(of: tags) { _, t in
+                        guard t != item.tags else { return }
+                        session.perform { $0.setTags(item, t) }
+                    }
                 FieldLabel("Note")
                 TextEditor(text: binding(\.note))
                     .font(MiraTheme.Fonts.body)
