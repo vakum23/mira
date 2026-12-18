@@ -1,0 +1,156 @@
+/* Mira · the Stationery schedule, alive. A printed planner day page: big serif hours, ruled hour, dotted half hour,
+   entries written on the lines, fine brackets in the gutter, ink glyphs per kind, Mira's pencil behind a pink margin rule. */
+.sch { position: relative; margin: 14px 0 6px; --ink-c: var(--ink); }
+.sch > * { position: absolute; }
+.sch-light { top: 0; bottom: 0; border-radius: 4px; pointer-events: none; }
+.sch-past { top: 0; pointer-events: none; background: linear-gradient(180deg, rgba(244,241,236,.0), rgba(244,241,236,.0)); }
+.sch-lit { pointer-events: none; background: linear-gradient(90deg, rgba(60,45,30,.055), rgba(60,45,30,.015)); border-radius: 2px; }
+.sch-hr { left: 0; height: 0; }
+.sch-n { position: absolute; left: 0; top: -2px; text-align: right; font-family: var(--serif); font-size: 19px; line-height: 1; color: var(--ink); font-feature-settings: 'lnum'; transition: color .6s; }
+.sch-n small { font: 600 8.5px var(--sans); letter-spacing: .08em; color: var(--faint); margin-left: 2px; vertical-align: 6px; }
+.sch-hr.past .sch-n { color: var(--pencil); }
+.sch-rule { position: absolute; right: 0; top: 0; border-top: 1px solid var(--rule); }
+.sch-half { position: absolute; right: 0; border-top: 1px dotted var(--rule-dot); }
+.sch-band { background: rgba(60,45,30,.025); pointer-events: none; }
+.sch-lab { transform: translateY(5px); font: 600 9px var(--sans); letter-spacing: .16em; color: #A88F6A; pointer-events: none; z-index: 1; }
+.sch-workend { height: 0; border-top: 1px dashed rgba(168,143,106,.45); pointer-events: none; }
+.sch-workend span { position: absolute; left: 41px; top: 3px; font: 600 9px var(--sans); letter-spacing: .16em; color: #A88F6A; }
+.sch-sky { transform: translateY(1px); font: italic 400 11.5px var(--serif); color: #B0866A; display: flex; align-items: center; gap: 5px; pointer-events: none; z-index: 1; }
+.sch-sky.night { color: #8A86AE; }
+.sun-dot { width: 7px; height: 7px; border-radius: 50%; background: radial-gradient(circle, #F7B96A, #E0864A); box-shadow: 0 0 8px rgba(240,150,80,.7); }
+.sch-gap { transform: translateY(-2px); pointer-events: none; z-index: 2; }
+.sch-gap .pencil { font-size: 17px; color: var(--pencil-2); }
+
+/* brackets: fill with ink as time passes, close when done */
+.sch-br { width: 8px; pointer-events: none; z-index: 2; }
+.sch-br span { position: absolute; }
+.br-v { left: 3px; top: 3px; bottom: 3px; border-left: 1.2px solid #CFC7BB; }
+.br-fill { left: 3px; top: 3px; max-height: calc(100% - 6px); border-left: 1.6px solid var(--ink); transition: height 1s var(--ease); }
+.br-t { left: 0; right: 0; top: 2px; border-top: 1.2px solid var(--ink); }
+.br-b { left: 0; right: 0; bottom: 2px; border-top: 1.2px solid var(--pencil); opacity: 0; transition: opacity .6s; }
+.sch-br.fin .br-t, .sch-br.fin .br-fill { border-color: var(--pencil); }
+.sch-br.fin .br-b { opacity: 1; }
+
+/* entries */
+.sch-e { z-index: 3; padding-top: 3px; color: var(--ink); transition: transform .25s var(--spring), filter .25s; text-shadow: 0 0 3px var(--card), 0 0 3px var(--card), 0 0 6px var(--card); }
+.sch-e:hover { transform: translateY(-1.5px); filter: drop-shadow(0 4px 6px rgba(90,60,20,.12)); }
+.sch-e:active { transform: scale(.99); }
+.sch-l1 { display: flex; align-items: center; gap: 9px; min-width: 0; height: 22px; }
+.sch-time { font: 600 11px var(--sans); color: var(--sub); font-feature-settings: 'tnum'; width: 32px; flex-shrink: 0; transition: color .6s; }
+.sch-g { display: flex; color: var(--ink); transition: color .6s; }
+.sch-title { font-family: var(--serif); font-size: 15.5px; color: var(--ink); white-space: nowrap; cursor: pointer; padding: 0 5px; margin-left: -5px; border-radius: 5px; transition: color .6s, background .3s; }
+.sch-title:hover { background: rgba(242,182,94,.14); }
+.sch-sub { flex: 1 1 0; min-width: 0; font: italic 400 13px/22px var(--serif); color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sch-l2 { margin-left: 41px; display: flex; align-items: baseline; gap: 8px; min-height: 18px; }
+.sch-range { font: 500 11px var(--sans); color: var(--faint); letter-spacing: .02em; white-space: nowrap; }
+.sch-l2 .pencil { font-size: 18px; line-height: 16px; white-space: nowrap; }
+.now-left { color: var(--acc) !important; background: var(--card-warm); padding: 1px 6px 2px; border-radius: 4px; box-shadow: 0 1px 0 rgba(60,40,20,.06), 0 0 0 1px rgba(209,138,38,.18); transform: rotate(-1.2deg); }
+.next-in { color: #9C8A72 !important; }
+.sch-e.now .sch-l1 { background: var(--card-warm); border-radius: 7px; box-shadow: 0 0 0 4px var(--card-warm), 0 4px 12px -6px rgba(90,60,20,.35); margin-right: auto; width: fit-content; max-width: 100%; position: relative; }
+.sch-e.fin .sch-time, .sch-e.fin .sch-title, .sch-e.fin .sch-g, .sch-e.fin .sch-sub, .sch-e.fin .sch-range, .sch-e.fin .sch-box, .sch-e.fin .sch-loop { color: var(--pencil); }
+.sch-e.fin .sch-sub, .sch-e.fin .sch-range { color: #C6C0B6; }
+.sch-e.struck .sch-title { text-decoration: line-through; text-decoration-color: rgba(58,51,44,.55); text-decoration-thickness: 1.5px; text-shadow: none; }
+
+/* tap targets: task box draws a check; walk loop fills */
+.sch-box, .sch-loop { all: unset; cursor: pointer; display: flex; align-items: center; justify-content: center; width: 17px; height: 17px; color: var(--ink); transition: transform .2s var(--spring), color .6s; }
+.sch-box:active, .sch-loop:active { transform: scale(.8); }
+.sch-box .tick { fill: none; stroke: var(--ink); stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 24; stroke-dashoffset: 24; transition: stroke-dashoffset .5s var(--ease); }
+.sch-box.done .tick { stroke-dashoffset: 0; }
+.sch-box.draw.done .tick { animation: tick .55s var(--ease) both; }
+.loop-fill { fill: none; stroke: var(--ink); stroke-width: 6.8; stroke-dasharray: 0 100; transition: stroke-dasharray .8s var(--ease); }
+.sch-loop.done .loop-fill { stroke-dasharray: 100 100; }
+.sch-loop.draw { animation: pop .5s var(--spring); }
+
+/* Mira's suggested block */
+.sch-ghost { z-index: 3; border: 1.5px dashed rgba(209,138,38,.45); border-radius: 10px; display: flex; align-items: center; gap: 6px 10px; padding: 4px 6px 4px 10px; background: rgba(255,249,238,.85); }
+.sch-ghost .pencil { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ghost-x { border: 0; background: none; cursor: pointer; width: 26px; height: 26px; border-radius: 50%; color: var(--sub); display: flex; align-items: center; justify-content: center; }
+.ghost-x:hover { background: var(--paper-2); }
+.sch-compact .sch-ghost { flex-wrap: wrap; align-content: center; } .sch-compact .sch-ghost .pencil { flex-basis: 100%; white-space: normal; font-size: 17px; }
+.sch-ghost .pencil { font-size: 18px; }
+.ghost-b { margin-left: auto; display: flex; gap: 6px; align-items: center; }
+
+/* margin + notes */
+.sch-margin { right: 0; top: -6px; bottom: -6px; border-left: 1.5px solid var(--margin); pointer-events: none; }
+.sch-note { transform: translateY(-4px); z-index: 2; }
+.sch-note .pencil { font-size: 20px; line-height: 1.02; }
+.sch-note .pencil-arrow { position: absolute; left: -26px; top: 6px; }
+
+/* now: pencil line, breathing bead, ticking tag */
+.sch-now { height: 0; z-index: 2; pointer-events: none; }
+.sch-now svg { position: absolute; left: 0; right: 0; top: -3px; overflow: visible; }
+.drawline { stroke-dasharray: 1400; animation: pencil 1.6s .4s cubic-bezier(.4,.1,.2,1) both; }
+.sch-bead { width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; border-radius: 50%; background: var(--acc); z-index: 6; animation: nowglow 2.6s ease-in-out infinite; }
+.sch-pill { transform: translateY(-50%); z-index: 6; display: flex; align-items: center; gap: 4px; padding: 2px 8px 2px 6px; white-space: nowrap; border-radius: 0 10px 10px 0; background: var(--acc); color: #fff; box-shadow: 0 6px 14px -8px rgba(160,100,20,.8); font: 700 11px var(--sans); font-feature-settings: 'tnum'; }
+.sch-pill.in { border-radius: 10px; }
+.sch-pill i { font-style: normal; display: inline-block; padding: 0 .5px; animation: colon 1s steps(1) infinite; }
+.sweep { transform-origin: 6px 6px; animation: sweep 60s linear infinite; }
+
+/* fold (phone) */
+.sch-fold { display: flex; align-items: center; gap: 7px; width: 100%; border: 0; background: none; cursor: pointer; padding: 2px 2px 8px; border-bottom: 1px dashed var(--line); color: var(--sub); font-size: 12px; text-align: left; white-space: nowrap; overflow: hidden; }
+.sch-fold b { font-weight: 600; } .sch-fold i { font: italic 400 13px var(--serif); color: var(--faint); overflow: hidden; text-overflow: ellipsis; }
+
+/* compact (phone) */
+.sch-compact .sch-n { font-size: 17px; }
+.sch-compact .sch-title { font-size: 15px; }
+.sch-compact .sch-sub { display: none; }
+.sch-compact .sch-note .pencil { font-size: 17px; }
+.sch-compact .sch-note .pencil-arrow { display: none; }
+.sch-compact .sch-lab { font-size: 8px; letter-spacing: .12em; }
+
+/* loading: entries write in left to right, staggered; notes after */
+.sch .ink { animation: inkin .9s cubic-bezier(.3,.7,.2,1) both; }
+.write { animation: write 1.3s cubic-bezier(.4,.2,.2,1) both; }
+@keyframes inkin { 0% { clip-path: inset(-20% 100% -20% 0); opacity: .3; } 100% { clip-path: inset(-20% -10% -20% 0); opacity: 1; } }
+@keyframes pencil { from { stroke-dashoffset: 1400; } to { stroke-dashoffset: 0; } }
+@keyframes nowglow { 0%,100% { box-shadow: 0 0 0 3px rgba(209,138,38,.18), 0 0 10px 2px rgba(209,138,38,.25); } 50% { box-shadow: 0 0 0 7px rgba(209,138,38,.08), 0 0 18px 6px rgba(209,138,38,.35); } }
+@keyframes hourlit { 0%,100% { opacity: .75; } 50% { opacity: 1; } }
+@keyframes colon { 0%,59% { opacity: 1; } 60%,100% { opacity: .5; } }
+@keyframes sweep { to { transform: rotate(360deg); } }
+[data-theme="dark"] .sch-light { opacity: .35; }
+
+/* untimed planned items (Day and Week) */
+.sch-untimed { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; padding: 2px 2px 10px; border-bottom: 1px dashed var(--line); margin-bottom: 4px; }
+.sch-ut { display: inline-flex; align-items: center; gap: 6px; font: 400 14.5px var(--serif); color: var(--ink); cursor: pointer; }
+.sch-ut.done { color: var(--pencil); text-decoration: line-through; text-decoration-color: var(--acc); }
+
+/* side-by-side lanes for overlapping entries */
+.sch-e.lane .sch-sub { display: none; }
+.sch-e.lane .sch-title { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+
+.sch-e.lane .sch-range { display: none; }
+.sch-e.lane .sch-l2 { overflow: hidden; }
+.sch-e.lane .sch-l1 { gap: 6px; }
+.sch-e.lane-i .sch-l2 { display: none; }
+.sch-e.lane-i { z-index: 4; }
+.sch-compact .sch-title { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+
+.sch-inote { color: var(--acc-ink) !important; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex-shrink: 1; }
+.sch-l2 { min-width: 0; }
+.sch-compact .sch-l2 .sch-range { display: none; }
+[data-theme="dark"] .sch-e.now .sch-l1 { background: #2E2822; box-shadow: 0 0 0 4px #2E2822; }
+.sch-l1 .sch-inote { font-size: 17px; line-height: 22px; margin-left: 2px; flex: 1 1 0; }
+[data-theme="dark"] .sch-ghost { background: rgba(233,168,74,.08); border-color: rgba(233,168,74,.4); }
+
+/* clean paper (no colouring). Past: readable ink, only the time softens and the bracket closes */
+.sch-e.fin .sch-title, .sch-e.fin .sch-g, .sch-e.fin .sch-box, .sch-e.fin .sch-loop { color: var(--ink); }
+.sch-e.fin .sch-time { color: var(--faint); }
+.sch-e.fin .sch-sub, .sch-e.fin .sch-range { color: var(--faint); }
+.sch-hr.past .sch-n { color: var(--ink); }
+.sch-e.struck .sch-title { color: var(--sub); }
+.sch-l1n { display: inline-flex; gap: 6px; flex-shrink: 0; } .sch-l1n .pencil { font-size: 17px; line-height: 22px; white-space: nowrap; }
+.sch-l1 .sch-sub { min-width: 0; }
+.sch-sky { color: var(--faint); font-family: var(--hand); font-style: normal; font-size: 15px; } .sun-dot { display: none; }
+.sch-sky.night { color: var(--faint); }
+[data-theme="dark"] .sch-lit { background: rgba(255,255,255,.04); } [data-theme="dark"] .sch-band { background: rgba(255,255,255,.02); }
+
+.sch-l1 .sch-inote { white-space: normal; overflow: visible; text-overflow: clip; line-height: 17px; }
+.sch-l1:has(.sch-inote) { height: auto; min-height: 22px; align-items: flex-start; } .sch-l1:has(.sch-inote) > :not(.sch-inote) { margin-top: 2px; }
+
+/* final: no washes on the schedule at all */
+.sch-band, .sch-past, .sch-lit, .sch-light { display: none !important; }
+.sch-l2 .sch-inote { white-space: normal; overflow: visible; line-height: 16px; flex: 1 1 auto; min-width: 0; }
+.sch-compact .sch-l2 { flex-wrap: wrap; row-gap: 0; }
+
+.sch-note .pencil { white-space: normal; overflow-wrap: break-word; } .sch-note { overflow: visible; }
+.sch-band { display: none !important; background: none !important; }

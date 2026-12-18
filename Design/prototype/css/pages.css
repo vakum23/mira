@@ -1,0 +1,181 @@
+/* Mira · page layouts. Today, Planner side, Watch. Other pages add their own file (css/<page>.css). */
+.place-tabs { margin: 4px 0 18px; }
+
+/* ---------- Today header */
+.today-h { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; margin-bottom: 22px; }
+.th-l { min-width: 0; }
+.th-hello { font-size: 36px; margin: 8px 0 8px; }
+.th-line { display: flex; align-items: center; gap: 9px; font: italic 400 16px var(--serif); color: var(--acc-ink); }
+.th-r { flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 12px; }
+.th-phone { display: block; margin-bottom: 12px; }
+.th-phone .th-hello { font-size: 28px; margin: 6px 0 6px; }
+.th-phone .th-line { font-size: 14px; align-items: flex-start; } .th-phone .th-line .orb { margin-top: 3px; }
+.th-phone .th-r { margin-top: 12px; }
+.th-phone .sky { height: 38px; padding: 0 12px; gap: 8px; font-size: 12px; }
+.th-phone .sky-d { display: none; }
+.th-phone .sky-t { font-size: 17px; }
+.dev-padP .today-h { flex-direction: column; align-items: flex-start; gap: 12px; }
+
+/* ---------- Today grid */
+.today-grid { display: grid; gap: 22px; align-items: start; }
+.col { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.g-mac { grid-template-columns: minmax(0, 548px) minmax(0, 1fr) minmax(0, 424px); gap: 20px; }
+.g-mac .trk-card, .g-padl .trk-card { padding: 18px 16px; }
+.g-padl { grid-template-columns: minmax(0, 540px) minmax(0, 1fr); gap: 18px; }
+.g-padp { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; margin-top: 18px; }
+.g-padp-top { gap: 16px; }
+.sched-card { padding: 18px 20px 16px; }
+.trk-wide { margin-top: 18px; }
+.g-padp .tasks-card, .g-padp .habits-card { padding: 16px; }
+.g-padp .trow-title { font-size: 15px; }
+.g-padl .trk-steps, .g-padl .trk-reading, .g-padl .trk-watching { grid-column: span 2; }
+.trk-wide .trk { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.trk-wide .trk-steps { grid-column: span 1; }
+.trk-wide .trk-reading, .trk-wide .trk-watching { grid-column: span 1; }
+.trk-wide .tr-steps { min-height: 104px; }
+.trk-wide .steps-svg { height: 44px; }
+
+/* ---------- iPhone sections */
+.ph-tabs { position: sticky; top: -6px; z-index: 6; margin: 0 -16px 12px; padding: 8px 16px 8px; background: linear-gradient(var(--paper) 80%, rgba(244,241,236,0)); }
+.ph-sec { display: flex; flex-direction: column; gap: 14px; }
+.sched-phone { padding: 12px 12px 10px; }
+.dev-phone .card { padding: 16px; border-radius: 20px; }
+.dev-phone .card-h .ttl { font-size: 20px; }
+.dev-phone .trow-title { font-size: 15.5px; }
+.dev-phone .intent-r { display: none; }
+.ph-trk .trk { margin-top: 0; }
+.dev-phone .tr { padding: 12px; gap: 10px; }
+.dev-phone .rit-grid { grid-template-columns: 1fr 1fr; }
+.dev-phone .rit-n { font-size: 19px; }
+.dev-phone .close-row { flex-wrap: wrap; }
+
+/* ---------- Planner side (her page, Mira's pencil) */
+.planner { max-width: 1060px; margin: 0 auto; }
+.pl-bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin: 0 0 16px; }
+.pl-date { display: flex; align-items: center; gap: 8px; }
+.pl-date .ttl { font-size: 30px; }
+.pl-arr { border: 0; background: none; cursor: pointer; width: 30px; height: 30px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: var(--sub); }
+.pl-arr:hover { background: var(--paper-2); }
+.pl-tools { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.pl-pages { display: flex; align-items: center; gap: 5px; font-size: 12.5px; color: var(--faint); }
+.pl-pages i { width: 18px; height: 24px; border-radius: 4px; background: #fff; box-shadow: 0 0 0 1px var(--line); }
+.pl-pages i.on { box-shadow: 0 0 0 1.5px var(--acc); }
+.pl-parsed { display: inline-flex; align-items: center; gap: 6px; font: 600 12.5px var(--sans); color: var(--acc-ink); }
+.paper { position: relative; padding: 18px 26px 26px 70px; border-radius: 20px; background: var(--card-warm); box-shadow: 0 0 0 1px rgba(60,40,20,.05), 0 30px 50px -36px rgba(90,60,20,.5); }
+.holes { position: absolute; left: 24px; top: 40px; bottom: 40px; display: flex; flex-direction: column; justify-content: space-around; }
+.holes i { width: 14px; height: 14px; border-radius: 50%; background: var(--paper); box-shadow: inset 0 1px 2px rgba(60,40,20,.15); }
+.pl-line { display: flex; border-bottom: 1px solid #ECE4D6; }
+.pl-ink { flex: 1; min-width: 0; display: flex; align-items: flex-end; gap: 12px; padding: 0 10px 6px 4px; cursor: default; flex-wrap: wrap; }
+.pl-ink[data-sheet] { cursor: pointer; }
+.pl-hand { font-family: var(--hand); font-weight: 500; font-size: 30px; line-height: 1; color: #2E3A5A; padding: 0 4px; }
+.pl-hand.hl { background: linear-gradient(transparent 52%, rgba(250,222,120,.62) 52%, rgba(250,222,120,.62) 90%, transparent 90%); }
+.pl-head .pl-hand.pl-date-h { font-size: 38px; border-bottom: 2px solid var(--acc); padding-bottom: 2px; }
+.pl-sub { color: var(--acc-ink) !important; font-size: 26px !important; }
+.pl-to { font: 400 15px var(--hand); color: var(--faint); padding-bottom: 3px; }
+.pl-chk { color: var(--acc); display: flex; padding-bottom: 4px; }
+.pl-mark { flex-shrink: 0; border-left: 1.5px solid var(--margin); display: flex; align-items: flex-end; padding: 0 0 8px 16px; }
+.pl-mark .pencil { font-size: 19px; }
+.pl-mark-in { width: 100%; font-size: 16px !important; margin-top: -4px; }
+.paper.nomarks .pl-mark { border-left-color: rgba(239,183,183,.35); }
+.pl-foot { text-align: center; color: var(--faint); font-size: 12.5px; margin-top: 14px; }
+.dev-phone .paper { padding: 10px 14px 18px; border-radius: 18px; }
+.dev-phone .pl-hand { font-size: 25px; }
+.dev-phone .pl-head .pl-hand.pl-date-h { font-size: 30px; }
+.dev-phone .pl-sub { font-size: 21px !important; }
+.dev-phone .pl-date .ttl { font-size: 24px; }
+.dev-phone .pl-to { font-size: 14px; }
+.dev-phone .pl-ink { gap: 6px; }
+.dev-padP .pl-hand { font-size: 27px; }
+
+/* ---------- Watch */
+.dev-watch .w-stack { display: flex; flex-direction: column; gap: 10px; }
+.dev-watch .w-card { background: #1E1C1B; border-radius: 22px; padding: 12px 12px; display: flex; flex-direction: column; gap: 4px; color: #F2ECE3; }
+.dev-watch .w-k { font: 700 10px var(--sans); letter-spacing: .12em; text-transform: uppercase; color: #E9A84A; }
+.dev-watch .w-k2 { margin-top: 8px; color: #A39C92; }
+.dev-watch .w-t { font: italic 500 19px var(--serif); line-height: 1.1; }
+.dev-watch .w-t.sm { font-size: 16px; }
+.dev-watch .w-s { font-size: 11.5px; color: #B9B0A4; } .dev-watch .w-s .pencil, .dev-watch .w-card .pencil { font-size: 15px; color: #E9B66A; }
+.dev-watch .w-bar { height: 4px; border-radius: 2px; background: #3A3430; overflow: hidden; margin-top: 4px; } .dev-watch .w-bar i { display: block; height: 100%; background: #E9A84A; }
+.dev-watch .w-task { display: flex; align-items: center; gap: 8px; font: 400 14px var(--serif); padding: 4px 0; }
+.dev-watch .w-task.done span { color: #77706A; text-decoration: line-through; text-decoration-color: #E9A84A; }
+.dev-watch .w-card .chk-ring { stroke: #5A534D; }
+.dev-watch .w-rings { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.dev-watch .w-ring { border: 0; background: none; color: #F2ECE3; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 10.5px; cursor: pointer; }
+.dev-watch .w-ring .hr-track { stroke: #3A3430; } .dev-watch .w-ring .hr-fill { stroke: #E9A84A; } .dev-watch .w-ring .hr-tick { stroke: #E9A84A; }
+.dev-watch .w-cap { align-items: center; text-align: center; }
+.dev-watch .w-mic { width: 64px; height: 64px; border-radius: 50%; border: 0; background: radial-gradient(circle at 34% 30%, #FFF6E4, #F3CB8A 38%, #DC9C45 72%, #B97A2A); color: #4A2E08; display: flex; align-items: center; justify-content: center; cursor: pointer; animation: breathe 4s ease-in-out infinite; }
+.dev-watch .w-mood { border: 0; background: #2A2725; color: #F2ECE3; border-radius: 999px; display: flex; align-items: center; gap: 8px; padding: 4px 12px 4px 4px; margin-top: 8px; cursor: pointer; font-size: 12px; }
+.dev-watch .m-sheet { background: #000; color: #fff; }
+.dev-watch .sheet-title { font-size: 18px; color: #fff; } .dev-watch .sheet-sub { display: none; }
+.dev-watch .mood-b span { color: #ccc; font-size: 10px; }
+
+/* Watch clock: content fades as it scrolls under it */
+.dev-watch .w-time { left: 0; right: 0; top: 0; height: 40px; padding: 12px 22px 0 0; text-align: right; background: linear-gradient(#000 55%, rgba(0,0,0,0)); pointer-events: none; }
+.dev-watch .m-page { padding-top: 40px; }
+
+.g-mac { align-items: start; }
+.th-phone .th-r { align-items: flex-start; }
+.rit-sun, .rit-moon { pointer-events: none; }
+
+/* planner page v2: fixed pitch, holes on every third rule, pager, stamp */
+.paper { padding-left: 74px; }
+.pl-line { position: relative; }
+.pl-hole { position: absolute; left: -50px; top: 50%; width: 14px; height: 14px; margin-top: -7px; border-radius: 50%; background: var(--paper); box-shadow: inset 0 1px 2px rgba(60,40,20,.15); }
+.paper .holes { display: none; }
+.pl-ink { flex-wrap: nowrap; overflow: hidden; }
+.pl-hand { white-space: nowrap; }
+.pl-head .pl-ink { overflow: hidden; } .pl-head .pl-sub { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.pl-pager { display: inline-flex; align-items: center; gap: 4px; font: 500 13px var(--sans); color: var(--sub); font-feature-settings: 'tnum'; }
+.pl-arr.sm { width: 24px; height: 24px; font-size: 18px; line-height: 1; }
+.pl-arr:disabled { opacity: .3; cursor: default; }
+.pl-stamp { display: flex; justify-content: flex-end; padding: 12px 6px 0; }
+.pl-stamp .pencil { font-size: 18px; transform: rotate(-2deg); }
+.paper-phone { padding: 8px 14px 16px; }
+.paper-phone .pl-to { margin-left: auto; font: 500 11px var(--sans); color: var(--faint); padding-bottom: 6px; white-space: nowrap; flex-shrink: 0; }
+.paper-phone .pl-hand { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.pl-line-2 .pl-ink-2 { padding-left: 18px; } .pl-line-2 .pencil { font-size: 17px; }
+.paper-phone .pl-head .pl-sub { font-size: 19px !important; }
+.paper-phone .pl-ink { gap: 8px; } .paper-phone .pl-hand { flex: 0 1 auto; } .pl-line-2 .pencil { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+
+/* Watch: every sheet and card uses deep watchOS tones, light text, and no visible scrollbar */
+.dev-watch, .dev-watch .m-sheet { --paper: #000; --paper-2: #1E1C1B; --card: #1E1C1B; --card-warm: #1E1C1B; --line: #34302B; --ink: #F2ECE3; --sub: #B9B0A4; --faint: #8A8278; --pencil: #77706A; --acc-ink: #E9B66A; --chip: #2E2A27; --chip-ink: #D8CFC2; --acc-soft: #3A2E1E; --dark: #F2ECE3; }
+.dev-watch *, .dev-watch .m-sheet { scrollbar-width: none; }
+.dev-watch *::-webkit-scrollbar { display: none; }
+.dev-watch .m-sheet { padding: 34px 10px 18px; }
+.dev-watch .sheet-x { background: #2A2725; color: #D8CFC2; top: 8px; right: 10px; }
+.dev-watch .sheet-acts { flex-direction: column; align-items: stretch; gap: 6px; margin-top: 12px; }
+.dev-watch .sheet-acts .btn { width: 100%; height: 38px; font-size: 14px !important; }
+.dev-watch .btn-ghost { box-shadow: none; background: #2A2725; color: #F2ECE3; }
+.dev-watch .btn-dark { background: #E9A84A; color: #2A1A06 !important; }
+/* voice capture on the wrist */
+.dev-watch .vc { gap: 6px; padding-top: 0; }
+.dev-watch .vc-orb { margin: 0; }
+.dev-watch .vc-wave { height: 20px; } .dev-watch .vc-wave i { width: 2px; }
+.dev-watch .vc-text { font-size: 15px; min-height: 0; color: #F2ECE3; }
+.dev-watch .vc-items { gap: 6px; }
+.dev-watch .vc-item { flex-wrap: wrap; gap: 4px 8px; padding: 10px; border-radius: 16px; background: #1E1C1B; box-shadow: none; color: #F2ECE3; font-size: 14px; }
+.dev-watch .vc-item > span:not(.chip) { flex: 1; min-width: 0; }
+.dev-watch .vc-item em { flex-basis: 100%; margin-left: 18px; font-size: 15px; color: #E9B66A; }
+.dev-watch .k { color: #A39C92; }
+.dev-watch .pencil { white-space: normal; }
+.dev-watch .m-placeholder { background: #1E1C1B; background-image: none; padding: 24px 12px; box-shadow: none; }
+.dev-watch .m-placeholder .ttl { font-size: 18px; }
+.dev-watch .card, .dev-watch .tr { background: #1E1C1B; box-shadow: none; color: #F2ECE3; }
+.dev-watch .item-dl { grid-template-columns: 1fr; gap: 2px; margin-top: 10px; } .dev-watch .item-dl dd { margin-bottom: 8px; } .dev-watch .sheet-title { font-size: 19px; }
+.dev-watch .vc-item > span:not(.chip) { flex: 1 1 calc(100% - 26px); } .dev-watch .vc-item .chip { margin-left: 18px; }
+
+/* Watch rings: ink/white, amber only for now */
+.dev-watch .w-ring .hr-fill { stroke: #F2ECE3; } .dev-watch .w-ring .hr-tick { stroke: #F2ECE3; } .dev-watch .w-ring.done .hr-track { stroke: #F2ECE3; }
+.dev-watch .w-rings { grid-template-columns: 1fr 1fr 1fr; }
+
+.trk-wide .tr-s2, .trk-wide .tr-s { white-space: normal; overflow: visible; text-overflow: clip; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.trk-wide .tr-reading .tr-row .tr-s { display: none; }
+.trk-wide .tr-title { white-space: normal; }
+.g-mac .col-s, .g-padl .col-s { align-self: stretch; } .g-mac .col-s .sched-card, .g-padl .col-s .sched-card { flex: 1; }
+
+.g-mac2 { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 20px; }
+.trk-row { margin-top: 20px; }
+.dev-mac .trk-row .trk-steps, .dev-mac .trk-row .trk-reading, .dev-mac .trk-row .trk-watching { grid-column: span 2; }
+.dev-mac .trk-row .tr-steps { min-height: 104px; } .dev-mac .trk-row .steps-svg { height: 44px; }
+.g-mac2 .col-s, .g-mac2 .col-s .sched-card { align-self: stretch; } .g-mac2 .col-s .sched-card { flex: 1; }
+.col-s:has(.frompage) .sched-card { flex: 0 0 auto; }

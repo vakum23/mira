@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mira · prototype</title>
+<meta name="claude:search" content="A clickable prototype of Mira, a digital planner app with nudges and an assistant. Switch between Mac, iPad, iPhone and Watch, and between morning, afternoon and evening, then tap through Today, the calendar, projects, habits, the notebook and settings. Paper, serif type and living tracker widgets.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght,SOFT@0,9..144,300..600,0..100;1,9..144,300..600,0..100&family=Inter:wght@400;500;600;700&family=Caveat:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/components.css">
+<link rel="stylesheet" href="css/schedule.css">
+<link rel="stylesheet" href="css/shell.css">
+<link rel="stylesheet" href="css/pages.css">
+<link rel="stylesheet" href="css/pages/calendar.css">
+<link rel="stylesheet" href="css/pages/vision.css">
+<link rel="stylesheet" href="css/pages/library.css">
+<link rel="stylesheet" href="css/pages/system.css">
+</head>
+<body>
+<div class="stage-bar"></div>
+<div class="stage"><div class="stage-in"></div></div>
+<!-- core -->
+<script src="js/core.js"></script>
+<script src="js/morph.js"></script>
+<script src="js/moods.js"></script>
+<script src="js/data.js"></script>
+<script src="js/model.js"></script>
+<script src="js/components.js"></script>
+<script src="js/pickers.js"></script>
+<script src="js/shell.js"></script>
+<!-- pages (add new page files here, before placeholders.js) -->
+<script src="js/pages/today.js"></script>
+<script src="js/pages/watch.js"></script>
+<!-- sheets -->
+<script src="js/sheets/core-sheets.js"></script>
+<script src="js/sheets/edit-capture.js"></script>
+<!-- stubs for anything not built yet; must load after real pages and sheets -->
+<script src="js/pages/calendar.js"></script>
+<script src="js/pages/vision.js"></script>
+<script src="js/pages/library.js"></script>
+<script src="js/pages/system.js"></script>
+<script src="js/pages/placeholders.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
