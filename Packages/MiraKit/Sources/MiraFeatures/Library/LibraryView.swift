@@ -121,7 +121,7 @@ public struct LibraryView: View {
             HStack(spacing: 10) {
                 MiraSegment([.init(true, "By topic"), .init(false, "By date")], selection: $notesByTopic, small: true).fixedSize()
                 Button {
-                    if let made = try? session.commands.addNote(title: "Untitled") { session.show(made.1); detail = .note(made.0) }
+                    if let made = try? session.commands.addNote(title: "Untitled note") { session.show(made.1); detail = .note(made.0) }
                 } label: { HStack(spacing: 6) { LineIcon(.plus, size: 13); Text("New note") } }
                     .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
             }
@@ -360,6 +360,8 @@ struct NotesList: View {
     @State private var width: CGFloat = 1000
     @State private var addingTopic = false
     @State private var topicName = ""
+    @State private var topicFailed = false
+    @State private var deleting: String?
 
     var body: some View {
         let notes = session.queries.notes()
@@ -390,6 +392,17 @@ struct NotesList: View {
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .sheet(isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
+            if let t = deleting {
+                let n = notes.filter { $0.topic == t }.count
+                let to = session.commands.topicAfterDeleting(t)
+                ConfirmSheet(title: "Delete \(t)?",
+                             message: "Its \(n) \(n == 1 ? "note moves" : "notes move") \(to.map { "to \($0)" } ?? "to no topic"). No note is deleted.",
+                             confirmLabel: "Delete topic") {
+                    try? session.perform { try $0.deleteTopic(t) }
+                }
+            }
+        }
     }
 
     private func kicker(_ t: String) -> some View {
@@ -423,6 +436,8 @@ struct NotesList: View {
                     PlainField(placeholder: "Topic", text: $newName, failed: newName.trimmingCharacters(in: .whitespaces).isEmpty) { rename(key) }
                     Button("Save") { rename(key) }.buttonStyle(MiraButtonStyle(kind: .dark, small: true))
                 }
+                Button("Delete topic") { renaming = nil; deleting = key }
+                    .font(MiraTheme.Fonts.inter(12.5).weight(.semibold)).foregroundStyle(MiraTheme.danger).buttonStyle(.plain)
             } else {
                 HStack(alignment: .firstTextBaseline) {
                     Text(key.isEmpty ? "No topic" : key).font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink)
@@ -452,7 +467,8 @@ struct NotesList: View {
     private var addTopicCard: some View {
         if addingTopic {
             HStack(spacing: 8) {
-                PlainField(placeholder: "A topic, like Ideas", text: $topicName) { addTopic() }
+                PlainField(placeholder: "A topic, like Ideas", text: $topicName, failed: topicFailed) { addTopic() }
+                    .onChange(of: topicName) { topicFailed = false }
                 Button("Add") { addTopic() }.buttonStyle(MiraButtonStyle(kind: .dark, small: true))
             }
             .padding(14)
@@ -470,8 +486,8 @@ struct NotesList: View {
 
     private func addTopic() {
         let t = topicName.trimmingCharacters(in: .whitespaces)
-        guard !t.isEmpty else { return }
-        if let made = try? session.commands.addNote(title: "Untitled") {
+        guard !t.isEmpty else { topicFailed = true; return }
+        if let made = try? session.commands.addNote(title: "Untitled note") {
             var d = EntryDraft(made.0)
             d.topic = t
             try? session.commands.save(made.0, draft: d)
@@ -617,6 +633,7 @@ struct NotePage: View {
     @State private var topic = ""
     @State private var loaded = false
     @State private var confirmDelete = false
+    @State private var newTopic: String?
     @FocusState private var writing: Bool
     @State private var width: CGFloat = 1000
 
@@ -626,16 +643,19 @@ struct NotePage: View {
             VStack(alignment: .leading, spacing: 2) {
                 TextField("Title", text: $title)
                     .font(MiraTheme.Fonts.serifItalic(34)).foregroundStyle(MiraTheme.ink).textFieldStyle(.plain).onSubmit(save)
+                    // An emptied title goes back to what it was.
+                    .onChange(of: title) { _, t in if t.isEmpty && !note.title.isEmpty { title = note.title } }
                 Text([note.topic, note.createdAt.formatted(.dateTime.month(.abbreviated).day())].compactMap { $0 }.joined(separator: " · "))
                     .font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub)
             }
             if wide {
                 HStack(alignment: .top, spacing: 18) {
-                    VStack(alignment: .leading, spacing: 14) { toolbar; paper }.frame(maxWidth: .infinity)
+                    VStack(alignment: .leading, spacing: 14) { toolbar; newTopicRow; paper }.frame(maxWidth: .infinity)
                     VStack(spacing: 14) { links; fromPage }.frame(width: 250)
                 }
             } else {
                 toolbar
+                newTopicRow
                 paper
                 links
                 fromPage
@@ -664,9 +684,12 @@ struct NotePage: View {
             Text(wordCount)
                 .font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.faint)
             Spacer()
+            copyButton
             Menu {
-                ForEach(topics, id: \.self) { t in Button(t) { topic = t; save() } }
-                Button("No topic") { topic = ""; save() }
+                ForEach(topics, id: \.self) { t in Button(t) { moveTo(t) } }
+                Button("No topic") { moveTo(nil) }
+                Divider()
+                Button("New topic…") { newTopic = "" }
             } label: {
                 HStack(spacing: 5) {
                     Text("Topic").foregroundStyle(MiraTheme.sub)
@@ -685,6 +708,46 @@ struct NotePage: View {
             Button("Delete") { confirmDelete = true }
                 .font(MiraTheme.Fonts.inter(12.5).weight(.semibold)).foregroundStyle(MiraTheme.danger).buttonStyle(.plain)
         }
+    }
+
+    private func moveTo(_ t: String?) {
+        save()
+        guard (t ?? "") != (note.topic ?? "") else { return }
+        topic = t ?? ""
+        session.perform { $0.setTopic(note, t) }
+    }
+
+    @ViewBuilder private var newTopicRow: some View {
+        if newTopic != nil {
+            let failed = newTopic == "\u{0}"
+            HStack(spacing: 8) {
+                PlainField(placeholder: "New topic", text: Binding(get: { failed ? "" : newTopic ?? "" }, set: { newTopic = $0 }), failed: failed) { addTopic() }
+                Button("Move here") { addTopic() }.buttonStyle(MiraButtonStyle(kind: .dark, small: true))
+                Button("Cancel") { newTopic = nil }.buttonStyle(MiraButtonStyle(kind: .link, small: true))
+            }
+        }
+    }
+
+    private func addTopic() {
+        let t = (newTopic ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        // An empty name shakes the field (marked by a NUL, which nobody types).
+        guard !t.isEmpty, t != "\u{0}" else { newTopic = "\u{0}"; return }
+        newTopic = nil
+        moveTo(t)
+    }
+
+    private var copyButton: some View {
+        Button {
+            #if os(macOS)
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(text, forType: .string)
+            #elseif os(iOS)
+            UIPasteboard.general.string = text
+            #endif
+            session.toasts.show(message: "Text copied")
+        } label: { HStack(spacing: 5) { LineIcon(.check, size: 11); Text("Copy text") } }
+        .buttonStyle(MiraButtonStyle(kind: .soft, small: true))
+        .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
     }
 
     private var wordCount: String {

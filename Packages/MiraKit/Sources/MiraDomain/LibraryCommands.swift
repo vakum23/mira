@@ -146,6 +146,37 @@ extension Commands {
         }
     }
 
+    /// Files a note under a topic (nil for none).
+    public func setTopic(_ note: Entry, _ topic: String?) -> Undo {
+        let was = note.topic
+        let t = topic?.trimmingCharacters(in: .whitespacesAndNewlines)
+        note.topic = (t?.isEmpty ?? true) ? nil : t
+        note.updatedAt = .now
+        commitLibrary()
+        return Undo(note.topic.map { "Moved to \($0)" } ?? "No topic") { [self] in
+            note.topic = was
+            commitLibrary()
+        }
+    }
+
+    /// Where a deleted topic's notes go: the first other topic, or none.
+    public func topicAfterDeleting(_ topic: String) -> String? {
+        Array(Set(Queries(context).notes().compactMap(\.topic))).sorted { $0.localizedStandardCompare($1) == .orderedAscending }.first { $0 != topic }
+    }
+
+    /// Deletes a topic. Its notes are kept and move to the next topic, or to none.
+    public func deleteTopic(_ topic: String) throws -> Undo {
+        let notes = Queries(context).notes().filter { $0.topic == topic }
+        guard !notes.isEmpty else { throw DomainError.notFound }
+        let to = topicAfterDeleting(topic)
+        for n in notes { n.topic = to }
+        commitLibrary()
+        return Undo("\(topic) deleted") { [self] in
+            for n in notes { n.topic = topic }
+            commitLibrary()
+        }
+    }
+
     // MARK: People
 
     public func addPerson(name: String, birthday: MonthDay? = nil, about: String = "") throws -> (Person, Undo) {

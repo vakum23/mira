@@ -23,6 +23,31 @@ struct LibraryAndAskTests {
         #expect(queries.notes().first?.id == n.id)
     }
 
+    @Test func movingANoteToATopicSaysWhereAndUndoes() throws {
+        let (n, _) = try commands.addNote(title: "trip", topic: "Ideas")
+        let undo = commands.setTopic(n, "  Travel ")
+        #expect(n.topic == "Travel")
+        #expect(undo.message == "Moved to Travel")
+        try undo.revert()
+        #expect(n.topic == "Ideas")
+        #expect(commands.setTopic(n, "").message == "No topic")
+        #expect(n.topic == nil)
+    }
+
+    @Test func deletingATopicKeepsItsNotes() throws {
+        let (a, _) = try commands.addNote(title: "a", topic: "Zzz scraps")
+        let (b, _) = try commands.addNote(title: "b", topic: "Zzz scraps")
+        let to = commands.topicAfterDeleting("Zzz scraps")
+        #expect(to != nil && to != "Zzz scraps")
+        let undo = try commands.deleteTopic("Zzz scraps")
+        #expect(undo.message == "Zzz scraps deleted")
+        #expect(a.deletedAt == nil && b.deletedAt == nil)
+        #expect(a.topic == to && b.topic == to)
+        try undo.revert()
+        #expect(a.topic == "Zzz scraps" && b.topic == "Zzz scraps")
+        #expect(throws: DomainError.self) { try commands.deleteTopic("nobody has this") }
+    }
+
     @Test func renamingATopicMovesEveryNote() throws {
         _ = try commands.addNote(title: "a", topic: "Ideas")
         _ = try commands.addNote(title: "b", topic: "Ideas")

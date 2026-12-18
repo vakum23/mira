@@ -218,26 +218,26 @@ States to try for every feature, beyond the happy path:
   → fixed: "Renamed to <topic>"; the same name just closes the field (182b8f2)
 - [ ] `nt.mvTopic`  
   → not yet: topic order needs a schema change
-- [ ] `nt.delTopic` — toast: “… deleted [undo]” — asks to confirm  
-  → not yet: delete a topic
+- [x] `nt.delTopic` — toast: “… deleted [undo]” — asks to confirm    
+  → built: "Delete topic" beside rename; asks first, notes move to the next topic, "<topic> deleted" with Undo (notes commit)
 - [ ] `nt.addTopic`  
   → not yet: kept: a topic is made with its first note
-- [ ] `nt.new` — navigates  
-  → not yet: title "Untitled note"
+- [x] `nt.new` — navigates    
+  → built: new notes are "Untitled note" (notes commit)
 - [x] `nt.mode`  
   → match (Library sweep)
 - [x] `nt.pin` — toast: “n.pinned ? 'Pinned to the top of Notes' : 'Unpinned'); });  ”  
   → fixed: "Pinned to the top of Notes" / "Unpinned", Undo kept (call-out 18) (182b8f2)
-- [ ] `nt.copy` — toast: “Text copied”  
-  → not yet: Copy text button
+- [x] `nt.copy` — toast: “Text copied”    
+  → built: "Copy text" on the note page, toast "Text copied" (notes commit)
 - [x] `nt.titleEd`  
   → match (Library sweep)
-- [ ] `nt.title` — ignores if missing: el, n  
-  → not yet: restore the old title when emptied
-- [ ] `nt.setTopic` — toast: “Moved to … [undo]” — closes the sheet  
-  → not yet: "Moved to <topic>" toast
-- [ ] `nt.newTopic` — rejects empty/bad input with a shake  
-  → not yet: "New topic…" in the topic menu
+- [x] `nt.title` — ignores if missing: el, n    
+  → built: an emptied title goes back to what it was (notes commit)
+- [x] `nt.setTopic` — toast: “Moved to … [undo]” — closes the sheet    
+  → built: the topic menu moves the note, "Moved to <topic>" with Undo (notes commit)
+- [x] `nt.newTopic` — rejects empty/bad input with a shake    
+  → built: "New topic…" in the topic menu; an empty name shakes (notes commit)
 - [x] `nt.del` — toast: “Note deleted [undo]” — asks to confirm; closes the sheet; navigates  
   → fixed: deleting the note on show goes back to Notes (182b8f2)
 - [x] `nt.modeS` — animates the changed item; ignores if missing: club  
