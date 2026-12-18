@@ -26,6 +26,7 @@ targets:
     sources:
       - App/Mira
       - App/Shared
+      - App/Icons
     dependencies:
       - target: MiraWidgets
       - package: MiraKit
@@ -71,6 +72,7 @@ targets:
         TARGETED_DEVICE_FAMILY: "1,2"
         CODE_SIGN_STYLE: Automatic
         CODE_SIGN_ENTITLEMENTS: $(MIRA_ENTITLEMENTS)
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
   MiraWidgets:
     type: app-extension
     platform: iOS
@@ -112,6 +114,7 @@ targets:
           - Info.plist
           - "*.entitlements"
       - App/Shared
+      - App/Icons
     dependencies:
       - package: MiraKit
         product: MiraFeatures
@@ -141,6 +144,7 @@ targets:
         PRODUCT_NAME: Mira
         CODE_SIGN_STYLE: Automatic
         CODE_SIGN_ENTITLEMENTS: App/MiraMac/MiraMac.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ENABLE_HARDENED_RUNTIME: YES
   MiraWatch:
     type: application
@@ -148,6 +152,7 @@ targets:
     sources:
       - App/MiraWatch
       - path: App/Shared/SharedStore.swift
+      - App/Icons
     dependencies:
       - package: MiraKit
         product: MiraDomain
@@ -167,6 +172,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: $(MIRA_BUNDLE_ID).watchkitapp
         CODE_SIGN_STYLE: Automatic
         CODE_SIGN_ENTITLEMENTS: $(MIRA_WATCH_ENTITLEMENTS)
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
   MiraUITests:
     type: bundle.ui-testing
     platform: iOS
