@@ -7,15 +7,17 @@ public struct ColorWheelPicker: View {
     @State private var field = ""
     @State private var brightness: Double = 1
     @FocusState private var typing: Bool
+    var diameter: CGFloat
 
-    public init(hex: Binding<UInt32>) {
+    public init(hex: Binding<UInt32>, diameter: CGFloat = 168) {
         self._hex = hex
+        self.diameter = diameter
     }
 
     public var body: some View {
         VStack(spacing: 14) {
             HStack(alignment: .center, spacing: 18) {
-                wheel.frame(width: 168, height: 168)
+                wheel.frame(width: diameter, height: diameter)
                 VStack(alignment: .leading, spacing: 12) {
                     RoundedRectangle(cornerRadius: 12)
                         .fill(MiraPalette.color(hex))
@@ -107,7 +109,7 @@ public struct ColorWheelPicker: View {
         .accessibilityValue("#" + Self.string(hex))
     }
 
-    static let hues: [Color] = (0...12).map { (i: Int) -> Color in Color(hue: 1 - Double(i) / 12, saturation: 1, brightness: 1) }
+    public static let hues: [Color] = (0...12).map { (i: Int) -> Color in Color(hue: 1 - Double(i) / 12, saturation: 1, brightness: 1) }
 
     static func knob(h: Double, s: Double, radius: CGFloat) -> CGSize {
         let a: Double = -h * 2 * Double.pi
@@ -127,6 +129,12 @@ public struct ColorWheelPicker: View {
     }
 
     public static func string(_ hex: UInt32) -> String { String(format: "%06X", hex & 0xFFFFFF) }
+    /// Reads "#2E3A5A" or "2E3A5A".
+    public static func value(_ s: String) -> UInt32? {
+        let t = s.trimmingCharacters(in: CharacterSet(charactersIn: "# "))
+        guard t.count == 6 else { return nil }
+        return UInt32(t, radix: 16)
+    }
 
     static func hsb(_ hex: UInt32) -> (Double, Double, Double) {
         let r = Double((hex >> 16) & 0xFF) / 255, g = Double((hex >> 8) & 0xFF) / 255, b = Double(hex & 0xFF) / 255

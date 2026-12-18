@@ -5,14 +5,14 @@ where this list adds something the prototype doesn't have, design it in the prot
 Tick items off as they land.
 
 ## Notebook
-- [ ] Pinch to zoom the page, plus a GoodNotes-style zoom box (a magnified writing strip that
+- [x] Pinch to zoom the page, plus a GoodNotes-style zoom box (a magnified writing strip that
       writes into the page at small size and advances along the line).
-- [ ] Erasing ink that was already parsed removes Mira's margin note for that line (the saved
+- [x] Erasing ink that was already parsed removes Mira's margin note for that line (the saved
       item may stay).
-- [ ] Pen picker matches the prototype: no separate Fountain/Brush category, no big white space.
-- [ ] Custom colours: a colour wheel plus hex entry (GoodNotes style).
-- [ ] Text tool with a selectable font.
-- [ ] Paper templates chosen in the notebook, with previews, as in the prototype.
+- [x] Pen picker matches the prototype: no separate Fountain/Brush category, no big white space.
+- [x] Custom colours: a colour wheel plus hex entry (GoodNotes style).
+- [x] Text tool with a selectable font.
+- [x] Paper templates chosen in the notebook, with previews, as in the prototype.
 
 ## Parsing
 - [ ] Before anything is filed: an editable review sheet of everything Mira read ("Here's what I

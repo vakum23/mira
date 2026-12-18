@@ -7,7 +7,7 @@ public enum MiraIcon: String, CaseIterable, Sendable {
     case undo, redo, dots, pin, person
     case themes, spark, lock, calendar, notebook, bell, link, globe, data
     // Notebook tools
-    case fountain, ballpoint, brush, highlighter, eraser, lasso, text, marks, type
+    case fountain, ballpoint, brush, highlighter, eraser, lasso, text, marks, type, zoom
 
     struct Part { let d: String; var dash: [CGFloat] = []; var opacity: Double = 1 }
 
@@ -17,6 +17,7 @@ public enum MiraIcon: String, CaseIterable, Sendable {
         case .inbox: return [Part(d: "M4 13l2.2-7.2A2 2 0 0 1 8.1 4.4h7.8a2 2 0 0 1 1.9 1.4L20 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"),
                              Part(d: "M4 13h4.5l1.2 2.4h4.6L15.5 13H20")]
         case .plus: return [Part(d: "M12 5v14M5 12h14")]
+        case .zoom: return [Part(d: "M4.5 11a6.5 6.5 0 1 0 13 0a6.5 6.5 0 1 0 -13 0"), Part(d: "M16 16l4.5 4.5"), Part(d: "M11 8v6M8 11h6")]
         case .pencil: return [Part(d: "M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19z"), Part(d: "M14.5 6.5l3 3")]
         case .chev: return [Part(d: "M6 9l6 6 6-6")]
         case .chevL: return [Part(d: "M15 6l-6 6 6 6")]

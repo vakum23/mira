@@ -31,6 +31,11 @@ public struct NotebookView: View {
     @State private var toolPop = false
     @State private var parsedTick = 0
     @State private var review: ReviewBatch?
+    /// Pinch zoom on the page (1 to 3) and the zoom box's window, when it's open.
+    @State private var zoom: CGFloat = 1
+    @State private var pinchFrom: CGFloat?
+    @State private var contentHeight: CGFloat = 0
+    @State private var zoomTrack: ZoomTrack?
     @Environment(\.horizontalSizeClass) private var sizeClass
     #if canImport(PencilKit) && os(iOS)
     @State private var canvas = PKCanvasView()
@@ -72,17 +77,53 @@ public struct NotebookView: View {
                         type: { typing = true },
                         parse: { Task { await parse(page) } },
                         more: { showMore = true },
-                        speak: { speaking = true })
-            ScrollView {
+                        speak: { speaking = true },
+                        zoomBox: { toggleZoomBox(page) }, zoomBoxOn: zoomTrack != nil)
+            ScrollView(zoom > 1.01 ? [.vertical, .horizontal] : .vertical) {
                 sheet(page)
                     .padding(.horizontal, layout.sheetInset)
                     .padding(.top, 14)
-                    .padding(.bottom, layout == .phone ? 30 : 36)
+                    .padding(.bottom, zoomTrack == nil ? (layout == .phone ? 30 : 36) : 260)
                     .frame(maxWidth: layout == .mac ? 1060 : 1120)
-                    .frame(maxWidth: .infinity)
+                    .frame(width: pageWidth > 0 ? pageWidth : nil)
+                    // Its own height, whatever the zoomed frame around it offers (no feedback loop).
+                    .fixedSize(horizontal: false, vertical: true)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
+                    .scaleEffect(zoom, anchor: .topLeading)
+                    .frame(width: pageWidth > 0 ? pageWidth * zoom : nil, height: contentHeight > 0 ? contentHeight * zoom : nil, alignment: .topLeading)
             }
             .scrollDismissesKeyboard(.interactively)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { pageWidth = $0 }
+            .overlay {
+                // Tapping the page closes the pen menu, as in the prototype.
+                if toolPop {
+                    Color.clear.contentShape(Rectangle())
+                        .onTapGesture { withAnimation(MiraTheme.Motion.ease) { toolPop = false } }
+                }
+            }
+            .overlay(alignment: .bottomLeading) {
+                if zoom > 1.01 {
+                    Button { withAnimation(MiraTheme.Motion.ease) { zoom = 1 } } label: {
+                        Text("\(Int((zoom * 100).rounded()))% · Fit page")
+                            .font(MiraTheme.Fonts.inter(12).weight(.semibold)).foregroundStyle(MiraTheme.ink)
+                            .padding(.horizontal, 12).frame(height: 30)
+                            .background(MiraTheme.card, in: Capsule())
+                            .overlay(Capsule().strokeBorder(MiraTheme.line))
+                            .shadow(color: .black.opacity(0.08), radius: 6, y: 3)
+                    }
+                    .buttonStyle(PressScale())
+                    .padding(16)
+                    .accessibilityLabel("Zoom \(Int((zoom * 100).rounded())) percent. Fit the page")
+                }
+            }
+            #if canImport(PencilKit) && os(iOS)
+            if let track = zoomTrack, Device.isPad {
+                ZoomBox(canvas: canvas, track: Binding(get: { track }, set: { zoomTrack = $0 }), ink: ink) {
+                    withAnimation(MiraTheme.Motion.ease) { zoomTrack = nil }
+                }
+                .transition(.move(edge: .bottom))
+            }
+            #endif
         }
         .background(MiraTheme.paper)
         .sheet(isPresented: $showMore) {
@@ -146,15 +187,33 @@ public struct NotebookView: View {
             }
             #if canImport(PencilKit) && os(iOS)
             if Device.isPad {
-                InkCanvas(canvas: canvas, ink: ink, drawing: page?.drawing) { data in
+                InkCanvas(canvas: canvas, ink: ink, drawing: page?.drawing, onChange: { data in
                     let p = page ?? session.commands.page(for: session.today)
                     if pageID == nil { pageID = p.id }
                     session.commands.setDrawing(data, on: p)
-                }
+                }, onPinch: { scale, ended in
+                    // Pinch to zoom the page, 1× to 3×, like paper under a loupe.
+                    let from = pinchFrom ?? zoom
+                    if pinchFrom == nil { pinchFrom = zoom }
+                    zoom = min(3, max(1, from * scale))
+                    if ended {
+                        pinchFrom = nil
+                        if zoom < 1.08 { withAnimation(MiraTheme.Motion.ease) { zoom = 1 } }
+                    }
+                })
                 .allowsHitTesting(ink.tool != .text && ink.tool != .lasso)
                 if ink.tool == .lasso { LassoLayer(canvas: canvas) }
             }
             #endif
+            if let t = zoomTrack {
+                RoundedRectangle(cornerRadius: 4)
+                    .strokeBorder(MiraTheme.accent, lineWidth: 1.5)
+                    .background(MiraTheme.accent.opacity(0.06), in: RoundedRectangle(cornerRadius: 4))
+                    .frame(width: t.width, height: t.lineHeight)
+                    .offset(x: t.x, y: t.y)
+                    .allowsHitTesting(false)
+                    .animation(MiraTheme.Motion.ease, value: t)
+            }
             if session.showMarks, layout != .phone, let page {
                 ForEach(inkMarks(page), id: \.id) { m in
                     MarginNote(text: m.text, inbox: m.inbox)
@@ -244,7 +303,7 @@ public struct NotebookView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(alignment: .lastTextBaseline, spacing: 12) {
                         Text(line.text)
-                            .font(line.inHand ? MiraTheme.Fonts.hand(layout == .phone ? 26 : 31) : Font.custom("Inter", size: 17.5, relativeTo: .body))
+                            .font(line.inHand ? MiraTheme.Fonts.hand(layout == .phone ? 26 : 31) : TypedFont.font(session.preferences.typedFont, size: 17.5))
                             .foregroundStyle(Color.miraNavy)
                             .lineLimit(1)
                             .padding(.horizontal, 4)
@@ -285,7 +344,7 @@ public struct NotebookView: View {
     private func typeRow(_ page: Page?, lh: CGFloat) -> some View {
         row(lh: lh, paper: page?.paper) {
             TextField(Device.isPad ? "Type a line…" : "Type a line onto the page…", text: $typed)
-                .font(Font.custom("Inter", size: 17.5, relativeTo: .body))
+                .font(TypedFont.font(session.preferences.typedFont, size: 17.5))
                 .foregroundStyle(Color.miraNavy)
                 .textFieldStyle(.plain)
                 .focused($typing)
@@ -335,9 +394,13 @@ public struct NotebookView: View {
     /// One mark per handwritten line, level with its line, in the margin, never on the writing.
     private func inkMarks(_ page: Page) -> [InkMark] {
         var out: [InkMark] = []
-        var nextFree: CGFloat = 0
+        // Below the heading row, so marks never sit on "3 filed".
+        var nextFree: CGFloat = 30 + layout.lineHeight + 4
+        let strokes = Self.strokeBounds(page.drawing)
         let lines = (page.lines ?? []).compactMap { l -> (CaptureLine, LineBounds)? in
             guard let b = l.bounds, !l.mark.isEmpty else { return nil }
+            // Erased ink takes its margin note with it; the filed item stays.
+            guard InkCoverage.stillWritten(b, strokes: strokes) else { return nil }
             return (l, b)
         }
         for (line, b) in lines.sorted(by: { $0.1.y < $1.1.y }) {
@@ -347,6 +410,39 @@ public struct NotebookView: View {
             nextFree = y + (line.marginNote == nil ? 28 : 50)
         }
         return out
+    }
+
+    /// The bounds of each stroke on a page, cached by the drawing's bytes.
+    @MainActor private static var strokeCache: (Data, [LineBounds])?
+    @MainActor static func strokeBounds(_ data: Data?) -> [LineBounds] {
+        guard let data, !data.isEmpty else { return [] }
+        if let c = strokeCache, c.0 == data { return c.1 }
+        #if canImport(PencilKit) && os(iOS)
+        let out = ((try? PKDrawing(data: data))?.strokes ?? []).map { s in
+            let r = s.renderBounds
+            return LineBounds(x: r.minX, y: r.minY, width: r.width, height: r.height)
+        }
+        #else
+        let out: [LineBounds] = []
+        #endif
+        strokeCache = (data, out)
+        return out
+    }
+
+    /// Opens the zoom box on the first free line below what's written, or closes it.
+    private func toggleZoomBox(_ page: Page?) {
+        toolPop = false
+        if zoomTrack != nil { withAnimation(MiraTheme.Motion.ease) { zoomTrack = nil }; return }
+        let lh = Double(layout.lineHeight)
+        let top = 30.0 + lh * Double(1 + (page?.textLines.count ?? 0) + (showsTypeRow ? 1 : 0))
+        let inkBottom = Self.strokeBounds(page?.drawing).map { $0.y + $0.height }.max() ?? 0
+        let rows = max(0, ((max(top, inkBottom) - 30) / lh).rounded(.up))
+        let left = Double(layout.gutter)
+        let right = Double(max(pageWidthInSheet, 400) - layout.marginWidth - 16)
+        ink.tool = ink.isPen && ink.tool != .text ? ink.tool : .fountain
+        withAnimation(MiraTheme.Motion.ease) {
+            zoomTrack = ZoomTrack(x: left, y: 30 + rows * lh, width: min(260, (right - left) * 0.45), lineHeight: lh, left: left, right: right)
+        }
     }
 
     // MARK: Actions
@@ -651,11 +747,12 @@ enum PageParser {
 /// The pen in hand: tool, colour and size (`V.tool`, `V.color`, `V.size`).
 struct InkState: Equatable {
     enum Tool: String, CaseIterable {
-        case fountain, ballpoint, highlighter, eraser, lasso, text
+        case fountain, ballpoint, brush, highlighter, eraser, lasso, text
         var label: String {
             switch self {
             case .fountain: return "Fountain pen"
             case .ballpoint: return "Ballpoint"
+            case .brush: return "Brush"
             case .highlighter: return "Highlighter"
             case .eraser: return "Eraser"
             case .lasso: return "Lasso"
@@ -666,6 +763,7 @@ struct InkState: Equatable {
             switch self {
             case .fountain: return .fountain
             case .ballpoint: return .ballpoint
+            case .brush: return .brush
             case .highlighter: return .highlighter
             case .eraser: return .eraser
             case .lasso: return .lasso
@@ -678,7 +776,6 @@ struct InkState: Equatable {
     static let hilites = ["#F2CF55", "#9BD3A4", "#F2A6BE", "#9CC4EE"]
 
     var tool: Tool = .fountain
-    var brush = false
     var color = "#2E3A5A"
     var hilite = "#F2CF55"
     var size = 2
@@ -913,6 +1010,8 @@ struct NotebookBar: View {
     let parse: () -> Void
     let more: () -> Void
     var speak: () -> Void = {}
+    var zoomBox: () -> Void = {}
+    var zoomBoxOn = false
 
     var body: some View {
         HStack(spacing: layout == .padL || layout == .mac ? 10 : 4) {
@@ -922,6 +1021,15 @@ struct NotebookBar: View {
                 tools
                 Spacer(minLength: 0)
                 HStack(spacing: 2) {
+                    Button(action: zoomBox) {
+                        LineIcon(.zoom, size: 19)
+                            .foregroundStyle(zoomBoxOn ? MiraTheme.accentInk : Color(miraHex: "#5A5148"))
+                            .frame(width: 36, height: 36)
+                            .background(zoomBoxOn ? MiraTheme.accentSoft : .clear, in: RoundedRectangle(cornerRadius: 10))
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(zoomBoxOn ? "Close the zoom box" : "Zoom box")
                     barButton(.undo, label: "Undo", size: 19, action: undo)
                     barButton(.redo, label: "Redo", size: 19, action: redo)
                     divider
@@ -1012,9 +1120,9 @@ struct NotebookBar: View {
                         toolPop = false
                     }
                 } label: {
-                    LineIcon(t == .fountain && ink.brush ? .brush : t.icon, size: 18)
+                    LineIcon(t.icon, size: 18)
                         .foregroundStyle(on ? MiraTheme.accentInk : Color(miraHex: "#5A5148"))
-                        .frame(width: 36, height: 36)
+                        .frame(width: layout == .padP ? 33 : 36, height: 36)
                         .background(on ? MiraTheme.accentSoft : .clear, in: RoundedRectangle(cornerRadius: 10))
                         .contentShape(Rectangle())
                 }
@@ -1030,7 +1138,8 @@ struct NotebookBar: View {
                         if ink.tool == .highlighter { ink.hilite = c } else { ink.color = c }
                     }
                 }
-                if ink.tool != .text {
+                // In portrait the sizes live in the pen menu (tap the pen again), so the bar fits.
+                if ink.tool != .text && layout != .padP {
                     Rectangle().fill(Color(red: 60 / 255, green: 40 / 255, blue: 20 / 255).opacity(0.12)).frame(width: 1, height: 14).padding(.horizontal, 4)
                     ForEach(1...3, id: \.self) { z in SizeDot(size: z, isOn: ink.size == z) { ink.size = z } }
                 }
@@ -1137,25 +1246,19 @@ struct SizeDot: View {
     }
 }
 
-/// Tap the current pen again: every ink, a custom colour, size and a stroke preview.
+/// Tap the current pen again: every ink, a custom colour (a wheel with hex), size and a stroke
+/// preview; for the text tool, the font. Sized to its content, so there's no empty space.
 struct ToolPopover: View {
     @Binding var ink: InkState
+    @Environment(MiraSession.self) private var session
     @State private var picking = false
-    @State private var hue: Double = 200
+    @State private var custom: UInt32 = 0x2B6F9E
 
     var body: some View {
         let hl = ink.tool == .highlighter
         let colours = hl ? InkState.hilites : InkState.pens + ink.customInks
         VStack(alignment: .leading, spacing: 12) {
-            if ink.tool == .fountain {
-                HStack(spacing: 4) {
-                    kind("Fountain", icon: .fountain, on: !ink.brush) { ink.brush = false }
-                    kind("Brush", icon: .brush, on: ink.brush) { ink.brush = true }
-                }
-                .padding(.bottom, 10)
-                .overlay(alignment: .bottom) { Rectangle().fill(MiraTheme.line).frame(height: 1) }
-            }
-            LazyVGrid(columns: Array(repeating: GridItem(.fixed(18), spacing: 8), count: 8), spacing: 10) {
+            HStack(spacing: 8) {
                 ForEach(colours, id: \.self) { c in
                     InkDot(color: c, isOn: ink.current == c) {
                         if hl { ink.hilite = c } else { ink.color = c }
@@ -1163,70 +1266,115 @@ struct ToolPopover: View {
                     .frame(width: 18, height: 18)
                 }
                 if !hl {
-                    Button { picking.toggle() } label: {
-                        LineIcon(.plus, size: 11).foregroundStyle(MiraTheme.sub)
-                            .frame(width: 18, height: 18)
-                            .background(MiraTheme.paper2, in: Circle())
+                    Button { withAnimation(MiraTheme.Motion.ease) { picking.toggle() } } label: {
+                        ZStack {
+                            Circle().fill(AngularGradient(colors: ColorWheelPicker.hues, center: .center))
+                            LineIcon(.plus, size: 9).foregroundStyle(.white)
+                        }
+                        .frame(width: 18, height: 18)
+                        .overlay(Circle().strokeBorder(picking ? MiraTheme.ink : .clear, lineWidth: 1.5).padding(-3))
                     }
                     .buttonStyle(PressScale())
                     .accessibilityLabel("Custom colour")
                 }
             }
             if picking && !hl {
-                VStack(alignment: .leading, spacing: 8) {
-                    Slider(value: $hue, in: 0...360).tint(Color(hue: hue / 360, saturation: 0.5, brightness: 0.6))
-                        .accessibilityLabel("Hue")
-                    HStack(spacing: 8) {
-                        ForEach(shades(hue), id: \.self) { c in
-                            InkDot(color: c, isOn: false) {
-                                ink.customInks = Array((ink.customInks.filter { $0 != c } + [c]).suffix(6))
-                                ink.color = c
-                                picking = false
-                            }
+                VStack(alignment: .leading, spacing: 10) {
+                    ColorWheelPicker(hex: $custom, diameter: 150)
+                    HStack {
+                        Spacer()
+                        Button("Add this ink") {
+                            let c = "#" + ColorWheelPicker.string(custom)
+                            ink.customInks = Array((ink.customInks.filter { $0 != c } + [c]).suffix(6))
+                            ink.color = c
+                            withAnimation(MiraTheme.Motion.ease) { picking = false }
                         }
+                        .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
                     }
                 }
-                .frame(width: 230)
+                .frame(width: 320)
+                .transition(.opacity)
             }
-            if ink.tool != .text {
+            if ink.tool == .text {
+                HStack(spacing: 6) {
+                    ForEach([("sans", "Sans"), ("serif", "Serif"), ("hand", "Hand")], id: \.0) { id, label in
+                        let on = (session.preferences.typedFont ?? "sans") == id
+                        Button { session.preferences.typedFont = id == "sans" ? nil : id } label: {
+                            VStack(spacing: 2) {
+                                Text("Aa").font(TypedFont.font(id, size: 20)).foregroundStyle(Color.miraNavy)
+                                Text(label).font(MiraTheme.Fonts.inter(11)).foregroundStyle(on ? MiraTheme.ink : MiraTheme.sub)
+                            }
+                            .frame(width: 64, height: 54)
+                            .background(on ? MiraTheme.accentSoft : MiraTheme.paper2, in: RoundedRectangle(cornerRadius: 10))
+                            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(on ? MiraTheme.accent : .clear, lineWidth: 1.2))
+                        }
+                        .buttonStyle(PressScale())
+                        .accessibilityLabel("\(label) font")
+                        .accessibilityAddTraits(on ? .isSelected : [])
+                    }
+                }
+            } else {
                 HStack(spacing: 4) {
                     ForEach(1...3, id: \.self) { z in SizeDot(size: z, isOn: ink.size == z) { ink.size = z } }
                     StrokePreview()
                         .stroke(Color(miraHex: ink.current).opacity(hl ? 0.55 : 1),
-                                style: StrokeStyle(lineWidth: (hl ? 7 : 1.2) * (0.7 + CGFloat(ink.size) * 0.45), lineCap: .round))
+                                style: StrokeStyle(lineWidth: (hl ? 7 : ink.tool == .brush ? 3 : 1.2) * (0.7 + CGFloat(ink.size) * 0.45), lineCap: .round))
                         .frame(width: 120, height: 20)
                         .padding(.leading, 8)
                 }
             }
         }
         .padding(EdgeInsets(top: 12, leading: 14, bottom: 12, trailing: 14))
+        .fixedSize()
         .background(MiraTheme.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color(red: 60 / 255, green: 40 / 255, blue: 20 / 255).opacity(0.08)))
         .shadow(color: Color(red: 60 / 255, green: 40 / 255, blue: 20 / 255).opacity(0.3), radius: 16, y: 12)
+        .onAppear { custom = ColorWheelPicker.value(ink.color) ?? custom }
     }
+}
 
-    private func kind(_ label: String, icon: MiraIcon, on: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 6) { LineIcon(icon, size: 18); Text(label) }
-                .font(Font.custom("Inter", size: 12.5, relativeTo: .caption).weight(.medium))
-                .foregroundStyle(on ? MiraTheme.accentInk : MiraTheme.sub)
-                .padding(.horizontal, 10)
-                .frame(height: 30)
-                .background(on ? MiraTheme.accentSoft : .clear, in: RoundedRectangle(cornerRadius: 8))
+/// The text tool's fonts, from the theme.
+enum TypedFont {
+    static func font(_ id: String?, size: CGFloat) -> Font {
+        switch id {
+        case "serif": return MiraTheme.Fonts.serif(size)
+        case "hand": return MiraTheme.Fonts.hand(size * 1.6)
+        default: return Font.custom("Inter", size: size, relativeTo: .body)
         }
-        .buttonStyle(.plain)
     }
+}
 
-    /// Four shades of a hue, darkest first (`shades(h)`).
-    private func shades(_ h: Double) -> [String] {
-        [(0.42, 0.24), (0.48, 0.36), (0.52, 0.48), (0.58, 0.64)].map { s, l in
-            let a = s * min(l, 1 - l)
-            func f(_ n: Double) -> Int {
-                let k = (n + h / 30).truncatingRemainder(dividingBy: 12)
-                return Int(((l - a * max(-1, min(k - 3, 9 - k, 1))) * 255).rounded())
+/// A small preview of a paper: warm card with its lines, dots or grid and a margin rule.
+struct PaperThumb: View {
+    let paper: String
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            MiraTheme.cardWarm
+            Canvas { ctx, size in
+                let step: CGFloat = 9
+                let ink = Color(miraHex: "#D9CDBB")
+                switch paper {
+                case "lined":
+                    var y: CGFloat = 14
+                    while y < size.height { ctx.fill(Path(CGRect(x: 0, y: y, width: size.width, height: 0.8)), with: .color(ink)); y += step }
+                case "dotted", "dot":
+                    var y: CGFloat = 8
+                    while y < size.height {
+                        var x: CGFloat = 5
+                        while x < size.width { ctx.fill(Path(ellipseIn: CGRect(x: x - 0.8, y: y - 0.8, width: 1.6, height: 1.6)), with: .color(ink)); x += step }
+                        y += step
+                    }
+                case "grid":
+                    var y: CGFloat = 4
+                    while y < size.height { ctx.fill(Path(CGRect(x: 0, y: y, width: size.width, height: 0.6)), with: .color(ink)); y += step }
+                    var x: CGFloat = 4
+                    while x < size.width { ctx.fill(Path(CGRect(x: x, y: 0, width: 0.6, height: size.height)), with: .color(ink)); x += step }
+                default: break
+                }
+                ctx.fill(Path(CGRect(x: size.width - 14, y: 0, width: 0.8, height: size.height)), with: .color(MiraTheme.margin.opacity(0.8)))
             }
-            return String(format: "#%02X%02X%02X", f(0), f(8), f(4))
         }
+        .clipShape(RoundedRectangle(cornerRadius: 8))
     }
 }
 
@@ -1263,23 +1411,29 @@ struct NotebookMoreSheet: View {
             }
             VStack(spacing: 0) {
                 if let page {
-                    menuRow(icon: nil, "Paper") {
-                        Menu {
-                            ForEach(["lined", "dotted", "grid", "blank"], id: \.self) { p in
-                                Button(p.capitalized) {
-                                    session.perform { c in
-                                        let before = page.paper
-                                        page.paper = p
-                                        try? c.context.save()
-                                        return Undo("Paper changed") { page.paper = before; try? c.context.save() }
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Paper for this page").font(Font.custom("Inter", size: 12, relativeTo: .footnote).weight(.semibold))
+                            .foregroundStyle(MiraTheme.sub)
+                        HStack(spacing: 10) {
+                            ForEach([("blank", "Blank"), ("lined", "Lined"), ("dotted", "Dotted"), ("grid", "Grid")], id: \.0) { id, label in
+                                let on = page.paper == id || (id == "dotted" && page.paper == "dot")
+                                Button { setPaper(id, on: page) } label: {
+                                    VStack(spacing: 6) {
+                                        PaperThumb(paper: id)
+                                            .frame(width: 64, height: 84)
+                                            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(on ? MiraTheme.ink : MiraTheme.line, lineWidth: on ? 1.5 : 1))
+                                        Text(label).font(MiraTheme.Fonts.inter(12).weight(on ? .semibold : .regular))
+                                            .foregroundStyle(on ? MiraTheme.ink : MiraTheme.sub)
                                     }
                                 }
+                                .buttonStyle(PressScale())
+                                .accessibilityLabel("\(label) paper")
+                                .accessibilityAddTraits(on ? .isSelected : [])
                             }
-                        } label: {
-                            Text((page.paper == "dot" ? "Dotted" : page.paper.capitalized) + " ›")
-                                .font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.sub)
                         }
                     }
+                    .padding(.vertical, 12)
+                    .overlay(alignment: .bottom) { Rectangle().fill(MiraTheme.line).frame(height: 1) }
                 }
                 Button { dismiss(); newPage() } label: { menuLabel(.plus, "New page") }.buttonStyle(.plain)
                 menuRow(icon: .pencil, "Mira's marks") {
@@ -1316,6 +1470,15 @@ struct NotebookMoreSheet: View {
         }
         .overlay(alignment: .topTrailing) { SheetClose() }
         .miraSheet(.small)
+    }
+
+    private func setPaper(_ paper: String, on page: Page) {
+        session.perform { c in
+            let before = page.paper
+            page.paper = paper
+            try? c.context.save()
+            return Undo("Paper changed") { page.paper = before; try? c.context.save() }
+        }
     }
 
     private func menuLabel(_ icon: MiraIcon, _ title: String) -> some View {
@@ -1390,12 +1553,25 @@ struct InkCanvas: UIViewRepresentable {
     let drawing: Data?
     /// The notebook follows the system: with a Pencil paired, only the Pencil writes.
     var drawingPolicy: PKCanvasViewDrawingPolicy = .default
+    /// -MiraFingerInk YES lets a finger write, for testing in the simulator.
+    static var fingerInk: Bool {
+        #if DEBUG
+        UserDefaults.standard.bool(forKey: "MiraFingerInk")
+        #else
+        false
+        #endif
+    }
     let onChange: (Data) -> Void
+    /// Two fingers pinching the page: the gesture's scale since it began, and whether it ended.
+    var onPinch: (CGFloat, Bool) -> Void = { _, _ in }
 
     func makeUIView(context: Context) -> PKCanvasView {
+        let pinch = UIPinchGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.pinched(_:)))
+        pinch.delegate = context.coordinator
+        canvas.addGestureRecognizer(pinch)
         canvas.backgroundColor = .clear
         canvas.isOpaque = false
-        canvas.drawingPolicy = drawingPolicy
+        canvas.drawingPolicy = InkCanvas.fingerInk ? .anyInput : drawingPolicy
         // The page scrolls, not the canvas, so a finger drag moves the page.
         canvas.isScrollEnabled = false
         canvas.delegate = context.coordinator
@@ -1405,11 +1581,12 @@ struct InkCanvas: UIViewRepresentable {
 
     func updateUIView(_ view: PKCanvasView, context: Context) {
         context.coordinator.onChange = onChange
+        context.coordinator.onPinch = onPinch
         let color = UIColor(Color(miraHex: ink.current))
         let scale = 0.7 + CGFloat(ink.size) * 0.45
         switch ink.tool {
-        case .fountain:
-            view.tool = PKInkingTool(ink.brush ? .watercolor : .fountainPen, color: color, width: (ink.brush ? 9 : 4) * scale)
+        case .fountain: view.tool = PKInkingTool(.fountainPen, color: color, width: 4 * scale)
+        case .brush: view.tool = PKInkingTool(.watercolor, color: color, width: 9 * scale)
         case .ballpoint, .text: view.tool = PKInkingTool(.monoline, color: color, width: 2.2 * scale)
         case .highlighter: view.tool = PKInkingTool(.marker, color: color.withAlphaComponent(0.55), width: 16 * scale)
         case .eraser: view.tool = PKEraserTool(.vector)
@@ -1427,9 +1604,20 @@ struct InkCanvas: UIViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator(onChange: onChange) }
 
-    final class Coordinator: NSObject, PKCanvasViewDelegate {
+    final class Coordinator: NSObject, PKCanvasViewDelegate, UIGestureRecognizerDelegate {
         var onChange: (Data) -> Void
+        var onPinch: (CGFloat, Bool) -> Void = { _, _ in }
         var lastLoaded = Data()
+
+        @objc func pinched(_ g: UIPinchGestureRecognizer) {
+            switch g.state {
+            case .changed: onPinch(g.scale, false)
+            case .ended, .cancelled, .failed: onPinch(g.scale, true)
+            default: break
+            }
+        }
+
+        func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
         var loading = false
         private var pending: Task<Void, Never>?
 

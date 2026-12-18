@@ -49,6 +49,8 @@ public struct Preferences: Codable, Equatable, Sendable {
     public var aiPlace: String?
     public var privacyCloud: [String]?
     public var pageFlow: String?
+    /// The Notebook text tool's font: "sans" (Inter, the default), "serif" or "hand".
+    public var typedFont: String?
     public var autoTimeZone: Bool?
     public var keepHomeTime: Bool?
     /// Notebook › More › First-week review: Parse shows each line to check before filing.
