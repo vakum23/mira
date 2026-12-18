@@ -304,7 +304,9 @@ struct TrackerBuilderSheet: View {
         FieldLabel("From Apple Health")
         if let has = healthHas {
             if has.isEmpty {
-                Text("Mira can't see anything in Health yet. Connect it in Settings › Connections, or pick one to fill in later.")
+                Text(connections?.healthConnected == true
+                     ? "Health has nothing from the past week yet. Pick one and it fills in as Health records it."
+                     : "Mira can't see anything in Health yet. Connect it in Settings › Connections, or pick one to fill in later.")
                     .font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub).fixedSize(horizontal: false, vertical: true)
             } else {
                 Text("Here's what Mira can read from Health. What do you want to track?")

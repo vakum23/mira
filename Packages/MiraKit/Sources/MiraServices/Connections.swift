@@ -14,6 +14,9 @@ public final class Connections {
     public let sky: SkySource?
     /// Bumped when access changes, so screens read again.
     public private(set) var revision = 0
+    /// Apple Health has been connected (asked and answered). Read again when the app comes
+    /// back, since access can change in the Health app.
+    public private(set) var healthConnected = false
 
     public init(calendar: CalendarSource, health: HealthSource, nudges: NudgeCoordinator? = nil, sky: SkySource? = nil) {
         self.calendar = calendar
@@ -34,7 +37,14 @@ public final class Connections {
 
     public func connectHealth() async {
         _ = await health.requestAccess()
+        await refreshHealth()
         revision += 1
+    }
+
+    /// Reads whether Health is connected. Call at launch and whenever the app is active again.
+    public func refreshHealth() async {
+        let now = await health.isConnected()
+        if now != healthConnected { healthConnected = now; revision += 1 }
     }
 
     /// Stand-ins for previews and tests.

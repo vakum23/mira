@@ -93,7 +93,7 @@ struct MiraApp: App {
                 .onChange(of: session.revision) { replan() }
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { replan() }
+            if phase == .active { replan(); Task { await connections.refreshHealth() } }
             #if os(iOS)
             if phase == .background { scheduleRefresh() }
             #endif

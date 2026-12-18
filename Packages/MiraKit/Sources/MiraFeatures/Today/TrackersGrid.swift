@@ -69,6 +69,7 @@ struct TrackersGrid: View {
     }
 
     private func readHealth(_ trackers: [Tracker]) async {
+        await connections?.refreshHealth()
         guard let source = connections?.health, source.isAvailable else { return }
         var out: [HealthMetric: Double] = [:]
         for t in trackers where t.readsHealth {
@@ -96,7 +97,7 @@ struct TrackersGrid: View {
     /// Whether Mira can read the tracker's source at all.
     private func sourceOn(_ s: ReadOnlySource) -> Bool {
         switch s {
-        case .health: return connections?.health.isAvailable == true
+        case .health: return connections?.healthConnected == true
         case .calendar: return connections?.calendar.hasAccess == true
         }
     }
@@ -152,7 +153,7 @@ struct TrackersGrid: View {
                     }
                     Spacer()
                     if let from = t.readOnlySource {
-                        SourceNote(source: from, on: sourceOn(from))
+                        SourceNote(source: from, on: sourceOn(from), empty: value == 0)
                     } else {
                         TileButton("+1,500", color: Color(miraHex: "#E06A9B")) { log(t, 1_500) }
                     }
@@ -172,7 +173,7 @@ struct TrackersGrid: View {
                         BigValue(value > 0 ? Labels.duration(minutes: Int(value * 60)) : "—", size: 22)
                         Text("goal \(Labels.duration(minutes: Int(goal * 60)))\(score.map { $0 >= 80 ? " · rested" : $0 < 60 ? " · short" : "" } ?? "")")
                             .font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint).lineLimit(1)
-                        if let from = t.readOnlySource { SourceNote(source: from, on: sourceOn(from)) }
+                        if let from = t.readOnlySource { SourceNote(source: from, on: sourceOn(from), empty: value == 0) }
                     }
                 }
             }
@@ -189,7 +190,7 @@ struct TrackersGrid: View {
                             TileKicker("Mindful", color: Color(miraHex: "#4C9E90"))
                             BigValue("\(Int(value))", small: " of \(Int(goal))m")
                             if let from = t.readOnlySource {
-                                SourceNote(source: from, on: sourceOn(from))
+                                SourceNote(source: from, on: sourceOn(from), empty: value == 0)
                             } else {
                                 Text(value >= goal ? "done today" : "+2 min").font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint)
                             }
@@ -304,10 +305,12 @@ struct TrackersGrid: View {
 struct SourceNote: View {
     let source: ReadOnlySource
     let on: Bool
+    /// Nothing read yet today: say so plainly.
+    var empty = false
     @Environment(\.openPlace) private var openPlace
     var body: some View {
         if on {
-            Text(source.note).font(MiraTheme.Fonts.inter(11)).foregroundStyle(MiraTheme.faint).lineLimit(1)
+            Text(empty ? (source == .health ? "Nothing in Apple Health yet today" : "None yet") : source.note).font(MiraTheme.Fonts.inter(11)).foregroundStyle(MiraTheme.faint).lineLimit(1)
         } else {
             Button("Turn on in Settings") { openPlace(.settings) }
                 .font(MiraTheme.Fonts.inter(11.5).weight(.semibold)).foregroundStyle(MiraTheme.accentInk)

@@ -828,14 +828,25 @@ struct ConnectionSettings: View {
                     .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
             }
         }
-        SettingsCard(title: "Apple Health") {
+        let health = connections?.healthConnected == true
+        SettingsCard(title: "Apple Health", meta: health ? "connected" : "off") {
             Text("Steps, sleep and mindful minutes for your trackers. Read only, never stored.")
                 .font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub)
-            Button("Connect Health") { Task { await connections?.connectHealth() } }
-                .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
+            if health {
+                // The prototype's `.sy-health`: what Mira reads, ticked.
+                HStack(spacing: 6) {
+                    ForEach(["steps", "sleep", "mindful"], id: \.self) { Chip($0, kind: .on, icon: .check) }
+                }
+                Text("To change what Mira can read, open the Health app › Sharing › Apps › Mira.")
+                    .font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.faint)
+            } else {
+                Button("Connect Health") { Task { await connections?.connectHealth() } }
+                    .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
+            }
         }
+        .task { await connections?.refreshHealth() }
         SettingsCard(title: "Cover sources") {
-            Text("Covers and book search come from Open Library. Only your search words are sent.")
+            Text("Covers and search come from Open Library for books, TMDB for films and shows, and others for games, anime and music. Only your search words are sent.")
                 .font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub)
         }
     }

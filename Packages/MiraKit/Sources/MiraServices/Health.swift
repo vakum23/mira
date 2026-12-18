@@ -80,6 +80,9 @@ public enum HealthMetric: String, Sendable, CaseIterable {
 public protocol HealthSource: AnyObject {
     var isAvailable: Bool { get }
     func requestAccess() async -> Bool
+    /// True once she has been asked for Health and answered. Health never says what she
+    /// allowed to be read, so this is "connected", not "everything is allowed".
+    func isConnected() async -> Bool
     /// The day's total, or nil when Health has nothing or access was declined.
     func value(_ metric: HealthMetric, on day: LocalDay) async -> Double?
 }
@@ -105,6 +108,7 @@ public final class FixedHealthSource: HealthSource {
     public init(_ values: [HealthMetric: Double] = [:]) { self.values = values }
     public var isAvailable: Bool { !values.isEmpty }
     public func requestAccess() async -> Bool { isAvailable }
+    public func isConnected() async -> Bool { isAvailable }
     public func value(_ metric: HealthMetric, on day: LocalDay) async -> Double? { values[metric] }
 }
 
@@ -148,6 +152,12 @@ public final class HealthKitSource: HealthSource {
         } catch {
             return false
         }
+    }
+
+    public func isConnected() async -> Bool {
+        guard isAvailable else { return false }
+        // `.unnecessary`: she has already been asked for everything Mira reads.
+        return (try? await store.statusForAuthorizationRequest(toShare: [], read: readTypes)) == .unnecessary
     }
 
     public func value(_ metric: HealthMetric, on day: LocalDay) async -> Double? {
