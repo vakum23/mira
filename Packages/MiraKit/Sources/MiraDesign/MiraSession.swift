@@ -10,7 +10,7 @@ import MiraDomain
 @MainActor
 @Observable
 public final class MiraSession {
-    public let commands: Commands
+    public let commands: MiraDomain.Commands
     public let toasts = ToastCenter()
     public var weekStart: Weekday = .monday
 
@@ -18,11 +18,11 @@ public final class MiraSession {
     public var queries: Queries { Queries(commands.context) }
 
     public init(context: ModelContext, today: @escaping () -> LocalDay = { LocalDay.today() }) {
-        self.commands = Commands(context: context, today: today)
+        self.commands = MiraDomain.Commands(context: context, today: today)
     }
 
     /// Runs a command and shows its Undo.
-    public func perform(_ command: (Commands) throws -> Undo) rethrows {
+    public func perform(_ command: (MiraDomain.Commands) throws -> Undo) rethrows {
         let undo = try command(commands)
         toasts.show(undo)
     }
