@@ -45,7 +45,7 @@ enum CollectionKind {
         }
     }
 
-    /// The words for the usual statuses: "Reading", "Want to watch", "Been".
+    /// The words for the usual old statuses: "Reading", "Want to watch", "Been".
     func label(_ status: String) -> String {
         let table: [String: String]
         switch self {
@@ -302,12 +302,12 @@ struct BookSpine: View {
         .clipShape(UnevenRoundedRectangle(topLeadingRadius: 3, bottomLeadingRadius: 2, bottomTrailingRadius: 2, topTrailingRadius: 3))
         .shadow(color: Color(red: 0.24, green: 0.16, blue: 0.08).opacity(0.12), radius: 0, y: 2)
         .overlay(alignment: .top) {
-            if item.status == "in progress" {
+            if item.isStarted {
                 Rectangle().fill(MiraTheme.accent).frame(width: 5, height: 22).offset(y: height - 4)
             }
         }
-        .offset(y: item.status == "in progress" ? -8 : 0)
-        .opacity(item.status == "dropped" ? 0.7 : 1)
+        .offset(y: item.isStarted ? -8 : 0)
+        .opacity(item.isSetAside ? 0.7 : 1)
         .accessibilityElement().accessibilityLabel(item.title)
     }
 
@@ -333,7 +333,7 @@ struct PosterArt: View {
                 Rectangle().fill(Color(red: 0.98, green: 0.94, blue: 0.82).opacity(0.78)).frame(width: 38, height: 14).rotationEffect(.degrees(-3)).offset(y: -7)
             }
             .rotationEffect(.degrees(Double(coverHash(item.title) % 5) - 2))
-            .saturation(item.status == "want to" ? 0.8 : 1)
+            .saturation(item.isWaiting ? 0.8 : 1)
     }
 }
 
@@ -360,7 +360,7 @@ struct RecordArt: View {
     @State private var spin = false
     var body: some View {
         let m = CoverMat(item.title)
-        let playing = item.status == "in progress"
+        let playing = item.isStarted
         ZStack(alignment: .topLeading) {
             ZStack {
                 Circle().fill(RadialGradient(stops: [.init(color: Color(miraHex: "#2A2623"), location: 0), .init(color: Color(miraHex: "#1E1B19"), location: 1)], center: .center, startRadius: 0, endRadius: size / 2))
@@ -440,7 +440,7 @@ struct StampArt: View {
             .padding(8)
             .frame(width: width, height: width * 1.23)
             .background(Color(miraHex: paper))
-            if item.status == "finished" {
+            if item.isDone {
                 VStack(spacing: 0) {
                     Text("BEEN")
                     if let f = item.finishedAt { Text(f.formatted(.dateTime.month(.abbreviated).day()).uppercased()) }
@@ -512,8 +512,8 @@ struct CollectionStage: View {
     var open: (CollectionItem) -> Void = { _ in }
 
     static func ordered(_ items: [CollectionItem]) -> [CollectionItem] {
-        let rank = ["in progress": 0, "finished": 1, "want to": 2, "dropped": 3]
-        return items.enumerated().sorted { (rank[$0.element.status] ?? 2, $0.offset) < (rank[$1.element.status] ?? 2, $1.offset) }.map(\.element)
+        func rank(_ i: CollectionItem) -> Int { i.isStarted ? 0 : i.isDone ? 1 : i.isSetAside ? 3 : 2 }
+        return items.enumerated().sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }.map(\.element)
     }
 
     var body: some View {
@@ -538,7 +538,7 @@ struct CollectionStage: View {
     private func stage(_ shown: [CollectionItem]) -> some View {
         switch collection.style {
         case .shelf:
-            let face = shown.first { $0.status == "in progress" }
+            let face = shown.first { $0.isStarted }
             VStack(spacing: 0) {
                 HStack(alignment: .bottom, spacing: 2) {
                     if let face {
@@ -591,11 +591,10 @@ struct CollectionNowLine: View {
     let items: [CollectionItem]
     @State private var breathe = false
     var body: some View {
-        let kind = CollectionKind(collection)
-        if let cur = items.first(where: { $0.status == "in progress" }) {
-            line(on: true, kind.label("in progress"), cur.title)
-        } else if let next = items.first(where: { $0.status == "want to" }) {
-            line(on: false, kind.label("want to"), next.title)
+        if let cur = items.first(where: \.isStarted) {
+            line(on: true, collection.startTag ?? "Now", cur.title)
+        } else if let next = items.first(where: \.isWaiting) {
+            line(on: false, "Next", next.title)
         } else {
             Text("\(items.count) \(collection.title.lowercased())").font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
         }
@@ -654,4 +653,13 @@ struct PhotoTile: View {
                 .lineLimit(2).multilineTextAlignment(.center).frame(width: width + 12)
         }
     }
+}
+
+extension CollectionItem {
+    /// Tagged with something that means she set it aside: Stopped, Did not finish, Gave away.
+    var isSetAside: Bool {
+        tags.contains { ["stopped", "did not finish", "gave away", "dropped"].contains($0.lowercased()) }
+    }
+    /// Not started and not finished, in a collection that has a start tag.
+    var isWaiting: Bool { collection?.startTag != nil && !isStarted && !isDone && !isSetAside }
 }

@@ -6,11 +6,190 @@ import MiraDomain
 import MiraServices
 import MiraDesign
 
+// MARK: - Tags
+
+/// A collection's tags (Dec 18, in place of "Statuses, in order, separated by commas"): chips
+/// added one at a time by typing and pressing return or Add, tap one to rename it (on every
+/// item), × to take it out, hold one to move it left or right. (Drag and drop on the chips
+/// stopped this sheet from opening at all on iPad, Dec 18, so moving is in the hold menu.) Suggestions for the collection's
+/// type sit underneath and add with a tap.
+struct TagsEditor: View {
+    @Binding var tags: [String]
+    let suggestions: [String]
+    var renamed: (String, String) -> Void = { _, _ in }
+    @State private var draft = ""
+    @State private var editing: String?
+    @State private var rename = ""
+    @FocusState private var renaming: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            FieldLabel("Tags")
+            Text("What would you tag these with? Like To be read, Reading, Completed, Want to buy, Gave away.")
+                .font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
+                .fixedSize(horizontal: false, vertical: true)
+            if !tags.isEmpty {
+                FlowLayout(spacing: 6, rowSpacing: 8) {
+                    ForEach(tags, id: \.self) { tag in chip(tag) }
+                }
+            }
+            HStack(spacing: 8) {
+                PlainField(placeholder: "Add a tag", text: $draft, submit: add)
+                Button { add() } label: { HStack(spacing: 4) { LineIcon(.plus, size: 11); Text("Add") } }
+                    .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
+                    .disabled(draft.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+            let more = suggestions.filter { s in !tags.contains { $0.caseInsensitiveCompare(s) == .orderedSame } }
+            if !more.isEmpty {
+                FlowLayout(spacing: 6, rowSpacing: 8) {
+                    ForEach(more, id: \.self) { s in
+                        Button { withAnimation(MiraTheme.Motion.ease) { tags.append(s) } } label: {
+                            HStack(spacing: 3) { LineIcon(.plus, size: 9); Text(s) }
+                                .font(MiraTheme.Fonts.inter(11).weight(.medium)).foregroundStyle(MiraTheme.sub)
+                                .padding(.horizontal, 8).padding(.vertical, 4)
+                                .overlay(Capsule().strokeBorder(MiraTheme.line, style: StrokeStyle(lineWidth: 1, dash: [3, 3])))
+                        }
+                        .buttonStyle(PressScale())
+                        .accessibilityLabel("Add \(s)")
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func chip(_ tag: String) -> some View {
+        if editing == tag {
+            TextField("Tag", text: $rename)
+                .font(MiraTheme.Fonts.inter(11).weight(.semibold)).foregroundStyle(MiraTheme.ink)
+                .textFieldStyle(.plain).focused($renaming).submitLabel(.done)
+                .frame(minWidth: 60).fixedSize()
+                .padding(.horizontal, 9).padding(.vertical, 5)
+                .background(MiraTheme.card, in: Capsule())
+                .overlay(Capsule().strokeBorder(MiraTheme.accent, lineWidth: 1.2))
+                .onSubmit(commit)
+                .onChange(of: renaming) { _, now in if !now { commit() } }
+        } else {
+            HStack(spacing: 6) {
+                Button { begin(tag) } label: { Text(tag) }.buttonStyle(.plain).accessibilityHint("Rename")
+                Button { remove(tag) } label: { LineIcon(.close, size: 8) }
+                    .buttonStyle(.plain).foregroundStyle(MiraTheme.faint)
+                    .accessibilityLabel("Remove \(tag)")
+            }
+            .font(MiraTheme.Fonts.inter(11).weight(.semibold)).foregroundStyle(MiraTheme.chipInk)
+            .padding(.horizontal, 9).padding(.vertical, 5)
+            .background(MiraTheme.chip, in: Capsule())
+            .contextMenu {
+                if let i = tags.firstIndex(of: tag) {
+                    if i > 0 { Button("Move left") { move(i, -1) } }
+                    if i < tags.count - 1 { Button("Move right") { move(i, 1) } }
+                }
+                Button("Rename") { begin(tag) }
+                Button("Remove", role: .destructive) { remove(tag) }
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityAction(named: "Move left") { if let i = tags.firstIndex(of: tag), i > 0 { move(i, -1) } }
+            .accessibilityAction(named: "Move right") { if let i = tags.firstIndex(of: tag), i < tags.count - 1 { move(i, 1) } }
+        }
+    }
+
+    private func add() {
+        let t = draft.trimmingCharacters(in: .whitespaces)
+        guard !t.isEmpty else { return }
+        if !tags.contains(where: { $0.caseInsensitiveCompare(t) == .orderedSame }) {
+            withAnimation(MiraTheme.Motion.ease) { tags.append(t) }
+        }
+        draft = ""
+    }
+
+    private func begin(_ tag: String) {
+        commit()
+        rename = tag; editing = tag; renaming = true
+    }
+
+    private func commit() {
+        guard let old = editing else { return }
+        editing = nil
+        let t = rename.trimmingCharacters(in: .whitespaces)
+        guard !t.isEmpty, t != old, !tags.contains(t), let i = tags.firstIndex(of: old) else { return }
+        tags[i] = t
+        renamed(old, t)
+    }
+
+    private func remove(_ tag: String) {
+        if editing == tag { editing = nil }
+        withAnimation(MiraTheme.Motion.ease) { tags.removeAll { $0 == tag } }
+    }
+
+    private func move(_ i: Int, _ d: Int) {
+        let j = i + d
+        guard tags.indices.contains(j) else { return }
+        withAnimation(MiraTheme.Motion.ease) { tags.swapAt(i, j) }
+    }
+}
+
+/// "When you start tracking one, tag it [Reading]": pick one of her tags, or tap it again for
+/// none (then Mira adds nothing).
+struct SmartTagRow: View {
+    let label: String
+    let tags: [String]
+    @Binding var pick: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(label).font(MiraTheme.Fonts.inter(12.5).weight(.medium)).foregroundStyle(MiraTheme.ink)
+            FlowLayout(spacing: 6, rowSpacing: 8) {
+                ForEach(tags, id: \.self) { t in
+                    ChipButton(t, isOn: pick == t) { pick = pick == t ? nil : t }
+                }
+            }
+        }
+    }
+}
+
+/// An item's tags: the collection's tags to tap on and off, and a field for a new one.
+struct ItemTagPicker: View {
+    @Binding var tags: [String]
+    let offered: [String]
+    @State private var draft = ""
+
+    var body: some View {
+        let all = offered + tags.filter { !offered.contains($0) }
+        VStack(alignment: .leading, spacing: 8) {
+            if !all.isEmpty {
+                FlowLayout(spacing: 6, rowSpacing: 8) {
+                    ForEach(all, id: \.self) { t in
+                        ChipButton(t, isOn: tags.contains(t)) {
+                            withAnimation(MiraTheme.Motion.ease) {
+                                if tags.contains(t) { tags.removeAll { $0 == t } } else { tags.append(t) }
+                            }
+                        }
+                    }
+                }
+            }
+            HStack(spacing: 8) {
+                PlainField(placeholder: "Add a tag", text: $draft, submit: add)
+                Button { add() } label: { HStack(spacing: 4) { LineIcon(.plus, size: 11); Text("Add") } }
+                    .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
+                    .disabled(draft.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+        }
+    }
+
+    private func add() {
+        let t = draft.trimmingCharacters(in: .whitespaces)
+        guard !t.isEmpty else { return }
+        if !tags.contains(where: { $0.caseInsensitiveCompare(t) == .orderedSame }) { tags.append(t) }
+        draft = ""
+    }
+}
+
 // MARK: - New and edit collection
 
 /// "New collection" (prototype `collection-new`): her name for it, and Mira says where it will
 /// look things up: only the one catalogue that fits ("Books" → Open Library, never anime), or a
-/// photo list when there's none ("Rocks"). Then the look and her statuses.
+/// photo list when there's none ("Rocks"). Then the look and her own tags (Dec 18: tags, not
+/// statuses), with the two Mira adds on its own.
 struct CollectionEditSheet: View {
     let collection: LibraryCollection?
     var created: (LibraryCollection) -> Void = { _ in }
@@ -19,7 +198,13 @@ struct CollectionEditSheet: View {
     @State private var title = ""
     @State private var style: CollectionStyle = .card
     @State private var styleTouched = false
-    @State private var statuses = "want to, in progress, finished"
+    @State private var tags: [String] = []
+    /// Each tag's name when the sheet opened, so a rename reaches every item.
+    @State private var origin: [String: String] = [:]
+    @State private var startTag: String?
+    @State private var finishTag: String?
+    @State private var tagsTouched = false
+    @State private var smartTouched = false
     @State private var failed = false
     private let catalogues = Catalogues()
 
@@ -32,7 +217,11 @@ struct CollectionEditSheet: View {
         VStack(alignment: .leading, spacing: 14) {
             Text(collection == nil ? "New collection" : "Edit collection").font(MiraTheme.Fonts.sheetTitle).foregroundStyle(MiraTheme.ink)
             PlainField(placeholder: "Books, films, plants, rocks…", text: $title, failed: failed, submit: save)
-                .onChange(of: title) { _, _ in if !styleTouched { style = match.source.style } }
+                .onChange(of: title) { _, _ in
+                    if !styleTouched { style = match.source.style }
+                    if collection == nil, !tagsTouched { tags = CollectionTags.starter(for: match.type) }
+                    guessSmart()
+                }
             if failed { Text("Give it a name").font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.danger) }
             if !title.trimmingCharacters(in: .whitespaces).isEmpty { sourceLine }
             FieldLabel("Look")
@@ -41,8 +230,19 @@ struct CollectionEditSheet: View {
                     ChipButton(s.label, isOn: style == s) { style = s; styleTouched = true }
                 }
             }
-            FieldLabel("Statuses, in order, separated by commas")
-            PlainField(placeholder: "want to, in progress, finished", text: $statuses)
+            TagsEditor(tags: Binding(get: { tags }, set: { tags = $0; tagsTouched = true; guessSmart() }),
+                       suggestions: CollectionTags.suggestions(for: match.type),
+                       renamed: { old, new in
+                           if let o = origin.removeValue(forKey: old) { origin[new] = o }
+                           if startTag == old { startTag = new }
+                           if finishTag == old { finishTag = new }
+                       })
+            if !tags.isEmpty {
+                SmartTagRow(label: "When you start tracking one, tag it", tags: tags,
+                            pick: Binding(get: { startTag }, set: { startTag = $0; smartTouched = true }))
+                SmartTagRow(label: "When you finish one, tag it", tags: tags,
+                            pick: Binding(get: { finishTag }, set: { finishTag = $0; smartTouched = true }))
+            }
             HStack(spacing: 10) {
                 Button(collection == nil ? "Create" : "Save", action: save).buttonStyle(MiraButtonStyle(kind: .dark))
                     .keyboardShortcut(.defaultAction)
@@ -58,8 +258,14 @@ struct CollectionEditSheet: View {
             title = collection.title
             style = collection.style
             styleTouched = true
-            statuses = collection.statuses.joined(separator: ", ")
+            tags = collection.tags
+            origin = Dictionary(uniqueKeysWithValues: collection.tags.map { ($0, $0) })
+            startTag = collection.startTag
+            finishTag = collection.finishTag
+            tagsTouched = true
+            smartTouched = true
         }
+        .task { if collection == nil, tags.isEmpty { tags = CollectionTags.starter(for: .other) } }
     }
 
     /// Where it will look, in one quiet line: the catalogue and what it finds, or a photo list.
@@ -83,13 +289,23 @@ struct CollectionEditSheet: View {
         .animation(MiraTheme.Motion.ease, value: m.source)
     }
 
+    /// Until she picks them, Mira guesses the two smart tags from the names (Reading, Completed).
+    private func guessSmart() {
+        if !tags.contains(startTag ?? "") { startTag = nil }
+        if !tags.contains(finishTag ?? "") { finishTag = nil }
+        guard !smartTouched else { return }
+        startTag = CollectionTags.guessStart(tags)
+        finishTag = CollectionTags.guessFinish(tags)
+    }
+
     private func save() {
-        let list = statuses.split(separator: ",").map { String($0) }
+        let renamed = Dictionary(origin.compactMap { now, was in was == now ? nil : (was, now) }, uniquingKeysWith: { a, _ in a })
         let m = match
         do {
             if let collection {
                 try session.perform { c in
-                    let u = try c.update(collection, title: title, style: style, statuses: list)
+                    let u = try c.update(collection, title: title, style: style, tags: tags,
+                                         startTag: startTag, finishTag: finishTag, renamed: renamed)
                     if collection.sourceRaw != m.source.rawValue || collection.title != title {
                         collection.source = m.source
                         collection.itemType = m.type
@@ -99,7 +315,8 @@ struct CollectionEditSheet: View {
             } else {
                 var made: LibraryCollection?
                 try session.perform { c in
-                    let (col, u) = try c.addCollection(title: title, source: m.source, type: m.type, statuses: list)
+                    let (col, u) = try c.addCollection(title: title, source: m.source, type: m.type, tags: tags,
+                                                       smart: (startTag, finishTag))
                     col.style = style
                     made = col
                     return u

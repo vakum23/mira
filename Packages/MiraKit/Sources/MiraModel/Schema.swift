@@ -32,6 +32,25 @@ public enum MiraSchemaV2: VersionedSchema {
             Area.self, Project.self, Milestone.self,
             Habit.self, HabitLog.self, Routine.self,
             Tracker.self, TrackerLog.self,
+            Person.self, MiraSchemaV2.LibraryCollection.self, MiraSchemaV2.CollectionItem.self,
+            MasterList.self, DayRecord.self, CalendarLink.self,
+            Page.self, CaptureLine.self,
+        ]
+    }
+}
+
+/// Version 3 (Dec 18): collection things are tagged with her own words instead of moving
+/// through statuses. A collection keeps its tags and, optionally, the two Mira adds on its own
+/// (start and finish). Each old status becomes a tag in plain words.
+public enum MiraSchemaV3: VersionedSchema {
+    public static var versionIdentifier: Schema.Version { Schema.Version(3, 0, 0) }
+
+    public static var models: [any PersistentModel.Type] {
+        [
+            Entry.self, Occurrence.self,
+            Area.self, Project.self, Milestone.self,
+            Habit.self, HabitLog.self, Routine.self,
+            Tracker.self, TrackerLog.self,
             Person.self, LibraryCollection.self, CollectionItem.self,
             MasterList.self, DayRecord.self, CalendarLink.self,
             Page.self, CaptureLine.self,
@@ -40,11 +59,19 @@ public enum MiraSchemaV2: VersionedSchema {
 }
 
 /// The schema the app runs on now.
-public typealias MiraSchemaCurrent = MiraSchemaV2
+public typealias MiraSchemaCurrent = MiraSchemaV3
 
 public enum MiraMigrationPlan: SchemaMigrationPlan {
-    public static var schemas: [any VersionedSchema.Type] { [MiraSchemaV1.self, MiraSchemaV2.self] }
-    public static var stages: [MigrationStage] { [v1toV2] }
+    public static var schemas: [any VersionedSchema.Type] { [MiraSchemaV1.self, MiraSchemaV2.self, MiraSchemaV3.self] }
+    public static var stages: [MigrationStage] { [v1toV2, v2toV3] }
+
+    static let v2toV3 = MigrationStage.custom(
+        fromVersion: MiraSchemaV2.self, toVersion: MiraSchemaV3.self,
+        willMigrate: nil,
+        didMigrate: { context in
+            TagUpgrade.fill(context)
+            try context.save()
+        })
 
     static let v1toV2 = MigrationStage.custom(
         fromVersion: MiraSchemaV1.self, toVersion: MiraSchemaV2.self,

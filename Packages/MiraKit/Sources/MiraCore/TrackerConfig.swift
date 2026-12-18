@@ -133,16 +133,22 @@ public enum ThingRules {
         return logged >= total
     }
 
-    /// The status a "want" item moves to quietly when tracking starts, or nil to leave it.
-    /// Statuses are her own words; the first means want, the last done, and the second (when
-    /// there are three or more) in progress.
-    public static func statusOnStart(current: String, statuses: [String]) -> String? {
-        guard statuses.count >= 3, current == statuses.first else { return nil }
-        return statuses[1]
+    /// An item's tags once tracking starts: her start tag added, or nil to leave them (no start
+    /// tag chosen, already there, or already finished).
+    public static func tagsOnStart(_ tags: [String], start: String?, finish: String?) -> [String]? {
+        guard let start, !start.isEmpty, !tags.contains(start) else { return nil }
+        if let finish, tags.contains(finish) { return nil }
+        return tags + [start]
     }
 
-    /// Her done status: the last one.
-    public static func doneStatus(_ statuses: [String]) -> String? { statuses.last }
+    /// An item's tags once she says it's finished: her finish tag added and the start tag
+    /// taken off. Nil when there's no finish tag or nothing would change.
+    public static func tagsOnFinish(_ tags: [String], start: String?, finish: String?) -> [String]? {
+        guard let finish, !finish.isEmpty else { return nil }
+        var out = tags.filter { $0 != start }
+        if !out.contains(finish) { out.append(finish) }
+        return out == tags ? nil : out
+    }
 }
 
 /// Counts calendar events whose title contains a phrase, in a period.

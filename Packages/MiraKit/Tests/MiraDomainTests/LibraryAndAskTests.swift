@@ -43,27 +43,28 @@ struct LibraryAndAskTests {
 
     @Test func finishingAnItemRecordsTheDateAndUndoClearsIt() throws {
         let (c, _) = try commands.addCollection(title: "Books", style: .shelf)
-        let (item, _) = try commands.addItem("Beloved", creator: "Toni Morrison", to: c)
-        #expect(item.status == "want to")
-        let undo = commands.setStatus(item, "finished")
+        let (item, _) = try commands.addItem("Beloved", creator: "Toni Morrison", to: c, tags: ["To be read"])
+        let undo = commands.toggleTag(item, "Completed")
+        #expect(item.isDone)
         #expect(item.finishedAt != nil)
         try undo.revert()
         #expect(item.finishedAt == nil)
-        #expect(item.status == "want to")
+        #expect(item.tags == ["To be read"])
     }
 
-    @Test func movingAnItemPicksAStatusTheNewCollectionHas() throws {
+    @Test func movingAnItemTakesItsTagsToTheNewCollection() throws {
         let (books, _) = try commands.addCollection(title: "Books", style: .shelf)
-        let (films, _) = try commands.addCollection(title: "Films", style: .poster, statuses: ["to watch", "watched"])
-        let (item, _) = try commands.addItem("Paris, Texas", to: books)
+        let (films, _) = try commands.addCollection(title: "Films", style: .poster, tags: ["to watch", "watched"])
+        let (item, _) = try commands.addItem("Paris, Texas", to: books, tags: ["Favourite"])
         var change = Commands.ItemChange(item)
         change.collection = films
         let undo = try commands.update(item, change)
         #expect(item.collection?.id == films.id)
-        #expect(item.status == "to watch")
+        #expect(item.tags == ["Favourite"])
+        #expect(films.tags == ["to watch", "watched", "Favourite"])
         try undo.revert()
         #expect(item.collection?.id == books.id)
-        #expect(item.status == "want to")
+        #expect(films.tags == ["to watch", "watched"])
     }
 
     @Test func searchFindsEntriesPeopleAndItems() throws {

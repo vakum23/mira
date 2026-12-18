@@ -131,4 +131,18 @@ final class PadWalkthroughTests: XCTestCase {
         XCTAssertTrue(answered.waitForExistence(timeout: 20) || unreadable.exists, "No answer to the first prompt")
         shot("pad-15-answer")
     }
+
+    /// Dec 18: with drag and drop on its tag chips, Edit collection never opened. Opens it and
+    /// checks the tags are there to edit.
+    func testEditCollectionOpensWithItsTags() {
+        app.launchArguments = ["-MiraPreviewWorld", "YES", "-MiraOpen", "library", "-MiraLibraryTab", "collections", "-MiraLibraryOpen", "Books"]
+        app.launch()
+        let edit = app.buttons["Edit"].firstMatch
+        XCTAssertTrue(edit.waitForExistence(timeout: 10), "No Edit button on Books")
+        edit.tap()
+        XCTAssertTrue(app.staticTexts["Edit collection"].waitForExistence(timeout: 5), "Edit collection didn't open")
+        XCTAssertTrue(app.textFields["Add a tag"].exists || app.textFields.matching(NSPredicate(format: "placeholderValue == %@", "Add a tag")).count > 0,
+                      "No way to add a tag")
+        XCTAssertTrue(app.buttons["Completed"].exists, "Books' tags are missing")
+    }
 }

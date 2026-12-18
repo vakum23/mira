@@ -147,3 +147,65 @@ public enum SourceMatcher {
         return text.contains(" \(word) ") || text.contains(" \(word)s ") || text.contains(" \(word)es ")
     }
 }
+
+/// Her own tags for a collection's things (Dec 18: tags, not statuses). An item can have
+/// several: a book can be To be read and Want to buy at once. Two of them can be "smart":
+/// Mira adds the start tag when tracking starts and the finish tag when she says it's done.
+public enum CollectionTags {
+    /// Tags to tap and add, in the collection's own words.
+    public static func suggestions(for type: ItemType) -> [String] {
+        switch type {
+        case .book, .audiobook: ["To be read", "Reading", "Completed", "Want to buy", "Gave away", "Did not finish", "Favourite"]
+        case .show, .anime: ["Want to watch", "Watching", "Watched", "Stopped", "Favourite"]
+        case .film: ["Want to watch", "Watched", "Favourite", "Rewatch", "Own it"]
+        case .manga: ["To be read", "Reading", "Completed", "Did not finish", "Favourite"]
+        case .game: ["Want to play", "Playing", "Played", "Own it", "Stopped", "Favourite"]
+        case .music, .podcast: ["Want to hear", "Listening", "Loved", "Own it"]
+        case .recipe: ["Want to try", "Made it", "Favourite", "Weeknight"]
+        case .art: ["Want to see", "Seen", "Favourite"]
+        case .other: ["Want", "Have", "Favourite", "Gave away"]
+        }
+    }
+
+    /// What a new collection starts with: a small set she can rename or remove.
+    public static func starter(for type: ItemType) -> [String] {
+        switch type {
+        case .film: ["Want to watch", "Watched"]
+        case .recipe: ["Want to try", "Made it"]
+        case .other: ["Want", "Have"]
+        default: Array(suggestions(for: type).prefix(3))
+        }
+    }
+
+    /// Mira's guess at the tag for "started": Reading, Watching, Playing…
+    public static func guessStart(_ tags: [String]) -> String? {
+        let words = ["reading", "watching", "playing", "listening", "in progress", "started", "trying", "doing", "current"]
+        return tags.first { t in words.contains { t.lowercased().contains($0) } }
+    }
+
+    /// Mira's guess at the tag for "finished": Completed, Read, Watched, Played…
+    public static func guessFinish(_ tags: [String]) -> String? {
+        let exact = ["read", "watched", "played", "seen", "made it", "been", "loved", "done", "finished", "completed", "complete"]
+        return tags.first { exact.contains($0.lowercased()) }
+            ?? tags.first { t in ["complete", "finish", "done"].contains { t.lowercased().contains($0) } }
+    }
+
+    /// The plain words for a status from before tags ("want to", "in progress", "finished",
+    /// "dropped"); her own words stay as she wrote them.
+    public static func word(forStatus status: String, type: ItemType) -> String {
+        let s = status.trimmingCharacters(in: .whitespaces)
+        let table: [String: String]
+        switch type {
+        case .book, .audiobook, .manga: table = ["want to": "To be read", "in progress": "Reading", "finished": "Completed", "dropped": "Did not finish"]
+        case .show, .anime: table = ["want to": "Want to watch", "in progress": "Watching", "finished": "Watched", "dropped": "Stopped"]
+        case .film: table = ["want to": "Want to watch", "in progress": "Watching", "finished": "Watched", "dropped": "Stopped"]
+        case .game: table = ["want to": "Want to play", "in progress": "Playing", "finished": "Played", "dropped": "Stopped"]
+        case .music, .podcast: table = ["want to": "Want to hear", "in progress": "Listening", "finished": "Loved", "dropped": "Stopped"]
+        case .recipe: table = ["want to": "Want to try", "in progress": "Trying", "finished": "Made it", "dropped": "Stopped"]
+        case .art: table = ["want to": "Want to see", "in progress": "Seeing", "finished": "Seen", "dropped": "Stopped"]
+        case .other: table = ["want to": "Want", "in progress": "In progress", "finished": "Done", "dropped": "Stopped"]
+        }
+        if let w = table[s.lowercased()] { return w }
+        return s.prefix(1).uppercased() + s.dropFirst()
+    }
+}

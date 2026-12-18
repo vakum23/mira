@@ -61,12 +61,27 @@ struct ThingTrackerTests {
         #expect(!ThingRules.shouldAskToFinish(type: .game, total: nil, logged: 1, isDone: false, alreadyAsked: false))
     }
 
-    @Test func startingAWantItemMovesItQuietly() {
-        let st = ["want to", "in progress", "finished"]
-        #expect(ThingRules.statusOnStart(current: "want to", statuses: st) == "in progress")
-        #expect(ThingRules.statusOnStart(current: "in progress", statuses: st) == nil)
-        #expect(ThingRules.statusOnStart(current: "finished", statuses: st) == nil)
-        #expect(ThingRules.statusOnStart(current: "want to", statuses: ["want to", "done"]) == nil)
+    @Test func startingAddsTheStartTagQuietly() {
+        #expect(ThingRules.tagsOnStart(["To be read", "Want to buy"], start: "Reading", finish: "Completed") == ["To be read", "Want to buy", "Reading"])
+        #expect(ThingRules.tagsOnStart(["Reading"], start: "Reading", finish: "Completed") == nil)
+        #expect(ThingRules.tagsOnStart(["Completed"], start: "Reading", finish: "Completed") == nil)
+        #expect(ThingRules.tagsOnStart(["To be read"], start: nil, finish: "Completed") == nil)
+    }
+
+    @Test func finishingSwapsTheStartTagForTheFinishTag() {
+        #expect(ThingRules.tagsOnFinish(["Want to buy", "Reading"], start: "Reading", finish: "Completed") == ["Want to buy", "Completed"])
+        #expect(ThingRules.tagsOnFinish(["Completed"], start: "Reading", finish: "Completed") == nil)
+        #expect(ThingRules.tagsOnFinish(["Reading"], start: "Reading", finish: nil) == nil)
+    }
+
+    @Test func tagGuessesAndOldStatusWords() {
+        #expect(CollectionTags.guessStart(["To be read", "Reading", "Completed"]) == "Reading")
+        #expect(CollectionTags.guessFinish(["To be read", "Reading", "Completed"]) == "Completed")
+        #expect(CollectionTags.guessFinish(["Want to watch", "Watched"]) == "Watched")
+        #expect(CollectionTags.guessStart(["Want to watch", "Watched"]) == nil)
+        #expect(CollectionTags.word(forStatus: "in progress", type: .book) == "Reading")
+        #expect(CollectionTags.word(forStatus: "gave away", type: .book) == "Gave away")
+        #expect(CollectionTags.starter(for: .book) == ["To be read", "Reading", "Completed"])
     }
 }
 

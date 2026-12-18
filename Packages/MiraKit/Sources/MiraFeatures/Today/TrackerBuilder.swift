@@ -440,7 +440,7 @@ struct ThingChooser: View {
                                         RemoteCover(ref: it.coverRef, title: it.title, width: 28)
                                         VStack(alignment: .leading, spacing: 1) {
                                             Text(it.title).font(MiraTheme.Fonts.inter(14).weight(.medium)).foregroundStyle(MiraTheme.ink).lineLimit(1)
-                                            Text([it.collection?.title, it.status].compactMap { $0 }.joined(separator: " · "))
+                                            Text(([it.collection?.title].compactMap { $0 } + it.tags.prefix(2)).joined(separator: " · "))
                                                 .font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint)
                                         }
                                         Spacer()

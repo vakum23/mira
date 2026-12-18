@@ -111,7 +111,7 @@ struct CollectionPage: View {
     let collection: LibraryCollection
     @Environment(MiraSession.self) private var session
     @Environment(\.horizontalSizeClass) private var sizeClass
-    @State private var status: String?
+    @State private var tag: String?
     @State private var adding = false
     @State private var editing = false
     @State private var confirmDelete = false
@@ -121,7 +121,8 @@ struct CollectionPage: View {
     var body: some View {
         let kind = CollectionKind(collection)
         let all = session.queries.items(in: collection)
-        let items = CollectionStage.ordered(session.queries.items(in: collection, status: status))
+        let items = CollectionStage.ordered(session.queries.items(in: collection, tag: tag))
+        let counts = session.queries.tagCounts(in: collection)
         let cols = sizeClass == .compact ? 3 : max(4, min(8, Int(width / 125)))
         VStack(alignment: .leading, spacing: 18) {
             HStack(alignment: .bottom) {
@@ -135,21 +136,17 @@ struct CollectionPage: View {
                 Button { adding = true } label: { HStack(spacing: 5) { LineIcon(.plus, size: 12); Text("Add") } }
                     .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
             }
-            if let cur = all.first(where: { $0.status == "in progress" }) { nowStrip(cur, kind) }
-            HStack(spacing: 8) {
-                Menu {
-                    Button("All") { status = nil }
-                    ForEach(collection.statuses, id: \.self) { s in Button(kind.label(s)) { status = s } }
-                } label: {
-                    HStack(spacing: 5) {
-                        Text("Status").foregroundStyle(MiraTheme.sub)
-                        Text(status.map(kind.label) ?? "All").foregroundStyle(MiraTheme.ink).fontWeight(.semibold)
-                        LineIcon(.chev, size: 10).foregroundStyle(MiraTheme.faint)
+            if let cur = all.first(where: \.isStarted) { nowStrip(cur, kind) }
+            // Tap a tag to see only those; tap it again, or All, to see everything.
+            let shownTags = collection.tags.filter { (counts[$0] ?? 0) > 0 }
+            if !shownTags.isEmpty {
+                FlowLayout(spacing: 6, rowSpacing: 8) {
+                    ChipButton("All \(all.count)", isOn: tag == nil) { tag = nil }
+                    ForEach(shownTags, id: \.self) { t in
+                        ChipButton("\(t) \(counts[t] ?? 0)", isOn: tag == t) { tag = tag == t ? nil : t }
                     }
-                    .font(MiraTheme.Fonts.inter(12.5)).padding(.horizontal, 12).frame(height: 30)
-                    .background(MiraTheme.card, in: Capsule()).overlay(Capsule().strokeBorder(MiraTheme.line))
                 }
-                Spacer()
+                .animation(MiraTheme.Motion.ease, value: tag)
             }
             if items.isEmpty {
                 Text("Nothing here yet.").font(MiraTheme.Fonts.hand(20)).foregroundStyle(MiraTheme.pencil)
@@ -194,21 +191,25 @@ struct CollectionPage: View {
                 }
             }
             .shadow(color: Color(red: 0.24, green: 0.16, blue: 0.08).opacity(0.22), radius: 8, y: 7)
-            .saturation(item.status == "dropped" ? 0.3 : 1)
+            .saturation(item.isSetAside ? 0.3 : 1)
             if item.photo == nil && collection.source != .photoList {
                 Text(item.title).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink).lineLimit(2).multilineTextAlignment(.leading).padding(.top, 8)
             }
             if let c = item.creator, !c.isEmpty { Text(c).font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub).lineLimit(1) }
-            HStack(spacing: 6) {
-                Text(kind.label(item.status)).font(MiraTheme.Fonts.inter(10.5).weight(.semibold)).foregroundStyle(MiraTheme.chipInk)
-                    .padding(.horizontal, 7).padding(.vertical, 2).background(MiraTheme.chip, in: Capsule())
-                if kind.rates, let r = item.rating, r > 0 {
-                    HStack(spacing: 1) {
-                        ForEach(1...5, id: \.self) { i in Text("★").font(.system(size: 10)).foregroundStyle(i <= r ? MiraTheme.accent : MiraTheme.line) }
-                    }
+            // Tags on their own line, so a long one never squeezes the stars.
+            FlowLayout(spacing: 4, rowSpacing: 4) {
+                ForEach(item.tags.prefix(2), id: \.self) { t in
+                    Text(t).font(MiraTheme.Fonts.inter(10.5).weight(.semibold)).foregroundStyle(MiraTheme.chipInk).lineLimit(1)
+                        .padding(.horizontal, 7).padding(.vertical, 2).background(MiraTheme.chip, in: Capsule())
                 }
             }
             .padding(.top, 2)
+            if kind.rates, let r = item.rating, r > 0 {
+                HStack(spacing: 1) {
+                    ForEach(1...5, id: \.self) { i in Text("★").font(.system(size: 10)).foregroundStyle(i <= r ? MiraTheme.accent : MiraTheme.line) }
+                }
+                .accessibilityElement(children: .ignore).accessibilityLabel("\(r) stars")
+            }
         }
     }
 
@@ -219,7 +220,7 @@ struct CollectionPage: View {
         HStack(alignment: .top, spacing: 14) {
             CoverFront(title: item.title, creator: item.creator, style: collection.style).frame(width: 46, height: collection.style == .record ? 46 : 66)
             VStack(alignment: .leading, spacing: 3) {
-                Text(kind.label("in progress").uppercased()).font(MiraTheme.Fonts.inter(10).weight(.bold)).tracking(1.4).foregroundStyle(Color(miraHex: "#4FA87E"))
+                Text((collection.startTag ?? "Now").uppercased()).font(MiraTheme.Fonts.inter(10).weight(.bold)).tracking(1.4).foregroundStyle(Color(miraHex: "#4FA87E"))
                 Text(item.title).font(MiraTheme.Fonts.serifItalic(16)).foregroundStyle(MiraTheme.ink)
                 if let t = tracker {
                     let total = session.queries.runningTotal(of: t, through: today)
@@ -248,13 +249,13 @@ struct CollectionPage: View {
     }
 }
 
-/// One item: status, rating, tags, note, and edit, move or remove.
+/// One item: its tags, rating, note, and edit, move or remove.
 struct ItemSheet: View {
     let item: CollectionItem
     @Environment(MiraSession.self) private var session
     @Environment(\.dismiss) private var dismiss
     @State private var change: MiraDomain.Commands.ItemChange?
-    @State private var tags = ""
+    @State private var tags: [String] = []
     @State private var confirmRemove = false
     @State private var failed = false
 
@@ -272,12 +273,6 @@ struct ItemSheet: View {
                         }
                     }
                 }
-                FieldLabel("Status")
-                FlowLayout(spacing: 6) {
-                    ForEach(item.collection?.statuses ?? [], id: \.self) { s in
-                        ChipButton(s.capitalizedFirst, isOn: item.status == s) { session.perform { $0.setStatus(item, s) } }
-                    }
-                }
                 FieldLabel("Rating")
                 HStack(spacing: 4) {
                     ForEach(1...5, id: \.self) { n in
@@ -290,8 +285,8 @@ struct ItemSheet: View {
                         .accessibilityLabel("\(n) stars")
                     }
                 }
-                FieldLabel("Tags, separated by commas")
-                PlainField(placeholder: "cosy, re-read", text: $tags)
+                FieldLabel("Tags")
+                ItemTagPicker(tags: $tags, offered: (change?.collection ?? item.collection)?.tags ?? [])
                 FieldLabel("Note")
                 TextEditor(text: binding(\.note))
                     .font(MiraTheme.Fonts.body)
@@ -317,7 +312,7 @@ struct ItemSheet: View {
         .background(MiraTheme.paper)
         .onAppear {
             change = MiraDomain.Commands.ItemChange(item)
-            tags = item.tags.joined(separator: ", ")
+            tags = item.tags
         }
         .sheet(isPresented: $confirmRemove) {
             ConfirmSheet(title: "Remove \(item.title)?", confirmLabel: "Remove") {
@@ -333,7 +328,7 @@ struct ItemSheet: View {
 
     private func save() {
         guard var c = change else { return }
-        c.tags = tags.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        c.tags = tags
         do {
             try session.perform { try $0.update(item, c) }
             dismiss()

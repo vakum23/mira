@@ -99,12 +99,14 @@ extension Commands {
             case _ where p.source.lowercased().hasPrefix("finished ") && finishedItem(p.source) != nil:
                 // "finished ember year!!": mark it finished in its collection.
                 let item = finishedItem(p.source)!
-                let before = (item.status, item.finishedAt)
-                item.status = "finished"
+                let before = (item.tags, item.finishedAt)
+                if let next = ThingRules.tagsOnFinish(item.tags, start: item.collection?.startTag, finish: item.collection?.finishTag) {
+                    item.tags = next
+                }
                 item.finishedAt = Date()
                 let name = item.collection?.title.lowercased() ?? "library"
                 capture.mark = "\(name) · finished\nmarked finished in \(item.collection?.title ?? "Library")"
-                reverts.append { item.status = before.0; item.finishedAt = before.1 }
+                reverts.append { item.tags = before.0; item.finishedAt = before.1 }
                 summary.filed += 1
 
             case .task where p.repeatRule != nil && p.startMinute == nil && p.confidence >= gate:

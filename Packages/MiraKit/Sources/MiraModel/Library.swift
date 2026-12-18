@@ -155,8 +155,14 @@ public final class LibraryCollection {
     public var id: UUID = UUID()
     public var title: String = ""
     public var styleRaw: String = CollectionStyle.shelf.rawValue
-    /// User-named statuses, any number. The first is the default for new items.
+    /// Statuses from before version 3; read only to turn them into tags. Not shown.
     public var statuses: [String] = ["want to", "in progress", "finished"]
+    /// Her tags for its things, in the order she lists them. An item can have several.
+    public var tags: [String] = []
+    /// The tag Mira adds when she starts tracking one ("Reading"). Nil: Mira adds nothing.
+    public var startTag: String?
+    /// The tag Mira adds when she says it's finished ("Completed"), taking the start tag off.
+    public var finishTag: String?
     public var sortOrder: Double = 0
     public var deletedAt: Date?
     /// The catalogue it looks things up in (`CollectionSource`); nil reads as a photo list.
@@ -201,8 +207,16 @@ extension CollectionItem {
         set { itemTypeRaw = newValue.rawValue }
     }
 
-    /// Done is her last status.
-    public var isDone: Bool { status == collection?.statuses.last }
+    /// Done: it has the collection's finish tag.
+    public var isDone: Bool {
+        guard let f = collection?.finishTag, !f.isEmpty else { return false }
+        return tags.contains(f)
+    }
+    /// Under way: it has the collection's start tag and not the finish one.
+    public var isStarted: Bool {
+        guard let s = collection?.startTag, !s.isEmpty else { return false }
+        return tags.contains(s) && !isDone
+    }
 }
 
 @Model

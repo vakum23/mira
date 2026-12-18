@@ -40,12 +40,45 @@ struct TrackerAndCollectionTests {
         #expect(item.collection?.id == books?.id)
     }
 
-    @Test func startingAWantItemMovesItToInProgress() throws {
+    @Test func startingTrackingAddsTheStartTagAndFinishingSwapsIt() throws {
         let (c, _) = try commands.addCollection(title: "Books to read", source: .openLibrary)
-        let (i, _) = try commands.addItem("The Hobbit", to: c)
-        #expect(i.status == "want to")
-        _ = try commands.trackThing(ThingPick(itemID: i.id, title: i.title, type: .book))
-        #expect(i.status == "in progress")
+        #expect(c.tags == ["To be read", "Reading", "Completed"])
+        #expect(c.startTag == "Reading" && c.finishTag == "Completed")
+        let (i, _) = try commands.addItem("The Hobbit", to: c, tags: ["To be read", "Want to buy"])
+        i.total = 10
+        let (t, _, undo) = try commands.trackThing(ThingPick(itemID: i.id, title: i.title, type: .book, total: 10))
+        #expect(i.tags == ["To be read", "Want to buy", "Reading"])
+        #expect(i.isStarted && i.startedAt != nil)
+        #expect(commands.logThing(t, amount: 10, on: today).askToFinish)
+        let finish = commands.answerFinish(t, finished: true)
+        #expect(i.tags == ["To be read", "Want to buy", "Completed"])
+        #expect(i.isDone)
+        try finish.revert()
+        #expect(i.tags == ["To be read", "Want to buy", "Reading"])
+        try undo.revert()
+        #expect(i.tags == ["To be read", "Want to buy"])
+    }
+
+    @Test func withNoSmartTagsMiraAddsNothing() throws {
+        let (c, _) = try commands.addCollection(title: "Rocks", style: .stamp, tags: ["Found", "Bought"], smart: (nil, nil))
+        let (i, _) = try commands.addItem("Agate", to: c, tags: ["Found"])
+        _ = try commands.trackThing(ThingPick(itemID: i.id, title: i.title, type: .other))
+        #expect(i.tags == ["Found"])
+    }
+
+    @Test func renamingATagRenamesItOnEveryItemAndRemovingTakesItOff() throws {
+        let (c, _) = try commands.addCollection(title: "Books", style: .shelf, tags: ["TBR", "Reading", "Gave away"])
+        let (a, _) = try commands.addItem("Beloved", to: c, tags: ["TBR", "Gave away"])
+        let (b, _) = try commands.addItem("Jazz", to: c, tags: ["TBR"])
+        let undo = try commands.update(c, title: "Books", style: .shelf, tags: ["To be read", "Reading"],
+                                       startTag: "Reading", finishTag: nil, renamed: ["TBR": "To be read"])
+        #expect(a.tags == ["To be read"])
+        #expect(b.tags == ["To be read"])
+        #expect(queries.tagCounts(in: c)["To be read"] == 2)
+        #expect(queries.items(in: c, tag: "To be read").count == 2)
+        try undo.revert()
+        #expect(a.tags == ["TBR", "Gave away"])
+        #expect(c.tags == ["TBR", "Reading", "Gave away"])
     }
 
     @Test func reachingTheEndAsksOnce() throws {
@@ -165,7 +198,7 @@ struct SchemaMigrationTests {
             ctx.insert(books); ctx.insert(rocks)
             try ctx.save()
         }
-        let schema = Schema(versionedSchema: MiraSchemaV2.self)
+        let schema = Schema(versionedSchema: MiraSchemaCurrent.self)
         let c = try ModelContainer(for: schema, migrationPlan: MiraMigrationPlan.self,
                                    configurations: [ModelConfiguration(schema: schema, url: url, cloudKitDatabase: .none)])
         let ctx = ModelContext(c)
@@ -177,6 +210,44 @@ struct SchemaMigrationTests {
         let cols = try ctx.fetch(FetchDescriptor<LibraryCollection>())
         #expect(cols.first { $0.title == "Books" }?.source == .openLibrary)
         #expect(cols.first { $0.title == "Rocks" }?.source == .photoList)
+    }
+
+    /// Dec 18: a version 2 store opens as version 3, each status turned into a tag in plain words.
+    @Test func versionTwoStatusesBecomeTags() throws {
+        let url = FileManager.default.temporaryDirectory.appending(path: "mira-v2-\(UUID().uuidString).store")
+        defer { try? FileManager.default.removeItem(at: url) }
+        do {
+            let schema = Schema(versionedSchema: MiraSchemaV2.self)
+            let c = try ModelContainer(for: schema, migrationPlan: MiraMigrationPlan.self,
+                                       configurations: [ModelConfiguration(schema: schema, url: url, cloudKitDatabase: .none)])
+            let ctx = ModelContext(c)
+            let books = MiraSchemaV2.LibraryCollection(); books.title = "Books"; books.sourceRaw = "openLibrary"; books.itemTypeRaw = "book"
+            let rocks = MiraSchemaV2.LibraryCollection(); rocks.title = "Rocks"; rocks.styleRaw = "stamp"; rocks.sourceRaw = "photoList"
+            rocks.statuses = ["found", "polished"]
+            ctx.insert(books); ctx.insert(rocks)
+            for (t, s, col) in [("Piranesi", "in progress", books), ("Beloved", "finished", books), ("Agate", "polished", rocks)] {
+                let i = MiraSchemaV2.CollectionItem(); i.title = t; i.status = s; i.tags = t == "Beloved" ? ["re-read"] : []
+                i.collection = col
+                ctx.insert(i)
+            }
+            try ctx.save()
+        }
+        let schema = Schema(versionedSchema: MiraSchemaV3.self)
+        let c = try ModelContainer(for: schema, migrationPlan: MiraMigrationPlan.self,
+                                   configurations: [ModelConfiguration(schema: schema, url: url, cloudKitDatabase: .none)])
+        let ctx = ModelContext(c)
+        let cols = try ctx.fetch(FetchDescriptor<LibraryCollection>())
+        let books = try #require(cols.first { $0.title == "Books" })
+        #expect(books.tags == ["To be read", "Reading", "Completed"])
+        #expect(books.startTag == "Reading" && books.finishTag == "Completed")
+        let rocks = try #require(cols.first { $0.title == "Rocks" })
+        #expect(rocks.tags == ["Found", "Polished"])
+        #expect(rocks.startTag == nil && rocks.finishTag == "Polished")
+        let items = try ctx.fetch(FetchDescriptor<CollectionItem>())
+        #expect(items.first { $0.title == "Piranesi" }?.tags == ["Reading"])
+        #expect(items.first { $0.title == "Beloved" }?.tags == ["Completed", "re-read"])
+        #expect(items.first { $0.title == "Beloved" }?.isDone == true)
+        #expect(items.first { $0.title == "Agate" }?.tags == ["Polished"])
     }
 }
 #endif

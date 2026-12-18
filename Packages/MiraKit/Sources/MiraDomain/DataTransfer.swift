@@ -30,7 +30,7 @@ public struct MiraExport: Codable, Sendable {
         public var name: String, about: String, birthday: String?
     }
     public struct CollectionOut: Codable, Sendable {
-        public var title: String, statuses: [String], items: [String]
+        public var title: String, tags: [String], items: [String]
     }
     public var exportedAt: Date
     public var items: [Item]
@@ -64,7 +64,7 @@ extension Queries {
             },
             people: people.map { MiraExport.PersonOut(name: $0.name, about: $0.about, birthday: $0.birthday.map { "\($0.month)-\($0.day)" }) },
             collections: collections().map { c in
-                MiraExport.CollectionOut(title: c.title, statuses: c.statuses, items: items(in: c).map(\.title))
+                MiraExport.CollectionOut(title: c.title, tags: c.tags, items: items(in: c).map(\.title))
             },
             lists: Dictionary(masterLists().map { ($0.title, $0.lines) }, uniquingKeysWith: { a, _ in a }))
     }

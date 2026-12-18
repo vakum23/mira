@@ -156,8 +156,8 @@ extension Commands {
                                     kind: item.itemType == .book ? .reading : [.show, .anime].contains(item.itemType) ? .watching : .custom)
         t.itemID = item.id
         undos.append(u)
-        if let next = ThingRules.statusOnStart(current: item.status, statuses: item.collection?.statuses ?? []) {
-            undos.append(setStatus(item, next))
+        if let next = ThingRules.tagsOnStart(item.tags, start: item.collection?.startTag, finish: item.collection?.finishTag) {
+            undos.append(setTags(item, next))
         }
         persist()
         let all = undos
@@ -175,8 +175,8 @@ extension Commands {
         context.insert(log)
         var statusUndo: Undo?
         let item = q.item(of: tracker)
-        if let item, let next = ThingRules.statusOnStart(current: item.status, statuses: item.collection?.statuses ?? []) {
-            statusUndo = setStatus(item, next)
+        if let item, let next = ThingRules.tagsOnStart(item.tags, start: item.collection?.startTag, finish: item.collection?.finishTag) {
+            statusUndo = setTags(item, next)
         }
         persist()
         // Trackers from before version 2 kept the length as their goal.
@@ -195,8 +195,9 @@ extension Commands {
         c.askedToFinish = true
         tracker.config = c
         var statusUndo: Undo?
-        if finished, let item = Queries(context).item(of: tracker), let done = ThingRules.doneStatus(item.collection?.statuses ?? []) {
-            statusUndo = setStatus(item, done)
+        if finished, let item = Queries(context).item(of: tracker),
+           let done = ThingRules.tagsOnFinish(item.tags, start: item.collection?.startTag, finish: item.collection?.finishTag) {
+            statusUndo = setTags(item, done)
         }
         persist()
         return Undo(finished ? "Marked as finished" : "Kept going") { [self] in
@@ -209,11 +210,12 @@ extension Commands {
     // MARK: Collections with a source
 
     /// A collection that looks things up in `source` (a photo list when there's none).
-    public func addCollection(title: String, source: CollectionSource, type: ItemType? = nil,
-                              statuses: [String]? = nil) throws -> (LibraryCollection, Undo) {
-        let (c, u) = try addCollection(title: title, style: source.style, statuses: statuses)
+    public func addCollection(title: String, source: CollectionSource, type: ItemType? = nil, tags: [String]? = nil,
+                              smart: (start: String?, finish: String?)? = nil) throws -> (LibraryCollection, Undo) {
+        let (c, u) = try addCollection(title: title, style: source.style, tags: tags, smart: smart)
         c.source = source
         c.itemType = type ?? source.defaultType
+        if tags == nil { setUpTags(c, nil, smart) }
         persist()
         return (c, u)
     }

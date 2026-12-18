@@ -37,11 +37,20 @@ extension Queries {
         (tracker.logs ?? []).filter { $0.deletedAt == nil && $0.dayISO <= day.iso }.reduce(0) { $0 + $1.value }
     }
 
-    /// A collection's items, optionally with one status, newest first.
-    public func items(in collection: LibraryCollection, status: String? = nil) -> [CollectionItem] {
+    /// A collection's items, optionally only those with one tag, newest first.
+    public func items(in collection: LibraryCollection, tag: String? = nil) -> [CollectionItem] {
         (collection.items ?? [])
-            .filter { $0.deletedAt == nil && (status == nil || $0.status == status) }
+            .filter { $0.deletedAt == nil && (tag == nil || $0.tags.contains(tag!)) }
             .sorted { $0.createdAt > $1.createdAt }
+    }
+
+    /// How many of a collection's things have each of its tags, for the filter row.
+    public func tagCounts(in collection: LibraryCollection) -> [String: Int] {
+        var out: [String: Int] = [:]
+        for item in collection.items ?? [] where item.deletedAt == nil {
+            for t in item.tags { out[t, default: 0] += 1 }
+        }
+        return out
     }
 }
 
@@ -151,13 +160,16 @@ extension Commands {
 
     // MARK: Collections
 
-    public func addCollection(title: String, style: CollectionStyle, statuses: [String]? = nil) throws -> (LibraryCollection, Undo) {
+    /// Adds a collection. With no tags it starts with a small set for its type; with no smart
+    /// tags given, Mira guesses them from the tag names.
+    public func addCollection(title: String, style: CollectionStyle, tags: [String]? = nil,
+                              smart: (start: String?, finish: String?)? = nil) throws -> (LibraryCollection, Undo) {
         let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { throw DomainError.emptyTitle }
-        let clean = statuses?.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-        let c = LibraryCollection(title: t, style: style, statuses: clean?.isEmpty == false ? clean : nil)
+        let c = LibraryCollection(title: t, style: style)
         c.sortOrder = (Queries(context).collections().map(\.sortOrder).max() ?? 0) + 1
         context.insert(c)
+        setUpTags(c, tags, smart)
         commitLibrary()
         return (c, Undo("Collection added") { [self] in
             context.delete(c)
@@ -165,19 +177,53 @@ extension Commands {
         })
     }
 
-    public func update(_ collection: LibraryCollection, title: String, style: CollectionStyle, statuses: [String]) throws -> Undo {
+    func setUpTags(_ c: LibraryCollection, _ tags: [String]?, _ smart: (start: String?, finish: String?)?) {
+        let clean = Self.cleanTags(tags ?? [])
+        c.tags = tags == nil ? CollectionTags.starter(for: c.itemType) : clean
+        c.startTag = smart.map { $0.start } ?? CollectionTags.guessStart(c.tags)
+        c.finishTag = smart.map { $0.finish } ?? CollectionTags.guessFinish(c.tags)
+    }
+
+    static func cleanTags(_ tags: [String]) -> [String] {
+        var out: [String] = []
+        for t in tags.map({ $0.trimmingCharacters(in: .whitespacesAndNewlines) }) where !t.isEmpty
+            && !out.contains(where: { $0.caseInsensitiveCompare(t) == .orderedSame }) { out.append(t) }
+        return out
+    }
+
+    /// Saves a collection's name, look and tags. `renamed` maps old tag names to new ones and
+    /// renames them on every item; a tag taken out comes off every item. Undo puts it all back.
+    public func update(_ collection: LibraryCollection, title: String, style: CollectionStyle, tags: [String],
+                       startTag: String?, finishTag: String?, renamed: [String: String] = [:]) throws -> Undo {
         let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        let clean = statuses.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-        guard !t.isEmpty, !clean.isEmpty else { throw DomainError.emptyTitle }
-        let before = (collection.title, collection.style, collection.statuses)
+        guard !t.isEmpty else { throw DomainError.emptyTitle }
+        let clean = Self.cleanTags(tags)
+        let before = (collection.title, collection.style, collection.tags, collection.startTag, collection.finishTag)
+        let items = collection.items ?? []
+        let itemTags = items.map(\.tags)
         collection.title = t
         collection.style = style
-        collection.statuses = clean
+        collection.tags = clean
+        collection.startTag = startTag.flatMap { clean.contains($0) ? $0 : nil }
+        collection.finishTag = finishTag.flatMap { clean.contains($0) ? $0 : nil }
+        let removed = Set(before.2).subtracting(clean).subtracting(renamed.keys)
+        for item in items {
+            var out: [String] = []
+            for tag in item.tags {
+                let now = renamed[tag] ?? tag
+                if removed.contains(tag) || out.contains(now) { continue }
+                out.append(now)
+            }
+            if out != item.tags { item.tags = out }
+        }
         commitLibrary()
         return Undo("Saved") { [self] in
             collection.title = before.0
             collection.style = before.1
-            collection.statuses = before.2
+            collection.tags = before.2
+            collection.startTag = before.3
+            collection.finishTag = before.4
+            for (item, tags) in zip(items, itemTags) { item.tags = tags }
             commitLibrary()
         }
     }
@@ -192,10 +238,11 @@ extension Commands {
     }
 
     public func addItem(_ title: String, creator: String? = nil, to collection: LibraryCollection,
-                        status: String? = nil, coverRef: String? = nil) throws -> (CollectionItem, Undo) {
+                        tags: [String] = [], coverRef: String? = nil) throws -> (CollectionItem, Undo) {
         let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { throw DomainError.emptyTitle }
-        let item = CollectionItem(title: t, creator: creator, status: status ?? collection.statuses.first ?? "", collection: collection)
+        let item = CollectionItem(title: t, creator: creator, status: "", collection: collection)
+        item.tags = Self.cleanTags(tags)
         item.coverRef = coverRef
         context.insert(item)
         commitLibrary()
@@ -205,21 +252,37 @@ extension Commands {
         })
     }
 
-    /// Changes an item's status. The last status counts as finished and records the date;
-    /// moving off it clears the date.
-    public func setStatus(_ item: CollectionItem, _ status: String) -> Undo {
-        let before = (item.status, item.startedAt, item.finishedAt)
-        let statuses = item.collection?.statuses ?? []
-        item.status = status
-        if status == statuses.last { item.finishedAt = item.finishedAt ?? Date() } else { item.finishedAt = nil }
-        if statuses.count > 2, status == statuses[1], item.startedAt == nil { item.startedAt = Date() }
+    /// Sets an item's tags. Getting the finish tag records the day it was finished, the start
+    /// tag the day it was started; losing the finish tag clears that day. A tag the collection
+    /// doesn't have yet is added to it.
+    public func setTags(_ item: CollectionItem, _ tags: [String], label: String? = nil) -> Undo {
+        let before = (item.tags, item.startedAt, item.finishedAt, item.collection?.tags)
+        let clean = Self.cleanTags(tags)
+        item.tags = clean
+        if let col = item.collection {
+            let missing = clean.filter { !col.tags.contains($0) }
+            if !missing.isEmpty { col.tags += missing }
+        }
+        if item.isDone { item.finishedAt = item.finishedAt ?? Date() } else { item.finishedAt = nil }
+        if item.isStarted, item.startedAt == nil { item.startedAt = Date() }
         commitLibrary()
-        return Undo("Moved to \(status)") { [self] in
-            item.status = before.0
+        let added = clean.filter { !before.0.contains($0) }
+        let words = label ?? (added.count == 1 ? "Tagged \(added[0])" : "Tags saved")
+        return Undo(words) { [self] in
+            item.tags = before.0
             item.startedAt = before.1
             item.finishedAt = before.2
+            if let t = before.3 { item.collection?.tags = t }
             commitLibrary()
         }
+    }
+
+    /// Adds or takes off one tag.
+    public func toggleTag(_ item: CollectionItem, _ tag: String) -> Undo {
+        if item.tags.contains(tag) {
+            return setTags(item, item.tags.filter { $0 != tag }, label: "Took off \(tag)")
+        }
+        return setTags(item, item.tags + [tag])
     }
 
     public struct ItemChange {
@@ -249,19 +312,23 @@ extension Commands {
             item.rating = c.rating
             item.tags = c.tags
             item.note = c.note
-            if let col = c.collection, col.id != item.collection?.id {
-                item.collection = col
-                if !col.statuses.contains(item.status) { item.status = col.statuses.first ?? item.status }
+            if let col = c.collection, col.id != item.collection?.id { item.collection = col }
+            // Its tags join the collection's list, so they show as filters there.
+            if let col = item.collection {
+                let missing = Self.cleanTags(item.tags).filter { !col.tags.contains($0) }
+                if !missing.isEmpty { col.tags += missing }
             }
         }
         var c = change
         c.title = t
-        let statusBefore = item.status
+        c.tags = Self.cleanTags(c.tags)
+        let tagsBefore = (change.collection ?? item.collection)?.tags
+        let target = change.collection ?? item.collection
         apply(c)
         commitLibrary()
         return Undo("Saved") { [self] in
+            if let tagsBefore { target?.tags = tagsBefore }
             apply(before)
-            item.status = statusBefore
             commitLibrary()
         }
     }

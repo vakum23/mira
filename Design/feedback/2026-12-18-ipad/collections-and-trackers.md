@@ -12,7 +12,7 @@ replaces it. The library stays the single list.
   underneath (a rock collection, say).
 - Adding to a sourced collection: type a name, search the source, tap a result. Mira fills in
   the title, cover and details.
-- Each item has a title, an image (from the source or your photo), a status (want, in progress,
+- Each item has a title, an image (from the source or your photo), a status (want, in progress, (superseded Dec 18: tags, see the decision below)
   done), tags and notes, plus source metadata: total pages, episodes or runtime when the source
   knows it.
 
@@ -39,9 +39,9 @@ replaces it. The library stays the single list.
     - manga: chapters
     - other: done today
   - Tracking a thing that isn't in a collection quietly adds it to the matching collection.
-  - Reaching the end (last page, last episode) asks once: "Mark as finished?" If yes, the
-    item's status becomes done. Mira never nags and asks only at the end. Starting to track an
-    item that's at "want" moves it to "in progress" quietly.
+  - Reaching the end (last page, last episode) asks once: "Mark as finished?" If yes, Mira
+    adds the collection's finish tag and takes off its start tag. Mira never nags and asks only
+    at the end. Starting to track an item quietly adds the start tag.
 - The built-in trackers (mood, water, steps, sleep, mindful minutes) are trackers of these same
   kinds. They can be edited, removed and reordered like any other.
 
@@ -51,7 +51,27 @@ replaces it. The library stays the single list.
   value, note) for history.
 - Keep derived numbers (streaks, totals, progress) as queries, never stored.
 - Use a `Collection` model with `source` (an enum: openLibrary, tmdb, … , photoList) and an
-  `Item` model with sourceID, status, tags, notes, image ref and metadata.
+  `Item` model with sourceID, tags, notes, image ref and metadata.
 - A thing tracker points at an `Item` by id.
 - Use a new VersionedSchema, with a migration that turns the current fixed trackers and
   collections into the new models.
+
+
+## Decision, Dec 18: tags, not statuses (astrid, on the decision card "Tags, with smart tags")
+- Collection items carry her own tags, several at once (a book can be To be read and Want to
+  buy). There is no separate statuses setup and no status anywhere in the UI.
+- A collection has its list of tags. In New and Edit collection: "Tags", with the help line
+  "What would you tag these with? Like To be read, Reading, Completed, Want to buy, Gave away."
+  Tags are chips added one at a time (type, then return or Add), tap to rename (renames on
+  every item), × to remove (comes off every item), hold for Move left / Move right. Suggestions
+  for the collection's type add with a tap. A new collection starts with a small set (books:
+  To be read, Reading, Completed).
+- Smart tags, both optional, guessed from the names until she picks: "When you start tracking
+  one, tag it" and "When you finish one, tag it". Starting a tracker adds the start tag;
+  "Mark as finished?" yes adds the finish tag and takes off the start tag. Unset: Mira adds
+  nothing. All through Commands, each with Undo.
+- The collection page filters by tapping a tag (counts come from a query). An item's sheet
+  picks from the collection's tags or adds a new one; no comma fields anywhere.
+- Schema version 3: each collection's old statuses became its tags in plain words ("in
+  progress" in Books is "Reading"), start and finish were guessed, and each item got its old
+  status as a tag.

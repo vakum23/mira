@@ -299,6 +299,8 @@ public enum PreviewWorld {
                 if t == "The Salt Orchard" { reading.itemID = i.id }
                 if t == "Harbor Lights" { watching.itemID = i.id }
             }
+            // Her old statuses become tags, as they do on a real store.
+            TagUpgrade.fill(context)
         }
         collection("Books", .shelf, order: 0, [
             ("The Salt Orchard", "Ines Calloway", "in progress", nil),
