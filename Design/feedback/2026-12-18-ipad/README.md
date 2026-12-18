@@ -15,9 +15,9 @@ Tick items off as they land.
 - [x] Paper templates chosen in the notebook, with previews, as in the prototype.
 
 ## Parsing
-- [ ] Before anything is filed: an editable review sheet of everything Mira read ("Here's what I
+- [x] Before anything is filed: an editable review sheet of everything Mira read ("Here's what I
       found, edit as you please"), then "Add to Mira".
-- [ ] Group writing by meaning, not by line: one thought written across two lines is one item.
+- [x] Group writing by meaning, not by line: one thought written across two lines is one item.
       Use stroke layout (indent, gaps, bullets, line spacing) plus the on-device model to decide
       what continues and what starts a new thing, the way a person reading the page would.
 

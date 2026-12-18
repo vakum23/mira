@@ -486,8 +486,11 @@ public struct NotebookView: View {
         parsing = true
         defer { parsing = false }
         let lines = await PageParser.read(page, day: page.day ?? session.today, session: session)
-        if session.preferences.firstWeekReview == true, !lines.isEmpty {
-            review = ReviewBatch(page: page, lines: lines)
+        // Nothing is filed until she's seen it: everything Mira read, to edit, then "Add to Mira".
+        // (Turned off in the page menu, Parse files straight away, as before.)
+        if session.preferences.firstWeekReview != false, !lines.isEmpty {
+            review = ReviewBatch(page: page, lines: lines,
+                                 context: PageParser.parseContext(day: page.day ?? session.today, session: session))
             return
         }
         let (summary, undo) = session.commands.file(lines, on: page, gate: ParsePipeline().gate)
@@ -696,6 +699,19 @@ enum PageParser {
         // only spends time (and the on-device model) on what's new.
         let filed = Set((page.lines ?? []).map { $0.text.lowercased() })
         lines = lines.filter { !filed.contains($0.text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()) }
+        // And ink sitting where a filed line was read, so a line edited in the review (or read
+        // differently this time) isn't offered twice.
+        let filedAt = (page.lines ?? []).compactMap(\.bounds)
+        lines = lines.filter { l in
+            guard let b = l.bounds else { return true }
+            return !filedAt.contains { f in
+                let overlap = min(f.y + f.height, b.y + b.height) - max(f.y, b.y)
+                return overlap > min(f.height, b.height) * 0.6 && b.x + b.width / 2 > f.x && b.x + b.width / 2 < f.x + f.width
+            }
+        }
+
+        // One thought written over two lines is one item: put the lines back together by meaning.
+        lines = await grouped(lines)
 
         let context = parseContext(day: day, session: session)
         let pipeline = ParsePipeline()
@@ -717,6 +733,25 @@ enum PageParser {
         return toFile.filter { !filed.contains($0.parsed.source.lowercased()) }
     }
 
+    static func grouped(_ lines: [(text: String, bounds: LineBounds?, legibility: Double)]) async -> [(text: String, bounds: LineBounds?, legibility: Double)] {
+        var judge: (@Sendable (String, String) async -> Bool)?
+        #if canImport(FoundationModels)
+        if #available(iOS 26, macOS 26, *), OnDeviceJoinJudge.isAvailable {
+            judge = { a, b in
+                // Time-boxed like the refiner: no answer in 3 seconds means they stay apart.
+                await withCheckedContinuation { (done: CheckedContinuation<Bool, Never>) in
+                    let once = ResumeOnce(done)
+                    Task { once.resume(await OnDeviceJoinJudge.sameThought(a, b)) }
+                    Task { try? await Task.sleep(for: .seconds(3)); once.resume(false) }
+                }
+            }
+        }
+        #endif
+        let out = await LineGrouper.group(lines.map { LineGrouper.Line(text: $0.text, bounds: $0.bounds, legibility: $0.legibility) },
+                                          lineHeight: 52, judge: judge)
+        return out.map { ($0.text, $0.bounds, $0.legibility) }
+    }
+
     /// The user's own names, projects and habits, so handwriting reads as their words.
     static func customWords(_ session: MiraSession) -> [String] {
         let q = session.queries
@@ -735,7 +770,7 @@ enum PageParser {
         }
     }
 
-    private static func parseContext(day: LocalDay, session: MiraSession) -> ParseContext {
+    static func parseContext(day: LocalDay, session: MiraSession) -> ParseContext {
         let q = session.queries
         let people = (try? session.commands.context.fetch(FetchDescriptor<Person>(predicate: #Predicate { $0.deletedAt == nil })))?.map(\.name) ?? []
         return ParseContext(pageDay: day, people: people, projects: q.projects().map(\.title), habits: q.habits().map(\.title))
@@ -1268,7 +1303,8 @@ struct ToolPopover: View {
                 .padding(.bottom, 10)
                 .overlay(alignment: .bottom) { Rectangle().fill(MiraTheme.line).frame(height: 1) }
             }
-            HStack(spacing: 8) {
+            // The prototype's `.nbt-pc`: eight to a row, the custom colour after them.
+            LazyVGrid(columns: Array(repeating: GridItem(.fixed(18), spacing: 8), count: 8), alignment: .leading, spacing: 10) {
                 ForEach(colours, id: \.self) { c in
                     InkDot(color: c, isOn: ink.current == c) {
                         if hl { ink.hilite = c } else { ink.color = c }
@@ -1278,8 +1314,8 @@ struct ToolPopover: View {
                 if !hl {
                     Button { withAnimation(MiraTheme.Motion.ease) { picking.toggle() } } label: {
                         ZStack {
-                            Circle().fill(AngularGradient(colors: ColorWheelPicker.hues, center: .center))
-                            LineIcon(.plus, size: 9).foregroundStyle(.white)
+                            Circle().fill(MiraTheme.chip)
+                            LineIcon(.plus, size: 10).foregroundStyle(MiraTheme.sub)
                         }
                         .frame(width: 18, height: 18)
                         .overlay(Circle().strokeBorder(picking ? MiraTheme.ink : .clear, lineWidth: 1.5).padding(-3))
@@ -1288,6 +1324,7 @@ struct ToolPopover: View {
                     .accessibilityLabel("Custom colour")
                 }
             }
+            .fixedSize()
             if picking && !hl {
                 VStack(alignment: .leading, spacing: 10) {
                     ColorWheelPicker(hex: $custom, diameter: 150)
@@ -1470,8 +1507,8 @@ struct NotebookMoreSheet: View {
                                                    set: { session.preferences.pageFlow = $0 }), small: true)
                         .fixedSize()
                 }
-                menuRow(icon: .check, "First-week review") {
-                    Toggle("", isOn: Binding(get: { session.preferences.firstWeekReview == true },
+                menuRow(icon: .check, "Check before adding") {
+                    Toggle("", isOn: Binding(get: { session.preferences.firstWeekReview != false },
                                              set: { session.preferences.firstWeekReview = $0 }))
                         .labelsHidden().tint(MiraTheme.accent)
                 }

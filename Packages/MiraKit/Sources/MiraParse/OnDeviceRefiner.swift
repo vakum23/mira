@@ -82,3 +82,33 @@ public struct OnDeviceRefiner: LineRefiner {
     }
 }
 #endif
+
+#if canImport(FoundationModels)
+/// The model's answer to "is the second line the rest of the first?".
+@available(iOS 26, macOS 26, *)
+@Generable
+struct JoinGuess {
+    @Guide(description: "True only when the second line finishes the same sentence or thought as the first, so the two are one item.")
+    var sameThought: Bool
+}
+
+/// Asks the on-device model whether two handwritten lines are one thought. Used by `LineGrouper`
+/// only for pairs the layout and words can't settle. Nothing leaves the device.
+@available(iOS 26, macOS 26, *)
+public enum OnDeviceJoinJudge {
+    public static var isAvailable: Bool {
+        if case .available = SystemLanguageModel.default.availability { return true }
+        return false
+    }
+
+    public static func sameThought(_ first: String, _ second: String) async -> Bool {
+        let session = LanguageModelSession(instructions: """
+        Two lines were handwritten one under the other in a planner notebook. Most lines are separate \
+        items: tasks, events, notes. Say they are the same thought only when the second line plainly \
+        continues the first.
+        """)
+        let prompt = "First line: \(first)\nSecond line: \(second)"
+        return (try? await session.respond(to: prompt, generating: JoinGuess.self).content.sameThought) ?? false
+    }
+}
+#endif

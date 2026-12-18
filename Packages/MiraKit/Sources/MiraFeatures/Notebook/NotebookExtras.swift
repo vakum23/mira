@@ -9,18 +9,20 @@ import MiraDesign
 import PencilKit
 #endif
 
-// MARK: - First-week review
+// MARK: - Check before adding
 
 /// One page's lines, read and guessed, waiting for her to check them before they are filed.
 struct ReviewBatch: Identifiable {
     let id = UUID()
     let page: Page
     let lines: [LineToFile]
+    var context: ParseContext? = nil
 }
 
-/// The first-week review (prototype `parse-review`): every line Mira read, with a tick and her
-/// guess as chips (Task, Event, Note, Habit, Inbox). File N files the ticked ones as set;
-/// Send all to Inbox leaves every line for later. Nothing is filed until one is pressed.
+/// Everything Mira read on the page, before anything is added (prototype `parse-review`, with
+/// her words: "Here's what I found, edit as you please"). Each item can be untucked, reworded
+/// (Mira reads the new words again for the day and time) and set as Task, Event, Note, Habit or
+/// Inbox. Add to Mira files the ticked ones; Send all to Inbox leaves them for later.
 struct ParseReviewSheet: View {
     let batch: ReviewBatch
     let file: ([LineToFile]) -> Void
@@ -31,8 +33,10 @@ struct ParseReviewSheet: View {
     struct Row: Identifiable {
         let id = UUID()
         var line: LineToFile
+        var text: String
         var include = true
         var choice: Choice
+        var choiceSet = false
     }
 
     enum Choice: String, CaseIterable {
@@ -42,42 +46,43 @@ struct ParseReviewSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Check what Mira read").font(MiraTheme.Fonts.sheetTitle).foregroundStyle(MiraTheme.ink)
-                Text("For your first week, nothing is filed until you say so.").font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub)
+                Text("Here's what I found").font(MiraTheme.Fonts.sheetTitle).foregroundStyle(MiraTheme.ink)
+                Text("Edit as you please, then add it to Mira.").font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub)
             }
             ScrollView {
                 VStack(spacing: 0) {
                     ForEach($rows) { $row in rowView($row) }
                 }
             }
-            .frame(minHeight: 260, maxHeight: 460)
+            .frame(minHeight: 260, maxHeight: 520)
             HStack(spacing: 10) {
-                let n = rows.filter(\.include).count
-                Button(n == 1 ? "File 1" : "File \(n)") { finish(allToInbox: false) }
+                let n = rows.filter { $0.include && !$0.text.trimmingCharacters(in: .whitespaces).isEmpty }.count
+                Button("Add to Mira") { finish(allToInbox: false) }
                     .buttonStyle(MiraButtonStyle(kind: .dark))
                     .disabled(n == 0)
                 Button("Send all to Inbox") { finish(allToInbox: true) }
                     .buttonStyle(MiraButtonStyle(kind: .ghost))
                 Spacer()
+                if n > 0 && n < rows.count {
+                    Text("\(n) of \(rows.count)").font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.faint)
+                }
             }
         }
         .overlay(alignment: .topTrailing) { SheetClose() }
         .miraSheet(.medium)
         .onAppear {
             guard rows.isEmpty else { return }
-            rows = batch.lines.map { l in
-                let c: Choice
-                if l.legibility < Legibility.threshold || l.parsed.confidence < 0.7 { c = .inbox }
-                else {
-                    switch l.parsed.kind {
-                    case .event: c = .event
-                    case .note: c = .note
-                    case .habit, .mood: c = .habit
-                    case .task: c = .task
-                    }
-                }
-                return Row(line: l, choice: c)
-            }
+            rows = batch.lines.map { l in Row(line: l, text: l.parsed.source, choice: Self.guess(l)) }
+        }
+    }
+
+    static func guess(_ l: LineToFile) -> Choice {
+        if l.legibility < Legibility.threshold || l.parsed.confidence < 0.7 { return .inbox }
+        switch l.parsed.kind {
+        case .event: return .event
+        case .note: return .note
+        case .habit, .mood: return .habit
+        case .task: return .task
         }
     }
 
@@ -85,16 +90,23 @@ struct ParseReviewSheet: View {
         let r = row.wrappedValue
         let today = session.today
         return VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .top, spacing: 10) {
-                Check(isDone: r.include, size: 22, label: r.line.parsed.source) { row.wrappedValue.include.toggle() }
-                Text(r.line.parsed.source).font(MiraTheme.Fonts.hand(21)).foregroundStyle(Color.miraNavy)
+            HStack(alignment: .center, spacing: 10) {
+                Check(isDone: r.include, size: 22, label: r.text) { row.wrappedValue.include.toggle() }
+                TextField("", text: row.text, axis: .vertical)
+                    .font(MiraTheme.Fonts.hand(21)).foregroundStyle(Color.miraNavy)
+                    .lineLimit(1...4)
+                    .submitLabel(.done)
+                    .onChange(of: r.text) { _, new in reread(row, new) }
                     .opacity(r.include ? 1 : 0.45)
-                Spacer(minLength: 0)
+                    .accessibilityLabel("What Mira read")
             }
             if r.include {
                 FlowLayout(spacing: 6) {
                     ForEach(Choice.allCases, id: \.self) { c in
-                        ChipButton(c.rawValue, isOn: r.choice == c) { row.wrappedValue.choice = c }
+                        ChipButton(c.rawValue, isOn: r.choice == c) {
+                            row.wrappedValue.choice = c
+                            row.wrappedValue.choiceSet = true
+                        }
                     }
                     if let d = r.line.parsed.day {
                         Chip(Labels.day(d, today: today) + (r.line.parsed.startMinute.map { " · " + Labels.time(minute: $0) } ?? ""), kind: .suggested)
@@ -109,10 +121,29 @@ struct ParseReviewSheet: View {
         .animation(MiraTheme.Motion.ease, value: r.include)
     }
 
+    /// Her words win: read them again for the day, time and project, and Mira's guess of what
+    /// it is, unless she has already picked one.
+    private func reread(_ row: Binding<Row>, _ text: String) {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let context = batch.context, !t.isEmpty, t != row.wrappedValue.line.parsed.source else { return }
+        var l = row.wrappedValue.line
+        l.parsed = RuleParser.parse(t, context: context)
+        // What she typed is legible, whatever the handwriting was.
+        l.legibility = 1
+        row.wrappedValue.line = l
+        if !row.wrappedValue.choiceSet { row.wrappedValue.choice = Self.guess(l) == .inbox ? .task : Self.guess(l) }
+    }
+
     private func finish(allToInbox: Bool) {
         let lines: [LineToFile] = rows.compactMap { r in
-            guard allToInbox || r.include else { return nil }
+            let text = r.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard (allToInbox || r.include), !text.isEmpty else { return nil }
             var l = r.line
+            if l.parsed.source != text {
+                if let context = batch.context { l.parsed = RuleParser.parse(text, context: context) }
+                else { l.parsed.source = text; l.parsed.title = text }
+                l.legibility = 1
+            }
             let choice = allToInbox ? .inbox : r.choice
             switch choice {
             case .task: l.parsed.kind = .task

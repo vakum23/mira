@@ -157,8 +157,14 @@ final class WalkthroughTests: XCTestCase {
         let parse = app.buttons["Parse"].firstMatch
         XCTAssertTrue(parse.waitForExistence(timeout: 5), "No Parse button")
         parse.tap()
+        // Nothing is added until she's checked what Mira read.
+        let add = app.buttons["Add to Mira"].firstMatch
+        XCTAssertTrue(add.waitForExistence(timeout: 8), "No review before adding")
+        XCTAssertTrue(app.staticTexts["Here's what I found"].exists)
+        shot("51-notebook-review")
+        add.tap()
         let filed = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Filed")).firstMatch
         XCTAssertTrue(filed.waitForExistence(timeout: 5), "Parse didn't file the line")
-        shot("51-notebook-parsed")
+        shot("52-notebook-parsed")
     }
 }
