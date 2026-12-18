@@ -1,0 +1,67 @@
+# Generates Mira.xcodeproj with XcodeGen (brew install xcodegen; then run `xcodegen`).
+# The .xcodeproj is not committed: edit this file, not the project.
+name: Mira
+options:
+  deploymentTarget:
+    iOS: "26.0"
+  createIntermediateGroups: true
+  developmentLanguage: en
+configFiles:
+  Debug: Config/Mira.xcconfig
+  Release: Config/Mira.xcconfig
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+packages:
+  MiraKit:
+    path: Packages/MiraKit
+targets:
+  Mira:
+    type: application
+    platform: iOS
+    sources:
+      - App/Mira
+    dependencies:
+      - package: MiraKit
+        product: MiraFeatures
+      - package: MiraKit
+        product: MiraDesign
+      - package: MiraKit
+        product: MiraDomain
+      - package: MiraKit
+        product: MiraModel
+      - package: MiraKit
+        product: MiraCore
+      - package: MiraKit
+        product: MiraPreviewData
+    info:
+      path: App/Mira/Info.plist
+      properties:
+        CFBundleDisplayName: Mira
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: true
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(MIRA_BUNDLE_ID)
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGN_STYLE: Automatic
+schemes:
+  Mira:
+    build:
+      targets:
+        Mira: all
+    test:
+      gatherCoverageData: true
+      targets:
+        - package: MiraKit/MiraCoreTests
+        - package: MiraKit/MiraDomainTests

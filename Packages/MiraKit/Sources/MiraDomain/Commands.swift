@@ -68,6 +68,10 @@ public final class Commands {
             }
         }
 
+        // Opened on one day of a series and saved "every time": the series keeps its own start
+        // unless the user picked another day.
+        if entry.isRepeating, let day, d.day == day { d.day = entry.day }
+
         let before = EntryDraft(entry)
         d.apply(to: entry)
         save()

@@ -1,0 +1,8 @@
+// Shared build settings for the Mira app targets.
+// Personal settings (your Apple team) go in Local.xcconfig, which git ignores.
+// Copy Local.xcconfig.example to Local.xcconfig and fill it in.
+
+MIRA_BUNDLE_ID = app.mira.Mira
+DEVELOPMENT_TEAM =
+
+#include? "Local.xcconfig"

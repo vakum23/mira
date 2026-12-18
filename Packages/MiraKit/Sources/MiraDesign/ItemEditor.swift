@@ -1,0 +1,278 @@
+import SwiftUI
+import MiraCore
+import MiraModel
+import MiraDomain
+
+/// The one item editor. Every task, event and note opens here, from wherever it appears.
+///
+/// It edits an `EntryDraft` and saves through the domain commands, so Undo works the same
+/// everywhere. A repeating item asks "this day only" or "every time" before saving.
+public struct ItemEditor: View {
+    public enum Mode {
+        /// A new item. `draft` carries where it was added from: adding on a Day page files it to that day.
+        case new(EntryDraft)
+        /// An existing item, opened on `day` (the occurrence's day for repeating items).
+        case edit(Entry, day: LocalDay?)
+    }
+
+    let mode: Mode
+    let projects: [Project]
+    let areas: [Area]
+    let people: [Person]
+    @Environment(MiraSession.self) private var session
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var draft: EntryDraft
+    @State private var titleFlagged = false
+    @State private var askScope = false
+    @State private var confirmDelete = false
+    @State private var newSubtask = ""
+    @FocusState private var titleFocused: Bool
+
+    public init(_ mode: Mode, projects: [Project] = [], areas: [Area] = [], people: [Person] = []) {
+        self.mode = mode
+        self.projects = projects
+        self.areas = areas
+        self.people = people
+        switch mode {
+        case .new(let d): _draft = State(initialValue: d)
+        case .edit(let e, let day):
+            var d = EntryDraft(e)
+            // Show the occurrence as it is on this day.
+            if let day, e.isRepeating, let occ = e.occurrence(on: day) {
+                d.title = occ.titleOverride ?? d.title
+                d.startMinute = occ.startMinuteOverride ?? d.startMinute
+                d.durationMinutes = occ.durationOverride ?? d.durationMinutes
+                d.day = occ.movedToDay ?? day
+            } else if let day, e.isRepeating {
+                d.day = day
+            }
+            _draft = State(initialValue: d)
+        }
+    }
+
+    private var isNew: Bool { if case .new = mode { return true } else { return false } }
+    private var entry: Entry? { if case .edit(let e, _) = mode { return e } else { return nil } }
+    private var openedDay: LocalDay? { if case .edit(_, let d) = mode { return d } else { return nil } }
+    private var today: LocalDay { session.today }
+
+    public var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                titleField
+                kindRow
+                if draft.kind != .note { whenSection }
+                linksSection
+                if draft.kind == .task { subtasksSection }
+                notesSection
+                buttons
+            }
+            .padding(24)
+        }
+        .background(MiraTheme.paper)
+        .onAppear { if isNew { titleFocused = true } }
+        .confirmationDialog("Change this repeating item", isPresented: $askScope, titleVisibility: .visible) {
+            Button("This day only") { commit(.thisDayOnly) }
+            Button("Every time") { commit(.everyTime) }
+            Button("Cancel", role: .cancel) {}
+        }
+        .sheet(isPresented: $confirmDelete) {
+            ConfirmSheet(title: "Delete “\(draft.title)”?", message: "It goes to Trash. You can restore it from Settings.",
+                         confirmLabel: "Delete") {
+                if let entry { session.perform { $0.delete(entry) } }
+                dismiss()
+            }
+        }
+    }
+
+    // MARK: Sections
+
+    private var titleField: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            TextField("Title", text: $draft.title, axis: .vertical)
+                .font(MiraTheme.Fonts.title)
+                .foregroundStyle(MiraTheme.ink)
+                .textFieldStyle(.plain)
+                .focused($titleFocused)
+                .onSubmit(save)
+                .onChange(of: draft.title) { titleFlagged = false }
+            Rectangle().fill(titleFlagged ? MiraTheme.danger : MiraTheme.line).frame(height: 1)
+            if titleFlagged {
+                Text("Give it a title").font(MiraTheme.Fonts.caption).foregroundStyle(MiraTheme.danger)
+            }
+        }
+    }
+
+    private var kindRow: some View {
+        HStack(spacing: 6) {
+            ForEach(EntryKind.allCases, id: \.self) { k in
+                ChipButton(k.label, isOn: draft.kind == k) { draft.kind = k }
+            }
+        }
+    }
+
+    @ViewBuilder private var whenSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            FieldLabel("When")
+            DayPicker(day: Binding(get: { draft.isAnytime ? nil : draft.day },
+                                   set: { draft.day = $0; draft.isAnytime = $0 == nil }),
+                      today: today, noneLabel: "Anytime", weekStart: session.weekStart)
+        }
+        if !draft.isAnytime && draft.day != nil {
+            VStack(alignment: .leading, spacing: 6) {
+                FieldLabel("Time")
+                TimePicker(minute: $draft.startMinute)
+            }
+            if draft.startMinute != nil {
+                VStack(alignment: .leading, spacing: 6) {
+                    FieldLabel("Duration")
+                    DurationPicker(minutes: $draft.durationMinutes)
+                }
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                FieldLabel("Repeat")
+                RepeatPicker(rule: $draft.repeatRule, start: draft.day ?? today, today: today)
+            }
+        }
+    }
+
+    @ViewBuilder private var linksSection: some View {
+        if !projects.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                FieldLabel("Project")
+                FlowLayout {
+                    ForEach(projects, id: \.id) { p in
+                        ChipButton(p.title, isOn: draft.project === p) {
+                            draft.project = draft.project === p ? nil : p
+                            draft.milestone = nil
+                        }
+                    }
+                }
+            }
+            if let project = draft.project, !project.orderedMilestones.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    FieldLabel("Milestone")
+                    FlowLayout {
+                        ForEach(project.orderedMilestones, id: \.id) { m in
+                            ChipButton(m.title, isOn: draft.milestone === m) {
+                                draft.milestone = draft.milestone === m ? nil : m
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if !areas.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                FieldLabel("Area")
+                FlowLayout {
+                    ForEach(areas, id: \.id) { a in
+                        ChipButton(a.name, isOn: draft.area === a) { draft.area = draft.area === a ? nil : a }
+                    }
+                }
+            }
+        }
+        if !people.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                FieldLabel("People")
+                FlowLayout {
+                    ForEach(people, id: \.id) { p in
+                        let on = draft.people.contains { $0 === p }
+                        ChipButton("@" + p.name, isOn: on) {
+                            if on { draft.people.removeAll { $0 === p } } else { draft.people.append(p) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var subtasksSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            FieldLabel("Steps")
+            ForEach($draft.subtasks) { $sub in
+                HStack(spacing: 10) {
+                    Check(isDone: sub.isDone, size: 18) { sub.isDone.toggle() }
+                    TextField("Step", text: $sub.title)
+                        .font(MiraTheme.Fonts.body)
+                        .textFieldStyle(.plain)
+                        .foregroundStyle(sub.isDone ? MiraTheme.pencil : MiraTheme.ink)
+                    Button {
+                        draft.subtasks.removeAll { $0.id == sub.id }
+                    } label: {
+                        Image(systemName: "xmark").imageScale(.small).foregroundStyle(MiraTheme.faint)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Remove step")
+                }
+            }
+            TextField("Add a step", text: $newSubtask)
+                .font(MiraTheme.Fonts.body)
+                .textFieldStyle(.plain)
+                .onSubmit {
+                    let t = newSubtask.trimmingCharacters(in: .whitespaces)
+                    guard !t.isEmpty else { return }
+                    draft.subtasks.append(Subtask(title: t))
+                    newSubtask = ""
+                }
+        }
+    }
+
+    private var notesSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            FieldLabel("Notes")
+            TextField("", text: $draft.body, axis: .vertical)
+                .font(MiraTheme.Fonts.body)
+                .textFieldStyle(.plain)
+                .lineLimit(3...12)
+                .padding(10)
+                .background(MiraTheme.paper2, in: RoundedRectangle(cornerRadius: MiraTheme.Metrics.smallRadius))
+        }
+    }
+
+    private var buttons: some View {
+        HStack {
+            if !isNew {
+                Button("Delete") { confirmDelete = true }
+                    .font(MiraTheme.Fonts.calloutStrong)
+                    .foregroundStyle(MiraTheme.danger)
+                    .buttonStyle(.plain)
+            }
+            Spacer()
+            Button("Cancel") { dismiss() }
+                .buttonStyle(MiraButtonStyle(kind: .ghost))
+                .keyboardShortcut(.cancelAction)
+            Button(isNew ? "Add" : "Save", action: save)
+                .buttonStyle(MiraButtonStyle(kind: .dark))
+                .keyboardShortcut(.defaultAction)
+        }
+        .padding(.top, 4)
+    }
+
+    // MARK: Saving
+
+    private func save() {
+        guard draft.validTitle != nil else {
+            titleFlagged = true
+            return
+        }
+        if let entry, entry.isRepeating, openedDay != nil {
+            askScope = true
+            return
+        }
+        commit(.everyTime)
+    }
+
+    private func commit(_ scope: RepeatScope) {
+        do {
+            if let entry {
+                try session.perform { try $0.save(entry, draft: draft, scope: scope, day: openedDay) }
+            } else {
+                try session.perform { try $0.add(draft).1 }
+            }
+            dismiss()
+        } catch {
+            titleFlagged = true
+        }
+    }
+}

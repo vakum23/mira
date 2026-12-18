@@ -5,7 +5,6 @@ import MiraModel
 
 /// One entry as it appears on one day. For repeating entries this merges the series
 /// with any "this day only" override stored for that day.
-@MainActor
 public struct DayItem: Identifiable {
     public let entry: Entry
     public let day: LocalDay
@@ -182,7 +181,6 @@ public struct Queries {
     }
 }
 
-@MainActor
 public struct Deadline: Identifiable {
     public let day: LocalDay
     public let title: String

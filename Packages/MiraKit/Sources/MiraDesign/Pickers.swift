@@ -1,0 +1,430 @@
+import SwiftUI
+import MiraCore
+
+// The one set of pickers for date, time, duration and repeat, used everywhere.
+// Paper-styled chips: no system date wheels, selects or number spinners.
+
+// MARK: - Flow layout
+
+/// Lays chips out in rows, wrapping when a row is full.
+public struct FlowLayout: Layout {
+    var spacing: CGFloat
+    var rowSpacing: CGFloat
+
+    public init(spacing: CGFloat = 6, rowSpacing: CGFloat = 6) {
+        self.spacing = spacing
+        self.rowSpacing = rowSpacing
+    }
+
+    public func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? .infinity
+        var x: CGFloat = 0, y: CGFloat = 0, rowHeight: CGFloat = 0, maxX: CGFloat = 0
+        for v in subviews {
+            let s = v.sizeThatFits(.unspecified)
+            if x > 0 && x + s.width > width {
+                y += rowHeight + rowSpacing
+                x = 0
+                rowHeight = 0
+            }
+            x += s.width + spacing
+            maxX = max(maxX, x - spacing)
+            rowHeight = max(rowHeight, s.height)
+        }
+        return CGSize(width: proposal.width ?? maxX, height: y + rowHeight)
+    }
+
+    public func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX, y = bounds.minY, rowHeight: CGFloat = 0
+        for v in subviews {
+            let s = v.sizeThatFits(.unspecified)
+            if x > bounds.minX && x + s.width > bounds.maxX {
+                y += rowHeight + rowSpacing
+                x = bounds.minX
+                rowHeight = 0
+            }
+            v.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(s))
+            x += s.width + spacing
+            rowHeight = max(rowHeight, s.height)
+        }
+    }
+}
+
+/// A small field label above a picker: "When", "Time", "Repeat".
+public struct FieldLabel: View {
+    let text: String
+    public init(_ text: String) { self.text = text }
+    public var body: some View {
+        Text(text)
+            .font(MiraTheme.Fonts.label)
+            .textCase(.uppercase)
+            .tracking(0.8)
+            .foregroundStyle(MiraTheme.faint)
+    }
+}
+
+/// The type-in line under a picker: "or type: next fri, jan 9".
+struct TypeInField: View {
+    let placeholder: String
+    let parse: (String) -> Bool
+    @State private var text = ""
+    @State private var failed = false
+
+    var body: some View {
+        TextField(placeholder, text: $text)
+            .font(MiraTheme.Fonts.callout)
+            .foregroundStyle(MiraTheme.ink)
+            .textFieldStyle(.plain)
+            .autocorrectionDisabled()
+            .padding(.horizontal, 10)
+            .frame(height: 30)
+            .background(MiraTheme.paper2, in: RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(failed ? MiraTheme.danger : .clear))
+            .onSubmit {
+                failed = !parse(text)
+                if !failed { text = "" }
+            }
+            .onChange(of: text) { failed = false }
+    }
+}
+
+// MARK: - Day picker
+
+public struct DayPicker: View {
+    @Binding var day: LocalDay?
+    let today: LocalDay
+    /// A chip for "no day", such as "Anytime". nil hides it.
+    let noneLabel: String?
+    let weekStart: Weekday
+    @State private var showMonth = false
+    @State private var month: LocalDay
+
+    public init(day: Binding<LocalDay?>, today: LocalDay, noneLabel: String? = "Anytime", weekStart: Weekday = .monday) {
+        self._day = day
+        self.today = today
+        self.noneLabel = noneLabel
+        self.weekStart = weekStart
+        self._month = State(initialValue: (day.wrappedValue ?? today).firstOfMonth)
+    }
+
+    private var quickDays: [LocalDay] { (0..<7).map { today.adding(days: $0) } }
+
+    private func quickLabel(_ d: LocalDay) -> String {
+        let n = today.days(until: d)
+        return n == 0 ? "Today" : n == 1 ? "Tomorrow" : d.weekday.short
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            FlowLayout {
+                if let noneLabel {
+                    ChipButton(noneLabel, isOn: day == nil) { day = nil }
+                }
+                ForEach(quickDays, id: \.self) { d in
+                    ChipButton(quickLabel(d), isOn: day == d) { day = d }
+                }
+                let isOther = day.map { !quickDays.contains($0) } ?? false
+                ChipButton(isOther ? Labels.day(day!, today: today) : "Pick a date…", isOn: isOther || showMonth) {
+                    withAnimation(MiraTheme.Motion.spring) { showMonth.toggle() }
+                }
+            }
+            if showMonth {
+                MonthGrid(month: $month, selection: $day, today: today, weekStart: weekStart)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+                TypeInField(placeholder: "or type: next fri, jan 9, june…") { text in
+                    guard let d = WhenParser.day(text, today: today) else { return false }
+                    day = d
+                    month = d.firstOfMonth
+                    return true
+                }
+            }
+        }
+    }
+}
+
+/// One month of days, with arrows to move between months.
+public struct MonthGrid: View {
+    @Binding var month: LocalDay
+    @Binding var selection: LocalDay?
+    let today: LocalDay
+    let weekStart: Weekday
+
+    public init(month: Binding<LocalDay>, selection: Binding<LocalDay?>, today: LocalDay, weekStart: Weekday = .monday) {
+        self._month = month
+        self._selection = selection
+        self.today = today
+        self.weekStart = weekStart
+    }
+
+    private var cells: [LocalDay?] {
+        let first = month.firstOfMonth
+        let lead = (first.weekday.rawValue - weekStart.rawValue + 7) % 7
+        let count = LocalDay.daysIn(month: first.month, year: first.year)
+        return Array(repeating: nil, count: lead) + (0..<count).map { Optional(first.adding(days: $0)) }
+    }
+
+    public var body: some View {
+        VStack(spacing: 6) {
+            HStack {
+                Text("\(Labels.monthName(month.month)) \(String(month.year))")
+                    .font(MiraTheme.Fonts.bodyStrong)
+                    .foregroundStyle(MiraTheme.ink)
+                Spacer()
+                Button { month = month.addingClamped(months: -1) } label: { Image(systemName: "chevron.left") }
+                    .accessibilityLabel("Previous month")
+                Button { month = month.addingClamped(months: 1) } label: { Image(systemName: "chevron.right") }
+                    .accessibilityLabel("Next month")
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(MiraTheme.sub)
+
+            let columns = Array(repeating: GridItem(.flexible(), spacing: 2), count: 7)
+            LazyVGrid(columns: columns, spacing: 2) {
+                ForEach(Weekday.ordered(from: weekStart), id: \.self) { w in
+                    Text(w.initial).font(MiraTheme.Fonts.label).foregroundStyle(MiraTheme.faint)
+                }
+                ForEach(Array(cells.enumerated()), id: \.offset) { _, d in
+                    if let d {
+                        Button { selection = d } label: {
+                            Text("\(d.day)")
+                                .font(MiraTheme.Fonts.callout)
+                                .foregroundStyle(selection == d ? MiraTheme.paper : d == today ? MiraTheme.accent : MiraTheme.ink)
+                                .frame(maxWidth: .infinity, minHeight: 30)
+                                .background(selection == d ? MiraTheme.ink : .clear, in: Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(Labels.day(d, today: today))
+                    } else {
+                        Color.clear.frame(height: 30)
+                    }
+                }
+            }
+        }
+        .padding(10)
+        .background(MiraTheme.paper2, in: RoundedRectangle(cornerRadius: MiraTheme.Metrics.smallRadius))
+    }
+}
+
+// MARK: - Time picker
+
+public struct TimePicker: View {
+    @Binding var minute: Int?
+    let noneLabel: String?
+    @State private var showCustom = false
+
+    private static let presets = [9 * 60, 13 * 60, 19 * 60]
+
+    public init(minute: Binding<Int?>, noneLabel: String? = "No time") {
+        self._minute = minute
+        self.noneLabel = noneLabel
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            FlowLayout {
+                if let noneLabel {
+                    ChipButton(noneLabel, isOn: minute == nil) { minute = nil }
+                }
+                ForEach(Self.presets, id: \.self) { m in
+                    ChipButton(Labels.time(minute: m), isOn: minute == m) { minute = m }
+                }
+                let isCustom = minute.map { !Self.presets.contains($0) } ?? false
+                ChipButton(isCustom ? Labels.time(minute: minute!) : "Pick a time…", isOn: isCustom || showCustom) {
+                    withAnimation(MiraTheme.Motion.spring) { showCustom.toggle() }
+                }
+            }
+            if showCustom {
+                ClockFace(minute: $minute)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+                TypeInField(placeholder: "or type: 6:40pm, 18:40, noon") { text in
+                    guard let m = WhenParser.minute(text) else { return false }
+                    minute = m
+                    return true
+                }
+            }
+        }
+    }
+}
+
+/// Hour, minute and AM/PM as chips. Any minute can be typed in below it.
+struct ClockFace: View {
+    @Binding var minute: Int?
+
+    private var hour24: Int { (minute ?? 9 * 60) / 60 }
+    private var mins: Int { (minute ?? 9 * 60) % 60 }
+    private var isPM: Bool { hour24 >= 12 }
+
+    private func set(hour12: Int? = nil, mins newMins: Int? = nil, pm: Bool? = nil) {
+        let h12 = hour12 ?? ((hour24 + 11) % 12 + 1)
+        let p = pm ?? isPM
+        let h = (h12 % 12) + (p ? 12 : 0)
+        minute = h * 60 + (newMins ?? mins)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            let columns = Array(repeating: GridItem(.flexible(), spacing: 4), count: 6)
+            LazyVGrid(columns: columns, spacing: 4) {
+                ForEach(1...12, id: \.self) { h in
+                    ChipButton("\(h)", isOn: minute != nil && (hour24 + 11) % 12 + 1 == h) { set(hour12: h) }
+                }
+            }
+            HStack(spacing: 6) {
+                ForEach([0, 15, 30, 45], id: \.self) { m in
+                    ChipButton(String(format: ":%02d", m), isOn: minute != nil && mins == m) { set(mins: m) }
+                }
+                Spacer()
+                ChipButton("AM", isOn: minute != nil && !isPM) { set(pm: false) }
+                ChipButton("PM", isOn: minute != nil && isPM) { set(pm: true) }
+            }
+        }
+        .padding(10)
+        .background(MiraTheme.paper2, in: RoundedRectangle(cornerRadius: MiraTheme.Metrics.smallRadius))
+    }
+}
+
+// MARK: - Duration picker
+
+public struct DurationPicker: View {
+    @Binding var minutes: Int?
+    private static let options = [15, 30, 45, 60, 90, 120]
+
+    public init(minutes: Binding<Int?>) { self._minutes = minutes }
+
+    public var body: some View {
+        FlowLayout {
+            ForEach(Self.options, id: \.self) { m in
+                ChipButton(Labels.duration(minutes: m), isOn: minutes == m) { minutes = m }
+            }
+        }
+    }
+}
+
+// MARK: - Repeat picker
+
+public struct RepeatPicker: View {
+    @Binding var rule: RepeatRule?
+    let start: LocalDay
+    let today: LocalDay
+    @State private var showCustom = false
+    @State private var showUntil = false
+
+    public init(rule: Binding<RepeatRule?>, start: LocalDay, today: LocalDay) {
+        self._rule = rule
+        self.start = start
+        self.today = today
+    }
+
+    private var freq: RepeatRule.Frequency { rule?.freq ?? .none }
+
+    private func preset(_ f: RepeatRule.Frequency) {
+        rule = f == .none ? nil : RepeatRule(freq: f, days: f == .weekly ? [start.weekday] : [], until: rule?.until)
+        showCustom = false
+    }
+
+    private func edit(_ change: (inout RepeatRule) -> Void) {
+        var r = rule ?? RepeatRule(freq: .custom, every: 1, unit: .week, days: [start.weekday])
+        r.freq = .custom
+        change(&r)
+        r.days.sort()
+        rule = r
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            FlowLayout {
+                ChipButton("Once", isOn: freq == .none) { preset(.none) }
+                ChipButton("Daily", isOn: freq == .daily) { preset(.daily) }
+                ChipButton("Weekdays", isOn: freq == .weekdays) { preset(.weekdays) }
+                ChipButton("Weekly", isOn: freq == .weekly) { preset(.weekly) }
+                ChipButton("Monthly", isOn: freq == .monthly) { preset(.monthly) }
+                ChipButton("Custom…", isOn: freq == .custom || showCustom) {
+                    withAnimation(MiraTheme.Motion.spring) {
+                        showCustom.toggle()
+                        if showCustom && freq != .custom { edit { _ in } }
+                    }
+                }
+            }
+
+            if showCustom || freq == .custom {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) {
+                        Text("Every").font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub)
+                        StepChip(value: rule?.every ?? 1) { n in edit { $0.every = max(1, n) } }
+                        ForEach(RepeatRule.Unit.allCases, id: \.self) { u in
+                            ChipButton((rule?.every ?? 1) > 1 ? u.rawValue + "s" : u.rawValue,
+                                       isOn: rule?.unit == u) { edit { $0.unit = u } }
+                        }
+                    }
+                    if rule?.unit == .week {
+                        HStack(spacing: 4) {
+                            Text("on").font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub)
+                            ForEach(Weekday.allCases, id: \.self) { w in
+                                let on = rule?.days.contains(w) == true
+                                Button {
+                                    edit { r in
+                                        if on { r.days.removeAll { $0 == w } } else { r.days.append(w) }
+                                        if r.days.isEmpty { r.days = [start.weekday] }
+                                    }
+                                } label: {
+                                    Text(w.initial)
+                                        .font(MiraTheme.Fonts.caption)
+                                        .foregroundStyle(on ? MiraTheme.paper : MiraTheme.chipInk)
+                                        .frame(width: 26, height: 26)
+                                        .background(on ? MiraTheme.ink : MiraTheme.chip, in: Circle())
+                                }
+                                .buttonStyle(PressScale())
+                                .accessibilityLabel(w.short)
+                                .accessibilityAddTraits(on ? .isSelected : [])
+                            }
+                        }
+                    }
+                }
+                .padding(10)
+                .background(MiraTheme.paper2, in: RoundedRectangle(cornerRadius: MiraTheme.Metrics.smallRadius))
+            }
+
+            if freq != .none {
+                HStack(spacing: 6) {
+                    ChipButton(rule?.until.map { "Until " + Labels.day($0, today: today) } ?? "Ends…",
+                               isOn: rule?.until != nil || showUntil) {
+                        withAnimation(MiraTheme.Motion.spring) { showUntil.toggle() }
+                    }
+                    if rule?.until != nil {
+                        ChipButton("Never ends") { rule?.until = nil; showUntil = false }
+                    }
+                }
+                if showUntil {
+                    DayPicker(day: Binding(get: { rule?.until }, set: { rule?.until = $0 }),
+                              today: today, noneLabel: nil)
+                }
+            }
+
+            Text(Labels.repeatRule(rule, today: today))
+                .font(MiraTheme.Fonts.caption)
+                .foregroundStyle(MiraTheme.sub)
+        }
+    }
+}
+
+/// A number with minus and plus, built from chips.
+struct StepChip: View {
+    let value: Int
+    let change: (Int) -> Void
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Button { change(value - 1) } label: { Image(systemName: "minus").frame(width: 26, height: 26) }
+                .disabled(value <= 1)
+                .accessibilityLabel("Fewer")
+            Text("\(value)").font(MiraTheme.Fonts.bodyStrong).frame(minWidth: 22)
+                .contentTransition(.numericText())
+            Button { change(value + 1) } label: { Image(systemName: "plus").frame(width: 26, height: 26) }
+                .accessibilityLabel("More")
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(MiraTheme.ink)
+        .background(MiraTheme.chip, in: Capsule())
+        .accessibilityElement(children: .contain)
+        .accessibilityValue("\(value)")
+    }
+}
