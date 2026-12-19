@@ -13,11 +13,16 @@ public struct ThingPick: Sendable {
     public var coverRef: String?
     public var total: Double?
     public var runtime: Int?
+    /// A link it came from (a recipe, any page), and that page's picture.
+    public var link: String?
+    public var photo: Data?
 
     public init(itemID: UUID? = nil, title: String, creator: String? = nil, type: ItemType,
-                sourceID: String? = nil, coverRef: String? = nil, total: Double? = nil, runtime: Int? = nil) {
+                sourceID: String? = nil, coverRef: String? = nil, total: Double? = nil, runtime: Int? = nil,
+                link: String? = nil, photo: Data? = nil) {
         self.itemID = itemID; self.title = title; self.creator = creator; self.type = type
         self.sourceID = sourceID; self.coverRef = coverRef; self.total = total; self.runtime = runtime
+        self.link = link; self.photo = photo
     }
 }
 
@@ -40,14 +45,14 @@ extension Queries {
     /// item isn't done, and she hasn't answered yet.
     public func asksToFinish(_ tracker: Tracker, through day: LocalDay) -> Bool {
         guard let item = item(of: tracker) else { return false }
-        return ThingRules.shouldAskToFinish(type: item.itemType, total: item.total ?? tracker.goal,
-                                            logged: runningTotal(of: tracker, through: day),
+        return ThingRules.shouldAskToFinish(type: item.itemType, total: item.total ?? tracker.config.copy?.total ?? tracker.goal,
+                                            logged: reached(tracker, through: day),
                                             isDone: item.isDone, alreadyAsked: tracker.config.askedToFinish == true)
     }
 
     /// How far along a thing tracker is: what's logged against the item's total.
     public func thingProgress(_ tracker: Tracker, through day: LocalDay) -> (logged: Double, total: Double?) {
-        (runningTotal(of: tracker, through: day), item(of: tracker)?.total ?? tracker.goal)
+        (reached(tracker, through: day), item(of: tracker)?.total ?? tracker.config.copy?.total ?? tracker.goal)
     }
 }
 
@@ -114,7 +119,7 @@ extension Commands {
             case .count: .count
             case .health: .number
             }
-        case .number, .thing: .number
+        case .number, .thing, .words, .place: .number
         }
     }
 
@@ -123,7 +128,7 @@ extension Commands {
     /// Tracks a thing. One that isn't in the library yet is added quietly to the matching
     /// collection (made if there is none), so the library stays the single list; one she
     /// wanted to start moves to in progress.
-    public func trackThing(_ pick: ThingPick, name: String? = nil) throws -> (Tracker, CollectionItem, Undo) {
+    public func trackThing(_ pick: ThingPick, name: String? = nil, setup: ThingSetup = ThingSetup()) throws -> (Tracker, CollectionItem, Undo) {
         let q = Queries(context)
         var undos: [Undo] = []
         let item: CollectionItem
@@ -145,11 +150,20 @@ extension Commands {
             i.itemType = pick.type
             i.total = pick.total
             i.runtime = pick.runtime
+            i.link = pick.link
+            i.photo = pick.photo
             item = i
             undos.append(u)
         }
         var config = TrackerConfig(mode: .thing)
         config.itemType = item.itemType
+        if let total = setup.total, item.total == nil { item.total = total }
+        config.startAt = setup.startAt.flatMap { $0 > 0 ? $0 : nil }
+        config.tile = setup.tile == .widget ? nil : setup.tile
+        config.dailyGoal = setup.dailyGoal
+        config.finishBy = setup.finishBy
+        config.copy = ThingCopy(title: item.title, creator: item.creator, coverRef: item.coverRef, type: item.itemType,
+                                total: item.total, reached: config.startAt)
         let unit = ThingUnit.of(item.itemType)
         let (t, u) = try addTracker(name: name?.isEmpty == false ? name! : item.title, config: config,
                                     unit: unit.unit, goal: item.total,
@@ -180,6 +194,7 @@ extension Commands {
         }
         persist()
         // Trackers from before version 2 kept the length as their goal.
+        refreshCopy(tracker, through: day)
         let ask = q.asksToFinish(tracker, through: day)
         return (Undo("Logged") { [self] in
             try statusUndo?.revert()

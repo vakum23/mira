@@ -12,6 +12,9 @@ import MiraDesign
 struct TrackerLibrarySheet: View {
     @Environment(MiraSession.self) private var session
     @State private var building: TrackerDraftTarget?
+    /// A new tracker was added: back to Today, where its tile now is.
+    @State private var added = false
+    @Environment(\.dismiss) private var dismiss
 
     static let builtIns: [(TrackerKind, String, String)] = [
         (.mood, "Mood", "A face for how the day feels"), (.water, "Water", "Glasses through the day"),
@@ -47,9 +50,9 @@ struct TrackerLibrarySheet: View {
             }
         }
         .miraSheet(.medium)
-        .sheet(item: $building) { target in
+        .sheet(item: $building, onDismiss: { if added { dismiss() } }) { target in
             switch target {
-            case .new: TrackerBuilderSheet(tracker: nil)
+            case .new: TrackerFlowSheet { added = true }
             case .edit(let t): TrackerBuilderSheet(tracker: t)
             }
         }
@@ -128,8 +131,12 @@ enum TrackerDescribe {
                 }
             }
         case .thing:
-            let item = session.queries.item(of: t)
-            return [item?.title, ThingUnit.of(c.itemType ?? item?.itemType ?? .other).unit].compactMap { $0 }.joined(separator: " · ")
+            let thing = session.queries.thing(of: t)
+            return [thing?.title ?? "Nothing yet", ThingUnit.of(c.itemType ?? thing?.type ?? .other).unit].compactMap { $0 }.joined(separator: " · ")
+        case .words:
+            return "“\(c.words ?? "")”"
+        case .place:
+            return [c.place, c.day.map { "until \(Labels.day($0, today: session.today))" }].compactMap { $0 }.joined(separator: " · ")
         }
     }
 }
@@ -165,6 +172,8 @@ struct TrackerBuilderSheet: View {
                         kindRow(.check, "A daily check", "Faces, 1 to 5, yes or no, a count, or Apple Health")
                         kindRow(.number, "A number", "A goal, a running total, days since or until, or a count of events")
                         kindRow(.thing, "A thing", "A book, show, film or game you're on")
+                        kindRow(.words, "A few words", "A mantra, an intention, a question")
+                        kindRow(.place, "A place", "Where you are, or where you.re headed")
                     }
                 }
                 if config.mode != nil { options.transition(.opacity) }
@@ -217,7 +226,15 @@ struct TrackerBuilderSheet: View {
         switch config.mode ?? .check {
         case .check: checkOptions
         case .number: numberOptions
-        case .thing: ThingChooser(pick: $thing)
+        case .thing:
+            ThingChooser(pick: $thing)
+            if let t = tracker { ThingSetupFields(tracker: t) }
+        case .words:
+            PlainField(placeholder: "The words: one breath at a time", text: Binding(get: { config.words ?? "" }, set: { config.words = $0 }))
+        case .place:
+            PlainField(placeholder: "The place: Puerto Rico", text: Binding(get: { config.place ?? "" }, set: { config.place = $0 }))
+            FieldLabel("Until (optional)")
+            DayPicker(day: $day, today: session.today, noneLabel: "No day")
         }
     }
 
@@ -360,7 +377,7 @@ struct TrackerBuilderSheet: View {
     private func save() {
         let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
         var c = config
-        c.day = (c.number == .since || c.number == .until) ? day : c.day
+        c.day = (c.number == .since || c.number == .until || c.resolvedMode == .place) ? day : c.day
         if c.resolvedMode == .number && c.from == .calendar && (c.phrase ?? "").trimmingCharacters(in: .whitespaces).isEmpty {
             failed = "phrase"; return
         }

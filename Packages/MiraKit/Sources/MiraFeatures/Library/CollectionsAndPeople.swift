@@ -286,6 +286,7 @@ struct ItemSheet: View {
     @State private var change: MiraDomain.Commands.ItemChange?
     @State private var tags: [String] = []
     @State private var confirmRemove = false
+    @State private var removingTracked: Tracker?
     @State private var failed = false
 
     var body: some View {
@@ -341,7 +342,9 @@ struct ItemSheet: View {
                     }
                 }
                 HStack {
-                    Button("Remove") { confirmRemove = true }.buttonStyle(MiraButtonStyle(kind: .ghost))
+                    Button("Remove") {
+                        if let t = session.queries.trackers(following: item).first { removingTracked = t } else { confirmRemove = true }
+                    }.buttonStyle(MiraButtonStyle(kind: .ghost))
                     Spacer()
                     Button("Save", action: save).buttonStyle(MiraButtonStyle(kind: .dark)).keyboardShortcut(.defaultAction)
                 }
@@ -352,6 +355,9 @@ struct ItemSheet: View {
         .onAppear {
             change = MiraDomain.Commands.ItemChange(item)
             tags = item.tags
+        }
+        .sheet(item: $removingTracked) { t in
+            RemoveTrackedSheet(item: item, tracker: t) { dismiss() }
         }
         .sheet(isPresented: $confirmRemove) {
             ConfirmSheet(title: "Remove \(item.title)?", confirmLabel: "Remove") {

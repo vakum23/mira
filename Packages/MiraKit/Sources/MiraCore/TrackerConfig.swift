@@ -1,8 +1,9 @@
 import Foundation
 
-/// The three kinds of tracker: a daily check, a number, or a thing from a collection.
+/// The kinds of tracker: a daily check, a number, a thing from a collection, a few words
+/// (a mantra or an intention) or a place.
 public enum TrackerMode: String, Codable, Sendable, CaseIterable {
-    case check, number, thing
+    case check, number, thing, words, place
 }
 
 /// How a daily check is answered.
@@ -85,6 +86,18 @@ public struct TrackerConfig: Codable, Sendable, Equatable {
     public var askedToFinish: Bool?
     /// For a film: also note minutes.
     public var minutes: Bool?
+    /// How the tile looks; nil is the kind's own widget.
+    public var tile: TileStyle?
+    /// For a thing: the tracker's own copy of it (title, cover, length, where she got to).
+    public var copy: ThingCopy?
+    /// For a thing: the page or episode she was on when tracking began.
+    public var startAt: Double?
+    /// For a thing: a goal of so many a day, or a day to finish by.
+    public var dailyGoal: Double?
+    public var finishByISO: String?
+    /// For a few words: the words. For a place: its name.
+    public var words: String?
+    public var place: String?
 
     public init(mode: TrackerMode? = nil, check: CheckStyle? = nil, number: NumberKind? = nil, from: ValueFrom? = nil) {
         self.mode = mode; self.check = check; self.number = number; self.from = from
@@ -93,6 +106,11 @@ public struct TrackerConfig: Codable, Sendable, Equatable {
     public var resolvedMode: TrackerMode { mode ?? .check }
     public var resolvedFrom: ValueFrom { from ?? .typed }
     public var resolvedPeriod: CountPeriod { period ?? .month }
+    public var resolvedTile: TileStyle { tile ?? .widget }
+    public var finishBy: LocalDay? {
+        get { finishByISO.flatMap(LocalDay.init(iso:)) }
+        set { finishByISO = newValue?.iso }
+    }
     public var day: LocalDay? {
         get { dayISO.flatMap(LocalDay.init(iso:)) }
         set { dayISO = newValue?.iso }

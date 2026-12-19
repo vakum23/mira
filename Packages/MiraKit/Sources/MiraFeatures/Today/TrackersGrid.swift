@@ -121,6 +121,20 @@ struct TrackersGrid: View {
     @ViewBuilder
     private func tile(_ t: Tracker) -> some View {
         let value = reading(of: t)
+        if t.mode == .thing {
+            ThingTile(tracker: t, today: today)
+        } else if t.config.resolvedTile != .widget, t.mode == .number || t.config.check == .count {
+            let fromElsewhere = t.config.from == .health || t.config.from == .calendar
+            GoalTile(name: t.name, value: t.config.from == .calendar ? Double(counts[t.id] ?? 0) : value, goal: t.goal,
+                     unit: t.unit ?? "", style: t.config.resolvedTile, color: MiraTheme.accent,
+                     tap: fromElsewhere ? nil : { amount = t })
+        } else {
+            kindTile(t, value: value)
+        }
+    }
+
+    @ViewBuilder
+    private func kindTile(_ t: Tracker, value: Double) -> some View {
         switch t.kind {
         case .mood:
             let mood = Mood.forLabel(t.latest(on: today)?.label)
@@ -223,8 +237,8 @@ struct TrackersGrid: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         case .custom:
-            if t.mode == .thing { mediaTile(t, today: value) } else { CustomTile(tracker: t, today: today, value: value, count: counts[t.id],
-                                                                                 pickFace: { picking = t }, askAmount: { amount = t }) }
+            CustomTile(tracker: t, today: today, value: value, count: counts[t.id],
+                       pickFace: { picking = t }, askAmount: { amount = t })
         }
     }
 
@@ -305,6 +319,7 @@ struct TrackersGrid: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PressScale())
+        .accessibilityLabel("Add a tracker")
     }
 }
 

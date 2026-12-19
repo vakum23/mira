@@ -26,6 +26,8 @@ struct CustomTile: View {
         switch c.resolvedMode {
         case .check: check
         case .number, .thing: number
+        case .words: WordsTile(tracker: tracker)
+        case .place: PlaceTile(tracker: tracker, today: today)
         }
     }
 
