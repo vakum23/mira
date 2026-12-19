@@ -24,4 +24,15 @@ public enum MiraDefaults {
         }
         new.set(true, forKey: flag)
     }
+
+    /// Delete everything: every Mira key on this device goes, in the shared suite and the
+    /// standard one (settings, nudge settings, dismissed cards, recent searches, the old Nebula
+    /// map). All of Mira's keys start "mira." or "Mira", so one rule finds them all.
+    public static func forgetDevice(_ suites: [UserDefaults]? = nil) {
+        for d in suites ?? [shared, .standard] {
+            for key in d.dictionaryRepresentation().keys where isMira(key) { d.removeObject(forKey: key) }
+        }
+    }
+
+    public static func isMira(_ key: String) -> Bool { key.hasPrefix("mira.") || key.hasPrefix("Mira") }
 }

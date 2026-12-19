@@ -87,3 +87,12 @@ extension Queries {
         return Set(ids).intersection(Commands.liveIDs(in: context)).count
     }
 }
+
+extension Queries {
+    /// What Delete everything would remove: live things, and notebook pages counted apart.
+    public func everythingCount() -> (things: Int, pages: Int) {
+        let all = Commands.liveIDs(in: context)
+        let pages = Set(((try? context.fetch(FetchDescriptor<Page>())) ?? []).filter { $0.deletedAt == nil }.map(\.id))
+        return (all.subtracting(pages).count, pages.count)
+    }
+}

@@ -1089,7 +1089,7 @@ struct DataSettings: View {
         let trash = session.queries.trashAll()
         // The mock: Export, Import from Nebula and Import a list sit together, then the Nebula section.
         SettingsCard(title: "Export and import") {
-            dataRow("Export", detail: "A readable copy of everything, as a JSON file.") {
+            dataRow("Export a summary", detail: "A readable summary of your things, as a JSON file. Mira can't read it back.") {
                 if let exportURL {
                     ShareLink(item: exportURL) { Text("Share the file") }.buttonStyle(MiraButtonStyle(kind: .soft, small: true))
                 } else {
@@ -1195,34 +1195,63 @@ struct DataSettings: View {
             let (_, undo) = session.commands.importLines(text, csv: url.pathExtension.lowercased() == "csv")
             session.show(undo)
         }
-        .sheet(isPresented: $showDelete) {
-            VStack(alignment: .leading, spacing: 14) {
-                Text("Delete everything?").font(MiraTheme.Fonts.title).foregroundStyle(MiraTheme.ink)
-                Text("Type delete to confirm.").font(MiraTheme.Fonts.body).foregroundStyle(MiraTheme.sub)
-                PlainField(placeholder: "delete", text: $confirmText)
-                HStack {
-                    Button("Keep my data") { showDelete = false; confirmText = "" }.buttonStyle(MiraButtonStyle(kind: .ghost)).keyboardShortcut(.cancelAction)
-                    Spacer()
-                    Button("Delete everything") {
-                        session.commands.deleteEverything()
-                        // Her name and settings go too; she has used Mira, so no welcome again.
-                        var fresh = Preferences()
-                        fresh.finishedOnboarding = true
-                        session.preferences = fresh
-                        connections?.claude.remove()
-                        session.changed()
-                        showDelete = false
-                        confirmText = ""
-                        session.toasts.show(message: "Everything deleted")
+        .sheet(isPresented: $showDelete, onDismiss: { confirmText = "" }) {
+            // Scrolls and sizes to its content, so it fits at every text size (UI expert 8).
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text("Delete everything?").font(MiraTheme.Fonts.title).foregroundStyle(MiraTheme.ink)
+                    let n = session.queries.everythingCount()
+                    Text(Self.deleteWords(things: n.things, pages: n.pages))
+                        .font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub)
+                        .fixedSize(horizontal: false, vertical: true)
+                    dataRow("Export a copy first", detail: "A readable summary, as a JSON file.") {
+                        if let exportURL {
+                            ShareLink(item: exportURL) { Text("Share the file") }.buttonStyle(MiraButtonStyle(kind: .soft, small: true))
+                        } else {
+                            Button("Make the file", action: makeExport).buttonStyle(MiraButtonStyle(kind: .soft, small: true))
+                        }
                     }
-                    .buttonStyle(MiraButtonStyle(kind: .danger))
-                    .disabled(confirmText.lowercased() != "delete")
+                    Text("Type delete to confirm.").font(MiraTheme.Fonts.body).foregroundStyle(MiraTheme.sub)
+                    PlainField(placeholder: "delete", text: $confirmText)
+                    ViewThatFits(in: .horizontal) {
+                        HStack { keepButton; Spacer(); deleteButton }
+                        VStack(alignment: .leading, spacing: 10) { keepButton; deleteButton }
+                    }
                 }
+                .padding(24)
             }
-            .padding(24)
             .background(MiraTheme.paper)
-            .presentationDetents([.height(260)])
+            .presentationDetents([.medium, .large])
         }
+    }
+
+    static func deleteWords(things: Int, pages: Int) -> String {
+        var parts: [String] = []
+        if things > 0 { parts.append(things == 1 ? "1 thing" : "\(things) things") }
+        if pages > 0 { parts.append(pages == 1 ? "1 notebook page" : "\(pages) notebook pages") }
+        let what = parts.isEmpty ? "" : "This removes \(parts.joined(separator: " and ")), "
+        return what.isEmpty
+            ? "This removes your name, settings and Claude key from this device and iCloud. It can't be undone."
+            : what + "with your name, settings and Claude key, from this device and iCloud. It can't be undone."
+    }
+
+    private var keepButton: some View {
+        Button("Keep my data") { showDelete = false }
+            .buttonStyle(MiraButtonStyle(kind: .dark)).keyboardShortcut(.cancelAction)
+    }
+
+    private var deleteButton: some View {
+        Button("Delete everything") {
+            session.deleteEverything()
+            connections?.claude.remove()
+            // Nudges back to how they start, planned again; calendars read again (all off now).
+            connections?.nudges?.settings = NudgeSettings()
+            connections?.refresh()
+            showDelete = false
+            session.toasts.show(message: "Everything deleted")
+        }
+        .buttonStyle(MiraButtonStyle(kind: .danger))
+        .disabled(confirmText.lowercased() != "delete")
     }
 
     /// One row of the Export and import card: a serif title, a small line, its action.

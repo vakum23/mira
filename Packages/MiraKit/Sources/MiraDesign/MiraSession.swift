@@ -90,6 +90,20 @@ public final class MiraSession {
         preferences.applyPalette()
     }
 
+    /// Delete everything (settings architect 6): the data, then everything this device kept
+    /// about her, and every Undo that pointed at the deleted records (Mira did list, the toast).
+    /// Her name and settings go too; she has used Mira, so the welcome isn't shown again.
+    public func deleteEverything(suites: [UserDefaults]? = nil) {
+        commands.deleteEverything()
+        MiraDefaults.forgetDevice(suites ?? [defaults, .standard])
+        actionLog = []
+        toasts.dismiss()
+        var fresh = Preferences()
+        fresh.finishedOnboarding = true
+        preferences = fresh
+        changed()
+    }
+
     /// Runs a change Ask Mira made, shows its Undo, and keeps it in the action log.
     public func performFromAsk(_ command: (MiraDomain.Commands) throws -> Undo) rethrows {
         let undo = try command(commands)
