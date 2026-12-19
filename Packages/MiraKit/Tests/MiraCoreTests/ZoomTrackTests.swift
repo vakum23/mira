@@ -37,4 +37,24 @@ struct ZoomTrackTests {
         #expect(t.x == 60)
         #expect(t.width == 340)
     }
+
+    /// Notebook review (UI 13): the window stays between the first writing line and the last.
+    @Test func theWindowStaysOnThePage() {
+        var t = ZoomTrack(x: 60, y: 100, width: 200, lineHeight: 52, left: 60, right: 600, top: 100, bottom: 204)
+        t.back()
+        #expect(t.y == 100 && t.x == 60)
+        t.newLine()
+        #expect(t.y == 152)
+        t.newLine()
+        #expect(t.y == 152)
+        t.advance(by: 500); t.advance(by: 500)
+        #expect(t.y == 152)
+        // The page grows: the window may go on.
+        t.limit(top: 100, bottom: 256)
+        t.newLine()
+        #expect(t.y == 204)
+        // A window opened below the page is brought back onto it.
+        let low = ZoomTrack(x: 60, y: 900, width: 200, lineHeight: 52, left: 60, right: 600, top: 100, bottom: 204)
+        #expect(low.y == 152)
+    }
 }

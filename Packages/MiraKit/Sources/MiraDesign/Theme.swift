@@ -92,6 +92,17 @@ public enum MiraTheme {
         public static let schedLabel = color("schedLabel"), pencilWarm = color("pencilWarm"), bracket = color("bracket")
     }
 
+    /// The notebook's paper and bar. In dark mode the page stays a lit sheet and only the bar
+    /// goes dark (prototype library.css, dark theme).
+    public enum Notebook {
+        /// The page in dark mode (in light mode the page is `cardWarm`, so it follows the theme).
+        public static let litSheet = color("notebookSheet")
+        /// Ruled lines, dots and grid on the page and every preview of it.
+        public static let rule = color("notebookRule"), dot = color("notebookDot"), grid = color("notebookGrid")
+        /// The bar's icons and size dots, and the ring round an ink.
+        public static let icon = color("notebookIcon"), dotRing = color("notebookDotRing")
+    }
+
     static func color(_ name: String) -> Color { MiraPalette.token(name) }
 
     // MARK: Type

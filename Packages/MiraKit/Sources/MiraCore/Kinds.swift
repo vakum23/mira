@@ -96,6 +96,10 @@ public struct LineBounds: Hashable, Codable, Sendable {
     /// with the line's place on the page (an optional field in the same stored blob, so older
     /// lines read as still written and no store migration is needed).
     public var erasedAt: Date?
+    /// The strokes that covered the line just before it was erased (`InkCoverage.fingerprint`),
+    /// so only those same strokes, brought back by Undo, bring the line back; new writing in
+    /// the same place doesn't. Optional in the same blob, so older lines decode as nil.
+    public var erasedInk: String?
 
     public init(x: Double, y: Double, width: Double, height: Double) {
         self.x = x; self.y = y; self.width = width; self.height = height

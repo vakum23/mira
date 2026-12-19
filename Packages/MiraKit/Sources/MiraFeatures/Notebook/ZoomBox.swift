@@ -8,21 +8,22 @@ import MiraDesign
 /// notebook. What you write there lands on the page at page size, inside the window shown on the
 /// page, and the window moves along the line as you go.
 struct ZoomBox: View {
-    let canvas: PKCanvasView
+    let canvas: PageCanvasView
     @Binding var track: ZoomTrack
     let ink: InkState
     let close: () -> Void
 
-    @State private var box = PKCanvasView()
+    @State private var box = BoxCanvasView()
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         GeometryReader { g in
             let scale = g.size.width > 0 ? (g.size.width - 120) / track.width : 3
             HStack(spacing: 0) {
                 ZStack(alignment: .topLeading) {
-                    MiraTheme.cardWarm
+                    NotebookPaper.sheet(scheme)
                     // The line you're writing on, at box scale.
-                    Rectangle().fill(Color(miraHex: "#D9CDBB")).frame(height: 1)
+                    Rectangle().fill(MiraTheme.Notebook.dot).frame(height: 1)
                         .offset(y: track.lineHeight * scale - 8)
                     Rectangle().fill(MiraTheme.accent.opacity(0.35)).frame(width: 1.5)
                         .frame(maxHeight: .infinity)
@@ -43,7 +44,7 @@ struct ZoomBox: View {
         .frame(height: 240)
         .background(MiraTheme.card)
         .overlay(alignment: .top) { Rectangle().fill(MiraTheme.line).frame(height: 1) }
-        .shadow(color: Color(red: 60 / 255, green: 40 / 255, blue: 20 / 255).opacity(0.18), radius: 16, y: -6)
+        .miraCardShadow()
     }
 
     private func control(_ icon: MiraIcon, _ label: String, action: @escaping () -> Void) -> some View {
@@ -64,7 +65,8 @@ struct ZoomBox: View {
         let t = CGAffineTransform(translationX: track.x, y: track.y).scaledBy(x: 1 / scale, y: 1 / scale)
         var moved = PKDrawing(strokes: strokes)
         moved.transform(using: t)
-        canvas.drawing.append(moved)
+        // On the page's own stack, so the bar's Undo takes it back like a pen stroke.
+        InkHistory.set(canvas.drawing.appending(moved), on: canvas, name: "Writing")
         box.drawing = PKDrawing()
         // Past three quarters of the box, move along the line.
         if maxX > boxWidth * 0.76 { track.advance(by: Double(maxX / scale)) }
@@ -74,12 +76,13 @@ struct ZoomBox: View {
 
 /// The box's own canvas: same pen, drawn larger by `scale`; it hands off a moment after the pen lifts.
 private struct BoxCanvas: UIViewRepresentable {
-    let canvas: PKCanvasView
+    let canvas: BoxCanvasView
     let ink: InkState
     let scale: CGFloat
     let commit: () -> Void
 
-    func makeUIView(context: Context) -> PKCanvasView {
+    func makeUIView(context: Context) -> BoxCanvasView {
+        canvas.overrideUserInterfaceStyle = .light
         canvas.backgroundColor = .clear
         canvas.isOpaque = false
         canvas.isScrollEnabled = false
@@ -88,7 +91,7 @@ private struct BoxCanvas: UIViewRepresentable {
         return canvas
     }
 
-    func updateUIView(_ view: PKCanvasView, context: Context) {
+    func updateUIView(_ view: BoxCanvasView, context: Context) {
         context.coordinator.commit = commit
         view.tool = ink.pkTool(zoom: scale)
     }

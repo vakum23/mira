@@ -40,6 +40,8 @@ public final class MiraSession {
         case habits, anytime, habit(UUID)
         /// The Library's People or Collections tab, from Search's "Jump to".
         case people, collections
+        /// One notebook page ("Open the page" on a Calendar day).
+        case page(UUID)
     }
     public var opening: Opening?
 

@@ -334,7 +334,11 @@ struct JournalPage: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .overlay(alignment: .bottom) { Rectangle().fill(Color(miraHex: "#EDE5D6")).frame(height: 1) }
             }
-            Button { openPlace(.notebook) } label: {
+            Button {
+                // That day's page, not today's.
+                if let page { session.opening = .page(page.id) }
+                openPlace(.notebook)
+            } label: {
                 HStack(spacing: 5) { LineIcon(.book, size: 13); Text("Open the page") }
                     .font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.faint)
             }
@@ -386,7 +390,11 @@ struct WrittenCard: View {
         if !lines.isEmpty {
             Card(warm: true) {
                 CalCardHead("Written") {
-                    Button("Page →") { openPlace(.notebook) }.buttonStyle(MiraButtonStyle(kind: .link, small: true))
+                    Button("Page →") {
+                        if let page { session.opening = .page(page.id) }
+                        openPlace(.notebook)
+                    }
+                    .buttonStyle(MiraButtonStyle(kind: .link, small: true))
                 }
                 ForEach(Array(lines.prefix(3).enumerated()), id: \.offset) { _, l in
                     Text(l.text).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink).lineLimit(1).padding(.vertical, 3)
