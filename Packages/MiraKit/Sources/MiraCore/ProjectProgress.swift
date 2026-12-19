@@ -9,13 +9,17 @@ public struct ProgressTask: Equatable, Sendable {
     /// Order inside its milestone.
     public var order: Int
     public var isLetGo: Bool
+    /// In a milestone marked reached: its open tasks are hidden, so never the next step.
+    public var milestoneReached: Bool
 
-    public init(title: String, isDone: Bool, milestoneOrder: Int? = nil, order: Int = 0, isLetGo: Bool = false) {
+    public init(title: String, isDone: Bool, milestoneOrder: Int? = nil, order: Int = 0, isLetGo: Bool = false,
+                milestoneReached: Bool = false) {
         self.title = title
         self.isDone = isDone
         self.milestoneOrder = milestoneOrder
         self.order = order
         self.isLetGo = isLetGo
+        self.milestoneReached = milestoneReached
     }
 }
 
@@ -32,7 +36,7 @@ public struct ProjectProgress: Equatable, Sendable {
     public static func compute(_ tasks: [ProgressTask]) -> ProjectProgress {
         let counted = tasks.filter { !$0.isLetGo }
         let next = counted
-            .filter { !$0.isDone }
+            .filter { !$0.isDone && !$0.milestoneReached }
             .sorted { ($0.milestoneOrder ?? .max, $0.order) < ($1.milestoneOrder ?? .max, $1.order) }
             .first
         return ProjectProgress(done: counted.filter(\.isDone).count, total: counted.count, nextStep: next?.title)

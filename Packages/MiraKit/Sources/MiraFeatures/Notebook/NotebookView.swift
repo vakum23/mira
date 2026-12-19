@@ -95,12 +95,14 @@ public struct NotebookView: View {
                     .padding(.top, 14)
                     .padding(.bottom, zoomTrack == nil ? (layout == .phone ? 30 : 36) : 260)
                     .frame(maxWidth: layout == .mac ? 1060 : 1120)
-                    .frame(width: pageWidth > 0 ? pageWidth : nil)
+                    // Straight from the space, not the stored copy: a turn that keeps the same
+                    // layout (portrait 820 to a 590 split) didn't always update the copy.
+                    .frame(width: space.size.width)
                     // Its own height, whatever the zoomed frame around it offers (no feedback loop).
                     .fixedSize(horizontal: false, vertical: true)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
                     .scaleEffect(zoom, anchor: .topLeading)
-                    .frame(width: pageWidth > 0 ? pageWidth * zoom : nil, height: contentHeight > 0 ? contentHeight * zoom : nil, alignment: .topLeading)
+                    .frame(width: space.size.width * zoom, height: contentHeight > 0 ? contentHeight * zoom : nil, alignment: .topLeading)
                     .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("Notebook page")
             }

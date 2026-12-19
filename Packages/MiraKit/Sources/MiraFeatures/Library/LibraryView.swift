@@ -62,6 +62,8 @@ public struct LibraryView: View {
             case .collection(let id)?:
                 session.opening = nil
                 if let c = session.queries.collections().first(where: { $0.id == id }) { section = .collections; detail = .collection(c) }
+            case .people?: session.opening = nil; section = .people; detail = nil
+            case .collections?: session.opening = nil; section = .collections; detail = nil
             default: break
             }
         }

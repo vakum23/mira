@@ -140,7 +140,8 @@ public struct Queries {
     public func nextTask(of project: Project) -> Entry? {
         let order = Dictionary(uniqueKeysWithValues: project.orderedMilestones.enumerated().map { ($1.id, $0) })
         return tasks(of: project)
-            .filter { $0.status == .open }
+            // Not from a milestone marked reached: its open tasks are hidden there (QA, Dec 19).
+            .filter { $0.status == .open && $0.milestone?.isDone != true }
             .sorted { (($0.milestone.flatMap { order[$0.id] }) ?? .max, $0.sortOrder) < (($1.milestone.flatMap { order[$0.id] }) ?? .max, $1.sortOrder) }
             .first
     }
@@ -165,7 +166,7 @@ public struct Queries {
     public func progress(of project: Project) -> ProjectProgress {
         ProjectProgress.compute(tasks(of: project).map { e in
             ProgressTask(title: e.title, isDone: e.isDone, milestoneOrder: e.milestone?.order,
-                         order: Int(e.sortOrder), isLetGo: e.status == .letGo)
+                         order: Int(e.sortOrder), isLetGo: e.status == .letGo, milestoneReached: e.milestone?.isDone == true)
         })
     }
 

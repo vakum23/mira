@@ -104,11 +104,19 @@ extension Queries {
 extension Commands {
     /// Imports plain text, one line per thing (a Nebula export, a notes file, a CSV's first column).
     /// Each line is read by the same rules as the notebook and waits in Inbox to be sorted.
-    public func importLines(_ text: String) -> (count: Int, undo: Undo) {
-        let lines = text.split(whereSeparator: \.isNewline)
+    /// Only a CSV is cut at its first comma, and its header row is skipped: in a text file,
+    /// "Call mom, ask about Sunday" stays whole (QA, Dec 19).
+    public func importLines(_ text: String, csv: Bool = false) -> (count: Int, undo: Undo) {
+        var rows = text.split(whereSeparator: \.isNewline).map(String.init)
+        if csv, let first = rows.first?.lowercased(),
+           ["title", "name", "task", "content", "type"].contains(where: { first.hasPrefix($0) || first.hasPrefix("\"" + $0) }) {
+            rows.removeFirst()
+        }
+        let lines = rows
             .map { line -> String in
-                var s = String(line)
-                if s.contains(","), s.first != "\"" { s = String(s.split(separator: ",").first ?? "") }
+                var s = line
+                if csv, s.contains(","), s.first != "\"" { s = String(s.split(separator: ",").first ?? "") }
+                if csv, s.first == "\"", let end = s.dropFirst().firstIndex(of: "\"") { s = String(s[s.index(after: s.startIndex)..<end]) }
                 return s.trimmingCharacters(in: CharacterSet(charactersIn: " \t\"-*•[]"))
             }
             .filter { !$0.isEmpty }

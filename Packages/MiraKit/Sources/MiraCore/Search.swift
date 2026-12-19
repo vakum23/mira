@@ -49,11 +49,12 @@ public enum Search {
             let body = doc.body.lowercased()
             var score = 0.0
             var all = true
+            // Words match at the start of a word: "art" finds "art class", not "start" or
+            // "party" (QA, Dec 19).
             for w in words {
                 if title.hasPrefix(w) { score += 4 }
-                else if title.contains(" " + w) { score += 3 }
-                else if title.contains(w) { score += 2 }
-                else if body.contains(w) { score += 1 }
+                else if startsWord(w, in: title) { score += 3 }
+                else if startsWord(w, in: body) { score += 1 }
                 else { all = false; break }
             }
             guard all else { continue }
@@ -70,6 +71,31 @@ public enum Search {
         }
     }
 
+    /// True when `word` starts a word in `text`.
+    static func startsWord(_ word: String, in text: String) -> Bool {
+        var from = text.startIndex
+        while let r = text.range(of: word, range: from..<text.endIndex) {
+            if r.lowerBound == text.startIndex { return true }
+            let before = text[text.index(before: r.lowerBound)]
+            if !(before.isLetter || before.isNumber) { return true }
+            from = text.index(after: r.lowerBound)
+        }
+        return false
+    }
+
+    static let fullDays: Set<String> = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday",
+                                        "today", "tonight", "tomorrow", "yesterday"]
+    static let monthWords: Set<String> = ["jan", "january", "feb", "february", "mar", "march", "apr", "april", "may", "jun", "june",
+                                          "jul", "july", "aug", "august", "sep", "sept", "september", "oct", "october",
+                                          "nov", "november", "dec", "december"]
+
+    /// A whole day name, or a month with a day number ("dec 24", "24 dec").
+    static func isDatePhrase(_ tail: String) -> Bool {
+        let w = tail.split(separator: " ").map { String($0).trimmingCharacters(in: .punctuationCharacters) }
+        if w.contains(where: fullDays.contains) { return true }
+        return w.contains(where: monthWords.contains) && w.contains(where: { Int($0.filter(\.isNumber)) != nil && $0.first?.isNumber == true })
+    }
+
     /// Pulls a date phrase out of the query and returns the days it means.
     static func phraseRange(_ text: inout String, today: LocalDay, weekStart: Weekday) -> ClosedRange<LocalDay>? {
         let phrases: [(String, () -> ClosedRange<LocalDay>)] = [
@@ -81,11 +107,13 @@ public enum Search {
             text = text.replacingOccurrences(of: phrase, with: " ")
             return range()
         }
-        // Single days: try the last one or two words as a day.
+        // Single days: try the last one or two words as a day, but only a plain date phrase
+        // ("friday", "tomorrow", "dec 24"). A bare "7", "jan" or "sa" is searched as words, or
+        // "ch 7", a person called June and half-typed names all lost their results (QA, Dec 19).
         let words = text.split(separator: " ").map(String.init)
         for n in [2, 1] where words.count >= n {
             let tail = words.suffix(n).joined(separator: " ")
-            if let day = WhenParser.day(tail, today: today) {
+            if isDatePhrase(tail), let day = WhenParser.day(tail, today: today) {
                 text = words.dropLast(n).joined(separator: " ")
                 return day...day
             }

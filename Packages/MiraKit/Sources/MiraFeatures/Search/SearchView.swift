@@ -123,8 +123,8 @@ public struct SearchView: View {
             jumpRow(.chevR, "This week", week.month == end.month
                     ? "\(Labels.shortMonthName(week.month)) \(week.day) to \(end.day)"
                     : "\(Labels.shortMonthName(week.month)) \(week.day) to \(Labels.shortMonthName(end.month)) \(end.day)") { openPlace(.calendar) }
-            jumpRow(.dots, "People", people == 1 ? "1 person · birthdays" : "\(people) people · birthdays") { openPlace(.library) }
-            jumpRow(.book, "Collections", collections == 1 ? "1 library" : "\(collections) libraries") { openPlace(.library) }
+            jumpRow(.dots, "People", people == 1 ? "1 person · birthdays" : "\(people) people · birthdays") { session.opening = .people; openPlace(.library) }
+            jumpRow(.book, "Collections", collections == 1 ? "1 collection" : "\(collections) collections") { session.opening = .collections; openPlace(.library) }
         }
     }
 
@@ -220,7 +220,7 @@ public struct SearchView: View {
                             docMark(hit.doc.kind).frame(width: 16)
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(hit.doc.title).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
-                                Text(hit.doc.kind.label).font(MiraTheme.Fonts.inter(11)).foregroundStyle(MiraTheme.faint)
+                                Text(what(hit.doc)).font(MiraTheme.Fonts.inter(11)).foregroundStyle(MiraTheme.faint)
                             }
                             Spacer()
                             if let d = hit.doc.day {
@@ -281,6 +281,19 @@ public struct SearchView: View {
         guard !t.isEmpty else { return }
         recent = Array(([t] + recent.filter { $0 != t }).prefix(6))
         UserDefaults.standard.set(recent, forKey: Self.recentKey)
+    }
+
+    /// What a result is, in one word or two: "Task", "Event", "Note", "Person", "in Books"
+    /// (it showed the filter's plural, "Tasks and events", QA Dec 19).
+    private func what(_ doc: SearchDoc) -> String {
+        switch session.queries.target(of: doc) {
+        case .entry(let e)?: return e.kind == .event ? "Event" : e.kind == .note ? "Note" : "Task"
+        case .person?: return "Person"
+        case .collection?: return "Collection"
+        case .item(let i)?: return i.collection.map { "in \($0.title)" } ?? "In your Library"
+        case .project?: return "Project"
+        case nil: return doc.kind.label
+        }
     }
 
     private func open(_ doc: SearchDoc) {

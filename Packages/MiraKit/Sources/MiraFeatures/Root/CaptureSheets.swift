@@ -283,8 +283,9 @@ struct PhotoCaptureSheet: View {
             if image == nil {
                 Text("A page or a sticky note.").font(MiraTheme.Fonts.inter(14)).foregroundStyle(MiraTheme.sub).padding(.top, 4)
             }
-            ViewThatFits(in: .horizontal) {
+            Fits {
                 HStack(alignment: .center, spacing: 18) { shot; found }
+            } narrow: {
                 VStack(alignment: .leading, spacing: 12) { shot.frame(maxWidth: .infinity); found }
             }
             HStack(spacing: 10) {

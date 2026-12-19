@@ -72,6 +72,7 @@ public struct RootView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var place: Place
     @State private var previous: Place = .today
+    @State private var innerBack = false
     /// The Mira page to go back to from the notebook.
     @State private var lastMira: Place = .today
     @State private var onboarding = false
@@ -117,6 +118,7 @@ public struct RootView: View {
         .environment(\.openPlace) { go($0) }
         // Films filed into Shows before filing went by the real type move to Films.
         .task { if session.commands.refileFilms() > 0 { session.changed() } }
+        .modifier(TurnForTests())
         #if canImport(PencilKit) && os(iOS)
         // Lines erased before Mira marked erasing stop showing on Today and in search.
         .task {
@@ -260,7 +262,7 @@ public struct RootView: View {
 
     private var content: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if Place.tools.contains(place) {
+            if Place.tools.contains(place) && !innerBack {
                 // "‹ Today": where you came from (`U.pageHead`).
                 Button { go(previous) } label: {
                     HStack(spacing: 3) {
@@ -277,6 +279,7 @@ public struct RootView: View {
                 .accessibilityLabel("Back to \(previous.word)")
             }
             screen.frame(maxWidth: .infinity, maxHeight: .infinity)
+                .onPreferenceChange(HasOwnBackLink.self) { innerBack = $0 }
         }
         // The toast sits over the page, above the bar, so it never covers the places.
         .toastHost(session.toasts)
@@ -592,6 +595,54 @@ struct MacTitleBar: View {
         }
         #if os(macOS)
         .gesture(WindowDragGesture())
+        #endif
+    }
+}
+
+/// Set by a screen that shows its own back link (a Settings page's "‹ Settings"), so the
+/// app's "‹ Today" doesn't stack above it.
+struct HasOwnBackLink: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
+}
+
+/// Test builds only: changes the space Mira lays out in, the way turning the iPad does, for
+/// rotation checks on a simulator that won't turn (XCUIDevice and requestGeometryUpdate both
+/// do nothing on this iPadOS simulator). -MiraTurn N swaps between the full width and 72% of
+/// it N times, -MiraTurnSeconds S apart (default 3), across the 900-point switch the
+/// notebook's freeze lived on.
+struct TurnForTests: ViewModifier {
+    @State private var narrow = false
+    private static let turns = UserDefaults.standard.integer(forKey: "MiraTurn")
+
+    func body(content: Content) -> some View {
+        #if DEBUG
+        if Self.turns > 0 {
+            GeometryReader { g in
+                let w = narrow ? (g.size.width * 0.72).rounded() : g.size.width
+                content
+                    .frame(width: w, height: g.size.height)
+                    // Tells the test which width Mira has now, whatever the bar looks like.
+                    .overlay(alignment: .bottomLeading) {
+                        Color.clear.frame(width: w, height: 1)
+                            .accessibilityElement()
+                            .accessibilityIdentifier("Mira turn")
+                            .accessibilityLabel(narrow ? "narrow" : "wide")
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .task {
+                let d = UserDefaults.standard.double(forKey: "MiraTurnSeconds")
+                for _ in 0..<Self.turns {
+                    try? await Task.sleep(for: .seconds(d > 0 ? d : 3))
+                    narrow.toggle()
+                }
+            }
+        } else {
+            content
+        }
+        #else
+        content
         #endif
     }
 }

@@ -106,7 +106,7 @@ public struct OnboardingView: View {
             let access = url.startAccessingSecurityScopedResource()
             defer { if access { url.stopAccessingSecurityScopedResource() } }
             guard let text = try? String(contentsOf: url, encoding: .utf8) else { imported = 0; return }
-            let (count, undo) = session.commands.importLines(text)
+            let (count, undo) = session.commands.importLines(text, csv: url.pathExtension.lowercased() == "csv")
             session.show(undo)
             withAnimation(MiraTheme.Motion.spring) { imported = count }
         }
@@ -273,8 +273,10 @@ public struct OnboardingView: View {
             heading("Coming from somewhere?")
             lede("Bring your lists with you.")
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-                ForEach([("Nebula", "Everything carries over"), ("Reminders", "Lists and due dates"),
-                         ("Things", "Projects and to-dos"), ("Todoist", "Projects and labels")], id: \.0) { name, sub in
+                // What the import really does: each line of a text or CSV export lands in Inbox
+                // (it promised due dates, projects and labels, QA Dec 19).
+                ForEach([("Nebula", "A text export"), ("Reminders", "A list shared as text"),
+                         ("Things", "A text export"), ("Todoist", "A CSV export")], id: \.0) { name, sub in
                     ImportTile(name: name, sub: sub, isOn: importSource == name,
                                done: importSource == name ? imported : nil) {
                         importSource = name
@@ -503,29 +505,38 @@ public struct OnboardingView: View {
         reading = true
         defer { reading = false }
         let today = session.today
-        // Her first page: today's, or a fresh one when today's already holds writing.
+        // Nothing to read: say so before making a page (each empty try used to add one).
+        #if canImport(PencilKit) && os(iOS)
+        if Device.isPad && !sample && canvas.drawing.strokes.isEmpty { unreadable = true; return }
+        #endif
+        if !(Device.isPad && !sample) && typedLines.isEmpty { unreadable = true; return }
+        // Her first page: today's, or a fresh one when today's already holds writing. Every
+        // step is kept in one Undo, so going Back and reading new words takes back the page
+        // and its words too, not just what was filed (QA, Dec 19: a stray page was left).
+        var steps: [Undo] = []
         var page = session.commands.page(for: today)
         if !(page.lines ?? []).isEmpty || !(page.typedText ?? "").isEmpty || page.drawing != nil {
-            page = session.commands.newPage(on: today, paper: session.preferences.paper.rawValue).0
+            let (fresh, made) = session.commands.newPage(on: today, paper: session.preferences.paper.rawValue)
+            page = fresh
+            steps.append(made)
         }
         let before = Set((page.lines ?? []).map(\.id))
         #if canImport(PencilKit) && os(iOS)
         if Device.isPad && !sample {
-            guard !canvas.drawing.strokes.isEmpty else { unreadable = true; return }
             // Add to whatever is already on today's page, so nothing written there is lost.
             var drawing = (page.drawing.flatMap { try? PKDrawing(data: $0) }) ?? PKDrawing()
             drawing.append(canvas.drawing)
-            session.commands.setDrawing(drawing.dataRepresentation(), on: page)
+            steps.append(session.commands.replaceDrawing(drawing.dataRepresentation(), on: page))
         } else {
-            guard appendTyped(to: page) else { unreadable = true; return }
+            steps += appendTyped(to: page)
         }
         #else
-        guard appendTyped(to: page) else { unreadable = true; return }
+        steps += appendTyped(to: page)
         #endif
-        let (_, undo) = await PageParser.parse(page, day: today, session: session)
+        let (_, parsed) = await PageParser.parse(page, day: today, session: session)
         session.changed()
-        session.show(undo)
-        lastRead = (input, undo)
+        session.show(parsed)
+        lastRead = (input, Undo.combined(parsed.message, steps + [parsed]))
         let lines = (page.lines ?? []).filter { !before.contains($0.id) }.sorted { $0.order < $1.order }
         guard !lines.isEmpty else { unreadable = true; return }
         found = lines.map { line in
@@ -537,11 +548,13 @@ public struct OnboardingView: View {
     }
 
     /// Typed lines (or the sample) go onto today's page, in her hand on iPad.
-    private func appendTyped(to page: Page) -> Bool {
-        let lines = typed.split(whereSeparator: { $0 == "\n" || $0 == ";" }).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-        guard !lines.isEmpty else { return false }
-        for l in lines.prefix(10) { _ = session.commands.appendLine(Device.isPad ? "✎ " + l : l, to: page) }
-        return true
+    private var typedLines: [String] {
+        typed.split(whereSeparator: { $0 == "\n" || $0 == ";" })
+            .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    }
+
+    private func appendTyped(to page: Page) -> [Undo] {
+        typedLines.prefix(10).map { session.commands.appendLine(Device.isPad ? "✎ " + $0 : $0, to: page) }
     }
 
     /// Her words first, as the prototype sorts them; then the day Mira read.
@@ -742,7 +755,7 @@ private struct ImportTile: View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(name + (done != nil && done! > 0 ? " ✓" : "")).font(MiraTheme.Fonts.serif(18)).foregroundStyle(MiraTheme.ink)
-                Text(done.map { $0 == 0 ? "No lines in that file" : "\($0) lines · waiting in Inbox" } ?? sub)
+                Text(done.map { $0 == 0 ? "No lines in that file" : "\($0) \($0 == 1 ? "line" : "lines") · waiting in Inbox" } ?? sub)
                     .font(Font.custom("Inter", size: 12.5, relativeTo: .footnote)).foregroundStyle(MiraTheme.sub)
                 if isOn {
                     GeometryReader { g in

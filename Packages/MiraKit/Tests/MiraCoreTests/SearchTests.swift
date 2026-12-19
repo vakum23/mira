@@ -35,6 +35,24 @@ struct SearchTests {
         #expect(Search.run("vet this week", in: docs, today: today).map(\.id) == ["1"])
     }
 
+    /// QA, Dec 19: words match at word starts, so "art" doesn't find "start" or "party".
+    @Test func wordsMatchAtWordStarts() {
+        let d = [SearchDoc(id: "a", kind: .item, title: "start the party"), SearchDoc(id: "b", kind: .item, title: "art class")]
+        #expect(Search.run("art", in: d, today: today).map(\.id) == ["b"])
+    }
+
+    /// QA, Dec 19: a bare number, a month or a half-typed name is searched as words, not a day.
+    @Test func onlyRealDatePhrasesNarrowToDays() {
+        let d = [SearchDoc(id: "c", kind: .collection, title: "ch 7 notes"),
+                 SearchDoc(id: "j", kind: .person, title: "June"),
+                 SearchDoc(id: "s", kind: .person, title: "Sarah"),
+                 SearchDoc(id: "x", kind: .item, title: "dentist", day: LocalDay(iso: "2026-12-24")!)]
+        #expect(Search.run("ch 7", in: d, today: today).map(\.id) == ["c"])
+        #expect(Search.run("june", in: d, today: today).map(\.id) == ["j"])
+        #expect(Search.run("sa", in: d, today: today).map(\.id) == ["s"])
+        #expect(Search.run("dec 24", in: d, today: today).map(\.id) == ["x"])
+    }
+
     @Test func emptyQueryFindsNothing() {
         #expect(Search.run("   ", in: docs, today: today).isEmpty)
     }

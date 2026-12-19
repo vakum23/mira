@@ -79,7 +79,10 @@ public struct TodayView: View {
     }
 
     private func tasks(_ today: LocalDay) -> some View {
-        TasksCard(today: today, open: open, move: { moving = MovingItem(item: $0) })
+        VStack(spacing: 18) {
+            PlanMyDayCard(today: today)
+            TasksCard(today: today, open: open, move: { moving = MovingItem(item: $0) })
+        }
     }
 
     /// The schedule's hour height that lets it end with the column beside it (44–60 on iPad, 46–64 on Mac).

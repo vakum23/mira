@@ -34,6 +34,8 @@ public final class MiraSession {
     /// result). The Library or Vision opens it and clears this.
     public enum Opening: Equatable, Sendable {
         case person(UUID), collection(UUID), project(UUID)
+        /// The Library's People or Collections tab, from Search's "Jump to".
+        case people, collections
     }
     public var opening: Opening?
 

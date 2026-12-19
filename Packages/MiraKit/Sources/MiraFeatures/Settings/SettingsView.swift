@@ -190,6 +190,7 @@ public struct SettingsView: View {
                 }
                 .buttonStyle(.plain)
                 .keyboardShortcut(.cancelAction)
+                .preference(key: HasOwnBackLink.self, value: true)
             }
             VStack(alignment: .leading, spacing: 3) {
                 Text(page.title).font(MiraTheme.Fonts.serifItalic(back ? 34 : 30)).foregroundStyle(MiraTheme.ink)
@@ -1001,14 +1002,15 @@ struct AskSettings: View {
             .id(p.proactivity)
             .transition(.opacity)
         }
+        if let claude = connections?.claude { ClaudeKeyCard(account: claude) }
     }
 
     private var example: (String, String) {
         switch session.preferences.proactivity {
         case .quiet: return ("Reminders only", "Bible study at 6:15.")
-        case .gentle: return ("Reminders, pacing and the odd good idea", "Walk at 5:30 closes your steps. Petco is on the way.")
-        // Honest until Plan my day lands: Hands-on does what Helpful does today.
-        case .chatty: return ("Like Helpful for now. Planning ahead comes with Plan my day.", "Walk at 5:30 closes your steps. Petco is on the way.")
+        case .gentle: return ("Reminders, pacing, and Plan my day when today's too full", "Walk at 5:30 closes your steps. Petco is on the way.")
+        // Honest: Hands-on does what Helpful does for now.
+        case .chatty: return ("Like Helpful for now", "Today has 9 things and room for about 5. Move 4 to Saturday?")
         }
     }
 }
@@ -1084,7 +1086,7 @@ struct DataSettings: View {
                 session.toasts.show(message: "Mira couldn't read that file. Export it as text or CSV and try again.")
                 return
             }
-            let (_, undo) = session.commands.importLines(text)
+            let (_, undo) = session.commands.importLines(text, csv: url.pathExtension.lowercased() == "csv")
             session.show(undo)
         }
         .sheet(isPresented: $showDelete) {
@@ -1162,3 +1164,100 @@ struct SampleDayCard: View {
     }
 }
 #endif
+
+/// Settings › AI › Your own Claude key (Design/feedback/smarter-mira.md). Off by default. The
+/// key is pasted into a secure field and kept only in this device's Keychain: never synced,
+/// never in her data, never shown again except its last four characters.
+struct ClaudeKeyCard: View {
+    let account: ClaudeAccount
+    @Environment(MiraSession.self) private var session
+    @State private var draft = ""
+    @State private var failed = false
+    @State private var testing = false
+    @State private var result: String?
+
+    var body: some View {
+        let _ = account.revision
+        let on = session.preferences.claudeKeyOn
+        SettingsCard(title: "Your own Claude key", meta: on && account.hasKey ? "on" : "off") {
+            Text("Optional. When this is on, the text Mira works with for Ask, reading unclear lines and Plan my day is sent to Anthropic using your key, and Anthropic bills your account. When it's off, or anything goes wrong, Mira answers on this device.")
+                .font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub)
+                .fixedSize(horizontal: false, vertical: true)
+            if account.hasKey {
+                HStack(spacing: 8) {
+                    Text("Key ending \(account.keyEnding ?? "")").font(MiraTheme.Fonts.inter(13).weight(.semibold)).foregroundStyle(MiraTheme.ink)
+                    if account.rejected {
+                        Text("Anthropic turned this key down").font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.danger)
+                    } else if let result {
+                        Text(result).font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
+                    }
+                }
+                MiraSegment([.init(false, "Off"), .init(true, "On")],
+                            selection: Binding(get: { session.preferences.claudeKeyOn }, set: { session.preferences.claudeKeyOn = $0 }),
+                            small: true)
+                    .fixedSize()
+                HStack(spacing: 10) {
+                    Button(testing ? "Testing…" : "Test key") { Task { await test() } }
+                        .buttonStyle(MiraButtonStyle(kind: .soft, small: true))
+                        .disabled(testing)
+                    Button("Remove key") {
+                        account.remove()
+                        session.preferences.claudeKeyOn = false
+                        result = nil
+                        session.toasts.show(message: "Key removed from this device")
+                    }
+                    .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
+                }
+            } else {
+                SecureField("Paste a key that starts with sk-ant-", text: $draft)
+                    .font(MiraTheme.Fonts.body).foregroundStyle(MiraTheme.ink)
+                    .textFieldStyle(.plain)
+                    .autocorrectionDisabled()
+                    .keyField()
+                    .padding(.horizontal, 12).frame(height: 36)
+                    .background(MiraTheme.paper2, in: RoundedRectangle(cornerRadius: MiraTheme.Metrics.smallRadius))
+                    .overlay(RoundedRectangle(cornerRadius: MiraTheme.Metrics.smallRadius).stroke(failed ? MiraTheme.danger : MiraTheme.line))
+                    .onSubmit(save)
+                if failed {
+                    Text("That doesn't look like a Claude key. Copy it again from console.anthropic.com.")
+                        .font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.danger)
+                }
+                Button("Save key", action: save)
+                    .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
+                    .disabled(draft.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+        }
+    }
+
+    private func save() {
+        guard account.save(draft) else { failed = true; return }
+        draft = ""
+        failed = false
+        session.toasts.show(message: "Key saved on this device. Turn it on when you're ready.")
+    }
+
+    private func test() async {
+        testing = true
+        defer { testing = false }
+        switch await account.test() {
+        case .answer: result = "Works"
+        case .onDevice(let why):
+            switch why {
+            case .badKey: result = nil
+            case .offline: result = "No connection right now"
+            default: result = "Anthropic didn't answer; try again later"
+            }
+        }
+    }
+}
+
+private extension View {
+    /// No capitals for a pasted key on iPhone and iPad.
+    @ViewBuilder func keyField() -> some View {
+        #if os(iOS)
+        self.textInputAutocapitalization(.never)
+        #else
+        self
+        #endif
+    }
+}

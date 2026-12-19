@@ -65,3 +65,32 @@ use case listed here is done: don't run it again unless its code changes.
 | A collection with one book | code | "1 books"; now "1 book" | this batch |
 | Add by link that can't be read | code | name went red, no word; now says why | this batch |
 | Notebook Undo/Redo on a fresh page | iPad sim, UI test | always on; now off until there's ink to undo | this batch |
+
+## Search, Vision, welcome and the iPhone shell
+
+| Use case | Checked on | Result | Fix |
+|---|---|---|---|
+| Search "ch 7", "jan", a person named June, half-typed "sa" | unit test | read as dates, results lost; now only real date phrases narrow | this batch |
+| Search "art" | unit test | found "start" and "party"; now word starts only | this batch |
+| Search › Jump to People / Collections | code | landed on the Notebook tab; now opens that tab | this batch |
+| Search result subtitles | code | "Tasks and events" under each; now "Task", "Event", "in Books" | this batch |
+| Project next step after a milestone is marked reached | code | showed a hidden task; skipped now | this batch |
+| Tap a milestone reached by its tasks | code | did nothing, menu said "Mark reached"; now not offered | this batch |
+| Archive a habit from its page | code | stayed on the page; now goes back | this batch |
+| 3-times-a-week habit met by Thursday | code | "4 left this week"; now counts what's left of 3 | this batch |
+| Plurals: 1 day, 1 step, 1 task, 1 week met, 1 line | code | fixed | this batch |
+| Projects filtered to Paused with none | code | "No projects yet."; now "No paused projects." | this batch |
+| Open a project from Search with a habit open | code | back link went to the habit; fixed | this batch |
+| Habit "On days" with none ticked | code | saved as every day; Save off with a note | this batch |
+| Amount goal stepping to 10,000 | code | 1 at a time; now 1/5/50/500 | this batch |
+| Project links | code | looked tappable, weren't; web links open | this batch |
+| Remove a routine step while typing in it | code | could crash; guarded | this batch |
+| Welcome import tiles; text with commas; CSV header | code | promised dates/labels, cut text at commas; honest now | this batch |
+| Welcome: Back, new words, Show me | code | left a stray page; one Undo takes it all back | this batch |
+| iPhone Settings page back links | iPhone sim, UI test | "‹ Today" stacked on "‹ Settings"; one now | this batch |
+| Notebook through 10 turns, writing and zoomed (13" sim, width swaps across 900 pt) | iPad sim, UI test | refits every time, Parse visible, no freeze | this batch |
+
+Not done here: project area, "done means" and links can't be set in the app yet (a feature, call-out list); "finished on" uses the last edit date (needs a schema change, after audit item 3).
+| Turn the iPad with a habit on a calendar day or the Habits page | iPad Air sim, real rotation | **Mira crashed** (week pips measured off the main thread); fixed, all four "fits" spots | this batch |
+| Settings › AI › Your own Claude key: paste, wrong text, Test, Remove | iPad Air sim | new card; key only in this device's Keychain | this batch |
+| Plan my day with 10 tasks late in the day; a day with room | unit tests | offers top 3 + moves to lighter days; one Undo; nothing on a day that fits | this batch |

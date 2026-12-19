@@ -52,6 +52,14 @@ final class SettingsQATests: XCTestCase {
         }
     }
 
+    /// A settings page has one way back: "‹ Settings", not "‹ Today" stacked above it.
+    func testOneBackLinkOnASettingsPage() {
+        open("connections")
+        XCTAssertTrue(app.buttons["Settings"].firstMatch.waitForExistence(timeout: 8), "No ‹ Settings")
+        XCTAssertFalse(app.buttons["Back to Today"].exists, "‹ Today is stacked above ‹ Settings")
+        shot("settings-one-back")
+    }
+
     /// The weekly reset days are each tappable on an iPhone, and the one already picked stays.
     func testResetDaysAllReachable() {
         open("planner")

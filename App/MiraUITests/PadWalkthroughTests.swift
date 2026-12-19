@@ -9,6 +9,8 @@ final class PadWalkthroughTests: XCTestCase {
     override func setUp() async throws {
         continueAfterFailure = true
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "iPad only")
+        // A test that stopped while turned would leave the next one sideways.
+        XCUIDevice.shared.orientation = .portrait
         app = XCUIApplication()
         app.launchArguments += ["-MiraPreviewWorld", "YES", "-MiraStillMotion", "YES", "-MiraToastSeconds", "12"]
     }
@@ -57,46 +59,55 @@ final class PadWalkthroughTests: XCTestCase {
     /// side), and the next turn froze Mira. Turn it ten times, writing and zoomed in: the page,
     /// its ink and the bar fit every time and Mira still answers.
     func testNotebookRefitsEveryTurn() {
-        app.launchArguments += ["-MiraFingerInk", "YES"]
-        XCUIDevice.shared.orientation = .portrait
-        defer { XCUIDevice.shared.orientation = .portrait }
+        // Nothing turns this iPadOS simulator, so Mira's space changes the way a turn changes
+        // it (test builds only): ten swaps, seven seconds apart, across the 900-point switch.
+        app.launchArguments += ["-MiraFingerInk", "YES", "-MiraTurn", "10", "-MiraTurnSeconds", "7"]
         app.launch()
         let parse = app.buttons["Parse"].firstMatch
         XCTAssertTrue(parse.waitForExistence(timeout: 10), "No notebook")
         let page = app.descendants(matching: .any)["Notebook page"].firstMatch
         XCTAssertTrue(page.waitForExistence(timeout: 5), "No page")
-        func check(_ when: String) {
-            let w = app.windows.firstMatch.frame
+        var seenWide = false, seenTall = false
+        var last: CGSize?
+        var zoomed = false
+        var checkedNarrow = 0
+        for i in 0..<34 {
+            Thread.sleep(forTimeInterval: 1.5)
             // A frozen app can't answer this query in time.
-            XCTAssertTrue(parse.waitForExistence(timeout: 5), "\(when): Mira stopped answering")
-            let f = page.frame
-            XCTAssertGreaterThanOrEqual(f.minX, w.minX - 1, "\(when): the page starts off the left edge (\(f) in \(w))")
-            XCTAssertLessThanOrEqual(f.width, w.width + 1, "\(when): the page is wider than the screen (\(f) in \(w))")
-            XCTAssertTrue(parse.isHittable && parse.frame.maxX <= w.maxX + 1, "\(when): Parse is off screen")
-        }
-        check("start")
-        for i in 0..<10 {
-            if i == 3 {
+            XCTAssertTrue(parse.waitForExistence(timeout: 5), "sample \(i): Mira stopped answering")
+            let window = app.windows.firstMatch.frame
+            // The test build says which width Mira has right now.
+            let turn = app.descendants(matching: .any)["Mira turn"].firstMatch
+            XCTAssertTrue(turn.exists, "sample \(i): no turn marker")
+            let wide = turn.label == "wide"
+            let w = CGRect(x: window.minX, y: window.minY, width: turn.frame.width, height: window.height)
+            if wide { seenWide = true } else { seenTall = true }
+            // Check only once the turn has settled (the same shape twice running).
+            if let last, (last.width > 0) == wide {
+                let f = page.frame
+                XCTAssertGreaterThanOrEqual(f.minX, w.minX - 1, "sample \(i): the page starts off the left edge (\(f) in \(w))")
+                if !zoomed {
+                    XCTAssertLessThanOrEqual(f.width, w.width + 1, "sample \(i): the page is wider than the screen (\(f) in \(w))")
+                }
+                XCTAssertTrue(parse.isHittable && parse.frame.maxX <= w.maxX + 1, "sample \(i): Parse is off screen")
+                if !wide { checkedNarrow += 1 }
+                shot("rotate-\(i)-\(wide ? "wide" : "tall")")
+            }
+            last = CGSize(width: wide ? 1 : 0, height: 0)
+            if i == 5 {
                 // Write a line mid-run.
                 let a = page.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.2))
                 a.press(forDuration: 0.05, thenDragTo: page.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.21)))
             }
-            if i == 6 { page.pinch(withScale: 1.6, velocity: 1) }
-            XCUIDevice.shared.orientation = i % 2 == 0 ? .landscapeLeft : .portrait
-            Thread.sleep(forTimeInterval: 1.2)
-            if i == 6 || i == 7 {
-                // Zoomed in, the page may be wider than the screen, but it still starts at the left.
-                XCTAssertTrue(parse.waitForExistence(timeout: 5), "turn \(i + 1) zoomed: Mira stopped answering")
-                XCTAssertGreaterThanOrEqual(page.frame.minX, app.windows.firstMatch.frame.minX - 1, "turn \(i + 1) zoomed: page off the left")
-            } else {
-                check("turn \(i + 1)")
-            }
-            if i == 7 {
+            if i == 14 { page.pinch(withScale: 1.6, velocity: 1); zoomed = true }
+            if i == 22 {
                 let fit = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Fit the page'")).firstMatch
                 if fit.exists { fit.tap() }
+                zoomed = false
             }
-            shot("rotate-\(i + 1)")
         }
+        XCTAssertTrue(seenWide && seenTall, "Mira never turned (wide: \(seenWide), tall: \(seenTall))")
+        XCTAssertGreaterThanOrEqual(checkedNarrow, 3, "Too few checks at the narrow width")
     }
 
     func testLandscapeScreens() {
@@ -337,6 +348,11 @@ final class PadWalkthroughTests: XCTestCase {
         XCTAssertTrue(more.waitForExistence(timeout: 8) && next.exists, "No notebook bar")
         XCTAssertLessThan(more.frame.midX, next.frame.midX, "Left-handed, More should sit left of the page's name")
         shot("pad-notebook-left-handed")
+        // Put it back, or every test after this one gets a left-handed bar.
+        app.terminate()
+        app.launch()
+        let right = app.buttons["Right"].firstMatch
+        if right.waitForExistence(timeout: 8) { right.tap() }
     }
 
     func testWelcomeAsksForHandwriting() {

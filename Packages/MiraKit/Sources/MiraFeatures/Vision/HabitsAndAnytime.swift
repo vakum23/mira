@@ -32,8 +32,9 @@ struct HabitsList: View {
         let doneToday = due.filter { stats[$0.id]?.isDoneToday == true }.count
         let cols = sizeClass == .compact ? 1 : 2
         VStack(alignment: .leading, spacing: 16) {
-            ViewThatFits(in: .horizontal) {
+            Fits {
                 HStack(spacing: 14) { summary(doneToday, due.count); spanSwitch; Spacer(minLength: 8); buttons }
+            } narrow: {
                 VStack(alignment: .leading, spacing: 10) { HStack(spacing: 14) { summary(doneToday, due.count); spanSwitch }; buttons }
             }
             if habits.isEmpty {
@@ -148,7 +149,7 @@ struct HabitCard: View {
                             HStack(alignment: .firstTextBaseline, spacing: 4) {
                                 Image(systemName: "flame.fill").font(.system(size: 9)).foregroundStyle(MiraTheme.accent)
                                 Text("\(stats.streak)").font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink)
-                                Text(stats.streakUnit == .week ? "weeks met" : "days").font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.faint)
+                                Text(stats.streakUnit == .week ? (stats.streak == 1 ? "week met" : "weeks met") : (stats.streak == 1 ? "day" : "days")).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.faint)
                             }
                         }
                     }
@@ -290,7 +291,7 @@ struct RoutineCard: View {
                 Text("ROUTINE" + (routine.timeMinute.map { " · " + Labels.time(minute: $0) } ?? ""))
                     .font(MiraTheme.Fonts.inter(10).weight(.semibold)).tracking(1.4).foregroundStyle(MiraTheme.faint)
                 Spacer()
-                Text("\(total) steps").font(MiraTheme.Fonts.inter(10.5).weight(.semibold)).foregroundStyle(MiraTheme.chipInk)
+                Text("\(total) \(total == 1 ? "step" : "steps")").font(MiraTheme.Fonts.inter(10.5).weight(.semibold)).foregroundStyle(MiraTheme.chipInk)
                     .padding(.horizontal, 8).padding(.vertical, 2).background(MiraTheme.chip, in: Capsule())
             }
             HStack(spacing: 16) {
@@ -368,7 +369,7 @@ struct RoutineEditSheet: View {
                 ForEach(steps.indices, id: \.self) { i in
                     HStack(spacing: 8) {
                         Text("\(i + 1)").font(MiraTheme.Fonts.inter(12).weight(.semibold)).foregroundStyle(MiraTheme.faint).frame(width: 18)
-                        PlainField(placeholder: "a step", text: Binding(get: { steps[i] }, set: { steps[i] = $0 }), submit: { steps.append("") })
+                        PlainField(placeholder: "a step", text: Binding(get: { i < steps.count ? steps[i] : "" }, set: { if i < steps.count { steps[i] = $0 } }), submit: { steps.append("") })
                         if steps.count > 1 {
                             Button { steps.remove(at: i) } label: { LineIcon(.close, size: 13).foregroundStyle(MiraTheme.faint) }
                                 .buttonStyle(.plain).accessibilityLabel("Remove step")
@@ -487,7 +488,7 @@ struct HabitPage: View {
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
                         Image(systemName: "flame.fill").font(.system(size: 11)).foregroundStyle(MiraTheme.accent)
                         Text("\(stats.streak)").font(MiraTheme.Fonts.serif(22)).foregroundStyle(MiraTheme.ink)
-                        Text(stats.streakUnit == .week ? "weeks met" : "days").font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub)
+                        Text(stats.streakUnit == .week ? (stats.streak == 1 ? "week met" : "weeks met") : (stats.streak == 1 ? "day" : "days")).font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub)
                     }
                 }
                 Button { editing = true } label: {
@@ -565,7 +566,9 @@ struct HabitPage: View {
         let due = stats.week.compactMap { $0 }.count
         let target: Int = { if case .timesPerWeek(let n) = habit.rhythm { return n }; return due }()
         let met = stats.week.filter { ($0 ?? 0) >= habit.rhythm.dailyGoal }.count
-        let left = max(0, days.filter { $0 > today && habit.rhythm.isScheduled(on: $0) }.count + (stats.isDoneToday || !habit.rhythm.isScheduled(on: today) ? 0 : 1))
+        // "3 times a week" counts what's left of the 3, not the days left in the week (QA, Dec 19).
+        let perWeek: Bool = { if case .timesPerWeek = habit.rhythm { return true }; return false }()
+        let left = perWeek ? max(0, target - met) : max(0, days.filter { $0 > today && habit.rhythm.isScheduled(on: $0) }.count + (stats.isDoneToday || !habit.rhythm.isScheduled(on: today) ? 0 : 1))
         return Card {
             kicker("This week")
             HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -597,7 +600,7 @@ struct HabitPage: View {
                     kicker(Labels.monthName(m.first.month))
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text("\(m.met)").font(MiraTheme.Fonts.serif(34)).foregroundStyle(MiraTheme.ink)
-                        Text("of \(m.days) days").font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub)
+                        Text("of \(m.days) \(m.days == 1 ? "day" : "days")").font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub)
                     }
                 }
                 Spacer()
@@ -701,10 +704,10 @@ struct HabitEditSheet: View {
                         }
                     }
                 case .perWeek:
-                    Stepper3(value: $perWeek, range: 1...7, label: { "\($0) times a week" })
+                    Stepper3(value: $perWeek, range: 1...7, label: { $0 == 1 ? "once a week" : "\($0) times a week" })
                 case .amount:
                     Stepper3(value: Binding(get: { Int(amount) }, set: { amount = Double($0) }), range: 1...100_000,
-                             step: amount >= 1000 ? 500 : 1, label: { "\($0) a day" })
+                             step: amount >= 1000 ? 500 : amount >= 100 ? 50 : amount >= 20 ? 5 : 1, label: { "\($0) a day" })
                     PlainField(placeholder: "Unit, such as pages or steps", text: $unit)
                 }
                 HStack {
@@ -712,9 +715,14 @@ struct HabitEditSheet: View {
                         .buttonStyle(MiraButtonStyle(kind: .ghost))
                         .keyboardShortcut(.cancelAction)
                     Spacer()
+                    // "On days" with none ticked would quietly save as every day (QA, Dec 19).
+                    if mode == .onDays && days.isEmpty {
+                        Text("Pick at least one day").font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
+                    }
                     Button("Save", action: save)
                         .buttonStyle(MiraButtonStyle(kind: .dark))
                         .keyboardShortcut(.defaultAction)
+                        .disabled(mode == .onDays && days.isEmpty)
                 }
             }
             .padding(24)

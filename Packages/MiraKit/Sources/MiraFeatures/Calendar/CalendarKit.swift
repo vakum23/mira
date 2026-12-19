@@ -138,28 +138,35 @@ struct WeekPips: View {
     let marked: LocalDay
     let today: LocalDay
     var small = false
+    // Seven pips built right here in body, with no ForEach: inside a ViewThatFits, iPadOS sizes
+    // the options on its background renderer, which ran ForEach's main-actor row closure off the
+    // main thread and stopped Mira (Dec 18, turning the iPad on a calendar day).
     var body: some View {
         HStack(spacing: small ? 3 : 4) {
-            ForEach(Array(days.enumerated()), id: \.offset) { i, d in
-                let v = i < values.count ? values[i] : nil
-                let met = (v ?? 0) > 0
-                let off = v == nil
-                Text(d.weekday.initial)
-                    .font(MiraTheme.Fonts.inter(9.5).weight(.semibold))
-                    .foregroundStyle(met ? MiraTheme.paper : off ? Color(miraHex: "#D6CDBF") : MiraTheme.faint)
-                    .frame(width: small ? 14 : 18, height: small ? 18 : 22)
-                    .background(met ? MiraTheme.ink : .clear, in: RoundedRectangle(cornerRadius: 5))
-                    .overlay {
-                        if d == marked {
-                            RoundedRectangle(cornerRadius: 5).strokeBorder(MiraTheme.accent, lineWidth: 1.5)
-                        } else if !off && !met && d <= today {
-                            RoundedRectangle(cornerRadius: 5).strokeBorder(MiraTheme.line)
-                        } else if !off && !met {
-                            RoundedRectangle(cornerRadius: 5).strokeBorder(Color(miraHex: "#DCD2C3"))
-                        }
-                    }
-            }
+            if days.count > 0 { pip(0) }
+            if days.count > 1 { pip(1) }
+            if days.count > 2 { pip(2) }
+            if days.count > 3 { pip(3) }
+            if days.count > 4 { pip(4) }
+            if days.count > 5 { pip(5) }
+            if days.count > 6 { pip(6) }
         }
+    }
+
+    private func pip(_ i: Int) -> some View {
+        let d = days[i]
+        let v = i < values.count ? values[i] : nil
+        let met = (v ?? 0) > 0
+        let off = v == nil
+        let edge: Color? = d == marked ? MiraTheme.accent
+            : (!off && !met && d <= today) ? MiraTheme.line
+            : (!off && !met) ? Color(miraHex: "#DCD2C3") : nil
+        return Text(d.weekday.initial)
+            .font(MiraTheme.Fonts.inter(9.5).weight(.semibold))
+            .foregroundStyle(met ? MiraTheme.paper : off ? Color(miraHex: "#D6CDBF") : MiraTheme.faint)
+            .frame(width: small ? 14 : 18, height: small ? 18 : 22)
+            .background(met ? MiraTheme.ink : .clear, in: RoundedRectangle(cornerRadius: 5))
+            .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(edge ?? .clear, lineWidth: d == marked ? 1.5 : 1))
     }
 }
 
@@ -206,8 +213,9 @@ struct CalHabitsCard: View {
                             .foregroundStyle(MiraTheme.faint).lineLimit(1)
                     }
                     let pips = WeekPips(values: st.week, days: days, marked: day, today: today, small: true)
-                    ViewThatFits(in: .horizontal) {
+                    Fits {
                         HStack(spacing: 12) { ring; words.fixedSize(); Spacer(minLength: 8); pips }
+                    } narrow: {
                         HStack(alignment: .top, spacing: 12) {
                             ring
                             VStack(alignment: .leading, spacing: 6) { words; pips }

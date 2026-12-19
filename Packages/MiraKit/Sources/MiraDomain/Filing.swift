@@ -394,6 +394,18 @@ extension Commands {
         try? context.save()
     }
 
+    /// Puts new ink on a page with an Undo that brings back what was there, nothing included
+    /// (the welcome's first page, read again after Back).
+    public func replaceDrawing(_ data: Data, on page: Page) -> Undo {
+        let old = page.drawing
+        setDrawing(data, on: page)
+        return Undo("Ink") { [self] in
+            page.drawing = old
+            page.updatedAt = Date()
+            try? self.context.save()
+        }
+    }
+
     /// Checks every page's lines against its ink once, so lines erased before Mira marked
     /// erasing (or on another device) stop showing too. Pages with no ink saved are skipped.
     /// Returns how many lines changed.

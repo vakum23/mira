@@ -30,7 +30,7 @@ public struct VisionView: View {
         content.onChange(of: session.opening, initial: true) { _, o in
             guard case .project(let id)? = o else { return }
             session.opening = nil
-            if let p = session.queries.projects().first(where: { $0.id == id }) { section = .projects; project = p }
+            if let p = session.queries.projects().first(where: { $0.id == id }) { section = .projects; habit = nil; project = p }
         }
     }
 
@@ -43,7 +43,7 @@ public struct VisionView: View {
                                selection: Binding<Section>(get: { .projects }, set: { s in self.project = nil; section = s }))
                     backLink("Projects") { self.project = nil }
                     ProjectPage(project: project)
-                } else if let habit, habit.deletedAt == nil {
+                } else if let habit, habit.deletedAt == nil, habit.archivedAt == nil {
                     PageHeader("Vision", sections: [(Section.projects, "Projects"), (.habits, "Habits"), (.anytime, "Anytime")],
                                selection: Binding<Section>(get: { .habits }, set: { s in self.habit = nil; section = s }))
                     backLink("Habits") { self.habit = nil }
@@ -140,7 +140,8 @@ struct ProjectsList: View {
                 HStack(spacing: 12) { Spacer(minLength: 0); modeSwitch; statusSwitch(all) }
             }
             if shown.isEmpty {
-                Text(q.isEmpty ? "No projects yet." : "Nothing matches “\(query)”.")
+                // A status picked with none in it says so, not "No projects yet." (QA, Dec 19).
+                Text(!q.isEmpty ? "Nothing matches “\(query)”." : filter.map { "No \($0.rawValue) projects." } ?? "No projects yet.")
                     .font(MiraTheme.Fonts.hand(20)).foregroundStyle(MiraTheme.pencil)
             }
             switch mode {
@@ -252,7 +253,7 @@ struct DeadlinePaceLine: View {
             if kind == .hard { Circle().fill(MiraTheme.accent).frame(width: 7, height: 7) }
             else { Circle().strokeBorder(MiraTheme.sub, style: StrokeStyle(lineWidth: 1.2, dash: [1.5, 1.5])).frame(width: 7, height: 7) }
             Text(kind == .hard
-                 ? "\(Labels.shortMonthName(due.month)) \(due.day) · hard · \(n < 0 ? "\(-n) days over" : "\(n) days")"
+                 ? "\(Labels.shortMonthName(due.month)) \(due.day) · hard · \(n < 0 ? "\(-n) \(n == -1 ? "day" : "days") over" : "\(n) \(n == 1 ? "day" : "days")")"
                  : "by \(Labels.monthName(due.month)) \(due.day) · soft")
                 .font(MiraTheme.Fonts.inter(12).weight(.medium)).foregroundStyle(kind == .hard ? MiraTheme.ink : MiraTheme.sub)
         }
@@ -506,6 +507,7 @@ struct NewProjectSheet: View {
 struct ProjectPage: View {
     let project: Project
     @Environment(MiraSession.self) private var session
+    @Environment(\.openURL) private var openURL
     @State private var editing: EditorTarget?
     @State private var confirmDelete = false
     @State private var editingProject = false
@@ -606,7 +608,7 @@ struct ProjectPage: View {
                         Text("\(prog.percent)").font(MiraTheme.Fonts.serif(34))
                         Text("%").font(MiraTheme.Fonts.inter(15)).foregroundStyle(MiraTheme.accent)
                     }
-                    Text("\(prog.done) of \(prog.total) tasks").font(MiraTheme.Fonts.inter(10.5)).foregroundStyle(MiraTheme.sub)
+                    Text("\(prog.done) of \(prog.total) \(prog.total == 1 ? "task" : "tasks")").font(MiraTheme.Fonts.inter(10.5)).foregroundStyle(MiraTheme.sub)
                 }
                 .foregroundStyle(MiraTheme.ink)
             }
@@ -627,8 +629,9 @@ struct ProjectPage: View {
     private var aboutCard: some View {
         if !project.why.isEmpty || !project.doneMeans.isEmpty {
             Card {
-                ViewThatFits(in: .horizontal) {
+                Fits {
                     HStack(alignment: .top, spacing: 32) { about("WHY", project.why); about("DONE MEANS", project.doneMeans) }
+                } narrow: {
                     VStack(alignment: .leading, spacing: 16) { about("WHY", project.why); about("DONE MEANS", project.doneMeans) }
                 }
             }
@@ -699,6 +702,9 @@ struct ProjectPage: View {
                     .shadow(color: isCurrent ? MiraTheme.accent.opacity(0.55) : .clear, radius: 7)
                 }
                 .buttonStyle(PressScale())
+                // Reached because every task is done: ticking it can't un-reach it, so it's not
+                // offered (QA, Dec 19: the tap did nothing).
+                .disabled(reached && !m.isDone)
                 .accessibilityLabel(reached ? "\(m.title), reached" : m.title)
                 if !last { Rectangle().fill(MiraTheme.line).frame(width: 1.5).frame(maxHeight: .infinity) }
             }
@@ -716,7 +722,9 @@ struct ProjectPage: View {
                 }
                 .padding(.vertical, 4)
                 .contextMenu {
-                    Button(m.isDone ? "Not reached" : "Mark reached") { session.performQuietly { $0.toggleDone(m) } }
+                    if !(reached && !m.isDone) {
+                        Button(m.isDone ? "Not reached" : "Mark reached") { session.performQuietly { $0.toggleDone(m) } }
+                    }
                     Button("Delete milestone", role: .destructive) { session.perform { $0.delete(m) } }
                 }
                 if !reached {
@@ -865,6 +873,9 @@ struct ProjectPage: View {
                         }
                         .padding(.horizontal, 12).padding(.vertical, 9)
                         .background(MiraTheme.paper2, in: RoundedRectangle(cornerRadius: 10))
+                        .contentShape(Rectangle())
+                        // A web link opens; plain words stay words (QA, Dec 19).
+                        .onTapGesture { if let u = URL(string: l), u.scheme?.hasPrefix("http") == true { openURL(u) } }
                     }
                 }
             }
