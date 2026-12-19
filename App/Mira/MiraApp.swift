@@ -88,6 +88,9 @@ struct MiraApp: App {
                 }
             }
         }
+        #if DEBUG
+        if UserDefaults.standard.bool(forKey: "MiraNudgePreview") { Task { await scheduler.previewEveryKind() } }
+        #endif
         return Connections(calendar: EventKitCalendarSource(), health: HealthKitSource(), nudges: nudges, sky: WeatherSkySource())
     }
 

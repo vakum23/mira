@@ -113,6 +113,36 @@ public final class LocalNudgeScheduler: NSObject, NudgeScheduler, UNUserNotifica
         }
     }
 
+    #if DEBUG
+    /// Screenshots only (-MiraNudgePreview YES): one of each nudge, a few seconds apart, with the
+    /// real categories. Provisional access delivers them quietly with no permission prompt.
+    public func previewEveryKind() async {
+        _ = try? await center.requestAuthorization(options: [.alert, .sound, .provisional])
+        let samples: [(String, NudgeKind, String, String)] = [
+            ("reminder", .reminder, "Call the venue", "At 2 PM"),
+            ("pacing", .pacing, "Wedding site", "Due in 9 days. Next: venue shortlist"),
+            ("resurface", .resurfacing, "Fix the bike light", "Waiting in Anytime for 3 weeks. Still want it?"),
+            ("noticed", .noticed, "Mira noticed", "You've slept under 7 hours three nights running. Tonight's free after 8."),
+            ("startday", .startDay, "Good morning, Robin", "5 things today. First up: Design review at 10 AM. What's your one line for today?"),
+            ("closeout", .closeOut, "Close out the day", "3 of 5 done. 2 still open can move to tomorrow."),
+        ]
+        for (i, n) in samples.enumerated() {
+            let content = UNMutableNotificationContent()
+            content.title = n.2
+            content.body = n.3
+            content.threadIdentifier = "preview." + n.0
+            content.categoryIdentifier = switch n.1 {
+            case .reminder: Self.taskCategory
+            case .resurfacing: Self.resurfaceCategory
+            case .closeOut: Self.closeOutCategory
+            default: Self.plainCategory
+            }
+            let trigger = UNTimeIntervalNotificationTrigger(timeInterval: TimeInterval(2 + i), repeats: false)
+            try? await center.add(UNNotificationRequest(identifier: "preview." + n.0, content: content, trigger: trigger))
+        }
+    }
+    #endif
+
     public func shownToday() async -> Int {
         let today = LocalDay.today()
         return await center.deliveredNotifications().filter { LocalDay($0.date) == today }.count
