@@ -159,7 +159,7 @@ public struct LibraryView: View {
                     .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
             }
         case .collections:
-            Button { addingCollection = true } label: { HStack(spacing: 6) { LineIcon(.plus, size: 13); Text("New collection") } }
+            Button { addingCollection = true } label: { HStack(spacing: 6) { LineIcon(.plus, size: 13); Text(sizeClass == .compact ? "New" : "New collection") } }
                 .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
         case .people:
             Button { addingPerson = true } label: { HStack(spacing: 6) { LineIcon(.plus, size: 13); Text("Add person") } }

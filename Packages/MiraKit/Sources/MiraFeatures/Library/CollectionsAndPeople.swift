@@ -68,8 +68,15 @@ struct CollectionsList: View {
             if collections.isEmpty {
                 Text("No collections yet.").font(MiraTheme.Fonts.hand(20)).foregroundStyle(MiraTheme.pencil)
             }
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 18, alignment: .top), count: cols), spacing: 18) {
-                ForEach(collections) { c in widget(c) }
+            if sizeClass == .compact {
+                // iPhone: two-up mini tiles that open the collection (prototype `.cl-tiles`).
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: 2), spacing: 12) {
+                    ForEach(collections) { c in tile(c) }
+                }
+            } else {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 18, alignment: .top), count: cols), spacing: 18) {
+                    ForEach(collections) { c in widget(c) }
+                }
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
@@ -77,6 +84,37 @@ struct CollectionsList: View {
             AddItemSheet(collection: $0) { justAdded = $0 }
         }
         .sheet(item: $openItem) { ItemSheet(item: $0) }
+    }
+
+    /// A small tile: a mini stage (up to 6 spines, 2 covers, 1 record), the name in italic
+    /// serif and what's under way. The whole tile opens the collection.
+    private func tile(_ c: LibraryCollection) -> some View {
+        let ordered = CollectionStage.ordered(session.queries.items(in: c))
+        let max = c.style == .shelf ? 6 : c.style == .record ? 1 : 2
+        return Button { open(c) } label: {
+            VStack(alignment: .leading, spacing: 8) {
+                if ordered.isEmpty {
+                    Text("Nothing here yet").font(MiraTheme.Fonts.hand(17)).foregroundStyle(MiraTheme.pencil)
+                        .frame(maxWidth: .infinity, minHeight: 90)
+                } else {
+                    ScaledToFit { CollectionStage(collection: c, items: ordered, max: max) { _ in } }
+                        .frame(maxHeight: 120)
+                        .allowsHitTesting(false)
+                }
+                Text(c.title).font(MiraTheme.Fonts.serifItalic(18)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                CollectionNowLine(collection: c, items: ordered).lineLimit(1)
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(MiraTheme.card, in: RoundedRectangle(cornerRadius: MiraTheme.Metrics.cardRadius))
+            .clipShape(RoundedRectangle(cornerRadius: MiraTheme.Metrics.cardRadius))
+            .miraCardShadow()
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressScale())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(c.title)
+        .accessibilityHint("Opens the collection")
     }
 
     private func widget(_ c: LibraryCollection) -> some View {
@@ -104,7 +142,7 @@ struct CollectionsList: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(MiraTheme.card, in: RoundedRectangle(cornerRadius: MiraTheme.Metrics.cardRadius))
         .clipShape(RoundedRectangle(cornerRadius: MiraTheme.Metrics.cardRadius))
-        .shadow(color: Color(red: 0.35, green: 0.24, blue: 0.08).opacity(0.08), radius: 12, y: 8)
+        .miraCardShadow()
     }
 }
 
@@ -224,6 +262,9 @@ struct CollectionPage: View {
             }
             .shadow(color: Color(red: 0.24, green: 0.16, blue: 0.08).opacity(0.22), radius: 8, y: 7)
             .saturation(item.isSetAside ? 0.3 : 1)
+            // The cover's own words (a stamp's price, "BEEN", a city) are decoration; the
+            // title below says what it is.
+            .accessibilityHidden(true)
             if item.photo == nil && collection.source != .photoList {
                 Text(item.title).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink).lineLimit(2).multilineTextAlignment(.leading).padding(.top, 8)
             }
@@ -570,14 +611,17 @@ struct PersonAvatar: View {
 struct DateBadge: View {
     let day: LocalDay
     var hot = false
+    /// Grows with larger text, so the day never clips.
+    @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
     var body: some View {
         VStack(spacing: 0) {
             Text(Labels.shortMonthName(day.month).uppercased()).font(MiraTheme.Fonts.inter(8).weight(.bold)).tracking(0.8)
-                .foregroundStyle(.white).frame(maxWidth: .infinity).frame(height: 11)
+                .foregroundStyle(.white).frame(maxWidth: .infinity).frame(height: 11 * scale)
                 .background(hot ? MiraTheme.accent : MiraTheme.Library.badge)
             Text("\(day.day)").font(MiraTheme.Fonts.serif(17)).foregroundStyle(MiraTheme.ink).frame(maxHeight: .infinity)
         }
-        .frame(width: 32, height: 34)
+        .frame(minWidth: 32 * scale, minHeight: 34 * scale)
+        .fixedSize()
         .background(MiraTheme.card)
         .clipShape(RoundedRectangle(cornerRadius: 4))
         .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(MiraTheme.line))
