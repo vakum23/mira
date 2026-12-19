@@ -43,6 +43,13 @@ public struct Preferences: Codable, Equatable, Sendable {
     /// Ask Mira may read these. Off means the model never sees them.
     public var askReadsNotes = true
     public var askReadsPeople = true
+    /// Settings › AI: Ask, parsing and Plan my day use her own Claude key. Off by default;
+    /// optional so older preferences decode.
+    public var useClaudeKey: Bool?
+    public var claudeKeyOn: Bool {
+        get { useClaudeKey ?? false }
+        set { useClaudeKey = newValue ? true : nil }
+    }
     public var finishedOnboarding = false
     /// The name Mira greets you by and shows on the monogram, from Sign in with Apple or Settings.
     /// Optional so older saved preferences still decode.

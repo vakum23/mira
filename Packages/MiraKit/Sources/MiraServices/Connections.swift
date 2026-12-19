@@ -18,7 +18,12 @@ public final class Connections {
     /// back, since access can change in the Health app.
     public private(set) var healthConnected = false
 
-    public init(calendar: CalendarSource, health: HealthSource, nudges: NudgeCoordinator? = nil, sky: SkySource? = nil) {
+    /// Her own Claude key, when she adds one (Settings › AI).
+    public let claude: ClaudeAccount
+
+    public init(calendar: CalendarSource, health: HealthSource, nudges: NudgeCoordinator? = nil, sky: SkySource? = nil,
+                claude: ClaudeAccount? = nil) {
+        self.claude = claude ?? ClaudeAccount()
         self.calendar = calendar
         self.health = health
         self.nudges = nudges
