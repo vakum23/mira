@@ -1,0 +1,243 @@
+import SwiftUI
+import WidgetKit
+import MiraCore
+import MiraDesign
+
+// The widget pieces, drawn from the approved mock: paper and card, Fraunces titles and
+// numbers, Inter caps labels in amber, and Caveat for Mira's pencil notes.
+
+enum W {
+    static func serif(_ s: CGFloat) -> Font { MiraTheme.Fonts.serif(s) }
+    static func italic(_ s: CGFloat) -> Font { MiraTheme.Fonts.serifItalic(s) }
+    static func inter(_ s: CGFloat) -> Font { MiraTheme.Fonts.inter(s) }
+    static func hand(_ s: CGFloat) -> Font { MiraTheme.Fonts.hand(s) }
+
+    /// The widget's padding (content margins are drawn here, not by the system, so the
+    /// snapshot tests see exactly what the Home Screen does).
+    static let pad: CGFloat = 16
+
+    static func tint(_ t: TrackerTint) -> Color {
+        switch t {
+        case .mood: moodTeal
+        case .water: MiraTheme.Tracker.water
+        case .steps: MiraTheme.accent
+        case .sleep: MiraTheme.Tracker.sleep
+        case .mindful: MiraTheme.Tracker.mindful
+        case .accent: MiraTheme.accent
+        }
+    }
+
+    static func soft(_ t: TrackerTint) -> Color {
+        switch t {
+        case .mood: moodSoft.opacity(0.32)
+        case .water: MiraTheme.Tracker.waterSoft
+        case .steps: MiraTheme.Tracker.stepsSoft
+        case .sleep: MiraTheme.Tracker.sleepSoft
+        case .mindful: MiraTheme.Tracker.mindful.opacity(0.18)
+        case .accent: MiraTheme.accentSoft
+        }
+    }
+
+    /// The mood tile's teal, from the calm face (tracker colours are the approved exception).
+    static let moodTeal = Color(miraHex: "#4A9C8E")
+    static let moodSoft = Color(miraHex: "#A2DED1")
+
+    /// Deep links the app opens (see the app's `MiraLinks`).
+    static func link(_ path: String) -> URL { URL(string: "mira://\(path)")! }
+}
+
+/// "THURSDAY": Inter caps, amber, tracked.
+struct Kicker: View {
+    let text: String
+    var color: Color = MiraTheme.accent
+    init(_ text: String, color: Color = MiraTheme.accent) { self.text = text; self.color = color }
+    var body: some View {
+        Text(text.uppercased())
+            .font(W.inter(10.5).weight(.semibold))
+            .tracking(0.85)
+            .foregroundStyle(color)
+            .lineLimit(1)
+            .widgetAccentable()
+    }
+}
+
+/// Mira's pencil note.
+struct Pencil: View {
+    let text: String
+    var size: CGFloat = 17
+    init(_ text: String, size: CGFloat = 17) { self.text = text; self.size = size }
+    var body: some View {
+        Text(text).font(W.hand(size)).foregroundStyle(MiraTheme.accentInk).lineLimit(1).minimumScaleFactor(0.75)
+    }
+}
+
+/// The round check: an empty ring, or amber with a tick when done.
+struct CheckMark: View {
+    let done: Bool
+    var size: CGFloat = 22
+    var body: some View {
+        ZStack {
+            if done {
+                Circle().fill(MiraTheme.accent)
+                LineIcon(.check, size: size * 0.6, weight: 2.6).foregroundStyle(.white)
+            } else {
+                Circle().strokeBorder(MiraTheme.faint, lineWidth: 1.6)
+            }
+        }
+        .frame(width: size, height: size)
+        .widgetAccentable()
+    }
+}
+
+/// A soft pill button label, as `.btn` in the mock.
+struct Pill: View {
+    let text: String
+    var quiet = false
+    init(_ text: String, quiet: Bool = false) { self.text = text; self.quiet = quiet }
+    var body: some View {
+        Text(text)
+            .font(W.inter(12).weight(.semibold))
+            .foregroundStyle(quiet ? MiraTheme.chipInk : MiraTheme.accentInk)
+            .lineLimit(1)
+            .padding(.horizontal, 12)
+            .frame(minHeight: 30)
+            .background(quiet ? MiraTheme.chip : MiraTheme.accentSoft, in: Capsule())
+    }
+}
+
+/// A thin progress bar on the well colour.
+struct Bar: View {
+    let fraction: Double
+    var color: Color = MiraTheme.accent
+    var height: CGFloat = 6
+    var body: some View {
+        GeometryReader { g in
+            ZStack(alignment: .leading) {
+                Capsule().fill(MiraTheme.line)
+                Capsule().fill(color).frame(width: max(fraction > 0 ? height : 0, g.size.width * min(1, max(0, fraction))))
+                    .widgetAccentable()
+            }
+        }
+        .frame(height: height)
+    }
+}
+
+/// A ring with a fraction filled, from the top.
+struct Ring: View {
+    let fraction: Double
+    var color: Color = MiraTheme.accent
+    var track: Color = MiraTheme.line
+    var width: CGFloat = 9
+    var body: some View {
+        ZStack {
+            Circle().stroke(track, lineWidth: width)
+            Circle().trim(from: 0, to: min(1, max(0, fraction)))
+                .stroke(color, style: StrokeStyle(lineWidth: width, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+                .widgetAccentable()
+        }
+        .padding(width / 2)
+    }
+}
+
+/// A glass that fills, for water and other counts.
+struct Glass: View {
+    let fraction: Double
+    var color: Color = MiraTheme.Tracker.water
+    var body: some View {
+        GeometryReader { g in
+            let shape = UnevenRoundedRectangle(bottomLeadingRadius: g.size.width * 0.3, bottomTrailingRadius: g.size.width * 0.3)
+            ZStack(alignment: .bottom) {
+                Rectangle().fill(color.opacity(0.55)).frame(height: g.size.height * min(1, max(0, fraction)))
+            }
+            .frame(width: g.size.width, height: g.size.height, alignment: .bottom)
+            .clipShape(shape)
+            .overlay(GlassOutline().stroke(color, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round)))
+        }
+    }
+}
+
+private struct GlassOutline: Shape {
+    func path(in r: CGRect) -> Path {
+        var p = Path()
+        let rad = r.width * 0.3
+        p.move(to: CGPoint(x: r.minX, y: r.minY))
+        p.addLine(to: CGPoint(x: r.minX, y: r.maxY - rad))
+        p.addQuadCurve(to: CGPoint(x: r.minX + rad, y: r.maxY), control: CGPoint(x: r.minX, y: r.maxY))
+        p.addLine(to: CGPoint(x: r.maxX - rad, y: r.maxY))
+        p.addQuadCurve(to: CGPoint(x: r.maxX, y: r.maxY - rad), control: CGPoint(x: r.maxX, y: r.maxY))
+        p.addLine(to: CGPoint(x: r.maxX, y: r.minY))
+        return p
+    }
+}
+
+/// A cover: her photo when there is one, else Mira's drawn cover from the title.
+struct Cover: View {
+    let title: String
+    let data: Data?
+    let width: CGFloat
+    let height: CGFloat
+    var body: some View {
+        Group {
+            if let data, let ui = UIImage(data: data) {
+                Image(uiImage: ui).resizable().scaledToFill()
+            } else {
+                CoverArt(title: title, width: width, height: height, showsTitle: false)
+            }
+        }
+        .frame(width: width, height: height)
+        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+    }
+}
+
+/// Mira's empty state: a line in her voice, and where a tap goes.
+struct EmptyNote: View {
+    let kicker: String
+    let line: String
+    let hint: String
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Kicker(kicker)
+            Text(line).font(W.serif(16)).foregroundStyle(MiraTheme.ink).lineLimit(3).minimumScaleFactor(0.8)
+            Spacer(minLength: 0)
+            Pencil(hint, size: 16)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+}
+
+extension View {
+    /// The widget's own padding and background.
+    func widgetCard(_ background: Color, pad: CGFloat = W.pad) -> some View {
+        self.padding(pad)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .containerBackground(background, for: .widget)
+    }
+}
+
+extension LocalDay {
+    var shortWeekdayDay: String { "\(weekday.short) \(day)" }
+}
+
+extension Date {
+    var minuteOfDay: Int {
+        let c = Calendar.current.dateComponents([.hour, .minute], from: self)
+        return (c.hour ?? 0) * 60 + (c.minute ?? 0)
+    }
+}
+
+/// The most rows that fit: tries each count, largest first, so bigger text shows fewer rows
+/// instead of cutting them off.
+struct Fitting<C: View>: View {
+    let counts: [Int]
+    @ViewBuilder let content: (Int) -> C
+    init(_ counts: [Int], @ViewBuilder content: @escaping (Int) -> C) {
+        self.counts = counts
+        self.content = content
+    }
+    var body: some View {
+        ViewThatFits(in: .vertical) {
+            ForEach(counts, id: \.self) { content($0) }
+        }
+    }
+}

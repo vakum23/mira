@@ -77,6 +77,7 @@ public struct RootView: View {
     @State private var lastMira: Place = .today
     @State private var onboarding = false
     @State private var adding = false
+    @State private var linkCapture: AddAnythingSheet.CaptureMode?
     @State private var storeProblemSeen = false
     private var showsStoreProblem: Bool {
         guard !storeProblemSeen, let p = session.storeProblem else { return false }
@@ -154,6 +155,14 @@ public struct RootView: View {
         #endif
         .onReceive(NotificationCenter.default.publisher(for: Place.openNotification)) { note in
             if let raw = note.object as? String, let p = Place(rawValue: raw) { go(p) }
+        }
+        // Widgets open Mira with mira:// links (see `MiraLink`).
+        .onOpenURL { url in openLink(url) }
+        .sheet(item: $linkCapture) { mode in
+            switch mode {
+            case .voice: VoiceCaptureSheet()
+            case .photo: PhotoCaptureSheet()
+            }
         }
         #if !os(macOS)
         .background {
@@ -235,6 +244,17 @@ public struct RootView: View {
 
     private var placeBinding: Binding<Place> {
         Binding(get: { place }, set: { go($0) })
+    }
+
+    /// A widget's link: a place, or a way to jot something down that lands in the Inbox.
+    private func openLink(_ url: URL) {
+        guard let link = MiraLink(url) else { return }
+        switch link {
+        case .place(let p): go(p)
+        case .write: adding = true
+        case .speak: linkCapture = .voice
+        case .photo: linkCapture = .photo
+        }
     }
 
     private func go(_ p: Place) {

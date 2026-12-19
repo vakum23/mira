@@ -1,5 +1,6 @@
 import AppIntents
 import SwiftData
+import WidgetKit
 import MiraCore
 import MiraModel
 import MiraDomain
@@ -74,6 +75,7 @@ struct MarkDoneIntent: AppIntent {
         if let e = Queries(commands.context).entry(id: item.id), !e.isDone {
             _ = commands.toggleDone(e, on: e.isRepeating ? commands.today() : nil)
         }
+        WidgetCenter.shared.reloadAllTimelines()
         return .result()
     }
 }
@@ -119,9 +121,132 @@ struct LogHabitIntent: AppIntent {
             return .result(dialog: "I couldn't find that habit.")
         }
         if (h.valuesByDay[today] ?? 0) == 0 { _ = commands.log(h, on: today) }
+        WidgetCenter.shared.reloadAllTimelines()
         return .result(dialog: "Logged \(h.title).")
     }
 }
+
+// MARK: - Trackers and projects (widget buttons and "Edit widget" dropdowns)
+
+struct TrackerEntity: AppEntity {
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Tracker"
+    static let defaultQuery = TrackerEntityQuery()
+    var id: String
+    var name: String
+    var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(name)") }
+}
+
+struct TrackerEntityQuery: EntityQuery {
+    @MainActor
+    func entities(for identifiers: [String]) async throws -> [TrackerEntity] {
+        try await suggestedEntities().filter { identifiers.contains($0.id) }
+    }
+
+    /// Every tracker, in Today's order, so the dropdown grows with hers.
+    @MainActor
+    func suggestedEntities() async throws -> [TrackerEntity] {
+        Queries(SharedStore.container.mainContext).trackers().map { TrackerEntity(id: $0.id.uuidString, name: $0.name) }
+    }
+}
+
+/// Logs a value for today: a mood face, a yes for the day, or an amount.
+struct LogTrackerIntent: AppIntent {
+    static let title: LocalizedStringResource = "Log a tracker in Mira"
+    static let isDiscoverable = false
+
+    @Parameter(title: "Tracker") var trackerID: String
+    @Parameter(title: "Value") var value: Double
+    /// For mood: the face picked, such as "calm".
+    @Parameter(title: "Label") var label: String?
+
+    init() {}
+    init(trackerID: String, value: Double, label: String? = nil) {
+        self.trackerID = trackerID
+        self.value = value
+        self.label = label
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        let commands = SharedStore.commands
+        let today = commands.today()
+        if let t = Queries(commands.context).trackers().first(where: { $0.id.uuidString == trackerID }), t.takesManualLogs {
+            // A yes for the day is once a day: a second tap changes nothing. A mood picked
+            // again replaces the face shown, as in the app (the latest pick counts).
+            let alreadyYes = label == nil && t.config.check == .yesNo && t.total(on: today) > 0
+            if !alreadyYes { _ = commands.log(t, on: today, value: value, label: label) }
+        }
+        WidgetCenter.shared.reloadAllTimelines()
+        return .result()
+    }
+}
+
+/// The + button: adds the tracker's step for today (a glass, ten pages, an episode).
+struct IncrementTrackerIntent: AppIntent {
+    static let title: LocalizedStringResource = "Add to a tracker in Mira"
+    static let isDiscoverable = false
+
+    @Parameter(title: "Tracker") var trackerID: String
+    @Parameter(title: "By") var by: Double
+
+    init() {}
+    init(trackerID: String, by: Double) {
+        self.trackerID = trackerID
+        self.by = by
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        let commands = SharedStore.commands
+        let today = commands.today()
+        if let t = Queries(commands.context).trackers().first(where: { $0.id.uuidString == trackerID }), t.takesManualLogs {
+            if t.mode == .thing {
+                // "Mark as finished?" is asked in the app, from the tile, once it reaches the end.
+                _ = commands.logThing(t, amount: by, on: today)
+            } else {
+                _ = commands.log(t, on: today, value: by)
+            }
+        }
+        WidgetCenter.shared.reloadAllTimelines()
+        return .result()
+    }
+}
+
+struct ProjectEntity: AppEntity {
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Project"
+    static let defaultQuery = ProjectEntityQuery()
+    var id: String
+    var title: String
+    var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(title)") }
+}
+
+struct ProjectEntityQuery: EntityQuery {
+    @MainActor
+    func entities(for identifiers: [String]) async throws -> [ProjectEntity] {
+        try await suggestedEntities().filter { identifiers.contains($0.id) }
+    }
+
+    @MainActor
+    func suggestedEntities() async throws -> [ProjectEntity] {
+        Queries(SharedStore.container.mainContext).projects().filter { $0.status != .done }
+            .map { ProjectEntity(id: $0.id.uuidString, title: $0.title) }
+    }
+}
+
+#if os(iOS)
+/// "Jot it down" from Control Center, the Action button or Shortcuts: opens Mira ready to
+/// write. What she writes lands in the Inbox.
+struct JotItDownIntent: AppIntent {
+    static let title: LocalizedStringResource = "Jot it down"
+    static let description = IntentDescription("Opens Mira ready to write something down. It lands in your Inbox.")
+    static let openAppWhenRun = true
+
+    @MainActor
+    func perform() async throws -> some IntentResult & OpensIntent {
+        .result(opensIntent: OpenURLIntent(URL(string: "mira://capture/write")!))
+    }
+}
+#endif
 
 struct MiraShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
@@ -131,5 +256,9 @@ struct MiraShortcuts: AppShortcutsProvider {
                     shortTitle: "Log habit", systemImageName: "checkmark.circle")
         AppShortcut(intent: OpenTodayIntent(), phrases: ["Open \(.applicationName) Today"],
                     shortTitle: "Today", systemImageName: "sun.max")
+        #if os(iOS)
+        AppShortcut(intent: JotItDownIntent(), phrases: ["Jot it down in \(.applicationName)"],
+                    shortTitle: "Jot it down", systemImageName: "pencil.line")
+        #endif
     }
 }

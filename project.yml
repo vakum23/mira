@@ -52,6 +52,11 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleDisplayName: Mira
         UILaunchScreen: {}
+        # Widgets open the app with mira:// links (MiraLink).
+        CFBundleURLTypes:
+          - CFBundleURLName: app.mira
+            CFBundleURLSchemes:
+              - mira
         MiraCloudKitContainer: $(MIRA_CLOUDKIT_CONTAINER)
         MiraAppGroup: $(MIRA_APP_GROUP)
         MiraTMDBKey: $(MIRA_TMDB_KEY)
@@ -235,6 +240,36 @@ targets:
         CODE_SIGN_STYLE: Automatic
         CODE_SIGN_ENTITLEMENTS: $(MIRA_WATCH_ENTITLEMENTS)
         APPLICATION_EXTENSION_API_ONLY: YES
+  # Draws every widget family in light and dark, at the default and largest text sizes,
+  # into Design/compare/widgets/ (run the MiraWidgetSnapshots scheme's tests).
+  MiraWidgetSnapshots:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: App/MiraWidgets
+        excludes:
+          - MiraWidgets.swift
+          - "*.entitlements"
+          - Info.plist
+      - App/Shared
+      - App/MiraWidgetSnapshots
+    dependencies:
+      - package: MiraKit
+        product: MiraDesign
+      - package: MiraKit
+        product: MiraDomain
+      - package: MiraKit
+        product: MiraModel
+      - package: MiraKit
+        product: MiraCore
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(MIRA_BUNDLE_ID).widgetsnapshots
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGN_STYLE: Automatic
+        GENERATE_INFOPLIST_FILE: YES
   MiraUITests:
     type: bundle.ui-testing
     platform: iOS
@@ -261,6 +296,13 @@ targets:
         CODE_SIGN_STYLE: Automatic
         GENERATE_INFOPLIST_FILE: YES
 schemes:
+  MiraWidgetSnapshots:
+    build:
+      targets:
+        MiraWidgetSnapshots: [test]
+    test:
+      targets:
+        - MiraWidgetSnapshots
   MiraMac:
     build:
       targets:
