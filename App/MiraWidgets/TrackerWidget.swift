@@ -476,8 +476,12 @@ struct TrackerWeek: View {
                     let slice = Array(trackers.enumerated().filter { $0.offset % columns == c }.map(\.element))
                     VStack(spacing: 0) {
                         WeekHeader(start: start, today: today)
-                        ForEach(slice) { WeekRow(t: $0, todayIndex: start.days(until: today)) }
-                        Spacer(minLength: 0)
+                        Fitting(Array((1...max(slice.count, 1)).reversed())) { n in
+                            VStack(spacing: 0) {
+                                ForEach(slice.prefix(n)) { WeekRow(t: $0, todayIndex: start.days(until: today)) }
+                                Spacer(minLength: 0)
+                            }
+                        }
                     }
                 }
             }

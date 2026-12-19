@@ -152,15 +152,16 @@ struct TodayContent: View {
 
     private var medium: some View {
         HStack(alignment: .top, spacing: 14) {
-            Fitting([2, 1, 0]) { level in
+            // 3: everything; 2: no "Up next" label; 1: the title on one line; 0: no pencil either.
+            Fitting([3, 2, 1, 0]) { level in
                 VStack(alignment: .leading, spacing: 3) {
                     Kicker(snap.day.weekday.fullName)
                     Text("\(snap.day.day)").font(W.italic(40)).foregroundStyle(MiraTheme.ink).lineLimit(1)
                     Spacer(minLength: 0)
                     if let next, let s = next.start {
-                        if level == 2 { Text("Up next").font(W.inter(11.5)).foregroundStyle(MiraTheme.faint) }
+                        if level == 3 { Text("Up next").font(W.inter(11.5)).foregroundStyle(MiraTheme.faint) }
                         Text("\(Labels.time(minute: s, withPeriod: false)) \(next.title)").font(W.serif(15)).foregroundStyle(MiraTheme.ink)
-                            .lineLimit(level == 0 ? 1 : 2)
+                            .lineLimit(level <= 1 ? 1 : 2)
                         if s > entry.minute, level > 0 {
                             Pencil(Self.inMinutes(s - entry.minute), size: 16)
                         }
