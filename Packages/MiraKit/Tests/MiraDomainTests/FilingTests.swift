@@ -35,6 +35,28 @@ struct FilingTests {
 
     /// Dec 18: erased writing kept showing in "From your page". Erasing hides the line's words
     /// everywhere (the filed item stays); bringing the ink back with Undo shows them again.
+    /// Ink erased before Mira marked erasing (an older build) is caught when Mira opens.
+    @Test func linesErasedEarlierAreCaughtAtLaunch() throws {
+        let page = Page(day: today)
+        context.insert(page)
+        let ctx = parseContext()
+        let call = LineBounds(x: 100, y: 200, width: 300, height: 40)
+        let shoes = LineBounds(x: 100, y: 260, width: 280, height: 40)
+        let commands = PreviewWorld.commands(context)
+        _ = commands.file([
+            LineToFile(parsed: RuleParser.parse("call the vet friday at 10am", context: ctx), bounds: call),
+            LineToFile(parsed: RuleParser.parse("idea: club zine", context: ctx), bounds: shoes),
+        ], on: page)
+        // The old build saved the ink without checking the lines.
+        page.drawing = Data([9])
+        #expect(page.shownLines.count == 2)
+        let changed = commands.markErasedOnAllPages { _ in [shoes] }
+        #expect(changed == 1)
+        #expect(page.shownLines.map(\.text) == ["idea: club zine"])
+        // A second launch changes nothing.
+        #expect(commands.markErasedOnAllPages { _ in [shoes] } == 0)
+    }
+
     @Test func erasedWritingStopsShowingAndUndoBringsItBack() throws {
         let page = Page(day: today)
         context.insert(page)

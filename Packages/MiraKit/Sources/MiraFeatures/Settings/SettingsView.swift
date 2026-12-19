@@ -165,7 +165,19 @@ public struct SettingsView: View {
                 .padding(4)
                 .background(MiraTheme.card, in: RoundedRectangle(cornerRadius: 18))
             }
+            // Which build this is, so a check on the iPad can be matched to what was installed.
+            Text(Self.buildLine).font(MiraTheme.Fonts.inter(11)).foregroundStyle(MiraTheme.faint)
+                .frame(maxWidth: .infinity, alignment: .center)
+                .padding(.top, 4)
+                .textSelection(.enabled)
         }
+    }
+
+    static var buildLine: String {
+        let info = Bundle.main.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String ?? "?"
+        let build = info?["CFBundleVersion"] as? String ?? "?"
+        return "Version \(version) · build \(build)"
     }
 
     @ViewBuilder

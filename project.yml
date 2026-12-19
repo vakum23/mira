@@ -46,6 +46,8 @@ targets:
     info:
       path: App/Mira/Info.plist
       properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleDisplayName: Mira
         UILaunchScreen: {}
         MiraCloudKitContainer: $(MIRA_CLOUDKIT_CONTAINER)
@@ -98,6 +100,8 @@ targets:
     info:
       path: App/MiraWidgets/Info.plist
       properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleDisplayName: Mira
         MiraCloudKitContainer: $(MIRA_CLOUDKIT_CONTAINER)
         MiraAppGroup: $(MIRA_APP_GROUP)
@@ -138,6 +142,8 @@ targets:
     info:
       path: App/MiraMac/Info.plist
       properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleDisplayName: Mira
         LSApplicationCategoryType: public.app-category.productivity
         MiraCloudKitContainer: $(MIRA_CLOUDKIT_CONTAINER)
@@ -175,6 +181,8 @@ targets:
     info:
       path: App/MiraWatch/Info.plist
       properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleDisplayName: Mira
         WKApplication: true
         WKRunsIndependentlyOfCompanionApp: true
@@ -211,6 +219,8 @@ targets:
     info:
       path: App/MiraWatchWidgets/Info.plist
       properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleDisplayName: Mira
         MiraCloudKitContainer: $(MIRA_CLOUDKIT_CONTAINER)
         MiraAppGroup: $(MIRA_APP_GROUP)

@@ -110,6 +110,12 @@ public struct RootView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardUp = false }
         #endif
         .environment(\.openPlace) { go($0) }
+        #if canImport(PencilKit) && os(iOS)
+        // Lines erased before Mira marked erasing stop showing on Today and in search.
+        .task {
+            if session.commands.markErasedOnAllPages(strokes: { NotebookView.strokeBounds($0) }) > 0 { session.changed() }
+        }
+        #endif
         .environment(\.openAdd) { adding = true }
         .sensoryFeedback(.selection, trigger: place)
         .preferredColorScheme(session.preferences.colorScheme)

@@ -158,8 +158,8 @@ States to try for every feature, beyond the happy path:
   → match (Library sweep)
 - [x] `nb.flip` — navigates  
   → match (Library sweep)
-- [ ] `nb.new` — toast: “New page [undo]” — navigates  
-  → not yet: new pages take the current or default paper
+- [x] `nb.new` — toast: “New page [undo]” — navigates  
+  → built: new pages take the default paper (ff7d60d)
 - [ ] `nb.type` — ignores if missing: t  
   → not yet: first typed line on an empty page becomes its heading
 - [x] `nb.voice` — toast: “Heard: remember to water the monstera”  
@@ -178,16 +178,16 @@ States to try for every feature, beyond the happy path:
   → match (Library sweep)
 - [x] `nb.mode`  
   → match (Library sweep)
-- [ ] `nb.def` — toast: “Default paper saved” — ignores if missing: cv  
-  → not yet: a default paper for new pages
+- [x] `nb.def` — toast: “Default paper saved” — ignores if missing: cv  
+  → built: "Use for new pages" in the page's paper menu, "Default paper saved" with Undo (call-out 13) (ff7d60d)
 - [x] `nb.toolS`  
   → n/a: never triggered in the prototype (call-out 3)
 - [x] `nb.newS` — closes the sheet  
   → match (Library sweep)
 - [x] `nb.marksS`  
   → match (Library sweep)
-- [ ] `nb.review`  
-  → not yet: astrid to choose the name and default (call-out 14)
+- [x] `nb.review`  
+  → built: astrid dropped the first-week review; the review before filing always shows (call-out 14) (ff7d60d)
 - [x] `nb.pdf` — toast: “PDF of this page is ready to share” — closes the sheet  
   → match (Library sweep)
 - [x] `nb.del` — toast: “d.keep === '0' ? 'Page and its items deleted' : 'Page delete [undo]” — closes the sheet; navigates  
@@ -387,8 +387,8 @@ States to try for every feature, beyond the happy path:
   → match (System sweep)
 - [x] `set.reset`    
   → built: Settings › Planner › Your week: Weekly reset switch and day (a0fc5c8)
-- [ ] `set.paper`  
-  → not yet: grid paper
+- [x] `set.paper`  
+  → built: Grid paper in Settings and on pages (ff7d60d)
 - [x] `set.flow`  
   → match (System sweep)
 - [x] `set.hand`  

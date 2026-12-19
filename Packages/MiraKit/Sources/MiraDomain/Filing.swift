@@ -380,6 +380,22 @@ extension Commands {
         try? context.save()
     }
 
+    /// Checks every page's lines against its ink once, so lines erased before Mira marked
+    /// erasing (or on another device) stop showing too. Pages with no ink saved are skipped.
+    /// Returns how many lines changed.
+    @discardableResult
+    public func markErasedOnAllPages(strokes: (Data) -> [LineBounds]) -> Int {
+        var changed = 0
+        for page in Queries(context).pages() {
+            guard let data = page.drawing, !data.isEmpty else { continue }
+            let before = (page.lines ?? []).map { $0.bounds?.erasedAt == nil }
+            markErased(on: page, strokes: strokes(data))
+            changed += zip(before, (page.lines ?? []).map { $0.bounds?.erasedAt == nil }).filter { $0 != $1 }.count
+        }
+        if changed > 0 { try? context.save() }
+        return changed
+    }
+
     /// Marks each handwritten line erased or written again, from the strokes on its page.
     public func markErased(on page: Page, strokes: [LineBounds], at now: Date = Date()) {
         for line in page.lines ?? [] {
