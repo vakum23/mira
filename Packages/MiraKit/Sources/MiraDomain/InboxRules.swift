@@ -141,6 +141,46 @@ extension Commands {
         return Undo.combined("Saved · \(place(of: entry))", [saved, filed])
     }
 
+    /// "Keep in Inbox" from Add anything or the Watch: the line waits with Mira's guess and
+    /// everything she read, so the card shows "not sure how to file" with a guess, not "couldn't
+    /// file", and Accept files what the guess says (review 04, architect 12).
+    @discardableResult
+    public func keepInInbox(_ text: String, capturedOn day: LocalDay? = nil) throws -> (Entry, Undo) {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { throw DomainError.emptyTitle }
+        let today = self.today()
+        let parsed = RuleParser.parse(t, context: Queries(context).parseContext(day: day ?? today))
+        let e = inboxEntry(parsed, capture: nil, today: today)
+        try? context.save()
+        return (e, Undo("In your Inbox") { [self] in
+            self.context.delete(e)
+            try? self.context.save()
+        })
+    }
+
+    /// A photo of paper, read the way the notebook reads ink: a line the recogniser could hardly
+    /// read waits in Inbox as "couldn't read this" to be typed out; the rest are filed as
+    /// captured lines (review 04, architect 11). One Undo for all of it.
+    public func fileCaptured(_ lines: [LineToFile], capturedOn: LocalDay? = nil) -> (FileSummary, Undo) {
+        var unreadable: [Entry] = []
+        for line in lines where line.legibility < Legibility.threshold {
+            let e = Entry(kind: .task, title: line.parsed.source, state: .inbox)
+            e.suggestion = "illegible"
+            e.sortOrder = Date().timeIntervalSinceReferenceDate
+            context.insert(e)
+            unreadable.append(e)
+        }
+        var (summary, undo) = fileCaptured(lines.filter { $0.legibility >= Legibility.threshold }.map(\.parsed), capturedOn: capturedOn)
+        summary.inInbox += unreadable.count
+        try? context.save()
+        let made = unreadable
+        return (summary, Undo(summary.label) { [self] in
+            try undo.revert()
+            for e in made { self.context.delete(e) }
+            try? self.context.save()
+        })
+    }
+
     /// Takes a line out of the Inbox quietly: the ✕ and "Let it go" both say "Deleted from Inbox".
     public func deleteFromInbox(_ entry: Entry) -> Undo {
         let undo = delete(entry)

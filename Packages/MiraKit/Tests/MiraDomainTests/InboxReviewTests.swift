@@ -205,5 +205,31 @@ struct InboxReviewTests {
         #expect(!ctx.people.isEmpty && !ctx.projects.isEmpty && !ctx.habits.isEmpty)
         #expect(ctx.pageDay == today)
     }
+
+    /// Architect 12: "Keep in Inbox" keeps Mira's guess and what she read, with one Undo.
+    @Test func keepInInboxKeepsTheGuess() throws {
+        let (e, undo) = try commands.keepInInbox("dentist friday at 3pm")
+        #expect(e.state == .inbox)
+        #expect(e.suggestion?.hasPrefix("event") == true)
+        #expect(e.startMinute == 15 * 60)
+        try undo.revert()
+        #expect(!queries.inbox().contains { $0.title == e.title })
+        #expect(throws: DomainError.self) { try commands.keepInInbox("   ") }
+    }
+
+    /// Architect 11: a faint line on a photo waits as "couldn't read this"; the rest are filed.
+    @Test func photoLinesUnderTheGateWaitToBeTypedOut() throws {
+        let before = queries.inbox().count
+        let lines = [LineToFile(parsed: parse("buy stamps tomorrow"), legibility: 0.9),
+                     LineToFile(parsed: parse("zxq wlp"), legibility: 0.1)]
+        let (summary, undo) = commands.fileCaptured(lines)
+        #expect(summary.filed == 1 && summary.inInbox == 1)
+        #expect(queries.inbox().contains { $0.title == "zxq wlp" && $0.suggestion == "illegible" })
+        #expect(undo.message == summary.label)
+        try undo.revert()
+        #expect(queries.inbox().count == before)
+        let left = try context.fetch(FetchDescriptor<Entry>()).filter { $0.deletedAt == nil && $0.title.lowercased().contains("stamps") }
+        #expect(left.isEmpty)
+    }
 }
 #endif

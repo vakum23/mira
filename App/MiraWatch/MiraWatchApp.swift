@@ -329,7 +329,7 @@ struct CaptureCard: View {
                 } onSubmit: { text in
                     let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
                     guard !t.isEmpty else { return }
-                    model.run { try $0.add(EntryDraft(title: t, state: .inbox)).1 }
+                    model.run { try $0.keepInInbox(t).1 }
                     saved = true
                 }
                 .buttonStyle(.plain)

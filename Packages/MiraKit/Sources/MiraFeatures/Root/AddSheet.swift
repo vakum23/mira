@@ -71,8 +71,10 @@ struct AddAnythingSheet: View {
         .onAppear { focused = true }
         .sheet(item: $capture) { mode in
             switch mode {
-            case .voice: VoiceCaptureSheet()
-            case .photo: PhotoCaptureSheet()
+            // Filed from here, Add closes too, and lines with no day land on the day Add was
+            // opened on (review 04, UI 10).
+            case .voice: VoiceCaptureSheet(capturedOn: day, filed: { dismiss() })
+            case .photo: PhotoCaptureSheet(capturedOn: day, filed: { dismiss() })
             }
         }
     }
@@ -111,12 +113,8 @@ struct AddAnythingSheet: View {
         }
     }
 
-    private var context: ParseContext {
-        let people = (try? session.commands.context.fetch(FetchDescriptor<Person>(predicate: #Predicate { $0.deletedAt == nil }))) ?? []
-        return ParseContext(pageDay: session.today, people: people.map(\.name),
-                            projects: session.queries.projects().map(\.title),
-                            habits: session.queries.habits().map(\.title))
-    }
+    /// One list of her names for the parser, from Queries (review 04, architect 13).
+    private var context: ParseContext { session.queries.parseContext(day: day ?? session.today) }
 
     private var parsed: ParsedLine? {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -147,9 +145,9 @@ struct AddAnythingSheet: View {
     private func keepInInbox() {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { invalid = true; focused = true; return }
-        let d = EntryDraft(kind: .task, title: t, state: .inbox)
-        if let (_, undo) = try? session.commands.add(d) {
-            session.show(Undo("In your Inbox", revert: undo.revert))
+        // Kept with Mira's guess, so the card can be accepted in one tap (review 04, architect 12).
+        if let (_, undo) = try? session.commands.keepInInbox(t, capturedOn: day) {
+            session.show(undo)
         }
         dismiss()
     }

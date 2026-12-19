@@ -18,18 +18,21 @@ struct CapturedThing: Identifiable {
     let id = UUID()
     let parsed: ParsedLine
     var keep = true
+    /// How sure the recogniser was; 1 for speech.
+    var legibility = 1.0
 
-    var glyph: KindGlyph.Kind { parsed.kind == .event ? .event : .task }
+    /// The same glyph as the guess chip: a habit, a note or a routine reads as itself (UI 5).
+    func glyph(today: LocalDay) -> KindGlyph.Kind { GuessChip.glyph(for: guess(today: today)) }
     var title: String { parsed.title.isEmpty ? parsed.source : parsed.title }
 
-    func guess(today: LocalDay) -> String { parsed.suggestionLabel(today: today) }
+    func guess(today: LocalDay) -> String {
+        legibility < Legibility.threshold ? "couldn’t read this" : parsed.suggestionLabel(today: today)
+    }
 }
 
-@MainActor private func parseContext(_ session: MiraSession) -> ParseContext {
-    let people = (try? session.commands.context.fetch(FetchDescriptor<Person>(predicate: #Predicate { $0.deletedAt == nil }))) ?? []
-    return ParseContext(pageDay: session.today, people: people.map(\.name),
-                        projects: session.queries.projects().map(\.title),
-                        habits: session.queries.habits().map(\.title))
+/// One list of her names for the parser, from Queries (review 04, architect 13).
+@MainActor private func parseContext(_ session: MiraSession, day: LocalDay?) -> ParseContext {
+    session.queries.parseContext(day: day ?? session.today)
 }
 
 // MARK: - Voice
@@ -41,7 +44,12 @@ struct VoiceCaptureSheet: View {
     var ontoPage: (([String]) -> Void)? = nil
     /// From Ask Mira: what was said becomes the question.
     var askMira: ((String) -> Void)? = nil
+    /// The day Add was opened on: a line with no day lands there.
+    var capturedOn: LocalDay? = nil
+    /// Called once the lines are filed, so the sheet that opened this one can close too.
+    var filed: (() -> Void)? = nil
     @Environment(MiraSession.self) private var session
+    @Environment(\.openURL) private var openURL
     @Environment(\.dismiss) private var dismiss
     @State private var listener = SpeechListener()
 
@@ -72,10 +80,10 @@ struct VoiceCaptureSheet: View {
                 VStack(spacing: 8) {
                     ForEach(Array(things.enumerated()), id: \.element.id) { i, t in
                         HStack(spacing: 9) {
-                            KindGlyph(t.glyph, size: 10).foregroundStyle(MiraTheme.ink)
+                            KindGlyph(t.glyph(today: session.today), size: 10).foregroundStyle(MiraTheme.ink)
                             Text(t.title).font(MiraTheme.Fonts.serif(15.5)).foregroundStyle(MiraTheme.ink).lineLimit(1)
                             Spacer(minLength: 6)
-                            Text(t.guess(today: session.today)).font(MiraTheme.Fonts.hand(17)).foregroundStyle(MiraTheme.accentInk).lineLimit(1)
+                            GuessChip(t.guess(today: session.today))
                         }
                         .padding(.horizontal, 12).padding(.vertical, 10)
                         .background(MiraTheme.card, in: RoundedRectangle(cornerRadius: 14))
@@ -104,8 +112,16 @@ struct VoiceCaptureSheet: View {
                                 .buttonStyle(MiraButtonStyle(kind: .dark))
                         }
                     }
-                    Button(listener.text.isEmpty ? "Start listening" : "Say it again") { listener.start() }
-                        .buttonStyle(MiraButtonStyle(kind: things.isEmpty ? .dark : .ghost))
+                    // Speech turned off: the button goes to Settings; no voice here: no button (UI 15).
+                    if listener.denied {
+                        #if os(iOS)
+                        Button("Open Settings") { if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) } }
+                            .buttonStyle(MiraButtonStyle(kind: .dark))
+                        #endif
+                    } else if !listener.unavailable {
+                        Button(listener.text.isEmpty ? "Start listening" : "Say it again") { listener.start() }
+                            .buttonStyle(MiraButtonStyle(kind: things.isEmpty ? .dark : .ghost))
+                    }
                 }
             }
             .padding(.top, 6)
@@ -119,17 +135,15 @@ struct VoiceCaptureSheet: View {
     }
 
     private var heard: [CapturedThing] {
-        let ctx = parseContext(session)
+        let ctx = parseContext(session, day: capturedOn)
         return VoiceSplitter.lines(listener.text).map { CapturedThing(parsed: RuleParser.parse($0, context: ctx)) }
     }
 
     private func file(_ things: [CapturedThing]) {
-        let (summary, undo) = session.commands.fileCaptured(things.map(\.parsed))
-        var parts: [String] = []
-        if summary.filed > 0 { parts.append("Filed \(summary.filed)") }
-        if summary.inInbox > 0 { parts.append("\(summary.inInbox) in Inbox") }
-        session.show(Undo(parts.joined(separator: " · "), revert: undo.revert))
+        let (summary, undo) = session.commands.fileCaptured(things.map(\.parsed), capturedOn: capturedOn)
+        session.show(Undo(summary.label, revert: undo.revert))
         dismiss()
+        filed?()
     }
 }
 
@@ -182,6 +196,10 @@ private struct Caret: View {
 final class SpeechListener {
     var text = ""
     var isListening = false
+    /// Speech Recognition is turned off for Mira in Settings.
+    var denied = false
+    /// No speech recogniser on this device or language.
+    var unavailable = false
     var problem: String?
 
     #if canImport(Speech) && !os(watchOS)
@@ -197,6 +215,7 @@ final class SpeechListener {
         SFSpeechRecognizer.requestAuthorization { status in
             Task { @MainActor in
                 guard status == .authorized else {
+                    self.denied = status == .denied || status == .restricted
                     self.problem = "Mira needs Speech Recognition on in Settings to hear you."
                     return
                 }
@@ -207,6 +226,7 @@ final class SpeechListener {
 
     private func begin() {
         guard let recognizer, recognizer.isAvailable else {
+            unavailable = recognizer == nil
             problem = "Voice isn't available right now. Type it instead."
             return
         }
@@ -269,6 +289,10 @@ final class SpeechListener {
 /// Photo of paper (`capture-photo`): take or pick a photo of a page or sticky note, Mira reads it
 /// (a warm scan line passes over it), then lists what she found with ticks. File N items · Retake.
 struct PhotoCaptureSheet: View {
+    /// The day Add was opened on: a line with no day lands there.
+    var capturedOn: LocalDay? = nil
+    /// Called once the lines are filed, so the sheet that opened this one can close too.
+    var filed: (() -> Void)? = nil
     @Environment(MiraSession.self) private var session
     @Environment(\.dismiss) private var dismiss
     @State private var image: CGImage?
@@ -341,7 +365,7 @@ struct PhotoCaptureSheet: View {
             } else {
                 VStack(alignment: .leading, spacing: 8) {
                     ForEach(["garden centre sat 11am", "ask sam re: budget", "bread recipe idea!"], id: \.self) { t in
-                        Text(t).font(MiraTheme.Fonts.hand(19)).foregroundStyle(Color.miraNavy).lineLimit(1)
+                        Text(t).font(MiraTheme.Fonts.hand(19)).foregroundStyle(MiraTheme.handInk).lineLimit(1)
                     }
                 }
                 .padding(.horizontal, 16).padding(.vertical, 18)
@@ -368,10 +392,10 @@ struct PhotoCaptureSheet: View {
                         Check(isDone: t.keep, size: 18, label: t.title) { t.keep.toggle() }
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 8) {
-                                KindGlyph(t.glyph, size: 10).foregroundStyle(MiraTheme.ink)
+                                KindGlyph(t.glyph(today: session.today), size: 10).foregroundStyle(MiraTheme.ink)
                                 Text(t.title).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
                             }
-                            Text(t.guess(today: session.today)).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub)
+                            GuessChip(t.guess(today: session.today))
                         }
                     }
                     .padding(.vertical, 9)
@@ -385,9 +409,9 @@ struct PhotoCaptureSheet: View {
         guard let cg = cgImage(from: data) else { return }
         withAnimation(MiraTheme.Motion.ease) { image = cg; reading = true; things = [] }
         let lines = (try? await TextRecognizer.lines(in: cg)) ?? []
-        let ctx = parseContext(session)
-        let found = lines.map(\.text).filter { $0.trimmingCharacters(in: .whitespaces).count > 1 }
-            .map { CapturedThing(parsed: RuleParser.parse($0, context: ctx)) }
+        let ctx = parseContext(session, day: capturedOn)
+        let found = lines.filter { $0.text.trimmingCharacters(in: .whitespaces).count > 1 }
+            .map { CapturedThing(parsed: RuleParser.parse($0.text, context: ctx), legibility: $0.confidence) }
         withAnimation(MiraTheme.Motion.spring) { reading = false; things = found }
     }
 
@@ -410,10 +434,13 @@ struct PhotoCaptureSheet: View {
 
     private func file() {
         let keep = things.filter(\.keep)
-        let (summary, undo) = session.commands.fileCaptured(keep.map(\.parsed))
-        let n = summary.filed + summary.inInbox
-        session.show(Undo(n == 1 ? "Filed 1 item from your photo" : "Filed \(n) items from your photo", revert: undo.revert))
+        // Faint lines wait in Inbox to be typed out, as ink from the notebook does (architect 11),
+        // and the toast says what went where (UI 10).
+        let (summary, undo) = session.commands.fileCaptured(keep.map { LineToFile(parsed: $0.parsed, legibility: $0.legibility) },
+                                                            capturedOn: capturedOn)
+        session.show(Undo(summary.label, revert: undo.revert))
         dismiss()
+        filed?()
     }
 }
 
