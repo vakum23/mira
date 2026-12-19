@@ -8,13 +8,13 @@ public enum MiraSchemaV1: VersionedSchema {
 
     public static var models: [any PersistentModel.Type] {
         [
-            Entry.self, Occurrence.self,
-            Area.self, Project.self, Milestone.self,
+            MiraSchemaV4.Entry.self, MiraSchemaV4.Occurrence.self,
+            MiraSchemaV4.Area.self, MiraSchemaV4.Project.self, MiraSchemaV4.Milestone.self,
             Habit.self, HabitLog.self, Routine.self,
             MiraSchemaV1.Tracker.self, MiraSchemaV1.TrackerLog.self,
-            Person.self, MiraSchemaV1.LibraryCollection.self, MiraSchemaV1.CollectionItem.self,
+            MiraSchemaV4.Person.self, MiraSchemaV1.LibraryCollection.self, MiraSchemaV1.CollectionItem.self,
             MasterList.self, DayRecord.self, CalendarLink.self,
-            Page.self, CaptureLine.self,
+            MiraSchemaV4.Page.self, MiraSchemaV4.CaptureLine.self,
         ]
     }
 }
@@ -28,13 +28,13 @@ public enum MiraSchemaV2: VersionedSchema {
 
     public static var models: [any PersistentModel.Type] {
         [
-            Entry.self, Occurrence.self,
-            Area.self, Project.self, Milestone.self,
+            MiraSchemaV4.Entry.self, MiraSchemaV4.Occurrence.self,
+            MiraSchemaV4.Area.self, MiraSchemaV4.Project.self, MiraSchemaV4.Milestone.self,
             Habit.self, HabitLog.self, Routine.self,
             Tracker.self, TrackerLog.self,
-            Person.self, MiraSchemaV2.LibraryCollection.self, MiraSchemaV2.CollectionItem.self,
+            MiraSchemaV4.Person.self, MiraSchemaV2.LibraryCollection.self, MiraSchemaV2.CollectionItem.self,
             MasterList.self, DayRecord.self, CalendarLink.self,
-            Page.self, CaptureLine.self,
+            MiraSchemaV4.Page.self, MiraSchemaV4.CaptureLine.self,
         ]
     }
 }
@@ -47,13 +47,13 @@ public enum MiraSchemaV3: VersionedSchema {
 
     public static var models: [any PersistentModel.Type] {
         [
-            Entry.self, Occurrence.self,
-            Area.self, Project.self, Milestone.self,
+            MiraSchemaV4.Entry.self, MiraSchemaV4.Occurrence.self,
+            MiraSchemaV4.Area.self, MiraSchemaV4.Project.self, MiraSchemaV4.Milestone.self,
             Habit.self, HabitLog.self, Routine.self,
             Tracker.self, TrackerLog.self,
-            Person.self, LibraryCollection.self, CollectionItem.self,
+            MiraSchemaV4.Person.self, LibraryCollection.self, CollectionItem.self,
             MasterList.self, DayRecord.self, CalendarLink.self,
-            Page.self, CaptureLine.self,
+            MiraSchemaV4.Page.self, MiraSchemaV4.CaptureLine.self,
         ]
     }
 }
@@ -69,14 +69,42 @@ public enum MiraSchemaV4: VersionedSchema {
     }
 }
 
+/// Version 5 (Dec 19): a project keeps the day it was finished, instead of showing its last
+/// edit as "finished". Done projects from before are given their last edit, which is what
+/// they showed until now.
+public enum MiraSchemaV5: VersionedSchema {
+    public static var versionIdentifier: Schema.Version { Schema.Version(5, 0, 0) }
+
+    public static var models: [any PersistentModel.Type] {
+        [
+            Entry.self, Occurrence.self,
+            Area.self, Project.self, Milestone.self,
+            Habit.self, HabitLog.self, Routine.self,
+            Tracker.self, TrackerLog.self,
+            Person.self, LibraryCollection.self, CollectionItem.self,
+            MasterList.self, DayRecord.self, CalendarLink.self,
+            Page.self, CaptureLine.self,
+            FilingRule.self, MiraAction.self,
+        ]
+    }
+}
+
 /// The schema the app runs on now.
-public typealias MiraSchemaCurrent = MiraSchemaV4
+public typealias MiraSchemaCurrent = MiraSchemaV5
 
 public enum MiraMigrationPlan: SchemaMigrationPlan {
     public static var schemas: [any VersionedSchema.Type] {
-        [MiraSchemaV1.self, MiraSchemaV2.self, MiraSchemaV3.self, MiraSchemaV4.self]
+        [MiraSchemaV1.self, MiraSchemaV2.self, MiraSchemaV3.self, MiraSchemaV4.self, MiraSchemaV5.self]
     }
-    public static var stages: [MigrationStage] { [v1toV2, v2toV3, v3toV4] }
+    public static var stages: [MigrationStage] { [v1toV2, v2toV3, v3toV4, v4toV5] }
+
+    static let v4toV5 = MigrationStage.custom(
+        fromVersion: MiraSchemaV4.self, toVersion: MiraSchemaV5.self,
+        willMigrate: nil,
+        didMigrate: { context in
+            ProjectUpgrade.fill(context)
+            try context.save()
+        })
 
     static let v3toV4 = MigrationStage.lightweight(fromVersion: MiraSchemaV3.self, toVersion: MiraSchemaV4.self)
 

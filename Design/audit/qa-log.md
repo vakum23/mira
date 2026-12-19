@@ -90,7 +90,9 @@ use case listed here is done: don't run it again unless its code changes.
 | iPhone Settings page back links | iPhone sim, UI test | "‹ Today" stacked on "‹ Settings"; one now | this batch |
 | Notebook through 10 turns, writing and zoomed (13" sim, width swaps across 900 pt) | iPad sim, UI test | refits every time, Parse visible, no freeze | this batch |
 
-Not done here: project area, "done means" and links can't be set in the app yet (a feature, call-out list); "finished on" uses the last edit date (needs a schema change, after audit item 3).
+Not done here: project area, "done means" and links can't be set in the app yet; the prototype doesn't draw those sheets, so it's call-out 39.
+
+Done since: a finished project keeps the day it was finished (schema V5). Audit item 3 first: V1 to V4 now point at frozen copies of the eight planning, people and notebook models, so their checksums stay as shipped. Checked by writing a store with the previous build's code and opening it with this one: the done project gets its old "finished" day and every link comes through.
 | Turn the iPad with a habit on a calendar day or the Habits page | iPad Air sim, real rotation | **Mira crashed** (week pips measured off the main thread); fixed, all four "fits" spots | this batch |
 | Settings › AI › Your own Claude key: paste, wrong text, Test, Remove | iPad Air sim | new card; key only in this device's Keychain | this batch |
 | Plan my day with 10 tasks late in the day; a day with room | unit tests | offers top 3 + moves to lighter days; one Undo; nothing on a day that fits | this batch |

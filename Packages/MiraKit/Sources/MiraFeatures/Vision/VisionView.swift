@@ -383,8 +383,10 @@ struct ProjectLine: View {
                     HStack(spacing: 8) {
                         Text(project.title).font(MiraTheme.Fonts.serif(17)).foregroundStyle(MiraTheme.pencil).strikethrough(color: MiraTheme.sub).lineLimit(1)
                         DashedRule().stroke(MiraTheme.line, style: StrokeStyle(lineWidth: 1, dash: [1, 2])).frame(height: 1)
-                        Text("finished \(project.updatedAt.formatted(.dateTime.month(.abbreviated).day()))")
-                            .font(MiraTheme.Fonts.inter(11.5).weight(.medium)).foregroundStyle(MiraTheme.faint).fixedSize()
+                        if let f = project.finishedAt {
+                            Text("finished \(f.formatted(.dateTime.month(.abbreviated).day()))")
+                                .font(MiraTheme.Fonts.inter(11.5).weight(.medium)).foregroundStyle(MiraTheme.faint).fixedSize()
+                        }
                     }
                 } else {
                     Text(project.title).font(MiraTheme.Fonts.serif(18)).foregroundStyle(MiraTheme.ink).lineLimit(1)

@@ -348,6 +348,8 @@ public final class Commands {
         let before = ProjectSnapshot(project)
         change(project)
         if project.title.trimmingCharacters(in: .whitespaces).isEmpty { project.title = before.title }
+        // The day it was finished is kept, and cleared when it's picked back up.
+        if project.status == .done { if project.finishedAt == nil { project.finishedAt = Date() } } else { project.finishedAt = nil }
         project.updatedAt = Date()
         save()
         return Undo("Saved") { [self] in
@@ -468,18 +470,18 @@ struct OccurrenceSnapshot {
 struct ProjectSnapshot {
     let title: String, why: String, doneMeans: String
     let deadline: String?, deadlineKind: String?, status: String, isFocus: Bool
-    let links: [String], area: Area?
+    let links: [String], area: Area?, finishedAt: Date?
 
     init(_ p: Project) {
         title = p.title; why = p.why; doneMeans = p.doneMeans
         deadline = p.deadlineISO; deadlineKind = p.deadlineKindRaw; status = p.statusRaw
-        isFocus = p.isFocus; links = p.links; area = p.area
+        isFocus = p.isFocus; links = p.links; area = p.area; finishedAt = p.finishedAt
     }
 
     func apply(to p: Project) {
         p.title = title; p.why = why; p.doneMeans = doneMeans
         p.deadlineISO = deadline; p.deadlineKindRaw = deadlineKind; p.statusRaw = status
-        p.isFocus = isFocus; p.links = links; p.area = area
+        p.isFocus = isFocus; p.links = links; p.area = area; p.finishedAt = finishedAt
         p.updatedAt = Date()
     }
 }

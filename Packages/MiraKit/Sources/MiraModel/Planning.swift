@@ -39,6 +39,8 @@ public final class Project {
     public var createdAt: Date = Date()
     public var updatedAt: Date = Date()
     public var deletedAt: Date?
+    /// When she marked it done (V5). nil while it isn't.
+    public var finishedAt: Date?
 
     public var area: Area?
 
