@@ -239,12 +239,12 @@ extension Commands {
 
     /// Deletes a person. Their entries stay; the tag goes, and Undo puts it back.
     public func delete(_ person: Person) -> Undo {
-        let entries = person.entries ?? []
+        // The links stay, so Restore brings her back on everything; while she's in Trash,
+        // Entry.livePeople leaves her out everywhere.
         person.deletedAt = Date()
         commitLibrary()
         return Undo("\(person.name) deleted · in Trash") { [self] in
             person.deletedAt = nil
-            person.entries = entries
             commitLibrary()
         }
     }

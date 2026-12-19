@@ -610,7 +610,7 @@ struct NoteChips: View {
     let note: Entry
     var vertical = false
     var body: some View {
-        let chips = [note.project?.title].compactMap { $0 } + (note.people ?? []).filter { $0.deletedAt == nil }.map { "@" + $0.name.lowercased() }
+        let chips = [note.project?.title].compactMap { $0 } + note.livePeople.map { "@" + $0.name.lowercased() }
         let layout = vertical ? AnyLayout(VStackLayout(alignment: .trailing, spacing: 4)) : AnyLayout(HStackLayout(spacing: 5))
         layout {
             ForEach(chips, id: \.self) { c in
@@ -900,7 +900,7 @@ struct NotePage: View {
 
     @ViewBuilder
     private var links: some View {
-        let people = (note.people ?? []).filter { $0.deletedAt == nil }
+        let people = note.livePeople
         if note.project != nil || !people.isEmpty {
             Card {
                 Text("LINKS").font(MiraTheme.Fonts.inter(10.5).weight(.semibold)).tracking(1.5).foregroundStyle(MiraTheme.faint)

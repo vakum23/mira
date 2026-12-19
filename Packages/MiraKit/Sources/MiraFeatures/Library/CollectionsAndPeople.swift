@@ -230,10 +230,7 @@ struct CollectionPage: View {
             }
             .padding(.top, 2)
             if kind.rates, let r = item.rating, r > 0 {
-                HStack(spacing: 1) {
-                    ForEach(1...5, id: \.self) { i in Text("★").font(.system(size: 10)).foregroundStyle(i <= r ? MiraTheme.accent : MiraTheme.line) }
-                }
-                .accessibilityElement(children: .ignore).accessibilityLabel("\(r) stars")
+                Stars(rating: r, size: 10)
             }
         }
     }
@@ -332,21 +329,14 @@ struct ItemSheet: View {
                         }
                     }
                 }
-                FieldLabel("Rating")
-                HStack(spacing: 4) {
-                    ForEach(1...5, id: \.self) { n in
-                        Button {
-                            // Stars act at once, with Undo (call-out 18); Save keeps the rest.
-                            let r = change?.rating == n ? nil : n
-                            change?.rating = r
-                            session.perform { $0.setRating(item, r) }
-                        } label: {
-                            Image(systemName: (change?.rating ?? 0) >= n ? "star.fill" : "star")
-                                .foregroundStyle(MiraTheme.accent)
-                                .frame(width: 32, height: 32)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("\(n) stars")
+                // Only where the collection rates, as its grid does.
+                if item.collection.map({ CollectionKind($0).rates }) ?? true {
+                    FieldLabel("Rating")
+                    Stars(rating: change?.rating ?? 0, size: 24) { n in
+                        // Stars act at once, with Undo (call-out 18).
+                        let r = change?.rating == n ? nil : n
+                        change?.rating = r
+                        session.perform { $0.setRating(item, r) }
                     }
                 }
                 FieldLabel("Tags")
@@ -618,8 +608,12 @@ struct PersonPage: View {
     var openNote: (Entry) -> Void = { _ in }
     var openPage: (UUID) -> Void = { _ in }
     @Environment(MiraSession.self) private var session
+    @Environment(\.openPlace) private var openPlace
     @State private var editing = false
     @State private var confirmDelete = false
+    @State private var tab: PersonTab = .tasks
+
+    enum PersonTab: Hashable { case tasks, notes, pages }
     @State private var openEntry: EditorTarget?
     @State private var width: CGFloat = 1000
 
@@ -634,7 +628,8 @@ struct PersonPage: View {
             (p.textLines.map(\.text) + p.shownLines.filter { $0.bounds != nil }.map(\.text))
                 .filter { NameMatch.mentions($0, name: person.name) }.map { (page: p, text: $0) }
         }
-        let projects = Array(Set(tagged.compactMap { $0.project?.title })).sorted()
+        let projects = Dictionary(tagged.compactMap(\.project).filter { $0.deletedAt == nil }.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            .values.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
         let wide = width >= 760
         VStack(alignment: .leading, spacing: 18) {
             HStack(alignment: .top, spacing: 22) {
@@ -651,9 +646,14 @@ struct PersonPage: View {
                                 Text(relativeDays(today.days(until: next))).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub)
                             }
                         }
-                        ForEach(projects, id: \.self) { t in
-                            Text(t).font(MiraTheme.Fonts.inter(11).weight(.semibold)).foregroundStyle(MiraTheme.chipInk)
-                                .padding(.horizontal, 9).padding(.vertical, 3).background(MiraTheme.chip, in: Capsule())
+                        // Each project opens in Vision (prototype library.js:1127).
+                        ForEach(projects) { p in
+                            Button { session.opening = .project(p.id); openPlace(.vision) } label: {
+                                Text(p.title).font(MiraTheme.Fonts.inter(11).weight(.semibold)).foregroundStyle(MiraTheme.chipInk)
+                                    .padding(.horizontal, 9).padding(.vertical, 3).background(MiraTheme.chip, in: Capsule())
+                            }
+                            .buttonStyle(PressScale())
+                            .accessibilityHint("Opens the project")
                         }
                     }
                     .padding(.top, 4)
@@ -665,16 +665,25 @@ struct PersonPage: View {
             .padding(22)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(LinearGradient(colors: [MiraTheme.card, MiraTheme.Library.headerGlow], startPoint: .leading, endPoint: .trailing), in: RoundedRectangle(cornerRadius: MiraTheme.Metrics.cardRadius))
-            .shadow(color: Color(red: 0.35, green: 0.24, blue: 0.08).opacity(0.08), radius: 12, y: 8)
+            .miraCardShadow()
             if wide {
                 HStack(alignment: .top, spacing: 18) {
                     tasksCard(tasks).frame(maxWidth: .infinity)
                     VStack(spacing: 18) { notesCard(notes); linesCard(lines) }.frame(maxWidth: .infinity)
                 }
             } else {
-                tasksCard(tasks)
-                notesCard(notes)
-                linesCard(lines)
+                // On a phone: one card at a time under Tasks · Notes · Pages (prototype phone shot).
+                SectionTabs([(PersonTab.tasks, "Tasks"), (.notes, "Notes"), (.pages, "Pages")], selection: $tab, size: 19)
+                switch tab {
+                case .tasks: tasksCard(tasks)
+                case .notes: notesCard(notes)
+                case .pages:
+                    if lines.isEmpty {
+                        Text("Nothing on your pages names \(person.name) yet.").font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub)
+                    } else {
+                        linesCard(lines)
+                    }
+                }
             }
             HStack { Spacer(); Button("Delete \(person.name)") { confirmDelete = true }.font(MiraTheme.Fonts.inter(12.5).weight(.semibold)).foregroundStyle(MiraTheme.danger).buttonStyle(.plain) }
         }
@@ -813,5 +822,33 @@ struct DeleteCollectionSheet: View {
             }
             .miraSheet(.small)
         }
+    }
+}
+
+/// A rating as five ★ in Mira's type: small in the grid, tappable in the item sheet.
+struct Stars: View {
+    let rating: Int
+    var size: CGFloat = 10
+    var set: ((Int) -> Void)? = nil
+
+    var body: some View {
+        if let set {
+            HStack(spacing: 2) {
+                ForEach(1...5, id: \.self) { n in
+                    Button { set(n) } label: { star(n).frame(width: 34, height: 34) }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(n == 1 ? "1 star" : "\(n) stars")
+                        .accessibilityAddTraits(n == rating ? .isSelected : [])
+                }
+            }
+        } else {
+            HStack(spacing: 1) { ForEach(1...5, id: \.self) { star($0) } }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(rating == 1 ? "1 star" : "\(rating) stars")
+        }
+    }
+
+    private func star(_ n: Int) -> some View {
+        Text("★").font(MiraTheme.Fonts.inter(size)).foregroundStyle(n <= rating ? MiraTheme.Library.star : MiraTheme.Library.starOff)
     }
 }

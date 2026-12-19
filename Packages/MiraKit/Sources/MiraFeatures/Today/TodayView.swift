@@ -387,8 +387,8 @@ struct ItemDetailSheet: View {
                         Text("\(p.title) →").font(MiraTheme.Fonts.inter(14).weight(.semibold)).foregroundStyle(MiraTheme.accentInk)
                     }.buttonStyle(.plain))
                 }
-                if let people = entry.people, !people.isEmpty {
-                    row("With", Text(people.map(\.name).joined(separator: ", ")).font(MiraTheme.Fonts.inter(14)).foregroundStyle(MiraTheme.ink))
+                if !entry.livePeople.isEmpty {
+                    row("With", Text(entry.livePeople.map(\.name).joined(separator: ", ")).font(MiraTheme.Fonts.inter(14)).foregroundStyle(MiraTheme.ink))
                 }
                 if !entry.body.isEmpty {
                     row("Notes", Text(entry.body).font(MiraTheme.Fonts.inter(14)).foregroundStyle(MiraTheme.ink).lineLimit(4))

@@ -103,6 +103,40 @@ struct LibraryReviewTests {
         #expect(found.map(\.id) == [first.id])
     }
 
+    // MARK: A deleted person
+
+    @Test func aPersonInTrashIsLeftOffEverything() throws {
+        let (zo, _) = try commands.addPerson(name: "Quozoya")
+        var d = EntryDraft(title: "picnic plans", day: today)
+        d.people = [zo]
+        let (e, _) = try commands.add(d)
+        _ = commands.delete(zo)
+        #expect(e.livePeople.isEmpty)
+        #expect(EntryDraft(e).people.isEmpty)
+        #expect(queries.export(today: today).items.first { $0.title == "picnic plans" }?.people == [])
+        // Editing while she's in Trash keeps the link, so Restore brings her back on it.
+        var edit = EntryDraft(e)
+        edit.title = "picnic plans, Sunday"
+        _ = try commands.save(e, draft: edit)
+        let trashed = try #require(queries.trashAll().first { if case .person(let p) = $0 { p.id == zo.id } else { false } })
+        _ = commands.restore(trashed)
+        #expect(e.livePeople.map(\.id) == [zo.id])
+    }
+
+    // MARK: Item states
+
+    @Test func setAsideWordsAndShelfOrder() throws {
+        let (c, _) = try commands.addCollection(title: "Quokka books", style: .shelf)
+        c.startTag = "Reading"; c.finishTag = "Read"
+        let (waiting, _) = try commands.addItem("Waiting", to: c)
+        let (gone, _) = try commands.addItem("Gone", to: c, tags: ["Abandoned"])
+        let (done, _) = try commands.addItem("Done", to: c, tags: ["Read"])
+        let (now, _) = try commands.addItem("Now", to: c, tags: ["Reading"])
+        #expect(gone.isSetAside && !gone.isWaiting)
+        #expect(waiting.isWaiting)
+        #expect(CollectionItem.shelfOrder([gone, waiting, done, now]).map(\.title) == ["Now", "Done", "Waiting", "Gone"])
+    }
+
     // MARK: Photos are kept small
 
     /// A big PNG, as a camera or a link's picture gives.
