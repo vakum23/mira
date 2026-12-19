@@ -82,6 +82,10 @@ struct MiraApp: App {
         let connections = Self.makeConnections(session)
         connections.useCalendarChoices(shown: { [queries = session.queries] in queries.shownCalendarIDs() },
                                        seen: { [commands = session.commands] in commands.adoptCalendars($0.map(\.seen)) })
+        // Her own Claude key, when it's on in Settings › AI (Design/feedback/smarter-mira.md).
+        session.cloudMaker = { [claude = connections.claude] p in
+            claude.helper(enabled: p.claudeKeyOn, readsNotes: p.askReadsNotes, readsPeople: p.askReadsPeople)
+        }
         self._connections = State(initialValue: connections)
     }
 

@@ -62,32 +62,50 @@ public struct Catalogues: Sendable {
     /// A search that also says when the catalogue couldn't be reached, so "offline" doesn't
     /// look like "no results" (audit, Dec 18).
     public func lookUp(_ text: String, in source: CollectionSource, type: ItemType) async -> (matches: [CatalogueMatch], failed: Bool) {
+        let r = await find(text, in: source, type: type)
+        return (r.matches, r.problem != nil)
+    }
+
+    /// Looks it up, and says what went wrong when it can't: offline, not set up (a refused key),
+    /// or busy (rate limits, the catalogue down), so each reads as what it is.
+    public func find(_ text: String, in source: CollectionSource, type: ItemType) async -> (matches: [CatalogueMatch], problem: CatalogueProblem?) {
         // Emoji at the front ("🧿 a title") are hers, not the catalogue's.
         let q = ThingTitle.lookup(text)
-        guard q.count >= 2, canSearch(source) else { return ([], false) }
+        guard q.count >= 2, canSearch(source) else { return ([], nil) }
         do {
             switch source {
-            case .openLibrary: return (try await openLibrary(q), false)
-            case .tmdb: return (try await tmdb(q, type: type), false)
-            case .aniList: return (try await aniList(q, type: type), false)
-            case .iTunes: return (try await iTunes(q, media: type == .audiobook ? "audiobook" : "podcast", type: type), false)
-            case .appleMusic: return (try await iTunes(q, media: "music", type: .music), false)
-            case .wikipediaGames: return (try await wikipediaGames(q), false)
-            case .artInstitute: return (try await artInstitute(q), false)
-            case .recipes, .photoList: return ([], false)
+            case .openLibrary: return (try await openLibrary(q), nil)
+            case .tmdb: return (try await tmdb(q, type: type), nil)
+            case .aniList: return (try await aniList(q, type: type), nil)
+            case .iTunes: return (try await iTunes(q, media: type == .audiobook ? "audiobook" : "podcast", type: type), nil)
+            case .appleMusic: return (try await iTunes(q, media: "music", type: .music), nil)
+            case .wikipediaGames: return (try await wikipediaGames(q), nil)
+            case .artInstitute: return (try await artInstitute(q), nil)
+            case .recipes, .photoList: return ([], nil)
             }
         } catch is CancellationError {
-            return ([], false)
+            return ([], nil)
         } catch let e as URLError where e.code == .cancelled {
-            return ([], false)
+            return ([], nil)
+        } catch let e as CatalogueStatus {
+            return ([], e.problem)
         } catch {
-            return ([], true)
+            return ([], .offline)
         }
     }
 
     /// The toast when a search couldn't reach its catalogue.
     public static func unreachable(_ source: CollectionSource) -> String {
         "Couldn't reach \(source.label). Check your connection and try again."
+    }
+
+    /// One line for the sheet, in plain words, that ends by offering her own way in.
+    public static func say(_ problem: CatalogueProblem, _ source: CollectionSource) -> String {
+        switch problem {
+        case .offline: "Can't reach \(source.label) right now. Add it as your own."
+        case .notSetUp: "Searching \(source.label) isn't working on this device, so add it as your own."
+        case .busy: "\(source.label) is busy right now. Try again in a minute, or add it as your own."
+        }
     }
 
     /// Fills in what a search leaves out: a show's episodes, a film's runtime.
@@ -295,9 +313,30 @@ public struct Catalogues: Sendable {
 
     func fetch<T: Decodable>(_ req: URLRequest) async throws -> T {
         let (data, response) = try await session.data(for: req)
-        guard (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? false else {
-            throw URLError(.badServerResponse)
-        }
+        let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(code) else { throw CatalogueStatus(code: code) }
         return try JSONDecoder().decode(T.self, from: data)
+    }
+}
+
+/// Why a catalogue search found nothing to show.
+public enum CatalogueProblem: Sendable, Equatable {
+    /// No network, or it timed out.
+    case offline
+    /// The catalogue refused the key (401, 403).
+    case notSetUp
+    /// Too many searches, or the catalogue is down (429, 5xx).
+    case busy
+}
+
+/// A catalogue's answer that wasn't a 2xx.
+struct CatalogueStatus: Error {
+    let code: Int
+    var problem: CatalogueProblem {
+        switch code {
+        case 401, 403: .notSetUp
+        case 0: .offline
+        default: .busy
+        }
     }
 }

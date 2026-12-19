@@ -20,7 +20,10 @@ struct AddItemIntent: AppIntent {
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let commands = SharedStore.commands
         let engine = AskEngine(queries: Queries(commands.context), today: commands.today(), minute: Self.minuteNow())
-        _ = try engine.apply(.add(text: text), with: commands)
+        let (entry, _) = try engine.add(text, with: commands)
+        // Listed in What Mira did, with Take back, like a filing; and on the widgets now.
+        commands.recordAdded(entry, why: "You asked Siri")
+        WidgetCenter.shared.reloadAllTimelines()
         return .result(dialog: "Added.")
     }
 
@@ -69,14 +72,65 @@ struct MarkDoneIntent: AppIntent {
     init() {}
     init(item: ItemEntity) { self.item = item }
 
+    /// Marks it done for today and never un-ticks: a repeating item already done today stays done.
     @MainActor
-    func perform() async throws -> some IntentResult {
+    func perform() async throws -> some IntentResult & ProvidesDialog {
         let commands = SharedStore.commands
-        if let e = Queries(commands.context).entry(id: item.id), !e.isDone {
-            _ = commands.toggleDone(e, on: e.isRepeating ? commands.today() : nil)
+        guard let e = Queries(commands.context).entry(id: item.id) else { return .result(dialog: "That's gone now.") }
+        do {
+            _ = try commands.markDone(e, on: commands.today())
+        } catch DomainError.alreadyDone {
+            return .result(dialog: "Already done today.")
         }
         WidgetCenter.shared.reloadAllTimelines()
-        return .result()
+        return .result(dialog: "Done.")
+    }
+}
+
+/// "Just this one" or "All future", for moving a repeating item.
+enum MoveScope: String, AppEnum {
+    case justThisOne, allFuture
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Which"
+    static let caseDisplayRepresentations: [MoveScope: DisplayRepresentation] = [
+        .justThisOne: "Just this one",
+        .allFuture: "All future",
+    ]
+}
+
+/// "Move gym to Friday": a repeating item asks "Just this one / All future", as the editor and
+/// Ask do; Ask's own rules carry out the move.
+struct MoveItemIntent: AppIntent {
+    static let title: LocalizedStringResource = "Move in Mira"
+
+    @Parameter(title: "Item")
+    var item: ItemEntity
+
+    @Parameter(title: "Day")
+    var day: Date
+
+    @Parameter(title: "Which")
+    var scope: MoveScope?
+
+    static var parameterSummary: some ParameterSummary { Summary("Move \(\.$item) to \(\.$day)") }
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let commands = SharedStore.commands
+        let queries = Queries(commands.context)
+        let today = commands.today()
+        guard let e = queries.entry(id: item.id) else { return .result(dialog: "That's gone now.") }
+        let to = LocalDay(day)
+        let engine = AskEngine(queries: queries, today: today, minute: AddItemIntent.minuteNow())
+        if e.isRepeating {
+            guard let scope else { throw $scope.needsValueError("Just this one, or all future?") }
+            guard let from = engine.nextOpenDay(of: e) else { return .result(dialog: "There's nothing left to move.") }
+            _ = try engine.apply(.move(entryID: e.id, to: to, from: from), scope: scope == .justThisOne ? .thisDayOnly : .everyTime,
+                                 with: commands)
+        } else {
+            _ = try engine.apply(.move(entryID: e.id, to: to), with: commands)
+        }
+        WidgetCenter.shared.reloadAllTimelines()
+        return .result(dialog: "Moved.")
     }
 }
 
@@ -252,6 +306,8 @@ struct MiraShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(intent: AddItemIntent(), phrases: ["Add to \(.applicationName)", "Tell \(.applicationName)"],
                     shortTitle: "Add", systemImageName: "plus.circle")
+        AppShortcut(intent: MoveItemIntent(), phrases: ["Move \(\.$item) in \(.applicationName)"],
+                    shortTitle: "Move", systemImageName: "calendar")
         AppShortcut(intent: LogHabitIntent(), phrases: ["Log \(\.$habit) in \(.applicationName)"],
                     shortTitle: "Log habit", systemImageName: "checkmark.circle")
         AppShortcut(intent: OpenTodayIntent(), phrases: ["Open \(.applicationName) Today"],

@@ -25,42 +25,39 @@ struct CoverMat {
     }
 }
 
-/// What a collection holds, for its status words.
+/// What a collection holds: from its item type when it has one, else from its look.
 enum CollectionKind {
     case books, shows, films, games, records, recipes, places, other
 
     init(_ c: LibraryCollection) {
-        switch c.title.lowercased() {
-        case let t where t.contains("film") || t.contains("movie"): self = .films
-        case let t where t.contains("show"): self = .shows
-        default:
-            switch c.style {
-            case .shelf: self = .books
-            case .poster: self = .shows
-            case .box: self = .games
-            case .record: self = .records
-            case .card: self = .recipes
-            case .stamp: self = .places
-            }
+        if let kind = Self(c.itemType) {
+            self = kind
+            return
+        }
+        switch c.style {
+        case .shelf: self = .books
+        case .poster: self = .shows
+        case .box: self = .games
+        case .record: self = .records
+        case .card: self = .recipes
+        case .stamp: self = .places
         }
     }
 
-    /// The words for the usual old statuses: "Reading", "Want to watch", "Been".
-    func label(_ status: String) -> String {
-        let table: [String: String]
-        switch self {
-        case .books: table = ["want to": "Want to read", "in progress": "Reading", "finished": "Read", "dropped": "Stopped"]
-        case .shows: table = ["want to": "Want to watch", "in progress": "Watching", "finished": "Watched", "dropped": "Stopped"]
-        case .films: table = ["want to": "Want to watch", "in progress": "Watching", "finished": "Watched"]
-        case .games: table = ["want to": "Want to play", "in progress": "Playing", "finished": "Played", "dropped": "Stopped"]
-        case .records: table = ["want to": "Want to hear", "in progress": "Listening", "finished": "Loved"]
-        case .recipes: table = ["want to": "Want to try", "in progress": "Trying", "finished": "Made it"]
-        case .places: table = ["want to": "Want to go", "in progress": "Going", "finished": "Been"]
-        case .other: table = [:]
+    /// The kind for an item type; nil for art and other, which go by the collection's look.
+    init?(_ type: ItemType) {
+        switch type {
+        case .book, .manga: self = .books
+        case .show, .anime: self = .shows
+        case .film: self = .films
+        case .game: self = .games
+        case .music, .podcast, .audiobook: self = .records
+        case .recipe: self = .recipes
+        case .art, .other: return nil
         }
-        return table[status] ?? status.capitalizedFirst
     }
 
+    /// Recipes aren't rated; everything else can be.
     var rates: Bool { self != .recipes }
 }
 
@@ -511,10 +508,7 @@ struct CollectionStage: View {
     var max = 9
     var open: (CollectionItem) -> Void = { _ in }
 
-    static func ordered(_ items: [CollectionItem]) -> [CollectionItem] {
-        func rank(_ i: CollectionItem) -> Int { i.isStarted ? 0 : i.isDone ? 1 : i.isSetAside ? 3 : 2 }
-        return items.enumerated().sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }.map(\.element)
-    }
+    static func ordered(_ items: [CollectionItem]) -> [CollectionItem] { CollectionItem.shelfOrder(items) }
 
     var body: some View {
         let shown = Array(Self.ordered(items).prefix(max))
@@ -557,7 +551,7 @@ struct CollectionStage: View {
                 }
                 .frame(maxWidth: .infinity, minHeight: 192, alignment: .bottom)
                 .padding(.horizontal, 16)
-                Rectangle().fill(LinearGradient(colors: [Color(miraHex: "#E4D5B8"), Color(miraHex: "#D3BF99")], startPoint: .top, endPoint: .bottom))
+                Rectangle().fill(LinearGradient(colors: [MiraTheme.Library.boardA, MiraTheme.Library.boardB], startPoint: .top, endPoint: .bottom))
                     .frame(height: 10).padding(.horizontal, -20)
                     .shadow(color: Color(red: 0.35, green: 0.24, blue: 0.08).opacity(0.45), radius: 7, y: 8)
             }
@@ -664,13 +658,4 @@ struct PhotoTile: View {
                 .lineLimit(2).multilineTextAlignment(.center).frame(width: width + 12)
         }
     }
-}
-
-extension CollectionItem {
-    /// Tagged with something that means she set it aside: Stopped, Did not finish, Gave away.
-    var isSetAside: Bool {
-        tags.contains { ["stopped", "did not finish", "gave away", "dropped"].contains($0.lowercased()) }
-    }
-    /// Not started and not finished, in a collection that has a start tag.
-    var isWaiting: Bool { collection?.startTag != nil && !isStarted && !isDone && !isSetAside }
 }

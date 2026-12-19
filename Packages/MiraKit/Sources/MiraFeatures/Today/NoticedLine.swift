@@ -10,6 +10,8 @@ struct NoticedLine: View {
     let today: LocalDay
     @Environment(MiraSession.self) private var session
     @AppStorage("mira.noticedHidden") private var hiddenOn = ""
+    /// Her Claude key's wording of the line, when it's on; numbers always Mira's own.
+    @State private var worded: [String: String] = [:]
 
     var body: some View {
         let _ = session.revision
@@ -20,8 +22,11 @@ struct NoticedLine: View {
                 Orb(size: 16, breathes: false).padding(.top, 2)
                 VStack(alignment: .leading, spacing: 2) {
                     Kicker("Mira noticed", color: MiraTheme.accentInk)
-                    Text(n.text).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
+                    Text(worded[n.text] ?? n.text).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
                         .fixedSize(horizontal: false, vertical: true)
+                        .task(id: n.text) {
+                            if worded[n.text] == nil, let w = await CloudSentence.noticed(n.text, cloud: session.cloud) { worded[n.text] = w }
+                        }
                 }
                 Spacer(minLength: 8)
                 // Hide, with Undo (the same rule as every dismiss on Today).

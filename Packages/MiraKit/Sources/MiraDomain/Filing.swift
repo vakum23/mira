@@ -221,7 +221,7 @@ extension Commands {
                 e.topic = p.topic
                 if p.isDone { e.status = .done; e.doneAt = Date() }
                 e.project = projects.first { $0.title == p.project }
-                e.people = people.filter { p.people.contains($0.name) }
+                e.people = people.named(p.people)
                 e.sourceLine = capture
                 e.sortOrder = Date().timeIntervalSinceReferenceDate + Double(order)
                 if !confident { e.suggestion = p.suggestionLabel(today: today) }
@@ -369,18 +369,20 @@ extension Queries {
 
     /// The newest filed tasks, events and notes, newest first, for Search's Latest card.
     public func latest(_ limit: Int = 5) -> [Entry] {
-        var d = FetchDescriptor<Entry>(predicate: #Predicate { $0.deletedAt == nil && $0.stateRaw == "filed" },
+        let letGo = EntryStatus.letGo.rawValue
+        var d = FetchDescriptor<Entry>(predicate: #Predicate { $0.deletedAt == nil && $0.stateRaw == "filed" && $0.statusRaw != letGo },
                                        sortBy: [SortDescriptor(\.createdAt, order: .reverse)])
         d.fetchLimit = limit
         return (try? context.fetch(d)) ?? []
     }
 
-    /// The handwritten lines on your pages that contain the words, newest page first.
-    public func pageLines(matching text: String, limit: Int = 4) -> [(page: Page, text: String)] {
-        let q = text.trimmingCharacters(in: .whitespaces).lowercased()
-        guard !q.isEmpty else { return [] }
-        return Array(pages().flatMap { p in p.shownLines.sorted { $0.order < $1.order }
-            .filter { $0.text.lowercased().contains(q) }.map { (page: p, text: $0.text) } }.prefix(limit))
+    /// The handwritten lines on your pages that match the words, by the same rule as Search
+    /// (word starts, every word): "art" doesn't find "start".
+    public func pageLines(matching text: String, limit: Int = 4, today: LocalDay = .today()) -> [(page: Page, text: String)] {
+        Array(search(text, kinds: [.handwriting], today: today).compactMap { hit -> (page: Page, text: String)? in
+            guard case .page(let p, _)? = target(of: hit.doc) else { return nil }
+            return (p, hit.doc.title)
+        }.prefix(limit))
     }
 
     /// How many pages have writing Mira hasn't read yet.
@@ -824,7 +826,7 @@ extension Commands {
             e.repeatRule = p.repeatRule
             e.topic = p.topic
             e.project = projects.first { $0.title == p.project }
-            e.people = people.filter { p.people.contains($0.name) }
+            e.people = people.named(p.people)
             e.sortOrder = Date().timeIntervalSinceReferenceDate
             context.insert(e)
             created.append(e)

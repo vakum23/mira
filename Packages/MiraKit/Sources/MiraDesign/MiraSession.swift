@@ -7,6 +7,7 @@ import MiraDomain
 #if canImport(WidgetKit) && !os(watchOS)
 import WidgetKit
 #endif
+import MiraParse
 
 /// What every screen needs to change data: the commands, the queries, the toast, and today.
 /// Put one in the environment at the app's root.
@@ -53,10 +54,32 @@ public final class MiraSession {
         case habits, anytime, habit(UUID)
         /// The Library's People or Collections tab, from Search's "Jump to".
         case people, collections
-        /// One notebook page ("Open the page" on a Calendar day).
+        /// A note's own page in Library › Notes (from Ask and Search).
+        case note(UUID)
+        /// A collection thing's sheet, over its collection (from Ask and Search).
+        case item(UUID)
+        /// Calendar on the week holding this day (Search's "Jump to › This week").
+        case week(LocalDay)
+        /// A notebook page, from a handwriting match in Search or Ask.
         case page(UUID)
     }
     public var opening: Opening?
+
+    /// Makes her own Claude key's helper from the current settings; set by the app at launch
+    /// (MiraServices owns the key). Nil, or a key that is off, means everything stays on device.
+    @ObservationIgnored public var cloudMaker: (@MainActor (Preferences) -> (any CloudHelper)?)?
+
+    /// Her Claude key's helper while Settings › AI has it on, else nil.
+    public var cloud: (any CloudHelper)? {
+        guard preferences.claudeKeyOn else { return nil }
+        return cloudMaker?(preferences)
+    }
+
+    /// The parse refiner: Claude when her key is on, falling back to the on-device model or the rules.
+    public var refiner: any LineRefiner {
+        let local = ParsePipeline.bestRefiner()
+        return cloud.map { CloudRefiner(cloud: $0, fallback: local) } ?? local
+    }
 
     /// One change Ask Mira made: what, when, and its Undo.
     public struct LoggedAction: Identifiable {
@@ -76,6 +99,8 @@ public final class MiraSession {
     public var settingsPage = ""
     /// A question to put to Ask Mira when it opens, from Search's "Ask Mira" button.
     public var pendingQuestion: String?
+    /// Words to search for when Search opens, from Ask's "Search instead".
+    public var pendingSearch: String?
     /// Minutes after midnight now. Injected so previews can sit at 2:20 PM on Dec 17.
     public var minuteNow: () -> Int
 
@@ -106,21 +131,29 @@ public final class MiraSession {
         changed()
     }
 
-    /// Runs a change Ask Mira made, shows its Undo, and keeps it in the action log.
-    public func performFromAsk(_ command: (MiraDomain.Commands) throws -> Undo) rethrows {
+    /// Runs a change Ask Mira made, shows its Undo, and keeps it in the action log. The toast's
+    /// Undo and the log's are one handle: whichever is tapped first marks the row undone, and
+    /// the other then does nothing, so a change is never reverted twice. Returns the row's id.
+    @discardableResult
+    public func performFromAsk(_ command: (MiraDomain.Commands) throws -> Undo) rethrows -> UUID {
         let undo = try command(commands)
-        actionLog.insert(LoggedAction(id: UUID(), message: undo.message, at: Date(), undo: undo), at: 0)
+        let id = UUID()
+        actionLog.insert(LoggedAction(id: id, message: undo.message, at: Date(), undo: undo), at: 0)
         changed()
-        toasts.show(tracked(undo))
+        toasts.show(Undo(undo.message) { [weak self] in self?.undoLogged(id) })
+        return id
     }
 
-    /// Undoes one entry in Mira's action log.
+    /// Undoes one entry in Mira's action log, once.
     public func undoLogged(_ id: UUID) {
         guard let i = actionLog.firstIndex(where: { $0.id == id }), !actionLog[i].undone else { return }
         try? actionLog[i].undo.revert()
         actionLog[i].undone = true
         changed()
     }
+
+    /// True when the logged change has been undone, from the toast or the log.
+    public func isUndone(_ id: UUID) -> Bool { actionLog.first { $0.id == id }?.undone ?? false }
 
     nonisolated public static func clockMinute() -> Int {
         let c = Calendar.current.dateComponents([.hour, .minute], from: Date())

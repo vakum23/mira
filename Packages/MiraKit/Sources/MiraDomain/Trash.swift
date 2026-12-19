@@ -10,6 +10,8 @@ import MiraModel
 public enum Trashed: @MainActor Identifiable {
     case entry(Entry), page(Page), project(Project), collection(LibraryCollection), person(Person), list(MasterList)
     case routine(Routine), milestone(Milestone)
+    /// One thing taken out of a collection (library review, architect #4).
+    case item(CollectionItem)
 
     public var id: PersistentIdentifier { model.persistentModelID }
 
@@ -23,6 +25,7 @@ public enum Trashed: @MainActor Identifiable {
         case .list(let m): m
         case .routine(let m): m
         case .milestone(let m): m
+        case .item(let m): m
         }
     }
 
@@ -36,6 +39,7 @@ public enum Trashed: @MainActor Identifiable {
         case .list(let l): l.title
         case .routine(let r): r.title
         case .milestone(let m): m.project.map { "\(m.title) · \($0.title)" } ?? m.title
+        case .item(let i): i.title
         }
     }
 
@@ -51,6 +55,7 @@ public enum Trashed: @MainActor Identifiable {
         case .list: "list"
         case .routine: "routine"
         case .milestone: "milestone"
+        case .item(let i): i.collection.map { "from \($0.title)" }
         }
     }
 
@@ -64,6 +69,7 @@ public enum Trashed: @MainActor Identifiable {
         case .list(let l): l.deletedAt
         case .routine(let r): r.deletedAt
         case .milestone(let m): m.deletedAt
+        case .item(let i): i.deletedAt
         }
         return d ?? .distantPast
     }
@@ -78,6 +84,7 @@ public enum Trashed: @MainActor Identifiable {
         case .list(let l): l.deletedAt = d
         case .routine(let r): r.deletedAt = d
         case .milestone(let m): m.deletedAt = d
+        case .item(let i): i.deletedAt = d
         }
     }
 }
@@ -101,6 +108,9 @@ extension Queries {
         out += fetch(Routine.self, #Predicate { $0.deletedAt != nil }).map { .routine($0) }
         // A milestone whose project is in Trash too comes back with the project, so only loose ones show.
         out += fetch(Milestone.self, #Predicate { $0.deletedAt != nil }).filter { $0.project?.deletedAt == nil }.map { .milestone($0) }
+        // A thing taken out of a live collection; one in a deleted collection goes with it.
+        out += fetch(CollectionItem.self, #Predicate { $0.deletedAt != nil })
+            .filter { $0.collection?.deletedAt == nil }.map { .item($0) }
         return out.filter { !Purging.ids.contains($0.id) }.sorted { $0.deletedAt > $1.deletedAt }
     }
 }
@@ -118,12 +128,21 @@ extension Commands {
         if case .project(let p) = thing {
             alongside = (p.entries ?? []).filter { $0.deletedAt == when }
         }
+        // A collection deleted with its trackers brings them back too.
+        var trackers: [Tracker] = []
+        if case .collection(let c) = thing {
+            let ids = Set((c.items ?? []).map(\.id))
+            trackers = ((try? context.fetch(FetchDescriptor<Tracker>(predicate: #Predicate { $0.deletedAt != nil }))) ?? [])
+                .filter { $0.deletedAt == when && ($0.itemID.map(ids.contains) ?? false) }
+        }
         thing.setDeleted(nil)
         for e in alongside { e.deletedAt = nil }
+        for t in trackers { t.deletedAt = nil }
         try? context.save()
         return Undo("Restored \(thing.title)") { [self] in
             thing.setDeleted(when)
             for e in alongside { e.deletedAt = when }
+            for t in trackers { t.deletedAt = when }
             try? self.context.save()
         }
     }

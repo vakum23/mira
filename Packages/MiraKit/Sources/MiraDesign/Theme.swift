@@ -126,6 +126,27 @@ public enum MiraTheme {
         public static let nextRule = color("visionNextRule"), streak = color("visionStreak")
     }
 
+    /// Library's own pieces, light and dark (library review, Dec 19). The note page stays a lit
+    /// sheet in dark mode, as the notebook page does.
+    public enum Library {
+        /// A person's avatar disc and its initial.
+        public static let avatarA = color("libAvatarA"), avatarB = color("libAvatarB"), avatarInk = color("libAvatarInk")
+        /// The warm wash on a birthday that's soon and on a person's header.
+        public static let glow = color("libGlow"), headerGlow = color("libHeaderGlow")
+        /// The month band on a birthday date badge.
+        public static let badge = color("libBadge")
+        /// The shelf board under the books.
+        public static let boardA = color("libBoardA"), boardB = color("libBoardB")
+        /// The rules on a pinned note card.
+        public static let noteRule = color("libNoteRule")
+        /// The note page: a lit sheet, its ink and its rules.
+        public static let sheet = color("libSheet"), sheetInk = color("libSheetInk"), sheetRule = color("libSheetRule")
+        /// The brass pin on a pinned note.
+        public static let pinA = color("libPinA"), pinB = color("libPinB")
+        /// A rating's stars, on and off.
+        public static let star = color("libStar"), starOff = color("libStarOff")
+    }
+
     static func color(_ name: String) -> Color { MiraPalette.token(name) }
 
     // MARK: Type

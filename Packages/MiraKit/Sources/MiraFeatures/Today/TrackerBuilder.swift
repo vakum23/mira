@@ -512,8 +512,7 @@ struct ThingChooser: View {
                         Button {
                             Task {
                                 let full = await catalogues.details(m)
-                                pick = ThingPick(title: full.title, creator: full.creator, type: full.type, sourceID: full.sourceID,
-                                                 coverRef: full.coverRef, total: full.total, runtime: full.runtime)
+                                pick = ThingPick(full)
                             }
                         } label: {
                             HStack(spacing: 10) {

@@ -98,9 +98,9 @@ extension Commands {
     }
 
     /// A collection that looks things up in `source`, with its type's starter tags and smart tags.
-    func makeCollection(title: String, source: CollectionSource, type: ItemType? = nil, tags: [String]? = nil,
-                        smart: (start: String?, finish: String?)? = nil) throws -> LibraryCollection {
-        let c = try makeCollection(title: title, style: source.style, tags: tags, smart: smart)
+    func makeCollection(title: String, source: CollectionSource, type: ItemType? = nil, style: CollectionStyle? = nil,
+                        tags: [String]? = nil, smart: (start: String?, finish: String?)? = nil) throws -> LibraryCollection {
+        let c = try makeCollection(title: title, style: style ?? source.style, tags: tags, smart: smart)
         c.source = source
         c.itemType = type ?? source.defaultType
         if tags == nil { setUpTags(c, nil, smart) }

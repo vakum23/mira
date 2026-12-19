@@ -27,7 +27,9 @@ public struct KeychainSecret: SecretStore {
         [kSecClass as String: kSecClassGenericPassword,
          kSecAttrService as String: service,
          kSecAttrAccount as String: account,
-         kSecAttrSynchronizable as String: false]
+         kSecAttrSynchronizable as String: false,
+         // On the Mac too, the key stays on this device only (the legacy keychain ignores it).
+         kSecUseDataProtectionKeychain as String: true]
     }
 
     public func read() -> String? {
@@ -188,16 +190,41 @@ public final class ClaudeAccount {
     /// Bumped when the key or its problem changes, so Settings reads again.
     public private(set) var revision = 0
 
-    public init(store: SecretStore = KeychainSecret(), session: URLSession = .shared, defaults: UserDefaults = .standard) {
+    let retryAfter: Duration
+
+    public init(store: SecretStore = KeychainSecret(), session: URLSession = .shared, defaults: UserDefaults = .standard,
+                retryAfter: Duration = .seconds(2)) {
         self.store = store
         self.session = session
         self.defaults = defaults
+        self.retryAfter = retryAfter
     }
 
-    public var hasKey: Bool { _ = revision; return store.read() != nil }
+    /// The helper for Ask, parsing, grouping and the Noticed and Plan my day sentences, only
+    /// while her key is on, saved, and not turned down by Anthropic. Nil means "on this device".
+    /// The privacy switches (Settings › What Ask may read) travel with it.
+    public func helper(enabled: Bool, readsNotes: Bool, readsPeople: Bool) -> ClaudeHelper? {
+        guard enabled, !rejected, let c = client() else { return nil }
+        return ClaudeHelper(client: c, readsNotes: readsNotes, readsPeople: readsPeople) { [weak self] problem in
+            Task { @MainActor in self?.note(problem) }
+        }
+    }
+
+    /// The key, read from the Keychain once and kept in memory until it is saved or removed, so
+    /// Settings doesn't read the Keychain on every redraw. Never logged or shown.
+    @ObservationIgnored private var cachedKey: String??
+
+    private var key: String? {
+        if let cachedKey { return cachedKey }
+        let k = store.read()
+        cachedKey = .some(k)
+        return k
+    }
+
+    public var hasKey: Bool { _ = revision; return key != nil }
 
     /// The key's last four characters, so she can tell which key is saved.
-    public var keyEnding: String? { _ = revision; return store.read().map { String($0.suffix(4)) } }
+    public var keyEnding: String? { _ = revision; return key.map { String($0.suffix(4)) } }
 
     /// Set when Anthropic turned the key down; cleared by a new key or a working test.
     public var rejected: Bool {
@@ -215,18 +242,20 @@ public final class ClaudeAccount {
     public func save(_ key: String) -> Bool {
         let t = key.trimmingCharacters(in: .whitespacesAndNewlines)
         guard Self.looksLikeKey(t), store.write(t) else { return false }
+        cachedKey = .some(t)
         rejected = false
         return true
     }
 
     public func remove() {
         store.delete()
+        cachedKey = .some(nil)
         rejected = false
     }
 
     /// A client for her key, or nil when there's none.
     public func client() -> ClaudeClient? {
-        store.read().map { ClaudeClient(key: $0, session: session) }
+        key.map { ClaudeClient(key: $0, session: session, retryAfter: retryAfter) }
     }
 
     public func test() async -> ClaudeResult<Bool> {
@@ -247,8 +276,16 @@ public final class ClaudeAccount {
 
     private func note<T>(_ r: ClaudeResult<T>) {
         switch r {
-        case .onDevice(.badKey): rejected = true
-        case .answer: if rejected { rejected = false }
+        case .onDevice(let p): note(p)
+        case .answer: note(nil)
+        }
+    }
+
+    /// A 401 is shown in Settings › AI; an answer clears it. Everything else stays quiet.
+    func note(_ problem: ClaudeProblem?) {
+        switch problem {
+        case .badKey?: rejected = true
+        case nil: if rejected { rejected = false }
         default: break
         }
     }

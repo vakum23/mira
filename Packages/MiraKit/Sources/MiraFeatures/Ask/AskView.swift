@@ -3,34 +3,38 @@ import MiraCore
 import MiraModel
 import MiraDomain
 import MiraDesign
+import MiraServices
 #if canImport(FoundationModels)
 import FoundationModels
 #endif
 
-/// Ask Mira (prototype `/ask`): Ask · What Mira did. The conversation sits in one card: a TODAY
-/// divider, her question on the right, Mira's answer beside her orb with the key facts marked, the
-/// sources it came from, suggestion chips and the "Ask Mira…" field with the mic and send.
+/// Ask Mira (prototype `/ask`): Ask · What Mira did. A TODAY divider, her question on the right,
+/// the orb and dots while Mira thinks, then the answer writing in beside the orb with the key facts
+/// marked, the sources it came from, and the "Ask Mira…" field with the mic and send.
 public struct AskView: View {
     @Environment(MiraSession.self) private var session
+    @Environment(Connections.self) private var connections: Connections?
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.openPlace) private var openPlace
     @State private var question = ""
     @State private var turns: [Turn] = []
-    @State private var thinking = false
     @State private var editing: EditorTarget?
     @State private var tab: Tab = .ask
-    @State private var width: CGFloat = 1000
+    @State private var size: CGSize = CGSize(width: 1000, height: 800)
+    @State private var listening = false
+    @State private var shake = 0
     @FocusState private var focused: Bool
 
     enum Tab: Hashable { case ask, log }
-    enum AskLayout { case tabs, stacked, columns }
+    enum AskLayout { case phone, tabs, stacked, columns }
 
+    /// By device and orientation, as Today does (padP, padL), not by a fixed width: an iPad in
+    /// portrait stacks the conversation over the log whatever its size.
     private var askLayout: AskLayout {
-        if sizeClass == .compact { return .tabs }
-        if Device.isMac { return width >= 900 ? .columns : .stacked }
-        return width >= 900 ? .tabs : .stacked
+        if sizeClass == .compact { return .phone }
+        if Device.isMac { return size.width >= 900 ? .columns : .stacked }
+        return size.width > size.height ? .tabs : .stacked
     }
-    @State private var listening = false
 
     struct Turn: Identifiable {
         let id = UUID()
@@ -38,45 +42,62 @@ public struct AskView: View {
         let at = Date()
         var answer: AskAnswer
         var text: String
-        var done = false
+        /// The orb and dots show until the answer is ready (at least about a second).
+        var thinking = true
+        /// The change made from this turn, in the action log, for its inline Undo.
+        var logID: UUID?
+        /// What happened after the answer: "left it", "That's gone now."
+        var note: String?
     }
 
     public init() {}
 
     public var body: some View {
-        let done = session.actionLog.filter { !$0.undone }.count
+        let phone = askLayout == .phone
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    Text("Ask Mira").font(MiraTheme.Fonts.serifItalic(34)).foregroundStyle(MiraTheme.ink)
-                    // As the prototype: iPhone and iPad landscape use tabs; iPad portrait stacks the
-                    // conversation over the last five things Mira did; the Mac puts them side by side.
+                    // iPhone shows the tabs only; iPad and Mac keep the title.
+                    if !phone {
+                        Text("Ask Mira").font(MiraTheme.Fonts.serifItalic(34)).foregroundStyle(MiraTheme.ink)
+                            .accessibilityAddTraits(.isHeader)
+                    }
                     switch askLayout {
-                    case .tabs:
-                        SectionTabs([(Tab.ask, "Ask"), (.log, done > 0 && sizeClass != .compact ? "What Mira did · \(done)" : "What Mira did")], selection: $tab)
+                    case .phone, .tabs:
+                        SectionTabs([(Tab.ask, "Ask"), (.log, logCount > 0 && !phone ? "What Mira did · \(logCount)" : "What Mira did")], selection: $tab)
                         switch tab {
-                        case .ask: conversation.id("conv")
+                        case .ask: conversation(card: !phone).id("conv")
                         case .log: MiraDidCard(max: nil)
                         }
                     case .stacked:
-                        conversation.id("conv")
-                        MiraDidCard(max: 5)
+                        conversation(card: true).id("conv")
+                        MiraDidCard(max: 5, seeAll: { tab = .log })
                     case .columns:
                         HStack(alignment: .top, spacing: 20) {
-                            conversation.id("conv").frame(maxWidth: .infinity)
-                            MiraDidCard(max: 6).frame(width: 360)
+                            conversation(card: true).id("conv").frame(maxWidth: .infinity)
+                            MiraDidCard(max: 6, seeAll: { tab = .log }).frame(width: 360)
                         }
                     }
+                    Color.clear.frame(height: 1).id("end")
                 }
                 .frame(maxWidth: 1180, alignment: .leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, sizeClass == .compact ? 16 : 28)
+                .padding(.horizontal, phone ? 16 : 28)
                 .padding(.vertical, 20)
-                .padding(.bottom, 60)
+                .padding(.bottom, phone ? 12 : 60)
             }
-            .onChange(of: turns.count) { withAnimation { proxy.scrollTo("conv", anchor: .bottom) } }
+            .onChange(of: turns.count) { withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
+            .onChange(of: turns.last?.thinking) { withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
         }
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        // iPhone: the chips and the field dock at the bottom, above the tab bar (`sy-ask-dock`).
+        .safeAreaInset(edge: .bottom) {
+            if phone && tab == .ask {
+                VStack(spacing: 8) { chips; composer }
+                    .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 8)
+                    .background(MiraTheme.paper)
+            }
+        }
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
         .background(MiraTheme.paper)
         .sheet(item: $editing) { EditorSheet(target: $0) }
         .sheet(isPresented: $listening) { VoiceCaptureSheet(askMira: { ask($0) }) }
@@ -97,8 +118,15 @@ public struct AskView: View {
         .onChange(of: session.pendingQuestion) { takePending() }
     }
 
-    private var conversation: some View {
-        VStack(alignment: .leading, spacing: 16) {
+    /// What Mira did's tab count: the rows it shows that can still be undone.
+    private var logCount: Int {
+        let _ = session.revision
+        return session.actionLog.filter { !$0.undone }.count + session.queries.miraDid().count
+    }
+
+    @ViewBuilder
+    private func conversation(card: Bool) -> some View {
+        let inner = VStack(alignment: .leading, spacing: 16) {
             if turns.isEmpty {
                 VStack(spacing: 10) {
                     Orb(size: 64, breathes: true)
@@ -108,49 +136,69 @@ public struct AskView: View {
                 .frame(maxWidth: .infinity).padding(.vertical, 28)
             } else {
                 Text("TODAY").font(MiraTheme.Fonts.inter(10).weight(.semibold)).tracking(1.6).foregroundStyle(MiraTheme.faint).frame(maxWidth: .infinity)
-                ForEach($turns) { $turn in TurnView(turn: $turn, open: open) }
-                if thinking {
-                    HStack(spacing: 10) { Orb(size: 26, breathes: true); ThinkingDots() }
+                ForEach($turns) { $turn in
+                    TurnView(turn: $turn, open: open, searchInstead: searchInstead)
                 }
             }
-            FlowRow(spacing: 8) {
-                ForEach(AskEngine.suggestions.prefix(turns.isEmpty ? 5 : 3), id: \.self) { s in
-                    Button { ask(s) } label: {
-                        HStack(spacing: 6) { Orb(size: 10, breathes: false); Text(s) }
-                            .font(MiraTheme.Fonts.inter(12.5).weight(.medium)).foregroundStyle(MiraTheme.ink)
-                            .padding(.horizontal, 11).frame(height: 30)
-                            .background(MiraTheme.chip, in: Capsule())
-                    }
-                    .buttonStyle(PressScale())
-                    .accessibilityLabel(s)
-                }
+            if card {
+                chips
+                composer
             }
-            composer
         }
-        .padding(22)
-        .background(MiraTheme.card, in: RoundedRectangle(cornerRadius: MiraTheme.Metrics.cardRadius))
-        .shadow(color: Color(red: 0.35, green: 0.24, blue: 0.08).opacity(0.08), radius: 14, y: 8)
+        if card {
+            inner.padding(22)
+                .background(MiraTheme.card, in: RoundedRectangle(cornerRadius: MiraTheme.Metrics.cardRadius))
+                .miraCardShadow()
+        } else {
+            inner
+        }
+    }
+
+    private var chips: some View {
+        FlowRow(spacing: 8) {
+            ForEach(AskEngine.suggestions.prefix(turns.isEmpty ? 5 : 3), id: \.self) { s in
+                Button { ask(s) } label: {
+                    HStack(spacing: 6) { Orb(size: 10, breathes: false); Text(s) }
+                        .font(MiraTheme.Fonts.inter(12.5).weight(.medium)).foregroundStyle(MiraTheme.ink)
+                        .padding(.horizontal, 11).frame(height: 30)
+                        .background(MiraTheme.chip, in: Capsule())
+                }
+                .buttonStyle(PressScale())
+                .accessibilityLabel(s)
+            }
+        }
     }
 
     private var composer: some View {
-        HStack(spacing: 10) {
+        let empty = question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return HStack(spacing: 10) {
             Orb(size: 20, breathes: true)
             TextField("Ask Mira…", text: $question)
                 .font(MiraTheme.Fonts.serif(17)).foregroundStyle(MiraTheme.ink).textFieldStyle(.plain)
-                .focused($focused).submitLabel(.send).onSubmit { ask(question) }
+                .focused($focused).submitLabel(.send).onSubmit { send() }
             Button { listening = true } label: {
                 LineIcon(.mic, size: 16).foregroundStyle(MiraTheme.sub).frame(width: 34, height: 34).background(MiraTheme.paper2, in: Circle())
             }
             .buttonStyle(PressScale()).accessibilityLabel("Speak")
-            Button { ask(question) } label: {
-                LineIcon(.chevR, size: 15).foregroundStyle(MiraTheme.onDark).frame(width: 36, height: 36).background(MiraTheme.dark, in: Circle())
+            // Dimmed until there's a question; tapping it empty shakes the field (no button does nothing).
+            Button { send() } label: {
+                LineIcon(.chevR, size: 15).foregroundStyle(MiraTheme.onDark).frame(width: 36, height: 36)
+                    .background(MiraTheme.dark.opacity(empty ? 0.35 : 1), in: Circle())
             }
             .buttonStyle(PressScale()).accessibilityLabel("Ask")
+            .accessibilityHint(empty ? "Type a question first" : "")
         }
         .padding(.leading, 14).padding(.trailing, 6).frame(height: 48)
         .background(MiraTheme.card, in: RoundedRectangle(cornerRadius: 16))
         .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(MiraTheme.line))
-        .shadow(color: Color(red: 0.35, green: 0.24, blue: 0.08).opacity(0.08), radius: 8, y: 4)
+        .miraCardShadow()
+        .modifier(Shake(amount: CGFloat(shake)))
+        .animation(.default, value: shake)
+    }
+
+    private func send() {
+        if question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { shake += 1; return }
+        ask(question)
     }
 
     private func takePending() {
@@ -164,36 +212,76 @@ public struct AskView: View {
         let text = q.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
         question = ""
-        let engine = AskEngine(queries: session.queries, today: session.today, minute: session.minuteNow(),
+        var engine = AskEngine(queries: session.queries, today: session.today, minute: session.minuteNow(),
                                weekStart: session.weekStart,
                                readsNotes: session.preferences.askReadsNotes, readsPeople: session.preferences.askReadsPeople)
+        let connections = self.connections
+        engine.calendarEvents = { day in
+            calendarEvents(connections, day).map { AskEvent(title: $0.title, startMinute: $0.startMinute, durationMinutes: $0.durationMinutes) }
+        }
         let answer = engine.answer(text)
         let turn = Turn(question: text, answer: answer, text: answer.text)
-        turns.append(turn)
-        guard answer.action == nil, !answer.facts.isEmpty, session.preferences.proactivity != .quiet else { return }
-        thinking = true
+        withAnimation(MiraTheme.Motion.ease) { turns.append(turn) }
+        if answer.alreadyDone { session.toasts.show(message: "Already done today") }
+        // Her Claude key words the answer when it's on; else the on-device model; else the rules.
+        // The wording happens while the dots show, never after the answer is on screen.
+        let cloud = session.cloud
+        let useDevice = session.preferences.proactivity != .quiet
         Task {
-            if let phrased = await AskPhraser.phrase(question: text, facts: answer.facts),
-               let i = turns.firstIndex(where: { $0.id == turn.id }) {
-                turns[i].text = phrased
+            let started = ContinuousClock.now
+            let w = await AskWording.text(for: answer, question: text, cloud: cloud,
+                                          onDevice: { q, f in useDevice ? await AskPhraser.phrase(question: q, facts: f) : nil })
+            let waited = ContinuousClock.now - started
+            if waited < .milliseconds(900) { try? await Task.sleep(for: .milliseconds(900) - waited) }
+            guard let i = turns.firstIndex(where: { $0.id == turn.id }) else { return }
+            withAnimation(MiraTheme.Motion.ease) {
+                if let w { turns[i].text = w }
+                turns[i].thinking = false
             }
-            thinking = false
         }
     }
 
-    /// Every card opens what it names: an item in its editor; a project in Vision; a person,
-    /// a collection or something in one in the Library (sweep 5).
+    /// Opens Search with the question filled in.
+    private func searchInstead(_ q: String) {
+        session.pendingSearch = q
+        openPlace(.search)
+    }
+
+    /// Every card opens what it names: an item in its editor; a note on its Library page; a
+    /// project in Vision; a person or collection in the Library; a thing in its own sheet over its
+    /// collection; a habit on its page; a handwritten line on its notebook page.
     private func open(_ doc: SearchDoc) {
-        guard let target = session.queries.target(of: doc) else { return }
+        guard let target = session.queries.target(of: doc) else {
+            session.toasts.show(message: "That's gone now")
+            return
+        }
+        AskView.open(target, session: session, openPlace: openPlace, edit: { editing = EditorTarget(mode: .edit($0, day: $0.day)) })
+    }
+
+    /// One place that decides where a found thing opens, for Ask and Search alike.
+    static func open(_ target: SearchTarget, session: MiraSession, openPlace: (Place) -> Void, edit: (Entry) -> Void) {
         switch target {
-        case .entry(let e): editing = EditorTarget(mode: .edit(e, day: e.day))
+        case .entry(let e):
+            if e.kind == .note { session.opening = .note(e.id); openPlace(.library) } else { edit(e) }
         case .project(let p): session.opening = .project(p.id); openPlace(.vision)
         case .person(let p): session.opening = .person(p.id); openPlace(.library)
         case .collection(let c): session.opening = .collection(c.id); openPlace(.library)
-        case .item(let i):
-            if let c = i.collection { session.opening = .collection(c.id) }
-            openPlace(.library)
+        case .item(let i): session.opening = .item(i.id); openPlace(.library)
+        case .habit(let h): session.opening = .habit(h.id); openPlace(.vision)
+        case .page(let p, _): session.opening = .page(p.id); openPlace(.library)
         }
+    }
+}
+
+/// A small side-to-side shake, for an empty send.
+struct Shake: GeometryEffect {
+    var amount: CGFloat
+    var animatableData: CGFloat {
+        get { amount }
+        set { amount = newValue }
+    }
+    func effectValue(size: CGSize) -> ProjectionTransform {
+        ProjectionTransform(CGAffineTransform(translationX: 6 * sin(amount * .pi * 4), y: 0))
     }
 }
 
@@ -210,7 +298,7 @@ struct ThinkingDots: View {
         }
         .onAppear { on = true }
         .accessibilityElement()
-        .accessibilityLabel("Thinking…")
+        .accessibilityLabel("Mira is thinking")
     }
 }
 
@@ -218,7 +306,13 @@ struct ThinkingDots: View {
 struct TurnView: View {
     @Binding var turn: AskView.Turn
     let open: (SearchDoc) -> Void
+    let searchInstead: (String) -> Void
     @Environment(MiraSession.self) private var session
+    @State private var showCards = false
+    @State private var showFooter = false
+
+    /// No item named in the answer is a dead end: up to 8 cards, then "+N more" opens Search.
+    private let maxCards = 8
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -227,41 +321,114 @@ struct TurnView: View {
                 Text(turn.question).font(MiraTheme.Fonts.serif(15.5)).foregroundStyle(MiraTheme.ink)
                     .padding(.horizontal, 14).padding(.vertical, 9)
                     .background(MiraTheme.chip, in: RoundedRectangle(cornerRadius: 16))
+                    .accessibilityLabel("You asked: \(turn.question)")
             }
-            HStack(alignment: .top, spacing: 12) {
-                Orb(size: 26, breathes: false)
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(emphasized(turn.text, terms: turn.answer.citations.map(\.title)))
-                        .font(MiraTheme.Fonts.serif(16.5)).foregroundStyle(MiraTheme.ink).lineSpacing(3)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if !turn.answer.citations.isEmpty {
-                        FlowRow(spacing: 8) {
-                            Text("FROM").font(MiraTheme.Fonts.inter(10).weight(.semibold)).tracking(1.4).foregroundStyle(MiraTheme.faint)
-                            ForEach(turn.answer.citations.prefix(4)) { c in
-                                Button { open(c) } label: { SourceCard(doc: c) }.buttonStyle(PressScale())
-                            }
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+            if turn.thinking {
+                HStack(spacing: 10) { Orb(size: 26, breathes: true); ThinkingDots() }
+                    .transition(.opacity)
+            } else {
+                answer
+                    .transition(.opacity.combined(with: .offset(y: 6)))
+                    .onAppear {
+                        withAnimation(MiraTheme.Motion.ease.delay(0.5)) { showCards = true }
+                        withAnimation(MiraTheme.Motion.ease.delay(0.7)) { showFooter = true }
+                    }
+            }
+        }
+    }
+
+    private var answer: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Orb(size: 26, breathes: false).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 10) {
+                Text(emphasized(turn.text, terms: turn.answer.citations.map(\.title)))
+                    .font(MiraTheme.Fonts.serif(16.5)).foregroundStyle(MiraTheme.ink).lineSpacing(3)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityLabel("Mira: \(turn.text)")
+                if !turn.answer.citations.isEmpty {
+                    FlowRow(spacing: 8) {
+                        Text("FROM").font(MiraTheme.Fonts.inter(10).weight(.semibold)).tracking(1.4).foregroundStyle(MiraTheme.faint)
+                            .accessibilityHidden(true)
+                        ForEach(turn.answer.citations.prefix(maxCards)) { c in
+                            Button { open(c) } label: { SourceCard(doc: c) }.buttonStyle(PressScale())
+                        }
+                        if turn.answer.citations.count > maxCards {
+                            Button("+\(turn.answer.citations.count - maxCards) more") { searchInstead(turn.question) }
+                                .buttonStyle(MiraButtonStyle(kind: .soft, small: true))
                         }
                     }
-                    if let action = turn.answer.action {
-                        let engine = AskEngine(queries: session.queries, today: session.today, minute: session.minuteNow())
-                        if turn.done {
-                            Text("Done. You can undo it from What Mira did.").font(MiraTheme.Fonts.hand(17)).foregroundStyle(MiraTheme.pencil)
-                        } else {
-                            Text(action.label(queries: session.queries, today: session.today))
-                                .font(MiraTheme.Fonts.inter(13).weight(.semibold)).foregroundStyle(MiraTheme.accentInk)
-                            HStack(spacing: 8) {
-                                Button { if (try? session.performFromAsk({ try engine.apply(action, with: $0) })) != nil { turn.done = true } } label: {
-                                    HStack(spacing: 5) { LineIcon(.check, size: 12); Text("Do it") }
-                                }
-                                .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
-                                Button("Not now") { turn.answer.action = nil; turn.text = "Okay, I left it." }
-                                    .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
-                            }
-                        }
-                    }
-                    Text(turn.at.formatted(date: .omitted, time: .shortened)).font(MiraTheme.Fonts.inter(11)).foregroundStyle(MiraTheme.faint)
+                    .opacity(showCards ? 1 : 0)
+                    .offset(y: showCards ? 0 : 6)
+                }
+                actionRow
+                footer.opacity(showFooter ? 1 : 0)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var actionRow: some View {
+        if let id = turn.logID {
+            // Done, with its Undo right here; the toast's Undo is the same one.
+            let undone = session.isUndone(id)
+            HStack(spacing: 10) {
+                Text(undone ? "Undone." : "Done. \(session.actionLog.first { $0.id == id }?.message ?? "")")
+                    .font(MiraTheme.Fonts.serif(15.5)).foregroundStyle(MiraTheme.ink)
+                if undone {
+                    Text("undone").font(MiraTheme.Fonts.hand(17)).foregroundStyle(MiraTheme.pencil)
+                } else {
+                    Button { session.undoLogged(id) } label: { HStack(spacing: 4) { LineIcon(.undo, size: 11); Text("Undo") } }
+                        .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
                 }
             }
+        } else if let action = turn.answer.action {
+            Text(action.label(queries: session.queries, today: session.today))
+                .font(MiraTheme.Fonts.inter(13).weight(.semibold)).foregroundStyle(MiraTheme.accentInk)
+            FlowRow(spacing: 8) {
+                if action.asksScope {
+                    // As the editor: "Just this one" or "All future".
+                    Button("Just this one") { apply(action, scope: .thisDayOnly) }.buttonStyle(MiraButtonStyle(kind: .dark, small: true))
+                    Button("All future") { apply(action, scope: .everyTime) }.buttonStyle(MiraButtonStyle(kind: .soft, small: true))
+                } else {
+                    Button { apply(action, scope: .thisDayOnly) } label: {
+                        HStack(spacing: 5) { LineIcon(.check, size: 12); Text("Do it") }
+                    }
+                    .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
+                }
+                // "Not now" keeps Mira's answer and drops only the change.
+                Button("Not now") { withAnimation(MiraTheme.Motion.ease) { turn.answer.action = nil; turn.note = "left it" } }
+                    .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
+            }
+        } else if let note = turn.note {
+            Text(note).font(MiraTheme.Fonts.hand(17)).foregroundStyle(MiraTheme.pencil)
+        }
+    }
+
+    private var footer: some View {
+        HStack(spacing: 10) {
+            Text(turn.at.formatted(date: .omitted, time: .shortened)).font(MiraTheme.Fonts.inter(11)).foregroundStyle(MiraTheme.faint)
+            // Nothing found: a way on to Search, with the question filled in.
+            if turn.answer.citations.isEmpty, turn.answer.action == nil, turn.logID == nil, turn.answer.facts.isEmpty, !turn.answer.alreadyDone {
+                Button { searchInstead(turn.question) } label: { HStack(spacing: 5) { LineIcon(.search, size: 11); Text("Search instead") } }
+                    .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
+            }
+        }
+    }
+
+    private func apply(_ action: ProposedAction, scope: RepeatScope) {
+        let engine = AskEngine(queries: session.queries, today: session.today, minute: session.minuteNow())
+        do {
+            let id = try session.performFromAsk { try engine.apply(action, scope: scope, with: $0) }
+            withAnimation(MiraTheme.Motion.ease) { turn.logID = id }
+        } catch DomainError.alreadyDone {
+            session.toasts.show(message: "Already done today")
+            turn.answer.action = nil
+            turn.note = "already done today"
+        } catch {
+            // Deleted since the answer: say so in the turn.
+            turn.answer.action = nil
+            turn.note = "That's gone now."
         }
     }
 
@@ -284,86 +451,146 @@ struct TurnView: View {
     }
 }
 
-/// A source Mira used, as a small card: an icon for what it is, the title and a line under it.
+/// The one mark for each kind of thing, the same in Ask, Search and where it lives (prototype
+/// `U.glyph`): ● an event or project, ▢ a task, ≡ a note, a monogram for a person, a cover for a
+/// collection thing, a ring for a habit, a pen line for handwriting.
+struct ItemMark: View {
+    let doc: SearchDoc
+    var size: CGFloat = 24
+    @Environment(MiraSession.self) private var session
+
+    var body: some View {
+        Group {
+            switch doc.kind {
+            case .project: Circle().fill(MiraTheme.ink).frame(width: 7, height: 7)
+            case .item:
+                if doc.isEvent { Circle().fill(MiraTheme.ink).frame(width: 7, height: 7) }
+                else { RoundedRectangle(cornerRadius: 3).strokeBorder(MiraTheme.ink, lineWidth: 1.3).frame(width: 11, height: 11) }
+            case .note:
+                VStack(spacing: 2) { ForEach(0..<3) { _ in Rectangle().fill(MiraTheme.ink).frame(width: 10, height: 1.3) } }
+            case .person:
+                Text(String(doc.title.prefix(1)).uppercased()).font(MiraTheme.Fonts.serifItalic(size * 0.5)).foregroundStyle(MiraTheme.sub)
+            case .habit: Circle().strokeBorder(MiraTheme.ink, lineWidth: 1.5).frame(width: 10, height: 10)
+            case .handwriting: LineIcon(.pencil, size: 12)
+            case .collection:
+                if case .item(let i)? = session.queries.target(of: doc) {
+                    CoverView(item: i, width: size * 0.66)
+                } else {
+                    LineIcon(.book, size: 12)
+                }
+            }
+        }
+        .foregroundStyle(MiraTheme.ink)
+        .frame(width: size, height: size)
+        .background(MiraTheme.paper2, in: RoundedRectangle(cornerRadius: 7))
+        .accessibilityHidden(true)
+    }
+}
+
+/// A source Mira used, as a small card: the mark for what it is, the title and the shared sub line.
 struct SourceCard: View {
     let doc: SearchDoc
     @Environment(MiraSession.self) private var session
 
-    /// A book or film in a collection says where it lives ("in Books"), not "collection".
-    private var itemPlace: String {
-        if case .item(let i)? = session.queries.target(of: doc), let c = i.collection { return "in \(c.title)" }
-        return "in your Library"
-    }
     var body: some View {
         HStack(spacing: 8) {
-            Group {
-                switch doc.kind {
-                case .project: Circle().fill(MiraTheme.ink).frame(width: 6, height: 6)
-                case .note: LineIcon(.book, size: 12)
-                case .person: LineIcon(.person, size: 12)
-                default: RoundedRectangle(cornerRadius: 3).strokeBorder(MiraTheme.ink, lineWidth: 1.3).frame(width: 11, height: 11)
-                }
-            }
-            .foregroundStyle(MiraTheme.ink)
-            .frame(width: 24, height: 24).background(MiraTheme.paper2, in: RoundedRectangle(cornerRadius: 7))
+            ItemMark(doc: doc)
             VStack(alignment: .leading, spacing: 0) {
                 Text(doc.title).font(MiraTheme.Fonts.serif(14)).foregroundStyle(MiraTheme.ink).lineLimit(1)
-                Text(sub).font(MiraTheme.Fonts.inter(10.5)).foregroundStyle(MiraTheme.faint).lineLimit(1)
+                if !doc.sub.isEmpty {
+                    Text(doc.sub).font(MiraTheme.Fonts.inter(10.5)).foregroundStyle(MiraTheme.faint).lineLimit(1)
+                }
             }
         }
         .padding(.leading, 6).padding(.trailing, 12).padding(.vertical, 6)
         .background(MiraTheme.cardWarm, in: RoundedRectangle(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(MiraTheme.line))
-    }
-    private var sub: String {
-        let today = session.today
-        switch doc.kind {
-        case .note: return ["note", doc.day.map { "\(Labels.shortMonthName($0.month)) \($0.day)" }].compactMap { $0 }.joined(separator: " · ")
-        case .project: return "project"
-        case .person: return "person"
-        case .collection: return doc.id.hasPrefix("i:") ? itemPlace : "collection"
-        case .item: return doc.day.map { Labels.day($0, today: today).lowercased() } ?? "anytime"
-        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel([doc.title, doc.sub].filter { !$0.isEmpty }.joined(separator: ", "))
+        .accessibilityHint("Opens \(doc.title)")
+        .accessibilityAddTraits(.isButton)
     }
 }
 
-/// What Mira did: her changes from Ask (each with Undo) and what she filed from your pages.
+/// What Mira did: her changes from Ask (each with Undo) and what she filed from your pages
+/// (with why, and Take back), as one list, newest first, under a day heading. The same query and
+/// the same row fields as Inbox's Mira did.
 struct MiraDidCard: View {
     let max: Int?
+    var seeAll: (() -> Void)? = nil
     @Environment(MiraSession.self) private var session
-    var body: some View {
-        let _ = session.revision
-        // What she filed from pages and voice, each with why and a Take back that lasts.
-        let filings = session.queries.miraDid(since: Calendar.current.date(byAdding: .day, value: -1, to: Date())!)
-        Card {
-            CalCardHead("What Mira did")
-            if session.actionLog.isEmpty && filings.isEmpty {
-                Text("Nothing yet. When Mira files a page or makes a change you ask for, it shows here with Undo.")
-                    .font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub)
+
+    private enum Row: Identifiable {
+        case asked(MiraSession.LoggedAction)
+        case filed(MiraAction)
+        var id: String {
+            switch self {
+            case .asked(let l): return "a:\(l.id)"
+            case .filed(let a): return "f:\(a.id)"
             }
-            ForEach(session.actionLog.prefix(max ?? .max)) { l in
-                row(at: l.at, text: l.message, undone: l.undone) {
-                    if l.undone {
-                        Text("undone").font(MiraTheme.Fonts.hand(16)).foregroundStyle(MiraTheme.pencil)
-                    } else {
-                        Button { session.undoLogged(l.id) } label: { HStack(spacing: 4) { LineIcon(.undo, size: 11); Text("Undo") } }
-                            .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
-                    }
-                }
-            }
-            ForEach(Array(filings.prefix(Swift.max(0, (max ?? .max) - session.actionLog.count)))) { a in
-                row(at: a.at, text: a.what, undone: false) {
-                    Button { session.perform { $0.takeBack(a) } } label: { HStack(spacing: 4) { LineIcon(.undo, size: 11); Text("Take back") } }
-                        .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
-                }
+        }
+        var at: Date {
+            switch self {
+            case .asked(let l): return l.at
+            case .filed(let a): return a.at
             }
         }
     }
 
-    private func row<T: View>(at: Date, text: String, undone: Bool, @ViewBuilder trailing: () -> T) -> some View {
+    var body: some View {
+        let _ = session.revision
+        let rows = (session.actionLog.map(Row.asked) + session.queries.miraDid().map(Row.filed)).sorted { $0.at > $1.at }
+        let shown = Array(rows.prefix(max ?? .max))
+        Card {
+            CalCardHead("What Mira did")
+            if rows.isEmpty {
+                Text("Nothing yet. When Mira files a page or makes a change you ask for, it shows here with Undo.")
+                    .font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub)
+            }
+            ForEach(Array(shown.enumerated()), id: \.element.id) { i, r in
+                if i == 0 || !Calendar.current.isDate(shown[i - 1].at, inSameDayAs: r.at) {
+                    Text(dayHeading(r.at)).font(MiraTheme.Fonts.inter(10).weight(.semibold)).tracking(1.4)
+                        .foregroundStyle(MiraTheme.faint).padding(.top, i == 0 ? 0 : 6)
+                        .accessibilityAddTraits(.isHeader)
+                }
+                switch r {
+                case .asked(let l):
+                    row(at: l.at, text: l.message, why: "You asked", undone: l.undone) {
+                        if l.undone {
+                            Text("undone").font(MiraTheme.Fonts.hand(16)).foregroundStyle(MiraTheme.pencil)
+                        } else {
+                            Button { session.undoLogged(l.id) } label: { HStack(spacing: 4) { LineIcon(.undo, size: 11); Text("Undo") } }
+                                .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
+                                .accessibilityLabel("Undo: \(l.message)")
+                        }
+                    }
+                case .filed(let a):
+                    row(at: a.at, text: a.what, why: a.why, undone: false) {
+                        Button { session.perform { $0.takeBack(a) } } label: { HStack(spacing: 4) { LineIcon(.undo, size: 11); Text("Take back") } }
+                            .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
+                            .accessibilityLabel("Take back: \(a.what)")
+                    }
+                }
+            }
+            if let max, rows.count > max, let seeAll {
+                Button("See all \(rows.count)", action: seeAll).buttonStyle(MiraButtonStyle(kind: .link, small: true))
+            }
+        }
+    }
+
+    private func dayHeading(_ d: Date) -> String {
+        if Calendar.current.isDateInToday(d) { return "TODAY" }
+        if Calendar.current.isDateInYesterday(d) { return "YESTERDAY" }
+        return d.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()).uppercased()
+    }
+
+    private func row<T: View>(at: Date, text: String, why: String, undone: Bool, @ViewBuilder trailing: () -> T) -> some View {
         HStack(spacing: 12) {
             Text(at.formatted(date: .omitted, time: .shortened)).font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint).frame(width: 64, alignment: .leading)
-            Text(text).font(MiraTheme.Fonts.inter(13.5)).foregroundStyle(undone ? MiraTheme.faint : MiraTheme.ink).strikethrough(undone).lineLimit(2)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(text).font(MiraTheme.Fonts.inter(13.5)).foregroundStyle(undone ? MiraTheme.faint : MiraTheme.ink).strikethrough(undone).lineLimit(2)
+                if !why.isEmpty { Text(why).font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub).lineLimit(2) }
+            }
             Spacer(minLength: 8)
             trailing()
         }

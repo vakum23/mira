@@ -71,6 +71,20 @@ extension Queries {
         return Set(itemLogs(tracker).map(\.dayISO).filter { $0 >= start.iso && $0 < end.iso }).count
     }
 
+    /// What she logged on the thing on one day, for "10 pages today".
+    public func loggedAmount(_ tracker: Tracker, on day: LocalDay) -> Double {
+        itemLogs(tracker).filter { $0.dayISO == day.iso }.reduce(0) { $0 + $1.value }
+    }
+
+    /// "10 pages today", "1 chapter today"; empty when nothing was logged or the thing is a yes.
+    public func todayLine(_ tracker: Tracker, type: ItemType, on day: LocalDay) -> String {
+        guard let unit = ThingUnit.of(type).unit else { return "" }
+        let n = loggedAmount(tracker, on: day)
+        guard n > 0 else { return "" }
+        let count = n == n.rounded() ? String(Int(n)) : String(format: "%.1f", n)
+        return "\(count) \(n == 1 ? String(unit.dropLast()) : unit) today"
+    }
+
     public func lastDayLogged(_ tracker: Tracker, before day: LocalDay) -> (day: LocalDay, amount: Double)? {
         let logs = itemLogs(tracker).filter { $0.dayISO < day.iso }
         guard let last = logs.map(\.dayISO).max(), let d = LocalDay(iso: last) else { return nil }

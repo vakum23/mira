@@ -97,7 +97,7 @@ struct TrackerAndCollectionTests {
         var move = Commands.ItemChange(a)
         move.collection = other
         #expect(try commands.update(a, move).message == "Moved to Shelf two")
-        #expect(commands.remove(a).message == "Removed from Shelf two")
+        #expect(commands.remove(a).message == "Removed from Shelf two · in Trash")
     }
 
     @Test func searchingACollectionOfFiveThousandIsQuickAndExact() throws {
@@ -191,8 +191,9 @@ struct TrackerAndCollectionTests {
     @Test func aPhotoListKeepsItsPhotos() throws {
         let (rocks, _) = try commands.addCollection(title: "Rocks", source: SourceMatcher.source(for: "Rocks").source)
         #expect(rocks.source == .photoList)
-        let (r, _) = try commands.addPhotoItem("Amethyst geode", photo: Data([1, 2, 3]), to: rocks)
-        #expect(r.photo == Data([1, 2, 3]))
+        // A real picture (bytes that aren't one are no longer kept: library review, architect #3).
+        let (r, _) = try commands.addPhotoItem("Amethyst geode", photo: LibraryReviewTests.bigPicture(60, 40), to: rocks)
+        #expect(LibraryReviewTests.pixels(try #require(r.photo)) == (60, 40))
         #expect(queries.items(in: rocks).map(\.title) == ["Amethyst geode"])
     }
 }

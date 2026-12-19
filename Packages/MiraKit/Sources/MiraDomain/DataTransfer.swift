@@ -68,7 +68,7 @@ extension Queries {
                                 start: e.startMinute.map { Labels.time(minute: $0) }, durationMinutes: e.durationMinutes,
                                 anytime: e.isAnytime, status: e.status.rawValue,
                                 repeats: e.isRepeating ? Labels.repeatRule(e.repeatRule, today: today) : nil,
-                                topic: e.topic, project: e.project?.title, people: (e.people ?? []).map(\.name))
+                                topic: e.topic, project: e.project?.title, people: e.livePeople.map(\.name))
             },
             projects: projects().map { p in
                 MiraExport.ProjectOut(title: p.title, why: p.why, status: p.status.rawValue, deadline: p.deadline?.iso,

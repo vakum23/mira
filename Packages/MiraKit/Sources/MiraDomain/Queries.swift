@@ -85,6 +85,12 @@ public struct Queries {
         return (tasks.filter(\.isDone).count, tasks.count)
     }
 
+    /// True when `entry` is done on `day`: that day's occurrence for a repeating entry, the entry
+    /// itself for a one-off. "Mark done" reads this, never the series' own status.
+    public func isDone(_ entry: Entry, on day: LocalDay) -> Bool {
+        entry.isRepeating ? entry.occurrence(on: day)?.status == .done : entry.status == .done
+    }
+
     public func repeatingEntries() -> [Entry] {
         (try? context.fetch(FetchDescriptor<Entry>(predicate: #Predicate {
             $0.deletedAt == nil && $0.repeatData != nil && $0.stateRaw == "filed"

@@ -145,6 +145,11 @@ public final class Person {
     }
 }
 
+extension Entry {
+    /// The people on it who aren't deleted: a person in Trash isn't shown, edited or exported.
+    public var livePeople: [Person] { (people ?? []).filter { $0.deletedAt == nil } }
+}
+
 extension Person {
     public var birthday: MonthDay? {
         get { BlobCoding.decode(MonthDay.self, from: birthdayData) }
@@ -222,6 +227,22 @@ extension CollectionItem {
     public var isStarted: Bool {
         guard let s = collection?.startTag, !s.isEmpty else { return false }
         return tags.contains(s) && !isDone
+    }
+
+    /// The tag words that mean she set it aside.
+    public static let setAsideWords: Set<String> = ["stopped", "did not finish", "dnf", "gave away", "dropped", "abandoned", "on hold"]
+
+    /// Set aside: tagged Stopped, Did not finish, Gave away, Dropped or Abandoned.
+    public var isSetAside: Bool { tags.contains { Self.setAsideWords.contains($0.lowercased()) } }
+
+    /// Not started and not finished, in a collection that has a start tag.
+    public var isWaiting: Bool { collection?.startTag != nil && !isStarted && !isDone && !isSetAside }
+
+    /// The order on a shelf: under way first, then finished, then waiting, then set aside;
+    /// her own order inside each.
+    public static func shelfOrder(_ items: [CollectionItem]) -> [CollectionItem] {
+        func rank(_ i: CollectionItem) -> Int { i.isStarted ? 0 : i.isDone ? 1 : i.isSetAside ? 3 : 2 }
+        return items.enumerated().sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }.map(\.element)
     }
 }
 

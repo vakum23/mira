@@ -60,7 +60,7 @@ public struct EntryDraft {
                   isAnytime: entry.isAnytime, repeatRule: entry.repeatRule, status: entry.status,
                   doneAt: entry.doneAt, state: entry.state, subtasks: entry.subtasks, topic: entry.topic,
                   isPinned: entry.isPinned, project: entry.project, milestone: entry.milestone,
-                  area: entry.area, people: entry.people ?? [])
+                  area: entry.area, people: entry.livePeople)
     }
 
     /// Writes every field onto `entry`.
@@ -83,7 +83,8 @@ public struct EntryDraft {
         // A milestone always belongs to the entry's project.
         entry.milestone = milestone?.project === project ? milestone : nil
         entry.area = area
-        entry.people = people
+        // People in Trash aren't in the draft; their links stay so Restore brings them back.
+        entry.people = people + (entry.people ?? []).filter { p in p.deletedAt != nil && !people.contains { $0 === p } }
         entry.updatedAt = Date()
     }
 
@@ -107,4 +108,6 @@ public enum DomainError: Error, Equatable {
     case notRepeating
     /// The thing to change is gone (a list line deleted elsewhere, say).
     case notFound
+    /// "Mark done" for something already done that day: nothing changes.
+    case alreadyDone
 }

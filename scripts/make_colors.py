@@ -104,6 +104,23 @@ TOKENS = {
     # and a switch that is off.
     "synced": ("#5BA86B", "#6BB37E"),
     "switchOff": ("#DCD4C7", "#4A433D"),
+    # Library: people, shelves and notes, light and dark (library review, Dec 19; library.css:795-810).
+    "libAvatarA": ("#FBF6EC", "#3A3430"),
+    "libAvatarB": ("#EDE3D2", "#2A2623"),
+    "libAvatarInk": ("#6F6960", "#CFC6B8"),
+    "libGlow": ("#FFF6E6", "#3A2E1E"),
+    "libHeaderGlow": ("#FBF3E4", "#33291F"),
+    "libBadge": ("#4A3F37", "#5A4D42"),
+    "libBoardA": ("#E4D5B8", "#5A4D3C"),
+    "libBoardB": ("#D3BF99", "#463B2E"),
+    "libNoteRule": ("#EDE3D2", "#3A3430"),
+    "libSheet": ("#FFFDF8", "#F3EBDD"),
+    "libSheetInk": ("#2A2622", "#2E3A5A"),
+    "libSheetRule": ("#E6DCCB", "#E2D7C4"),
+    "libPinA": ("#F2CF86", "#F2CF86"),
+    "libPinB": ("#B07A2C", "#B07A2C"),
+    "libStar": ("#D18A26", "#E9A84A"),
+    "libStarOff": ("#E6DED0", "#4A423B"),
 }
 
 def comp(hexv):

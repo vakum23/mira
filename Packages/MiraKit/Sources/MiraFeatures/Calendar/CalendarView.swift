@@ -69,9 +69,12 @@ public struct CalendarView: View {
                 header(day: day, today: today)
                     // "Plan tomorrow" and "Fri ›" on Today open the day itself.
                     .onChange(of: session.opening, initial: true) { _, o in
-                        guard case .day(let d)? = o else { return }
-                        session.opening = nil
-                        period = .day; anchor = d
+                        switch o {
+                        case .day(let d)?: session.opening = nil; period = .day; anchor = d
+                        // Search's "Jump to › This week".
+                        case .week(let d)?: session.opening = nil; period = .week; anchor = d
+                        default: return
+                        }
                     }
                 if let connections, !connections.calendar.hasAccess, !connectDismissed {
                     Card {

@@ -16,13 +16,14 @@ public struct ThingPick: Sendable {
     /// A link it came from (a recipe, any page), and that page's picture.
     public var link: String?
     public var photo: Data?
+    public var year: Int?
 
     public init(itemID: UUID? = nil, title: String, creator: String? = nil, type: ItemType,
                 sourceID: String? = nil, coverRef: String? = nil, total: Double? = nil, runtime: Int? = nil,
-                link: String? = nil, photo: Data? = nil) {
+                link: String? = nil, photo: Data? = nil, year: Int? = nil) {
         self.itemID = itemID; self.title = title; self.creator = creator; self.type = type
         self.sourceID = sourceID; self.coverRef = coverRef; self.total = total; self.runtime = runtime
-        self.link = link; self.photo = photo
+        self.link = link; self.photo = photo; self.year = year
     }
 }
 
@@ -135,13 +136,7 @@ extension Commands {
                 collection = c
                 undos.append(u)
             }
-            let (i, u) = try addItem(pick.title, creator: pick.creator, to: collection, coverRef: pick.coverRef)
-            i.sourceID = pick.sourceID
-            i.itemType = pick.type
-            i.total = pick.total
-            i.runtime = pick.runtime
-            i.link = pick.link
-            i.photo = pick.photo
+            let (i, u) = try addItem(from: pick, to: collection)
             item = i
             undos.append(u)
         }
@@ -215,10 +210,26 @@ extension Commands {
 
     // MARK: Collections with a source
 
-    /// A collection that looks things up in `source` (a photo list when there's none).
-    public func addCollection(title: String, source: CollectionSource, type: ItemType? = nil, tags: [String]? = nil,
-                              smart: (start: String?, finish: String?)? = nil) throws -> (LibraryCollection, Undo) {
-        let c = try makeCollection(title: title, source: source, type: type, tags: tags, smart: smart)
+    /// One thing from a catalogue match, a link or a name, made the same way from the Library
+    /// and from Today's tracker flow: its type, length, year, link and (small) photo.
+    public func addItem(from pick: ThingPick, to collection: LibraryCollection) throws -> (CollectionItem, Undo) {
+        let (i, u) = try addItem(pick.title, creator: pick.creator, to: collection, coverRef: pick.coverRef)
+        i.sourceID = pick.sourceID
+        i.itemType = pick.type
+        i.total = pick.total
+        i.runtime = pick.runtime
+        i.year = pick.year
+        i.link = pick.link
+        i.photo = pick.photo.flatMap { PhotoShrink.shrink($0) }
+        persist()
+        return (i, u)
+    }
+
+    /// A collection that looks things up in `source` (a photo list when there's none), in
+    /// `style` or the source's own look.
+    public func addCollection(title: String, source: CollectionSource, type: ItemType? = nil, style: CollectionStyle? = nil,
+                              tags: [String]? = nil, smart: (start: String?, finish: String?)? = nil) throws -> (LibraryCollection, Undo) {
+        let c = try makeCollection(title: title, source: source, type: type, style: style, tags: tags, smart: smart)
         persist()
         return (c, Undo("\(c.title) created") { [self] in
             context.delete(c)
@@ -226,10 +237,13 @@ extension Commands {
         })
     }
 
-    /// Adds a photo-list item: her photo with its name.
-    public func addPhotoItem(_ title: String, photo: Data?, to collection: LibraryCollection) throws -> (CollectionItem, Undo) {
+    /// Adds a photo-list item: her photo with its name, and the link it came from. The photo is
+    /// kept small (PhotoShrink.shrink).
+    public func addPhotoItem(_ title: String, photo: Data?, link: String? = nil, to collection: LibraryCollection) throws -> (CollectionItem, Undo) {
         let (i, u) = try addItem(title, to: collection)
-        i.photo = photo
+        i.photo = photo.flatMap { PhotoShrink.shrink($0) }
+        let l = link?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        i.link = l.isEmpty ? nil : l
         persist()
         return (i, u)
     }

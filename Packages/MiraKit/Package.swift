@@ -31,10 +31,10 @@ let package = Package(
         // the on-device model and Vision live behind #if canImport.
         .target(name: "MiraParse", dependencies: ["MiraCore"]),
         // EventKit, HealthKit and notifications, each behind a protocol with a fixed stand-in.
-        .target(name: "MiraServices", dependencies: ["MiraCore", "MiraModel", "MiraDomain"]),
+        .target(name: "MiraServices", dependencies: ["MiraCore", "MiraModel", "MiraDomain", "MiraParse"]),
         .target(
             name: "MiraDesign",
-            dependencies: ["MiraCore", "MiraModel", "MiraDomain"],
+            dependencies: ["MiraCore", "MiraModel", "MiraDomain", "MiraParse"],
             resources: [.process("Resources")]
         ),
         .target(name: "MiraPreviewData", dependencies: ["MiraCore", "MiraModel", "MiraDomain", "MiraServices"]),

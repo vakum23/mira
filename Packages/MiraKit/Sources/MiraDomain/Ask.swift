@@ -6,17 +6,26 @@ import MiraParse
 
 /// A change Ask Mira offers to make. Nothing happens until the user confirms.
 public enum ProposedAction: Equatable {
-    case move(entryID: UUID, to: LocalDay)
-    case markDone(entryID: UUID)
+    /// `from` is the occurrence day when the entry repeats: the confirm then asks "Just this one"
+    /// or "All future", as the editor does.
+    case move(entryID: UUID, to: LocalDay, from: LocalDay? = nil)
+    /// `on` is the day to mark, for a repeating entry (today).
+    case markDone(entryID: UUID, on: LocalDay? = nil)
     case add(text: String)
+
+    /// A move of one day of a repeating item: the confirm offers both scopes.
+    public var asksScope: Bool {
+        if case .move(_, _, let from) = self { return from != nil }
+        return false
+    }
 
     /// The words on the confirm button's card.
     @MainActor
     public func label(queries: Queries, today: LocalDay) -> String {
         switch self {
-        case .move(let id, let day):
+        case .move(let id, let day, _):
             return "Move “\(queries.entry(id: id.uuidString)?.title ?? "it")” to \(Labels.day(day, today: today).lowercasedFirstIfRelative)"
-        case .markDone(let id):
+        case .markDone(let id, _):
             return "Mark “\(queries.entry(id: id.uuidString)?.title ?? "it")” done"
         case .add(let text):
             return "Add “\(text)”"
@@ -31,6 +40,28 @@ public struct AskAnswer {
     public var action: ProposedAction?
     /// Plain facts the on-device model may reword. The rules' own text is used when there is no model.
     public var facts: [String]
+    /// "I did gym" when gym is already done today: nothing to confirm, and a toast says so.
+    public var alreadyDone = false
+
+    public init(text: String, citations: [SearchDoc], action: ProposedAction?, facts: [String], alreadyDone: Bool = false) {
+        self.text = text
+        self.citations = citations
+        self.action = action
+        self.facts = facts
+        self.alreadyDone = alreadyDone
+    }
+}
+
+/// One event from her calendars, for "What's left today?".
+public struct AskEvent: Sendable, Equatable {
+    public var title: String
+    public var startMinute: Int?
+    public var durationMinutes: Int?
+    public init(title: String, startMinute: Int?, durationMinutes: Int?) {
+        self.title = title
+        self.startMinute = startMinute
+        self.durationMinutes = durationMinutes
+    }
 }
 
 /// Answers questions from the store with plain rules. The on-device model, where present,
@@ -44,6 +75,9 @@ public struct AskEngine {
     /// Settings › What Ask may read. Tasks and events are always read.
     public var readsNotes = true
     public var readsPeople = true
+    /// Her calendars' events on a day, as Today's Schedule shows them (switched-off calendars
+    /// left out). The app passes them in; Mira's own items come from Queries.
+    public var calendarEvents: (LocalDay) -> [AskEvent] = { _ in [] }
 
     public init(queries: Queries, today: LocalDay, minute: Int, weekStart: Weekday = .monday,
                 readsNotes: Bool = true, readsPeople: Bool = true) {
@@ -87,16 +121,27 @@ public struct AskEngine {
 
     private func day(_ d: LocalDay, name: String) -> AskAnswer {
         let items = queries.items(on: d).filter { $0.kind != .note && $0.status == .open }
-        let upcoming = d == today ? items.filter { ($0.startMinute ?? 24 * 60) >= minute || $0.kind == .task } : items
-        guard !upcoming.isEmpty else {
+        // "Left" means it hasn't ended: an event under way still counts, as Today shows it "now".
+        let upcoming = d == today ? items.filter { i in
+            guard i.kind != .task, let s = i.startMinute else { return true }
+            return s + max(1, i.durationMinutes ?? 60) > minute
+        } : items
+        // Her calendars' events, as Today's Schedule shows them (hidden calendars left out).
+        let device = calendarEvents(d).filter { e in
+            d != today || e.startMinute.map { $0 + max(1, e.durationMinutes ?? 60) > minute } ?? true
+        }
+        guard !upcoming.isEmpty || !device.isEmpty else {
             return AskAnswer(text: d == today ? "Nothing left today." : "Nothing planned for \(name).", citations: [], action: nil, facts: [])
         }
-        let lines = upcoming.prefix(8).map { i in
-            i.startMinute.map { "\(Labels.time(minute: $0)): \(i.title)" } ?? i.title
+        var rows: [(minute: Int?, line: String)] = upcoming.map { i in
+            (i.startMinute, i.startMinute.map { "\(Labels.time(minute: $0)): \(i.title)" } ?? i.title)
         }
-        let lead = upcoming.count == 1 ? "One thing \(name):" : "\(upcoming.count) things \(name):"
+        rows += device.map { e in (e.startMinute, e.startMinute.map { "\(Labels.time(minute: $0)): \(e.title)" } ?? e.title) }
+        rows.sort { ($0.minute ?? 24 * 60) < ($1.minute ?? 24 * 60) }
+        let lines = rows.map(\.line)
+        let lead = lines.count == 1 ? "One thing \(name):" : "\(lines.count) things \(name):"
         return AskAnswer(text: ([lead] + lines.map { "• \($0)" }).joined(separator: "\n"),
-                         citations: upcoming.prefix(8).map(doc), action: nil, facts: lines)
+                         citations: upcoming.map(doc), action: nil, facts: lines)
     }
 
     private func week() -> AskAnswer {
@@ -138,7 +183,8 @@ public struct AskEngine {
     }
 
     private func inbox() -> AskAnswer {
-        let items = queries.inbox()
+        // Settings › What Ask may read: with Notes off, Inbox notes stay out too.
+        let items = queries.inbox().filter { readsNotes || $0.kind != .note }
         guard !items.isEmpty else { return AskAnswer(text: "Your Inbox is empty.", citations: [], action: nil, facts: []) }
         let lines = items.prefix(6).map(\.title)
         return AskAnswer(text: (["\(items.count) waiting in Inbox:"] + lines.map { "• \($0)" }).joined(separator: "\n"),
@@ -148,10 +194,14 @@ public struct AskEngine {
     private func habits() -> AskAnswer {
         let habits = queries.habits().filter { !$0.isPaused }
         guard !habits.isEmpty else { return AskAnswer(text: "You have no habits yet.", citations: [], action: nil, facts: []) }
+        // Only habits due today are "done today" or "not yet today", as on Today; the rest
+        // show just their streak.
+        let due = Set(queries.habitsDue(on: today).map(\.id))
         let lines = habits.map { h -> String in
             let s = queries.stats(for: h, today: today, weekStart: weekStart)
-            let streak = s.streak > 0 ? ", \(s.streak)-\(s.streakUnit == .day ? "day" : "week") streak" : ""
-            return "\(h.title): \(s.isDoneToday ? "done today" : "not yet today")\(streak)"
+            let streakWords = s.streak > 0 ? "\(s.streak)-\(s.streakUnit == .day ? "day" : "week") streak" : nil
+            guard due.contains(h.id) else { return "\(h.title): \(streakWords ?? "not due today")" }
+            return "\(h.title): \(s.isDoneToday ? "done today" : "not yet today")\(streakWords.map { ", \($0)" } ?? "")"
         }
         return AskAnswer(text: lines.map { "• \($0)" }.joined(separator: "\n"), citations: [], action: nil, facts: lines)
     }
@@ -200,50 +250,115 @@ public struct AskEngine {
         }
         for prefix in ["mark ", "i finished ", "i did ", "done with "] where q.hasPrefix(prefix) {
             let rest = q.dropFirst(prefix.count).replacingOccurrences(of: " done", with: "")
-            guard let e = findOpen(rest) else { return nil }
-            return AskAnswer(text: "Mark this done?", citations: [doc(entry: e)], action: .markDone(entryID: e.id), facts: [])
+            // "I did gym" for a repeating task reads today's tick, not the series, and never
+            // un-ticks: saying it again is answered, with nothing to confirm.
+            switch findToMark(rest) {
+            case .none: return nil
+            case .alreadyDone(let e):
+                return AskAnswer(text: "“\(e.title)” is already done today.", citations: [doc(entry: e)], action: nil,
+                                 facts: [], alreadyDone: true)
+            case .open(let e, let day):
+                return AskAnswer(text: "Mark this done?", citations: [doc(entry: e)], action: .markDone(entryID: e.id, on: day), facts: [])
+            }
         }
         for verb in ["move ", "push ", "reschedule "] where q.hasPrefix(verb) {
             let rest = String(q.dropFirst(verb.count))
             guard let toRange = rest.range(of: " to ", options: .backwards) else { return nil }
             let what = String(rest[..<toRange.lowerBound])
             let when = String(rest[toRange.upperBound...])
-            guard let day = WhenParser.day(when, today: today), let e = findOpen(what) else { return nil }
-            return AskAnswer(text: "Move it?", citations: [doc(entry: e)], action: .move(entryID: e.id, to: day), facts: [])
+            guard let day = WhenParser.day(when, today: today), let (e, from) = findToMove(what) else { return nil }
+            // A repeating item asks "Just this one" or "All future", as the editor does.
+            return AskAnswer(text: e.isRepeating ? "Move just this one, or every time from now on?" : "Move it?",
+                             citations: [doc(entry: e)], action: .move(entryID: e.id, to: day, from: from), facts: [])
         }
         return nil
     }
 
-    private func findOpen(_ text: String) -> Entry? {
-        let hits = queries.search(text, kinds: [.item], today: today, weekStart: weekStart)
-        for h in hits {
-            if case .entry(let e)? = queries.target(of: h.doc), e.status == .open { return e }
+    enum MarkMatch { case none, open(Entry, LocalDay?), alreadyDone(Entry) }
+
+    /// The item "I did …" names: an open one first; else one already done today, to say so.
+    private func findToMark(_ text: String) -> MarkMatch {
+        var done: Entry?
+        for e in matchingEntries(text) {
+            if e.isRepeating {
+                guard RecurrenceEngine.occurs(e.repeatRule, start: e.day ?? today, on: today) else { continue }
+                if queries.isDone(e, on: today) { done = done ?? e } else { return .open(e, today) }
+            } else if e.status == .open {
+                return .open(e, nil)
+            } else if e.status == .done, e.day == today {
+                done = done ?? e
+            }
+        }
+        return done.map(MarkMatch.alreadyDone) ?? .none
+    }
+
+    /// The item "move …" names, and for a repeating one the day to move: today's when it's
+    /// still open, else its next open day.
+    private func findToMove(_ text: String) -> (Entry, LocalDay?)? {
+        for e in matchingEntries(text) {
+            if e.isRepeating {
+                if let d = nextOpenDay(of: e) { return (e, d) }
+            } else if e.status == .open {
+                return (e, nil)
+            }
         }
         return nil
     }
 
-    /// Carries out a confirmed change and returns its Undo.
-    public func apply(_ action: ProposedAction, with commands: Commands) throws -> Undo {
+    /// A repeating item's next day still to do: today's when it's open, else the next one.
+    public func nextOpenDay(of e: Entry) -> LocalDay? {
+        guard e.isRepeating, let start = e.day else { return nil }
+        for n in 0..<370 {
+            let d = today.adding(days: n)
+            if d >= start, RecurrenceEngine.occurs(e.repeatRule, start: start, on: d), !queries.isDone(e, on: d),
+               e.occurrence(on: d)?.isSkipped != true, e.occurrence(on: d)?.status != .letGo {
+                return d
+            }
+        }
+        return nil
+    }
+
+    private func matchingEntries(_ text: String) -> [Entry] {
+        queries.search(text, kinds: [.item], today: today, weekStart: weekStart).compactMap { h in
+            if case .entry(let e)? = queries.target(of: h.doc) { return e }
+            return nil
+        }
+    }
+
+    /// Carries out a confirmed change and returns its Undo. A move of one day of a repeating
+    /// item uses `scope`: just that day, or every time from now on. Something deleted since the
+    /// answer throws `notFound`; something already done throws `alreadyDone`.
+    public func apply(_ action: ProposedAction, scope: RepeatScope = .thisDayOnly, with commands: Commands) throws -> Undo {
         switch action {
-        case .move(let id, let day):
-            guard let e = queries.entry(id: id.uuidString) else { throw DomainError.emptyTitle }
+        case .move(let id, let day, let from):
+            guard let e = queries.entry(id: id.uuidString) else { throw DomainError.notFound }
+            if e.isRepeating, let from {
+                if scope == .thisDayOnly { return commands.move(e, to: .day(day), scope: .thisDayOnly, from: from) }
+                // All future: the series moves on from the day she named, by the same number of days.
+                return commands.move(e, to: .day((e.day ?? from).adding(days: from.days(until: day))))
+            }
             return commands.move(e, to: .day(day))
-        case .markDone(let id):
-            guard let e = queries.entry(id: id.uuidString) else { throw DomainError.emptyTitle }
-            return commands.toggleDone(e, on: e.isRepeating ? today : nil)
+        case .markDone(let id, let day):
+            guard let e = queries.entry(id: id.uuidString) else { throw DomainError.notFound }
+            return try commands.markDone(e, on: e.isRepeating ? (day ?? today) : nil)
         case .add(let text):
-            let people = (try? queries.context.fetch(FetchDescriptor<Person>(predicate: #Predicate { $0.deletedAt == nil }))) ?? []
-            let p = RuleParser.parse(text, context: ParseContext(pageDay: today, people: people.map(\.name),
-                                                                 projects: queries.projects().map(\.title),
-                                                                 habits: queries.habits().map(\.title)))
-            var d = EntryDraft(kind: p.kind == .event ? .event : p.kind == .note ? .note : .task,
-                               title: p.title.isEmpty ? text : p.title, body: p.detail ?? "", day: p.day ?? (p.isAnytime ? nil : today),
-                               startMinute: p.startMinute, durationMinutes: p.durationMinutes ?? (p.startMinute == nil ? nil : 60),
-                               isAnytime: p.isAnytime, repeatRule: p.repeatRule)
-            d.project = queries.projects().first { $0.title == p.project }
-            d.people = people.filter { p.people.contains($0.name) }
-            return try commands.add(d).1
+            return try add(text, with: commands).1
         }
+    }
+
+    /// Adds what the words say, read by the notebook's rules. Siri's "Add to Mira" uses this too.
+    public func add(_ text: String, with commands: Commands) throws -> (Entry, Undo) {
+        let people = (try? queries.context.fetch(FetchDescriptor<Person>(predicate: #Predicate { $0.deletedAt == nil }))) ?? []
+        let p = RuleParser.parse(text, context: ParseContext(pageDay: today, people: people.map(\.name),
+                                                             projects: queries.projects().map(\.title),
+                                                             habits: queries.habits().map(\.title)))
+        var d = EntryDraft(kind: p.kind == .event ? .event : p.kind == .note ? .note : .task,
+                           title: p.title.isEmpty ? text : p.title, body: p.detail ?? "", day: p.day ?? (p.isAnytime ? nil : today),
+                           startMinute: p.startMinute, durationMinutes: p.durationMinutes ?? (p.startMinute == nil ? nil : 60),
+                           isAnytime: p.isAnytime, repeatRule: p.repeatRule)
+        d.project = queries.projects().first { $0.title == p.project }
+        d.people = people.named(p.people)
+        return try commands.add(d)
     }
 
     // MARK: Citations
@@ -261,5 +376,35 @@ extension String {
     /// "Tomorrow" reads as "tomorrow" mid-sentence; dates stay as they are.
     public var lowercasedFirstIfRelative: String {
         ["Today", "Tomorrow", "Yesterday"].contains(self) ? lowercased() : self
+    }
+}
+
+/// Who words an answer: her Claude key when it's on, else the on-device model, else the rules'
+/// own text (nil). Claude sees only the facts the rules found, already filtered by Settings ›
+/// What Ask may read; a reply with a number that isn't Mira's own is thrown away. Changes are
+/// never worded here: they stay confirm cards.
+@MainActor
+public enum AskWording {
+    public static func text(for answer: AskAnswer, question: String, cloud: (any CloudHelper)?,
+                            onDevice: @Sendable (String, [String]) async -> String?) async -> String? {
+        guard answer.action == nil, !answer.alreadyDone, !answer.facts.isEmpty else { return nil }
+        if let cloud, let worded = await cloud.answer(question: question, facts: answer.facts) { return worded }
+        return await onDevice(question, answer.facts)
+    }
+}
+
+/// The sentences for Mira noticed and Plan my day. Mira's own words stay unless her Claude key
+/// is on and its sentence keeps every number from her data.
+@MainActor
+public enum CloudSentence {
+    public static func noticed(_ text: String, cloud: (any CloudHelper)?) async -> String? {
+        guard let cloud else { return nil }
+        return await cloud.sentence(task: "Reword this observation about the user's own week as one gentle sentence.", facts: [text])
+    }
+
+    public static func planMyDay(open: Int, room: Int, first: [String], cloud: (any CloudHelper)?) async -> String? {
+        guard let cloud else { return nil }
+        let facts = ["Today has \(open) open things and room for about \(room)."] + first.enumerated().map { "Do first \($0.offset + 1): \($0.element)" }
+        return await cloud.sentence(task: "Write one sentence that says today is too full and suggests starting with the first thing.", facts: facts)
     }
 }

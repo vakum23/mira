@@ -18,7 +18,9 @@ enum PageParser {
     static let inkLineHeight: Double = 54
 
     static func read(_ page: Page, day: LocalDay, session: MiraSession) async -> [LineToFile] {
-        await PageReader.read(page, day: day, queries: session.queries, ink: inkReader, lineHeight: inkLineHeight)
+        // Her Claude key when it's on (Settings › AI), else the on-device model, else the rules.
+        await PageReader.read(page, day: day, queries: session.queries, ink: inkReader, lineHeight: inkLineHeight,
+                              pipeline: ParsePipeline(refiner: session.refiner), cloud: session.cloud)
     }
 
     /// Reads and files straight away, with one Undo for the lot (the welcome's first page).

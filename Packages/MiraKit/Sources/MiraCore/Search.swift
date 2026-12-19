@@ -3,6 +3,10 @@ import Foundation
 /// What a search result is.
 public enum SearchKind: String, Sendable, CaseIterable, Codable {
     case item, note, person, collection, project
+    /// A habit: found under Items, as "habit · every day".
+    case habit
+    /// A line written on a notebook page.
+    case handwriting
 }
 
 /// One searchable thing, as plain values.
@@ -12,13 +16,21 @@ public struct SearchDoc: Sendable, Equatable, Identifiable {
     public var title: String
     public var body: String
     public var day: LocalDay?
+    /// What the result row says under the title ("task · social club", "in Books"), worked out
+    /// once when the index is built, so rows never look their target up again.
+    public var sub: String
+    /// For a task or event: an event (drawn ●) rather than a task (▢).
+    public var isEvent: Bool
 
-    public init(id: String, kind: SearchKind, title: String, body: String = "", day: LocalDay? = nil) {
+    public init(id: String, kind: SearchKind, title: String, body: String = "", day: LocalDay? = nil,
+                sub: String = "", isEvent: Bool = false) {
         self.id = id
         self.kind = kind
         self.title = title
         self.body = body
         self.day = day
+        self.sub = sub
+        self.isEvent = isEvent
     }
 }
 

@@ -176,8 +176,7 @@ struct AddAnythingSheet: View {
                                    durationMinutes: p.durationMinutes ?? (k == .event || p.startMinute != nil ? 60 : nil),
                                    isAnytime: onDay == nil, repeatRule: p.repeatRule)
                 d.project = session.queries.projects().first { $0.title == p.project }
-                d.people = ((try? session.commands.context.fetch(FetchDescriptor<Person>(predicate: #Predicate { $0.deletedAt == nil }))) ?? [])
-                    .filter { p.people.contains($0.name) }
+                d.people = session.queries.people(named: p.people)
                 let (_, undo) = try session.commands.add(d)
                 session.show(Undo(message(for: d, eventWithoutTime: k == .event && p.startMinute == nil), revert: undo.revert))
             }

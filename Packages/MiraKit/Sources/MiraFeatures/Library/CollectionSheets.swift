@@ -308,9 +308,8 @@ struct CollectionEditSheet: View {
             } else {
                 var made: LibraryCollection?
                 try session.perform { c in
-                    let (col, u) = try c.addCollection(title: title, source: m.source, type: m.type, tags: tags,
+                    let (col, u) = try c.addCollection(title: title, source: m.source, type: m.type, style: style, tags: tags,
                                                        smart: (startTag, finishTag))
-                    col.style = style
                     made = col
                     return u
                 }
@@ -327,15 +326,20 @@ struct CollectionEditSheet: View {
 
 /// "Add to Books" (prototype `collection-add`): type a name and pick from the collection's own
 /// catalogue, with covers; a recipe from its link; or, for anything, her own photo and a name.
+/// What she already has comes first, marked "yours". After Add, the new thing's sheet opens
+/// (through `added`) so she can tag it at once.
 struct AddItemSheet: View {
     let collection: LibraryCollection
+    var added: (CollectionItem) -> Void = { _ in }
     @Environment(MiraSession.self) private var session
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
     @State private var matches: [CatalogueMatch] = []
     @State private var searching = false
     @State private var searched = false
+    @State private var problem: CatalogueProblem?
     @State private var adding: String?
+    @State private var searchesOff = false
     private let catalogues = Catalogues()
 
     private var source: CollectionSource { collection.source }
@@ -349,23 +353,36 @@ struct AddItemSheet: View {
                 searchField
                 results
             } else {
-                photoForm
+                // Said in the sheet, in plain words, why there's no search here.
+                if source == .tmdb {
+                    Text("Searching shows and films isn't set up yet, so add each one with a photo or a link.")
+                        .font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                OwnItemForm(collection: collection, byLink: byLink, added: finish)
             }
             if searches {
+                // The prototype's order: the main way on first, then Cancel.
                 HStack(spacing: 10) {
                     Button { searchesOff = true } label: { HStack(spacing: 6) { LineIcon(.camera, size: 14); Text("Add your own") } }
                         .buttonStyle(MiraButtonStyle(kind: .ghost))
-                    Spacer()
                     Button("Cancel") { dismiss() }.buttonStyle(MiraButtonStyle(kind: .link)).keyboardShortcut(.cancelAction)
+                    Spacer()
                 }
             }
         }
         .overlay(alignment: .topTrailing) { SheetClose() }
         .miraSheet(.medium)
-        .sheet(isPresented: $searchesOff) { OwnItemSheet(collection: collection) { dismiss() } }
+        // What she typed carries into "Add your own" as the name.
+        .sheet(isPresented: $searchesOff) {
+            OwnItemSheet(collection: collection, name: query.trimmingCharacters(in: .whitespaces), added: finish)
+        }
     }
 
-    @State private var searchesOff = false
+    private func finish(_ item: CollectionItem?) {
+        dismiss()
+        if let item { added(item) }
+    }
 
     private var searchField: some View {
         HStack(spacing: 8) {
@@ -387,19 +404,59 @@ struct AddItemSheet: View {
         }
     }
 
+    /// Her own things that match, so a second copy isn't made by mistake.
+    private var mine: [CollectionItem] {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        guard q.count >= 2 else { return [] }
+        return session.queries.searchItems(in: collection, matching: q, limit: 3).items
+    }
+
+    /// Her copy of a catalogue match: the same catalogue id, or the same title.
+    private func mine(_ m: CatalogueMatch) -> CollectionItem? {
+        session.queries.items(in: collection).first {
+            ($0.sourceID != nil && $0.sourceID == m.sourceID) || $0.title.localizedCaseInsensitiveCompare(m.title) == .orderedSame
+        }
+    }
+
     @ViewBuilder
     private var results: some View {
-        if !matches.isEmpty {
+        let own = mine
+        if !own.isEmpty || !matches.isEmpty {
             ScrollView {
                 VStack(spacing: 0) {
-                    ForEach(matches) { m in resultRow(m) }
+                    ForEach(own) { i in ownRow(i) }
+                    ForEach(matches.filter { m in mine(m).map { i in !own.contains { $0.id == i.id } } ?? true }) { m in resultRow(m) }
                 }
             }
             .frame(maxHeight: 420)
-        } else if searched && !searching && query.count >= 2 {
+        }
+        if let problem, !searching {
+            // One line in the sheet, not a toast on every pause, and never "Nothing found".
+            Text(Catalogues.say(problem, source)).font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub)
+                .fixedSize(horizontal: false, vertical: true)
+        } else if searched && !searching && matches.isEmpty && own.isEmpty && query.count >= 2 {
             Text("Nothing found on \(source.label). Add it as your own instead.")
                 .font(MiraTheme.Fonts.hand(19)).foregroundStyle(MiraTheme.pencil)
         }
+    }
+
+    private func ownRow(_ i: CollectionItem) -> some View {
+        Button { finish(i) } label: {
+            HStack(spacing: 12) {
+                CoverView(item: i, width: 40)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(i.title).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink).lineLimit(2)
+                    if let c = i.creator, !c.isEmpty { Text(c).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub).lineLimit(1) }
+                }
+                Spacer(minLength: 8)
+                YoursBadge()
+            }
+            .padding(.vertical, 8)
+            .overlay(alignment: .bottom) { Rectangle().fill(MiraTheme.line).frame(height: 1) }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Already in \(collection.title). Opens it.")
     }
 
     private func resultRow(_ m: CatalogueMatch) -> some View {
@@ -411,28 +468,28 @@ struct AddItemSheet: View {
                 if !extra.isEmpty { Text(extra).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub).lineLimit(1) }
             }
             Spacer(minLength: 8)
-            Button(adding == m.id ? "Adding…" : "Add") { Task { await add(m) } }
-                .buttonStyle(MiraButtonStyle(kind: .soft, small: true))
-                .disabled(adding != nil)
+            if let have = mine(m) {
+                Button { finish(have) } label: { YoursBadge() }.buttonStyle(.plain)
+                    .accessibilityLabel("Yours. Open it")
+            } else {
+                Button(adding == m.id ? "Adding…" : "Add") { Task { await add(m) } }
+                    .buttonStyle(MiraButtonStyle(kind: .soft, small: true))
+                    .disabled(adding != nil)
+            }
         }
         .padding(.vertical, 8)
         .overlay(alignment: .bottom) { Rectangle().fill(MiraTheme.line).frame(height: 1) }
-    }
-
-    @ViewBuilder
-    private var photoForm: some View {
-        OwnItemForm(collection: collection, byLink: byLink) { dismiss() }
     }
 
     private func search() async {
         let q = query
         // Too short to look up: stop any search still running for longer words, or its
         // spinner never stops (sweep 7).
-        guard q.trimmingCharacters(in: .whitespaces).count >= 2 else { matches = []; searched = false; searching = false; return }
+        guard q.trimmingCharacters(in: .whitespaces).count >= 2 else { matches = []; searched = false; searching = false; problem = nil; return }
         searching = true
-        let r = await catalogues.lookUp(q, in: source, type: collection.itemType)
+        let r = await catalogues.find(q, in: source, type: collection.itemType)
         guard q == query else { return }
-        if r.failed { session.toasts.show(message: Catalogues.unreachable(source)) }
+        problem = r.problem
         matches = r.matches
         searching = false
         searched = true
@@ -441,15 +498,11 @@ struct AddItemSheet: View {
     private func add(_ m: CatalogueMatch) async {
         adding = m.id
         let full = await catalogues.details(m)
+        var made: CollectionItem?
         do {
             try session.perform { c in
-                let (item, u) = try c.addItem(full.title, creator: full.creator, to: collection, coverRef: full.coverRef)
-                item.sourceID = full.sourceID
-                item.itemType = full.type
-                item.total = full.total
-                item.runtime = full.runtime
-                item.year = full.year
-                item.link = full.link
+                let (item, u) = try c.addItem(from: ThingPick(full), to: collection)
+                made = item
                 return u
             }
         } catch {
@@ -457,19 +510,36 @@ struct AddItemSheet: View {
             session.toasts.show(message: "Couldn't add “\(full.title)”. Try again.")
             return
         }
-        dismiss()
+        finish(made)
+    }
+}
+
+/// "Yours": a thing she already has, as Today's find marks it.
+struct YoursBadge: View {
+    var body: some View {
+        Text("yours").font(MiraTheme.Fonts.inter(11).weight(.semibold)).foregroundStyle(MiraTheme.accentInk)
+            .padding(.horizontal, 8).padding(.vertical, 3).background(MiraTheme.accentSoft, in: Capsule())
+    }
+}
+
+extension ThingPick {
+    /// A catalogue match as a thing to add or track: every field it has, year included.
+    init(_ m: CatalogueMatch) {
+        self.init(title: m.title, creator: m.creator, type: m.type, sourceID: m.sourceID, coverRef: m.coverRef,
+                  total: m.total, runtime: m.runtime, link: m.link, year: m.year)
     }
 }
 
 /// Her own thing: a photo (taken or chosen) and its name, or a link Mira fills in.
 struct OwnItemSheet: View {
     let collection: LibraryCollection
-    var done: () -> Void = {}
+    var name = ""
+    var added: (CollectionItem?) -> Void = { _ in }
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Add to \(collection.title)").font(MiraTheme.Fonts.sheetTitle).foregroundStyle(MiraTheme.ink)
-            OwnItemForm(collection: collection, byLink: collection.source == .recipes) { dismiss(); done() }
+            OwnItemForm(collection: collection, byLink: collection.source == .recipes, name: name) { item in dismiss(); added(item) }
         }
         .overlay(alignment: .topTrailing) { SheetClose() }
         .miraSheet(.medium)
@@ -479,9 +549,17 @@ struct OwnItemSheet: View {
 struct OwnItemForm: View {
     let collection: LibraryCollection
     let byLink: Bool
-    let done: () -> Void
+    /// Gets the thing she added, so its sheet can open.
+    let added: (CollectionItem?) -> Void
     @Environment(MiraSession.self) private var session
-    @State private var name = ""
+    @State private var name: String
+
+    init(collection: LibraryCollection, byLink: Bool, name: String = "", added: @escaping (CollectionItem?) -> Void) {
+        self.collection = collection
+        self.byLink = byLink
+        self.added = added
+        _name = State(initialValue: name)
+    }
     @State private var link = ""
     @State private var photo: Data?
     @State private var pick: PhotosPickerItem?
@@ -549,17 +627,18 @@ struct OwnItemForm: View {
         let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !n.isEmpty else { failed = true; return }
         let l = link.trimmingCharacters(in: .whitespacesAndNewlines)
+        var made: CollectionItem?
         do {
             try session.perform { c in
-                let (item, u) = try c.addPhotoItem(n, photo: photo, to: collection)
-                if !l.isEmpty { item.link = l }
+                let (item, u) = try c.addPhotoItem(n, photo: photo, link: l, to: collection)
+                made = item
                 return u
             }
         } catch {
             session.toasts.show(message: "Couldn't add “\(n)”. Try again.")
             return
         }
-        done()
+        added(made)
     }
 }
 
@@ -604,7 +683,7 @@ struct RemoteCover: View {
     }
 }
 
-/// Photos are kept small: at most 1200 points on the long side, as JPEG.
+/// Photos are kept small: at most 1200 pixels on the long side, as JPEG (PhotoShrink).
 enum PhotoData {
     static func image(_ data: Data?) -> Image? {
         guard let data else { return nil }
@@ -617,18 +696,6 @@ enum PhotoData {
         #endif
     }
 
-    static func shrink(_ data: Data, longSide: CGFloat = 1200) -> Data {
-        #if canImport(UIKit)
-        guard let img = UIImage(data: data) else { return data }
-        let s = min(1, longSide / max(img.size.width, img.size.height))
-        let size = CGSize(width: img.size.width * s, height: img.size.height * s)
-        let out = UIGraphicsImageRenderer(size: size).image { _ in img.draw(in: CGRect(origin: .zero, size: size)) }
-        return out.jpegData(compressionQuality: 0.8) ?? data
-        #elseif canImport(AppKit)
-        guard let img = NSImage(data: data), let tiff = img.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff) else { return data }
-        return rep.representation(using: .jpeg, properties: [.compressionFactor: 0.8]) ?? data
-        #else
-        return data
-        #endif
-    }
+    /// Kept small, at scale 1 on every device; nil when it isn't a picture.
+    static func shrink(_ data: Data) -> Data? { PhotoShrink.shrink(data) }
 }

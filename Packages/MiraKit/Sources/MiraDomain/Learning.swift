@@ -99,6 +99,13 @@ extension Commands {
 
     /// Notes one thing Mira did, for the "Mira did" list.
     @discardableResult
+    /// Something made outside the app (Siri, Shortcuts) goes in "Mira did", so it can be taken
+    /// back there like a filing.
+    public func recordAdded(_ entry: Entry, why: String) {
+        _ = record(.filed, what: "Added “\(entry.title)”", why: why, target: entry.id)
+        try? context.save()
+    }
+
     func record(_ kind: MiraAction.Kind, what: String, why: String, target: UUID?) -> MiraAction {
         let a = MiraAction(kind, what: what, why: why, targetID: target)
         context.insert(a)

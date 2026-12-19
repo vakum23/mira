@@ -122,6 +122,20 @@ public final class Commands {
         }
     }
 
+    /// True when `entry` is done on `day` (for a repeating entry, that day's occurrence; for a
+    /// one-off, the entry itself).
+    public func isDone(_ entry: Entry, on day: LocalDay? = nil) -> Bool {
+        Queries(context).isDone(entry, on: day ?? today())
+    }
+
+    /// Marks an entry done: "I did gym", Siri's "mark done", a widget button. Never un-ticks:
+    /// saying it again for something already done throws `alreadyDone`, so the caller can say
+    /// "Already done today" and nothing changes.
+    public func markDone(_ entry: Entry, on day: LocalDay? = nil) throws -> Undo {
+        guard !isDone(entry, on: day) else { throw DomainError.alreadyDone }
+        return toggleDone(entry, on: entry.isRepeating ? (day ?? today()) : nil)
+    }
+
     /// Moves an entry to another day or to Anytime. Moving a repeating entry
     /// "this day only" moves just that occurrence.
     public func move(_ entry: Entry, to target: MoveTarget, scope: RepeatScope = .everyTime, from day: LocalDay? = nil) -> Undo {
@@ -252,7 +266,7 @@ public final class Commands {
         d.repeatRule = p.repeatRule
         d.topic = p.topic
         if let name = p.project { d.project = queries.projects().first { $0.title == name } }
-        d.people = people.filter { p.people.contains($0.name) }
+        d.people = people.named(p.people)
         let edit = try save(entry, draft: d, learning: false)
         let filed = file(entry)
         return Undo.combined("Filed “\(entry.title)” to \(place(of: entry))", [edit, filed])
@@ -313,6 +327,15 @@ public final class Commands {
     public func commitPendingPurge() {
         for e in pendingPurge { context.delete(e) }
         pendingPurge.removeAll()
+        // A collection going for good never takes with it a thing a live tracker follows: that
+        // thing is lifted out first, so the cascade leaves it and the tracker keeps its item.
+        let followed = Set(Queries(context).trackers().compactMap(\.itemID))
+        var lifted = false
+        for case let c as LibraryCollection in pendingPurgeModels {
+            for i in c.items ?? [] where followed.contains(i.id) { i.collection = nil; lifted = true }
+            c.items?.removeAll { followed.contains($0.id) }
+        }
+        if lifted { save() }
         for m in pendingPurgeModels { context.delete(m) }
         Purging.ids.subtract(pendingPurgeModels.map(\.persistentModelID))
         pendingPurgeModels.removeAll()

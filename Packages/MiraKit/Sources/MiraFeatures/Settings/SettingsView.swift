@@ -620,7 +620,9 @@ struct ThemeSettings: View {
 /// AI privacy: what Ask may read, and what always holds.
 struct PrivacySettings: View {
     @Environment(MiraSession.self) private var session
+    @Environment(Connections.self) private var connections: Connections?
     @Environment(\.openPlace) private var openPlace
+    private var keyOn: Bool { session.preferences.claudeKeyOn && connections?.claude.hasKey == true }
     var body: some View {
         let p = session.preferences
         SettingsCard(title: "What Ask may read", meta: "\(1 + (p.askReadsNotes ? 1 : 0) + (p.askReadsPeople ? 1 : 0)) of 3") {
@@ -629,7 +631,9 @@ struct PrivacySettings: View {
             SwitchRow(title: "People", detail: "Names, birthdays and what mentions them", isOn: session.pref(\.askReadsPeople))
         }
         SettingsCard(title: "Always") {
-            ForEach(["Answers are worked out on this device. Nothing goes to a server.",
+            ForEach([keyOn
+                     ? "Your Claude key is on: the text for Ask, unclear lines and Plan my day goes to Anthropic. What's switched off above never does."
+                     : "Answers are worked out on this device. Nothing goes to a server.",
                      "Nothing is used to train models.",
                      "Your data lives on your devices and in your iCloud.",
                      "Every change Mira makes is listed, with Undo."], id: \.self) { t in
@@ -1063,14 +1067,20 @@ struct ConnectionSettings: View {
 struct AskSettings: View {
     @Environment(MiraSession.self) private var session
     @Environment(Connections.self) private var connections: Connections?
+    private var keyOn: Bool {
+        let _ = connections?.claude.revision
+        return session.preferences.claudeKeyOn && connections?.claude.hasKey == true
+    }
     var body: some View {
         let p = session.preferences
         SettingsCard(title: "Where Mira thinks") {
             HStack(alignment: .top, spacing: 12) {
                 ZStack { Circle().strokeBorder(MiraTheme.ink, lineWidth: 1.5); Circle().fill(MiraTheme.ink).padding(5) }.frame(width: 20, height: 20)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("On device").font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
-                    Text("Private and offline. Mira answers from your own data, and Apple Intelligence only rewords answers where this device has it.")
+                    Text(keyOn ? "Your Claude key" : "On device").font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
+                    Text(keyOn
+                         ? "Ask, unclear lines and Plan my day use your key. Mira still answers from your own data, every number is hers, and anything that goes wrong falls back to this device."
+                         : "Private and offline. Mira answers from your own data, and Apple Intelligence only rewords answers where this device has it.")
                         .font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
                 }
             }

@@ -489,6 +489,7 @@ struct ThingFindSheet: View {
     @State private var query = ""
     @State private var found: [CatalogueMatch] = []
     @State private var searching = false
+    @State private var problem: CatalogueProblem?
     @State private var scanning = false
     @State private var linkPick: ThingPick?
     private let catalogues = Catalogues()
@@ -536,8 +537,7 @@ struct ThingFindSheet: View {
                             row(cover: m.coverRef, title: m.title, sub: m.byline, yours: false) {
                                 Task {
                                     let full = await catalogues.details(m)
-                                    pickIt(ThingPick(title: full.title, creator: full.creator, type: full.type, sourceID: full.sourceID,
-                                                     coverRef: full.coverRef, total: full.total, runtime: full.runtime))
+                                    pickIt(ThingPick(full))
                                 }
                             }
                         }
@@ -555,6 +555,15 @@ struct ThingFindSheet: View {
                         .buttonStyle(.plain)
                     }
                     if searching { Text("Looking…").font(MiraTheme.Fonts.hand(18)).foregroundStyle(MiraTheme.pencil).padding(.top, 6) }
+                    // Said here, once, in the same words as the Library's add sheet.
+                    if let source, !q.isEmpty, !searching, !Self.looksLikeLink(q) {
+                        if !catalogues.canSearch(source), source == .tmdb {
+                            Text("Searching shows and films isn't set up yet. Paste a link, or use the name.")
+                                .font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub).padding(.top, 6)
+                        } else if let problem {
+                            Text(Catalogues.say(problem, source)).font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub).padding(.top, 6)
+                        }
+                    }
                     if !q.isEmpty {
                         Button("Use “\(q)”") { pickIt(ThingPick(title: q, type: searchType)) }
                             .buttonStyle(MiraButtonStyle(kind: .ghost, small: true)).padding(.top, 8)
@@ -650,10 +659,10 @@ struct ThingFindSheet: View {
         linkPick = nil
         guard let source, catalogues.canSearch(source) else { return }
         searching = true
-        let r = await catalogues.lookUp(q, in: source, type: searchType == .show ? .other : searchType)
+        let r = await catalogues.find(q, in: source, type: searchType == .show ? .other : searchType)
         found = r.matches
+        problem = r.problem
         searching = false
-        if r.failed { session.toasts.show(message: Catalogues.unreachable(source)) }
     }
 
     static func looksLikeLink(_ s: String) -> Bool {
@@ -1091,24 +1100,38 @@ struct RemoveTrackedSheet: View {
         VStack(alignment: .leading, spacing: 14) {
             Text("This is on your \(tracker.name.capitalizedFirst) tracker").font(MiraTheme.Fonts.title).foregroundStyle(MiraTheme.ink)
             Text("Remove it there too?").font(MiraTheme.Fonts.body).foregroundStyle(MiraTheme.sub)
-            HStack {
-                Button("Cancel") { dismiss() }.buttonStyle(MiraButtonStyle(kind: .link, small: true))
-                Spacer()
-                Button("Keep it on the tracker") {
-                    session.perform { $0.remove(item, alsoTrackers: false, today: session.today) }
-                    dismiss(); done()
+            // Side by side when they fit; stacked on a narrow iPhone or with large text.
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    keep
+                    Button("Cancel") { dismiss() }.buttonStyle(MiraButtonStyle(kind: .ghost))
+                    Spacer()
+                    both
                 }
-                .buttonStyle(MiraButtonStyle(kind: .ghost))
-                Button("Remove from both") {
-                    session.perform { $0.remove(item, alsoTrackers: true, today: session.today) }
-                    dismiss(); done()
+                VStack(alignment: .leading, spacing: 10) {
+                    keep
+                    Button("Cancel") { dismiss() }.buttonStyle(MiraButtonStyle(kind: .ghost))
+                    both
                 }
-                .buttonStyle(MiraButtonStyle(kind: .danger))
             }
         }
-        .padding(24)
-        .background(MiraTheme.paper)
-        .miraDetents([.height(220)])
+        .miraSheet(.small)
+    }
+
+    private var keep: some View {
+        Button("Keep it on the tracker") {
+            session.perform { $0.remove(item, alsoTrackers: false, today: session.today) }
+            dismiss(); done()
+        }
+        .buttonStyle(MiraButtonStyle(kind: .dark))
+    }
+
+    private var both: some View {
+        Button("Remove from both") {
+            session.perform { $0.remove(item, alsoTrackers: true, today: session.today) }
+            dismiss(); done()
+        }
+        .buttonStyle(MiraButtonStyle(kind: .danger))
     }
 }
 

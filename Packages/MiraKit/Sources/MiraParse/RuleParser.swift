@@ -282,11 +282,7 @@ public enum RuleParser {
     }
 
     static func matchPeople(_ lower: String, _ people: [String]) -> [String] {
-        let words = Set(lower.split(whereSeparator: { !$0.isLetter && $0 != "@" }).map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "@")) })
-        return people.filter { name in
-            let n = name.lowercased()
-            return n.contains(" ") ? lower.contains(n) : words.contains(n)
-        }
+        NameMatch.mentioned(in: lower, among: people)
     }
 
     static func matchProject(_ lower: String, _ projects: [String]) -> String? {
