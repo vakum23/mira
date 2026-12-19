@@ -1102,26 +1102,25 @@ struct MarkPopover: View {
                 }
                 if entry.kind != .note {
                     popRow("When") {
-                        let today = session.today
-                        ChipButton("Today", isOn: entry.day == today) { session.perform { $0.move(entry, to: .day(today)) } }
-                        ChipButton("Tomorrow", isOn: entry.day == today.adding(days: 1)) {
-                            session.perform { $0.move(entry, to: .day(today.adding(days: 1))) }
-                        }
-                        ChipButton("Anytime", isOn: entry.isAnytime) { session.perform { $0.move(entry, to: .anytime) } }
+                        // Anytime or a date, no Today/Tomorrow chips (Dec 19).
+                        DayPicker(day: Binding(get: { entry.isAnytime ? nil : entry.day }, set: { d in
+                            session.perform { $0.move(entry, to: d.map { .day($0) } ?? .anytime) }
+                        }), today: session.today, noneLabel: "Anytime", weekStart: session.weekStart)
                     }
                 }
-                let projects = session.queries.projects().filter { $0.status != .done }.prefix(4)
+                // Every open project, in a dropdown (it showed the first 4 as chips, Dec 19).
+                let projects = session.queries.projects().filter { $0.status != .done }
                 if !projects.isEmpty {
                     popRow("Project") {
-                        ForEach(Array(projects), id: \.id) { p in
-                            ChipButton(p.title, isOn: entry.project?.id == p.id) {
-                                try? session.perform { c in
-                                    var d = EntryDraft(entry)
-                                    d.project = entry.project?.id == p.id ? nil : p
-                                    return try c.save(entry, draft: d)
-                                }
-                            }
-                        }
+                        MiraDropdown("Pick a project", options: projects.map { .init(id: $0.id.uuidString, label: $0.title) },
+                                     selection: Binding(get: { entry.project?.id.uuidString }, set: { id in
+                                         try? session.perform { c in
+                                             var d = EntryDraft(entry)
+                                             d.project = projects.first { $0.id.uuidString == id }
+                                             return try c.save(entry, draft: d)
+                                         }
+                                     }), noneLabel: "No project")
+                            .frame(minWidth: 200)
                     }
                 }
             }

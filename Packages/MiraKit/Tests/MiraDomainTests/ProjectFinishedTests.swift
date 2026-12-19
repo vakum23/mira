@@ -54,5 +54,21 @@ struct ProjectFinishedTests {
         try undo.revert()
         #expect(p.finishedAt == day && p.status == .done)
     }
+
+    /// Call-out 39: a new area from the project sheet, the same name twice is one area, and
+    /// Undo takes a new one away.
+    @Test func areasAreMadeOnceAndUndone() throws {
+        let container = PreviewWorld.makeContainer()
+        let c = PreviewWorld.commands(container.mainContext)
+        let q = Queries(container.mainContext)
+        let before = q.areas().count
+        let (a, undo) = try #require(c.addArea("  Pottery "))
+        #expect(a.name == "Pottery" && q.areas().count == before + 1)
+        let (same, _) = try #require(c.addArea("pottery"))
+        #expect(same.id == a.id && q.areas().count == before + 1)
+        #expect(c.addArea("   ") == nil)
+        try undo.revert()
+        #expect(q.areas().count == before)
+    }
 }
 #endif

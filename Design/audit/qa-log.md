@@ -96,3 +96,18 @@ Done since: a finished project keeps the day it was finished (schema V5). Audit 
 | Turn the iPad with a habit on a calendar day or the Habits page | iPad Air sim, real rotation | **Mira crashed** (week pips measured off the main thread); fixed, all four "fits" spots | this batch |
 | Settings › AI › Your own Claude key: paste, wrong text, Test, Remove | iPad Air sim | new card; key only in this device's Keychain | this batch |
 | Plan my day with 10 tasks late in the day; a day with room | unit tests | offers top 3 + moves to lighter days; one Undo; nothing on a day that fits | this batch |
+
+## Dec 19: astrid's two rules, and the project sheet
+
+**Dropdowns, not chips, for lists that grow.** Chips stay only for small fixed sets (kinds, styles, periods, weekdays). Now a themed dropdown (`MiraDropdown`: search from 8 choices, "None", "New …"):
+- New / Edit project: Area (with "New area…"); also new: "Done means" and Links (call-out 39).
+- Item editor: Project, Milestone, Area; People (on it as chips to take off, "Add a person" dropdown).
+- Notebook line pop-over: Project (it showed only the first 4 as chips).
+- Collection item: "Move to" collection; tags (on it as chips to take off, "Add a tag" with "New tag…").
+- New / Edit collection: "tag it" when started / finished.
+- Collection page: the tag filter.
+Kept as is: the weekly reset's Anytime suggestions (one-tap moves, not a choice).
+
+**Dates are "None" or a date.** The shared day picker lost its Today / Tomorrow / weekday chips: "None" (where a sheet allows no day) and one date field that opens the month. So every sheet using it changed: item editor When and Deadline, Move to, New / Edit project Deadline, milestones, tracker "Days until" and start dates, Settings dates, the calendar sheets. The notebook line pop-over's When row (Today / Tomorrow / Anytime chips) now uses it too. Kept: one-tap "Tomorrow" actions on Today's close-out and the item menu, and the weekday chips that choose repeat days or the reset day (not dates).
+
+**Welcome:** the "Coming from somewhere?" step is gone; importing lives in Settings › Data (the Nebula importer lands there next). Settings › Data no longer calls a text file "an export from Nebula".

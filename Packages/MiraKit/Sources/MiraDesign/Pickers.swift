@@ -110,34 +110,49 @@ public struct DayPicker: View {
         self._month = State(initialValue: (day.wrappedValue ?? today).firstOfMonth)
     }
 
-    private var quickDays: [LocalDay] { (0..<7).map { today.adding(days: $0) } }
-
-    private func quickLabel(_ d: LocalDay) -> String {
-        let n = today.days(until: d)
-        return n == 0 ? "Today" : n == 1 ? "Tomorrow" : d.weekday.short
-    }
-
+    // astrid, Dec 19: a date is "None" or a date, never a row of Today/Tomorrow/weekday chips.
     public var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            FlowLayout {
+            HStack(spacing: 8) {
                 if let noneLabel {
-                    ChipButton(noneLabel, isOn: day == nil) { day = nil }
+                    ChipButton(noneLabel, isOn: day == nil) {
+                        day = nil
+                        withAnimation(MiraTheme.Motion.ease) { showMonth = false }
+                    }
                 }
-                ForEach(quickDays, id: \.self) { d in
-                    ChipButton(quickLabel(d), isOn: day == d) { day = d }
-                }
-                let isOther = day.map { !quickDays.contains($0) } ?? false
-                ChipButton(isOther ? Labels.day(day!, today: today) : "Pick a date…", isOn: isOther || showMonth) {
+                Button {
+                    if let day { month = day.firstOfMonth }
                     withAnimation(MiraTheme.Motion.spring) { showMonth.toggle() }
+                } label: {
+                    HStack(spacing: 8) {
+                        LineIcon(.calendar, size: 14).foregroundStyle(MiraTheme.sub)
+                        Text(day.map { Labels.day($0, today: today) } ?? "Pick a date")
+                            .font(MiraTheme.Fonts.body)
+                            .foregroundStyle(day == nil ? MiraTheme.faint : MiraTheme.ink)
+                            .lineLimit(1)
+                        LineIcon(.chev, size: 12).foregroundStyle(MiraTheme.sub)
+                            .rotationEffect(.degrees(showMonth ? 180 : 0))
+                    }
+                    .padding(.horizontal, 12).frame(height: 34)
+                    .background(MiraTheme.paper2, in: RoundedRectangle(cornerRadius: MiraTheme.Metrics.smallRadius))
+                    .overlay(RoundedRectangle(cornerRadius: MiraTheme.Metrics.smallRadius).stroke(day != nil || showMonth ? MiraTheme.ink.opacity(0.5) : MiraTheme.line))
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Pick a date")
+                .accessibilityValue(day.map { Labels.day($0, today: today) } ?? "None")
             }
             if showMonth {
-                MonthGrid(month: $month, selection: $day, today: today, weekStart: weekStart)
+                MonthGrid(month: $month, selection: Binding(get: { day }, set: { d in
+                    day = d
+                    withAnimation(MiraTheme.Motion.ease) { showMonth = false }
+                }), today: today, weekStart: weekStart)
                     .transition(.opacity.combined(with: .move(edge: .top)))
                 TypeInField(placeholder: "or type: next fri, jan 9, june…") { text in
                     guard let d = WhenParser.day(text, today: today) else { return false }
                     day = d
                     month = d.firstOfMonth
+                    withAnimation(MiraTheme.Motion.ease) { showMonth = false }
                     return true
                 }
             }
@@ -173,9 +188,9 @@ public struct MonthGrid: View {
                     .font(MiraTheme.Fonts.bodyStrong)
                     .foregroundStyle(MiraTheme.ink)
                 Spacer()
-                Button { month = month.addingClamped(months: -1) } label: { Image(systemName: "chevron.left") }
+                Button { month = month.addingClamped(months: -1) } label: { LineIcon(.chevL, size: 15).frame(width: 36, height: 32).contentShape(Rectangle()) }
                     .accessibilityLabel("Previous month")
-                Button { month = month.addingClamped(months: 1) } label: { Image(systemName: "chevron.right") }
+                Button { month = month.addingClamped(months: 1) } label: { LineIcon(.chevR, size: 15).frame(width: 36, height: 32).contentShape(Rectangle()) }
                     .accessibilityLabel("Next month")
             }
             .buttonStyle(.plain)
@@ -194,6 +209,8 @@ public struct MonthGrid: View {
                                 .foregroundStyle(selection == d ? MiraTheme.paper : d == today ? MiraTheme.accent : MiraTheme.ink)
                                 .frame(maxWidth: .infinity, minHeight: 30)
                                 .background(selection == d ? MiraTheme.ink : .clear, in: Circle())
+                                // The whole cell takes the tap, not just the digit.
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(Labels.day(d, today: today))

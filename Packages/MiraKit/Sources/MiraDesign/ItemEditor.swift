@@ -181,52 +181,55 @@ public struct ItemEditor: View {
         }
     }
 
+    // Projects, milestones, areas and people are lists she grows, so each is a dropdown, not
+    // a row of chips (astrid, Dec 19). The people already on it show as chips she can take off.
     @ViewBuilder private var linksSection: some View {
         if !projects.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
                 FieldLabel("Project")
-                FlowLayout {
-                    ForEach(projects, id: \.id) { p in
-                        ChipButton(p.title, isOn: draft.project === p) {
-                            draft.project = draft.project === p ? nil : p
-                            draft.milestone = nil
-                        }
-                    }
-                }
+                MiraDropdown("Pick a project", options: projects.map { .init(id: $0.id.uuidString, label: $0.title) },
+                             selection: Binding(get: { draft.project?.id.uuidString }, set: { id in
+                                 let p = projects.first { $0.id.uuidString == id }
+                                 if p !== draft.project { draft.milestone = nil }
+                                 draft.project = p
+                             }), noneLabel: "No project")
             }
             if let project = draft.project, !project.orderedMilestones.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
                     FieldLabel("Milestone")
-                    FlowLayout {
-                        ForEach(project.orderedMilestones, id: \.id) { m in
-                            ChipButton(m.title, isOn: draft.milestone === m) {
-                                draft.milestone = draft.milestone === m ? nil : m
-                            }
-                        }
-                    }
+                    MiraDropdown("Pick a milestone", options: project.orderedMilestones.map { .init(id: $0.id.uuidString, label: $0.title) },
+                                 selection: Binding(get: { draft.milestone?.id.uuidString },
+                                                    set: { id in draft.milestone = project.orderedMilestones.first { $0.id.uuidString == id } }),
+                                 noneLabel: "No milestone")
                 }
             }
         }
         if !areas.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
                 FieldLabel("Area")
-                FlowLayout {
-                    ForEach(areas, id: \.id) { a in
-                        ChipButton(a.name, isOn: draft.area === a) { draft.area = draft.area === a ? nil : a }
-                    }
-                }
+                MiraDropdown("Pick an area", options: areas.map { .init(id: $0.id.uuidString, label: $0.name) },
+                             selection: Binding(get: { draft.area?.id.uuidString },
+                                                set: { id in draft.area = areas.first { $0.id.uuidString == id } }),
+                             noneLabel: "No area")
             }
         }
         if !people.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
                 FieldLabel("People")
-                FlowLayout {
-                    ForEach(people, id: \.id) { p in
-                        let on = draft.people.contains { $0 === p }
-                        ChipButton("@" + p.name, isOn: on) {
-                            if on { draft.people.removeAll { $0 === p } } else { draft.people.append(p) }
+                if !draft.people.isEmpty {
+                    FlowLayout {
+                        ForEach(draft.people, id: \.id) { p in
+                            ChipButton("@" + p.name + "  ×", isOn: true) { draft.people.removeAll { $0 === p } }
+                                .accessibilityLabel("Remove \(p.name)")
                         }
                     }
+                }
+                let left = people.filter { p in !draft.people.contains { $0 === p } }
+                if !left.isEmpty {
+                    MiraDropdown("Add a person", options: left.map { .init(id: $0.id.uuidString, label: $0.name) },
+                                 selection: Binding(get: { nil }, set: { id in
+                                     if let p = left.first(where: { $0.id.uuidString == id }) { draft.people.append(p) }
+                                 }))
                 }
             }
         }

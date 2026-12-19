@@ -142,14 +142,11 @@ struct CollectionPage: View {
             if let cur = all.first(where: \.isStarted) { nowStrip(cur, kind) }
             // Tap a tag to see only those; tap it again, or All, to see everything.
             let shownTags = collection.tags.filter { (counts[$0] ?? 0) > 0 }
+            // Her tags can be any number, so the filter is a dropdown (Dec 19).
             if !shownTags.isEmpty {
-                FlowLayout(spacing: 6, rowSpacing: 8) {
-                    ChipButton("All \(all.count)", isOn: tag == nil) { tag = nil }
-                    ForEach(shownTags, id: \.self) { t in
-                        ChipButton("\(t) \(counts[t] ?? 0)", isOn: tag == t) { tag = tag == t ? nil : t }
-                    }
-                }
-                .animation(MiraTheme.Motion.ease, value: tag)
+                MiraDropdown("All \(all.count)", options: shownTags.map { .init(id: $0, label: "\($0) \(counts[$0] ?? 0)") },
+                             selection: $tag, noneLabel: "All \(all.count)")
+                    .frame(maxWidth: 280, alignment: .leading)
             }
             if all.count > 8 { searchField }
             if let found, found.total > found.items.count {
@@ -353,9 +350,12 @@ struct ItemSheet: View {
                 let others = session.queries.collections().filter { $0.id != item.collection?.id }
                 if !others.isEmpty {
                     FieldLabel("Move to")
-                    FlowLayout(spacing: 6) {
-                        ForEach(others) { c in ChipButton(c.title, isOn: change?.collection?.id == c.id) { change?.collection = c } }
-                    }
+                    // Collections are hers to add, so a dropdown, not chips (Dec 19).
+                    MiraDropdown("Keep it in \(item.collection?.title ?? "this collection")",
+                                 options: others.map { .init(id: $0.id.uuidString, label: $0.title) },
+                                 selection: Binding(get: { change?.collection.flatMap { c in c.id == item.collection?.id ? nil : c.id.uuidString } },
+                                                    set: { id in change?.collection = others.first { $0.id.uuidString == id } ?? item.collection }),
+                                 noneLabel: "Keep it in \(item.collection?.title ?? "this collection")")
                 }
                 HStack {
                     Button("Remove") {

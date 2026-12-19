@@ -29,6 +29,8 @@ targets:
       - App/Icons
     dependencies:
       - target: MiraWidgets
+      # The Watch app rides inside the iPhone app, so TestFlight offers it on the watch.
+      - target: MiraWatch
       - package: MiraKit
         product: MiraFeatures
       - package: MiraKit

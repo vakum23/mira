@@ -343,6 +343,23 @@ public final class Commands {
         })
     }
 
+    /// A new area, or the one she already has by that name (case ignored).
+    public func addArea(_ name: String) -> (Area, Undo)? {
+        let t = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return nil }
+        let q = Queries(context)
+        if let same = q.areas().first(where: { $0.name.lowercased() == t.lowercased() }) {
+            return (same, Undo("Area kept") {})
+        }
+        let a = Area(name: t, sortOrder: (q.areas().map(\.sortOrder).max() ?? 0) + 1)
+        context.insert(a)
+        save()
+        return (a, Undo("Area added") { [self] in
+            self.context.delete(a)
+            self.save()
+        })
+    }
+
     /// Changes a project's fields through a closure and returns an Undo that restores them.
     public func update(_ project: Project, _ change: (Project) -> Void) -> Undo {
         let before = ProjectSnapshot(project)

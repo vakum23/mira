@@ -138,49 +138,43 @@ struct SmartTagRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(label).font(MiraTheme.Fonts.inter(12.5).weight(.medium)).foregroundStyle(MiraTheme.ink)
-            FlowLayout(spacing: 6, rowSpacing: 8) {
-                ForEach(tags, id: \.self) { t in
-                    ChipButton(t, isOn: pick == t) { pick = pick == t ? nil : t }
-                }
-            }
+            // Her tags can be any number, so a dropdown (Dec 19).
+            MiraDropdown("None", options: tags.map { .init(id: $0, label: $0) }, selection: $pick, noneLabel: "None")
         }
     }
 }
 
-/// An item's tags: the collection's tags to tap on and off, and a field for a new one.
+/// An item's tags: the ones it has, as chips to take off, and a dropdown of the collection's
+/// other tags with "New tag…" (Dec 19: her tags can be any number, so not a row of chips).
 struct ItemTagPicker: View {
     @Binding var tags: [String]
     let offered: [String]
-    @State private var draft = ""
 
     var body: some View {
-        let all = offered + tags.filter { !offered.contains($0) }
+        let left = offered.filter { t in !tags.contains { $0.caseInsensitiveCompare(t) == .orderedSame } }
         VStack(alignment: .leading, spacing: 8) {
-            if !all.isEmpty {
+            if !tags.isEmpty {
                 FlowLayout(spacing: 6, rowSpacing: 8) {
-                    ForEach(all, id: \.self) { t in
-                        ChipButton(t, isOn: tags.contains(t)) {
-                            withAnimation(MiraTheme.Motion.ease) {
-                                if tags.contains(t) { tags.removeAll { $0 == t } } else { tags.append(t) }
-                            }
+                    ForEach(tags, id: \.self) { t in
+                        ChipButton(t + "  ×", isOn: true) {
+                            withAnimation(MiraTheme.Motion.ease) { tags.removeAll { $0 == t } }
                         }
+                        .accessibilityLabel("Remove tag \(t)")
                     }
                 }
             }
-            HStack(spacing: 8) {
-                PlainField(placeholder: "Add a tag", text: $draft, submit: add)
-                Button { add() } label: { HStack(spacing: 4) { LineIcon(.plus, size: 11); Text("Add") } }
-                    .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
-                    .disabled(draft.trimmingCharacters(in: .whitespaces).isEmpty)
-            }
+            MiraDropdown("Add a tag", options: left.map { .init(id: $0, label: $0) },
+                         selection: Binding(get: { nil }, set: { t in if let t { add(t) } }),
+                         newLabel: "New tag…") { name in add(name); return nil }
         }
     }
 
-    private func add() {
-        let t = draft.trimmingCharacters(in: .whitespaces)
+    private func add(_ name: String) {
+        let t = name.trimmingCharacters(in: .whitespaces)
         guard !t.isEmpty else { return }
-        if !tags.contains(where: { $0.caseInsensitiveCompare(t) == .orderedSame }) { tags.append(t) }
-        draft = ""
+        if !tags.contains(where: { $0.caseInsensitiveCompare(t) == .orderedSame }) {
+            withAnimation(MiraTheme.Motion.ease) { tags.append(t) }
+        }
     }
 }
 

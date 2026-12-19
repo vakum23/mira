@@ -1,5 +1,4 @@
 import SwiftUI
-import UniformTypeIdentifiers
 import MiraCore
 import MiraModel
 import MiraDomain
@@ -32,9 +31,6 @@ public struct OnboardingView: View {
     /// the same words moves on instead of filing everything twice.
     @State private var lastRead: (input: String, undo: Undo)?
     @State private var health: [HealthMetric: Double] = [:]
-    @State private var importing = false
-    @State private var importSource: String?
-    @State private var imported: Int?
     #if canImport(PencilKit) && os(iOS)
     @State private var canvas = PKCanvasView()
     #endif
@@ -45,14 +41,15 @@ public struct OnboardingView: View {
         self.finish = finish
     }
 
-    enum Step { case welcome, calendar, health, weather, pencil, importOffer, prompt, answer }
+    enum Step { case welcome, calendar, health, weather, pencil, prompt, answer }
     enum Bucket: String, CaseIterable { case today = "Today", week = "This week", year = "This year", someday = "Someday" }
 
     private var steps: [Step] {
         var s: [Step] = [.welcome, .calendar, .health]
         if connections?.sky != nil { s.append(.weather) }
         if Device.isPad { s.append(.pencil) }
-        return s + [.importOffer, .prompt, .answer]
+        // No "Coming from somewhere?" step (astrid, Dec 19): importing lives in Settings › Data.
+        return s + [.prompt, .answer]
     }
 
     private var current: Step { steps[min(step, steps.count - 1)] }
@@ -100,15 +97,6 @@ public struct OnboardingView: View {
             await connections?.refreshHealth()
             healthOn = connections?.healthConnected == true
             if healthOn { health = await healthValues() }
-        }
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.plainText, .commaSeparatedText, .text]) { result in
-            guard case .success(let url) = result else { importSource = nil; return }
-            let access = url.startAccessingSecurityScopedResource()
-            defer { if access { url.stopAccessingSecurityScopedResource() } }
-            guard let text = try? String(contentsOf: url, encoding: .utf8) else { imported = 0; return }
-            let (count, undo) = session.commands.importLines(text, csv: url.pathExtension.lowercased() == "csv")
-            session.show(undo)
-            withAnimation(MiraTheme.Motion.spring) { imported = count }
         }
     }
 
@@ -183,9 +171,6 @@ public struct OnboardingView: View {
                     }
                 }
             case .pencil:
-                primary("Continue") { next() }
-            case .importOffer:
-                if imported == nil { secondary("Start fresh") { next() } }
                 primary("Continue") { next() }
             case .prompt:
                 primary(reading ? "Reading…" : "Show me", icon: .chevR) { Task { await readPrompt() } }
@@ -268,27 +253,6 @@ public struct OnboardingView: View {
                 HandChoice(hand: .right, isOn: session.preferences.handedness == .right) { session.preferences.handedness = .right }
             }
             .padding(.top, 8)
-        case .importOffer:
-            kicker("Optional")
-            heading("Coming from somewhere?")
-            lede("Bring your lists with you.")
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-                // What the import really does: each line of a text or CSV export lands in Inbox
-                // (it promised due dates, projects and labels, QA Dec 19).
-                ForEach([("Nebula", "A text export"), ("Reminders", "A list shared as text"),
-                         ("Things", "A text export"), ("Todoist", "A CSV export")], id: \.0) { name, sub in
-                    ImportTile(name: name, sub: sub, isOn: importSource == name,
-                               done: importSource == name ? imported : nil) {
-                        importSource = name
-                        imported = nil
-                        importing = true
-                    }
-                }
-            }
-            .padding(.top, 4)
-            if importSource != nil && imported == nil && !importing {
-                PencilNote("Export a text or CSV file from \(importSource ?? "the app"), then pick it here.", size: 17)
-            }
         case .prompt:
             heading("What do you want to get done?")
             prompt.padding(.top, 8)
@@ -740,42 +704,6 @@ private struct Scribble: Shape {
         }
         p.addLine(to: CGPoint(x: 112 * s, y: 14 * s))
         return p
-    }
-}
-
-private struct ImportTile: View {
-    let name: String
-    let sub: String
-    let isOn: Bool
-    let done: Int?
-    let action: () -> Void
-    @State private var fill: CGFloat = 0
-
-    var body: some View {
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(name + (done != nil && done! > 0 ? " ✓" : "")).font(MiraTheme.Fonts.serif(18)).foregroundStyle(MiraTheme.ink)
-                Text(done.map { $0 == 0 ? "No lines in that file" : "\($0) \($0 == 1 ? "line" : "lines") · waiting in Inbox" } ?? sub)
-                    .font(Font.custom("Inter", size: 12.5, relativeTo: .footnote)).foregroundStyle(MiraTheme.sub)
-                if isOn {
-                    GeometryReader { g in
-                        Capsule().fill(MiraTheme.line)
-                            .overlay(alignment: .leading) { Capsule().fill(MiraTheme.accent).frame(width: g.size.width * (done != nil ? 1 : fill)) }
-                    }
-                    .frame(height: 4)
-                    .padding(.top, 6)
-                    .onAppear { withAnimation(.easeInOut(duration: 1.2)) { fill = 0.6 } }
-                }
-            }
-            .multilineTextAlignment(.leading)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(MiraTheme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay { if isOn { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(MiraTheme.accent, lineWidth: 2) } }
-            .miraCardShadow()
-        }
-        .buttonStyle(PressScale())
     }
 }
 

@@ -382,10 +382,9 @@ final class PadWalkthroughTests: XCTestCase {
         XCTAssertTrue(app.buttons["Left hand"].isSelected, "Left hand didn't stay chosen")
         shot("pad-11-pencil")
         app.buttons["Continue"].tap()
-        XCTAssertTrue(app.staticTexts["Coming from somewhere?"].waitForExistence(timeout: 5), "No import offer")
-        shot("pad-12-import")
-        app.buttons["Start fresh"].tap()
+        // astrid, Dec 19: no "Coming from somewhere?" step; importing lives in Settings › Data.
         XCTAssertTrue(app.staticTexts["What do you want to get done?"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["Coming from somewhere?"].exists, "The import step is back in the welcome")
         XCTAssertEqual(app.textViews.count + app.textFields.count, 0, "iPad first prompt should be handwritten")
         let paper = app.descendants(matching: .any)["Writing space"].firstMatch
         XCTAssertTrue(paper.exists, "No writing space")
@@ -414,6 +413,47 @@ final class PadWalkthroughTests: XCTestCase {
         XCTAssertTrue(app.buttons["Completed"].exists, "Books' tags are missing")
     }
 
+    /// Call-out 39 (Dec 19): a new project takes an area from a dropdown, a new area made right
+    /// there, "done means" and a link, and the project page shows them.
+    func testNewProjectTakesAreaDoneMeansAndLinks() {
+        app.launchArguments = ["-MiraPreviewWorld", "YES", "-MiraOpen", "vision"]
+        app.launch()
+        let new = app.buttons["New project"].firstMatch
+        XCTAssertTrue(new.waitForExistence(timeout: 10), "No New project button")
+        new.tap()
+        let title = app.textFields["What is it?"].firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 5), "No new project sheet")
+        title.tap(); title.typeText("Pottery class")
+        let done = app.textFields["What finished looks like"].firstMatch
+        XCTAssertTrue(done.exists, "No Done means field")
+        done.tap(); done.typeText("Six bowls glazed")
+        let area = app.buttons["Pick an area"].firstMatch
+        XCTAssertTrue(area.exists, "Area isn't a dropdown")
+        area.tap()
+        let newArea = app.buttons["New area…"].firstMatch
+        XCTAssertTrue(newArea.waitForExistence(timeout: 4), "No New area in the dropdown")
+        shot("project-area-dropdown")
+        newArea.tap()
+        let name = app.textFields["Name"].firstMatch
+        XCTAssertTrue(name.waitForExistence(timeout: 3), "No name field for the new area")
+        name.tap()
+        name.typeText("Making things\n")
+        XCTAssertEqual(area.value as? String, "Making things", "The new area wasn't picked")
+        let link = app.textFields["Paste a link"].firstMatch
+        link.tap(); link.typeText("example.com/pottery\n")
+        XCTAssertTrue(app.staticTexts["https://example.com/pottery"].waitForExistence(timeout: 3), "The link wasn't added")
+        shot("project-new-filled")
+        app.buttons["Create"].firstMatch.tap()
+        let made = app.buttons["Pottery class"].firstMatch
+        XCTAssertTrue(made.waitForExistence(timeout: 5), "The project wasn't made")
+        // It lands at the bottom of the list, under the tab bar: bring it up first.
+        let tabs = app.buttons["Today"].firstMatch.frame.minY
+        for _ in 0..<4 where made.frame.maxY > tabs - 10 { app.swipeUp() }
+        made.tap()
+        XCTAssertTrue(app.staticTexts["Six bowls glazed"].waitForExistence(timeout: 5), "Done means doesn't show on the page")
+        shot("project-page-done-means")
+    }
+
     /// The Library, Notebook, Inbox and Ask sweep: Undo and Redo are off until there's ink to
     /// take back, and a person found from search opens on her page, not just the Library.
     func testUndoFollowsInkAndPeopleOpenFromSearch() {
@@ -428,8 +468,9 @@ final class PadWalkthroughTests: XCTestCase {
         XCTAssertTrue(NSPredicate(format: "isEnabled == true").evaluate(with: undo) || {
             Thread.sleep(forTimeInterval: 1); return undo.isEnabled }(), "Undo stayed off after writing")
         undo.tap()
-        Thread.sleep(forTimeInterval: 0.6)
-        XCTAssertTrue(redo.isEnabled, "Redo stayed off after an undo")
+        // The undo manager reports after PencilKit finishes the undo; give it a moment.
+        let redoOn = expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: redo)
+        XCTAssertEqual(XCTWaiter().wait(for: [redoOn], timeout: 3), .completed, "Redo stayed off after an undo")
         shot("lib-01-undo")
 
         app.buttons["Mira"].firstMatch.tap()

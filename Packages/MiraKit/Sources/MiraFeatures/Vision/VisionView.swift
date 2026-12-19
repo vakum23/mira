@@ -444,6 +444,9 @@ struct NewProjectSheet: View {
     @State private var hard = false
     @State private var steps = ""
     @State private var failed = false
+    @State private var areaID: String?
+    @State private var doneMeans = ""
+    @State private var links: [String] = []
 
     var body: some View {
         ScrollView {
@@ -454,6 +457,7 @@ struct NewProjectSheet: View {
                 if failed { Text("Give it a name.").font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.danger) }
                 FieldLabel("Why")
                 PlainField(placeholder: "Why it matters", text: $why)
+                ProjectMoreFields(areaID: $areaID, doneMeans: $doneMeans, links: $links)
                 FieldLabel("Deadline")
                 DayPicker(day: $deadline, today: session.today, noneLabel: "None", weekStart: session.weekStart)
                 if deadline != nil {
@@ -487,7 +491,10 @@ struct NewProjectSheet: View {
     private func create() {
         do {
             try session.perform { c in
-                let (p, made) = try c.addProject(title: title, why: why, deadline: deadline, deadlineKind: hard ? .hard : .soft)
+                let area = session.queries.areas().first { $0.id.uuidString == areaID }
+                let (p, made) = try c.addProject(title: title, why: why, deadline: deadline, deadlineKind: hard ? .hard : .soft, area: area)
+                p.doneMeans = doneMeans.trimmingCharacters(in: .whitespacesAndNewlines)
+                p.links = links
                 var parts = [made]
                 for line in steps.split(separator: "\n") where !line.trimmingCharacters(in: .whitespaces).isEmpty {
                     parts.append(try c.addTask(String(line), to: p))
@@ -927,6 +934,9 @@ struct ProjectEditSheet: View {
     @State private var deadline: LocalDay?
     @State private var hard = false
     @State private var failed = false
+    @State private var areaID: String?
+    @State private var doneMeans = ""
+    @State private var links: [String] = []
 
     var body: some View {
         ScrollView {
@@ -936,6 +946,7 @@ struct ProjectEditSheet: View {
                 PlainField(placeholder: "Title", text: $title, failed: failed, submit: save)
                 FieldLabel("Why")
                 PlainField(placeholder: "Why it matters", text: $why)
+                ProjectMoreFields(areaID: $areaID, doneMeans: $doneMeans, links: $links)
                 FieldLabel("Deadline")
                 DayPicker(day: $deadline, today: session.today, noneLabel: "None", weekStart: session.weekStart)
                 if deadline != nil {
@@ -962,6 +973,9 @@ struct ProjectEditSheet: View {
             why = project.why
             deadline = project.deadline
             hard = project.deadlineKind == .hard
+            areaID = project.area?.id.uuidString
+            doneMeans = project.doneMeans
+            links = project.links
         }
     }
 
@@ -973,8 +987,71 @@ struct ProjectEditSheet: View {
                 p.why = why
                 p.deadline = deadline
                 p.deadlineKind = deadline == nil ? nil : (hard ? .hard : .soft)
+                // An archived area isn't offered, but a project already in one keeps it.
+                p.area = session.queries.areas().first { $0.id.uuidString == areaID }
+                    ?? (project.area?.id.uuidString == areaID ? project.area : nil)
+                p.doneMeans = doneMeans.trimmingCharacters(in: .whitespacesAndNewlines)
+                p.links = links
             }
         }
         dismiss()
+    }
+}
+
+/// Area, "done means" and links, the same on the new and edit sheets (call-out 39, Dec 19).
+/// Areas are a dropdown: she can have any number of them.
+struct ProjectMoreFields: View {
+    @Binding var areaID: String?
+    @Binding var doneMeans: String
+    @Binding var links: [String]
+    @Environment(MiraSession.self) private var session
+    @State private var newLink = ""
+    @State private var badLink = false
+
+    var body: some View {
+        let _ = session.revision
+        FieldLabel("Done means")
+        PlainField(placeholder: "What finished looks like", text: $doneMeans)
+        FieldLabel("Area")
+        MiraDropdown("Pick an area", options: session.queries.areas().map { .init(id: $0.id.uuidString, label: $0.name) },
+                     selection: $areaID, noneLabel: "No area", newLabel: "New area…") { name in
+            var made: Area?
+            session.perform { c in
+                guard let (a, undo) = c.addArea(name) else { return Undo("") {} }
+                made = a
+                return undo
+            }
+            return made?.id.uuidString
+        }
+        FieldLabel("Links")
+        ForEach(Array(links.enumerated()), id: \.offset) { i, l in
+            HStack(spacing: 8) {
+                LineIcon(.link, size: 14).foregroundStyle(MiraTheme.sub)
+                Text(l).font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.ink).lineLimit(1).truncationMode(.middle)
+                Spacer(minLength: 6)
+                Button { links.remove(at: i) } label: { LineIcon(.close, size: 13).foregroundStyle(MiraTheme.sub) }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Remove link")
+            }
+        }
+        HStack(spacing: 8) {
+            PlainField(placeholder: "Paste a link", text: $newLink, failed: badLink, submit: addLink)
+            Button("Add", action: addLink)
+                .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
+                .disabled(newLink.trimmingCharacters(in: .whitespaces).isEmpty)
+        }
+        if badLink {
+            Text("That doesn't look like a link.").font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.danger)
+        }
+    }
+
+    private func addLink() {
+        var t = newLink.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return }
+        if !t.contains("://") { t = "https://" + t }
+        guard let u = URL(string: t), u.host?.contains(".") == true, !t.contains(" ") else { badLink = true; return }
+        links.append(t)
+        newLink = ""
+        badLink = false
     }
 }

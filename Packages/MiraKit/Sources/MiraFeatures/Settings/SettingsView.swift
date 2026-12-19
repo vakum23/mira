@@ -1038,7 +1038,7 @@ struct DataSettings: View {
             }
         }
         SettingsCard(title: "Import") {
-            Text("A text or CSV file, one thing per line, such as an export from Nebula. Lines wait in Inbox for you to sort.")
+            Text("A text or CSV file, one thing per line. Lines wait in Inbox for you to sort.")
                 .font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub)
             Button("Choose a file") { importing = true }.buttonStyle(MiraButtonStyle(kind: .dark, small: true))
         }
