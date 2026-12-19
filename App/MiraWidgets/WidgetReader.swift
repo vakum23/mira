@@ -176,7 +176,7 @@ struct WidgetReader {
         default: t.name
         }
         return ThingSnap(kindLabel: kind, title: copy?.title ?? t.name, reached: reached, total: total, unit: u,
-                         line: line, lastLine: last, cover: item?.photo, isYes: unit.isYes,
+                         line: line, lastLine: last, cover: PhotoShrink.thumbnail(item?.photo), isYes: unit.isYes,
                          loggedToday: q.loggedThing(t, on: today), asksToFinish: q.asksToFinish(t, through: today),
                          finished: item?.isDone == true)
     }

@@ -174,11 +174,7 @@ struct CollectionPage: View {
         .sheet(isPresented: $editing) { CollectionEditSheet(collection: collection) }
         .sheet(item: $openItem) { ItemSheet(item: $0) }
         .task(id: showing?.id) { if let showing { openItem = showing } }
-        .sheet(isPresented: $confirmDelete) {
-            ConfirmSheet(title: "Delete \(collection.title)?", message: "Its items go with it.", confirmLabel: "Delete") {
-                session.perform { $0.delete(collection) }
-            }
-        }
+        .sheet(isPresented: $confirmDelete) { DeleteCollectionSheet(collection: collection) }
     }
 
     /// Finds things by title, who made them, or her note. Works with a tag chip on.
@@ -258,31 +254,48 @@ struct CollectionPage: View {
     private func nowStrip(_ item: CollectionItem, _ kind: CollectionKind) -> some View {
         let tracker = session.queries.trackers().first { $0.itemID == item.id }
         let today = session.today
+        // The same colour as this thing's tile on Today: green for books, blue for games, pink
+        // for shows and films.
+        let thingType = tracker.flatMap { session.queries.thing(of: $0)?.type ?? $0.config.itemType } ?? item.itemType
+        let color = MiraTheme.Tracker.of(thingType)
         HStack(alignment: .top, spacing: 14) {
             CoverFront(title: item.title, creator: item.creator, style: collection.style).frame(width: 46, height: collection.style == .record ? 46 : 66)
             VStack(alignment: .leading, spacing: 3) {
-                Text((collection.startTag ?? "Now").uppercased()).font(MiraTheme.Fonts.inter(10).weight(.bold)).tracking(1.4).foregroundStyle(Color(miraHex: "#4FA87E"))
+                HStack(alignment: .firstTextBaseline) {
+                    Text((collection.startTag ?? "Now").uppercased()).font(MiraTheme.Fonts.inter(10).weight(.bold)).tracking(1.4).foregroundStyle(color)
+                    Spacer(minLength: 8)
+                    if let t = tracker {
+                        let done = session.queries.todayLine(t, type: thingType, on: today)
+                        if !done.isEmpty { Text(done).font(MiraTheme.Fonts.inter(11.5).weight(.semibold)).foregroundStyle(color) }
+                    }
+                }
                 Text(item.title).font(MiraTheme.Fonts.serifItalic(16)).foregroundStyle(MiraTheme.ink)
                 if let t = tracker {
                     // The same numbers and words as the tile on Today: what this item reached (not
                     // the tracker's total across swaps), its real length, and words for its type
                     // (sweep 6: it said "ep." for games and films and made up 300 pages).
-                    let thing = session.queries.thing(of: t)
-                    let type = thing?.type ?? t.config.itemType ?? .book
+                    let type = thingType
                     let reached = session.queries.reached(t, through: today)
-                    let total = thing?.total
+                    let total = session.queries.thing(of: t)?.total
                     let line = thingProgress(t, reached: reached, total: total, type: type, today: today, session: session)
                     if !line.isEmpty { Text(line).font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub) }
                     if let total, total > 0, !ThingUnit.of(type).isYes {
                         GeometryReader { g in
-                            Capsule().fill(MiraTheme.line).overlay(alignment: .leading) { Capsule().fill(Color(miraHex: "#4FA87E")).frame(width: g.size.width * min(1, reached / total)) }
+                            Capsule().fill(MiraTheme.line).overlay(alignment: .leading) { Capsule().fill(color).frame(width: g.size.width * min(1, reached / total)) }
                         }
                         .frame(height: 3).padding(.vertical, 4)
                     }
-                    if let (label, step) = nowStep(type), session.queries.item(of: t)?.isDone != true {
-                        Button(label) { session.perform { $0.log(t, on: today, value: step) } }
-                            .font(MiraTheme.Fonts.inter(12).weight(.semibold)).foregroundStyle(.white)
-                            .padding(.horizontal, 11).padding(.vertical, 5).background(Color(miraHex: "#4FA87E"), in: Capsule()).buttonStyle(PressScale())
+                    // The same command as the tile on Today, so the item's tags move and, at
+                    // the end, "Mark as finished?" is asked here too.
+                    if session.queries.asksToFinish(t, through: today) {
+                        FinishAsk(tracker: t, color: color)
+                    } else if let (label, step) = nowStep(type), session.queries.item(of: t)?.isDone != true {
+                        if ThingUnit.of(type).isYes && session.queries.loggedThing(t, on: today) {
+                            Text("\(type == .game ? "Played" : "Done") today ✓").font(MiraTheme.Fonts.inter(12).weight(.semibold))
+                                .foregroundStyle(color)
+                        } else {
+                            TileButton(label, color: color) { session.perform { $0.logThing(t, amount: step, on: today).undo } }
+                        }
                     }
                 }
             }
@@ -414,8 +427,9 @@ struct PeopleList: View {
     var body: some View {
         let today = session.today
         let people = session.queries.people(today: today)
-        let soon = people.filter { $0.birthday != nil }.prefix(sizeClass == .compact ? 2 : 4)
         let compact = sizeClass == .compact || width < 700
+        // Three in a row on iPhone, five elsewhere (prototype library.js:1121).
+        let soon = people.filter { $0.birthday != nil }.prefix(compact ? 3 : 5)
         VStack(alignment: .leading, spacing: 16) {
             Text("\(people.count) \(people.count == 1 ? "person" : "people")").font(MiraTheme.Fonts.inter(13.5)).foregroundStyle(MiraTheme.sub).padding(.top, -8)
             if people.isEmpty {
@@ -423,8 +437,8 @@ struct PeopleList: View {
             }
             if !soon.isEmpty {
                 Text("BIRTHDAYS COMING UP").font(MiraTheme.Fonts.inter(10.5).weight(.semibold)).tracking(1.6).foregroundStyle(MiraTheme.faint)
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: compact ? 2 : 4), spacing: 14) {
-                    ForEach(Array(soon.enumerated()), id: \.element.id) { i, p in birthdayCard(p, first: i == 0, today: today) }
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: compact ? 10 : 14), count: compact ? 3 : 5), spacing: 14) {
+                    ForEach(soon) { p in birthdayCard(p, today: today, compact: compact) }
                 }
             }
             if !people.isEmpty {
@@ -439,29 +453,40 @@ struct PeopleList: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
     }
 
-    private func birthdayCard(_ p: Person, first: Bool, today: LocalDay) -> some View {
+    /// A birthday within 30 days glows amber, as its date badge does; every avatar has an arc
+    /// that fills as the day comes closer.
+    private func birthdayCard(_ p: Person, today: LocalDay, compact: Bool) -> some View {
         let next = p.birthday!.next(onOrAfter: today)
-        let gift = session.queries.anytime().first { $0.title.lowercased().contains(p.name.lowercased()) }
+        let days = today.days(until: next)
+        let soon = days <= 30
+        let gift = soon ? session.queries.giftIdea(for: p) : nil
         return Button { open(p) } label: {
             VStack(spacing: 6) {
-                PersonAvatar(name: p.name, size: 48, ring: first)
-                Text(p.name).font(MiraTheme.Fonts.serifItalic(18)).foregroundStyle(MiraTheme.ink).padding(.top, 4)
-                HStack(spacing: 3) {
-                    Text("\(Labels.shortMonthName(next.month)) \(next.day) ·").foregroundStyle(MiraTheme.sub)
-                    Text(relativeDays(today.days(until: next))).fontWeight(.semibold).foregroundStyle(first ? MiraTheme.accentInk : MiraTheme.ink)
+                PersonAvatar(name: p.name, size: compact ? 42 : 48, arc: max(0.04, 1 - Double(days) / 120))
+                Text(p.name).font(MiraTheme.Fonts.serifItalic(compact ? 16 : 18)).foregroundStyle(MiraTheme.ink).padding(.top, 4).lineLimit(1)
+                ViewThatFits {
+                    HStack(spacing: 3) {
+                        Text("\(Labels.shortMonthName(next.month)) \(next.day) ·").foregroundStyle(MiraTheme.sub)
+                        Text(relativeDays(days)).fontWeight(.semibold).foregroundStyle(soon ? MiraTheme.accentInk : MiraTheme.ink)
+                    }
+                    VStack(spacing: 1) {
+                        Text("\(Labels.shortMonthName(next.month)) \(next.day)").foregroundStyle(MiraTheme.sub)
+                        Text(relativeDays(days)).fontWeight(.semibold).foregroundStyle(soon ? MiraTheme.accentInk : MiraTheme.ink)
+                    }
                 }
                 .font(MiraTheme.Fonts.inter(12))
-                if first, let gift {
+                if let gift {
                     Text("\(gift.title) is in Anytime").font(MiraTheme.Fonts.hand(15)).foregroundStyle(MiraTheme.accentInk).lineLimit(1)
                 }
             }
-            .padding(.vertical, 18).padding(.horizontal, 10)
-            .frame(maxWidth: .infinity, minHeight: 150)
-            .background(first ? AnyShapeStyle(LinearGradient(colors: [Color(miraHex: "#FFF6E6"), MiraTheme.card], startPoint: .topLeading, endPoint: .bottomTrailing)) : AnyShapeStyle(MiraTheme.card),
+            .padding(.vertical, 18).padding(.horizontal, compact ? 6 : 10)
+            .frame(maxWidth: .infinity, minHeight: compact ? 130 : 150)
+            .background(soon ? AnyShapeStyle(LinearGradient(colors: [MiraTheme.Library.glow, MiraTheme.card], startPoint: .topLeading, endPoint: .bottomTrailing)) : AnyShapeStyle(MiraTheme.card),
                         in: RoundedRectangle(cornerRadius: MiraTheme.Metrics.cardRadius))
-            .shadow(color: Color(red: 0.35, green: 0.24, blue: 0.08).opacity(0.08), radius: 10, y: 6)
+            .miraCardShadow()
         }
         .buttonStyle(PressScale())
+        .accessibilityLabel("\(p.name), birthday \(Labels.shortMonthName(next.month)) \(next.day), \(relativeDays(days))")
     }
 
     private func row(_ p: Person, today: LocalDay) -> some View {
@@ -490,18 +515,26 @@ struct PeopleList: View {
 
 func relativeDays(_ n: Int) -> String { n == 0 ? "today" : n == 1 ? "tomorrow" : "in \(n) days" }
 
-/// A round avatar with the person's initial in italic serif.
+/// A round avatar with the person's initial in italic serif. `arc` (0…1) draws how close her
+/// birthday is as an amber arc around it.
 struct PersonAvatar: View {
     let name: String
     var size: CGFloat = 36
-    var ring = false
+    var arc: Double? = nil
     var body: some View {
         Text(String(name.prefix(1)).uppercased())
-            .font(MiraTheme.Fonts.serifItalic(size * 0.42)).foregroundStyle(MiraTheme.sub)
+            .font(MiraTheme.Fonts.serifItalic(size * 0.42)).foregroundStyle(MiraTheme.Library.avatarInk)
             .frame(width: size, height: size)
-            .background(RadialGradient(colors: [Color(miraHex: "#FBF6EC"), Color(miraHex: "#EDE3D2")], center: .topLeading, startRadius: 0, endRadius: size), in: Circle())
-            .overlay(Circle().strokeBorder(ring ? MiraTheme.accent : MiraTheme.line, lineWidth: ring ? 2 : 1))
-            .shadow(color: Color(red: 0.35, green: 0.24, blue: 0.08).opacity(0.12), radius: 4, y: 2)
+            .background(RadialGradient(colors: [MiraTheme.Library.avatarA, MiraTheme.Library.avatarB], center: .topLeading, startRadius: 0, endRadius: size), in: Circle())
+            .overlay(Circle().strokeBorder(MiraTheme.line, lineWidth: 1))
+            .overlay {
+                if let arc {
+                    Circle().trim(from: 0, to: min(1, arc)).stroke(MiraTheme.accent, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                        .rotationEffect(.degrees(-90)).padding(-3)
+                }
+            }
+            .shadow(color: MiraTheme.ink.opacity(0.10), radius: 4, y: 2)
+            .accessibilityHidden(true)
     }
 }
 
@@ -513,7 +546,7 @@ struct DateBadge: View {
         VStack(spacing: 0) {
             Text(Labels.shortMonthName(day.month).uppercased()).font(MiraTheme.Fonts.inter(8).weight(.bold)).tracking(0.8)
                 .foregroundStyle(.white).frame(maxWidth: .infinity).frame(height: 11)
-                .background(hot ? MiraTheme.accent : Color(miraHex: "#4A3F37"))
+                .background(hot ? MiraTheme.accent : MiraTheme.Library.badge)
             Text("\(day.day)").font(MiraTheme.Fonts.serif(17)).foregroundStyle(MiraTheme.ink).frame(maxHeight: .infinity)
         }
         .frame(width: 32, height: 34)
@@ -597,10 +630,9 @@ struct PersonPage: View {
         let tasks = tagged.filter { $0.kind != .note }
         let notes = tagged.filter { $0.kind == .note }
         // Her name as a whole word: "Al" finds "call Al", not "also" (sweep 11).
-        let word = "\\b" + NSRegularExpression.escapedPattern(for: person.name) + "\\b"
         let lines = session.queries.pages().flatMap { p in
             (p.textLines.map(\.text) + p.shownLines.filter { $0.bounds != nil }.map(\.text))
-                .filter { $0.range(of: word, options: [.regularExpression, .caseInsensitive]) != nil }.map { (page: p, text: $0) }
+                .filter { NameMatch.mentions($0, name: person.name) }.map { (page: p, text: $0) }
         }
         let projects = Array(Set(tagged.compactMap { $0.project?.title })).sorted()
         let wide = width >= 760
@@ -632,7 +664,7 @@ struct PersonPage: View {
             }
             .padding(22)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(LinearGradient(colors: [MiraTheme.card, Color(miraHex: "#FBF3E4")], startPoint: .leading, endPoint: .trailing), in: RoundedRectangle(cornerRadius: MiraTheme.Metrics.cardRadius))
+            .background(LinearGradient(colors: [MiraTheme.card, MiraTheme.Library.headerGlow], startPoint: .leading, endPoint: .trailing), in: RoundedRectangle(cornerRadius: MiraTheme.Metrics.cardRadius))
             .shadow(color: Color(red: 0.35, green: 0.24, blue: 0.08).opacity(0.08), radius: 12, y: 8)
             if wide {
                 HStack(alignment: .top, spacing: 18) {
@@ -737,10 +769,49 @@ struct PersonPage: View {
 
     private func highlighted(_ text: String) -> Text {
         var a = AttributedString(text)
-        if let r = text.range(of: "\\b" + NSRegularExpression.escapedPattern(for: person.name) + "\\b", options: [.regularExpression, .caseInsensitive]),
-           let r = Range(r, in: a) {
+        if let r = NameMatch.range(of: person.name, in: text), let r = Range(r, in: a) {
             a[r].backgroundColor = MiraTheme.accent2.opacity(0.55)
         }
         return Text(a)
+    }
+}
+
+/// "Delete Books?": when a tracker follows something in it, asks what happens to the trackers,
+/// as removing one thing does. Keeping them is safe: each keeps its own copy.
+struct DeleteCollectionSheet: View {
+    let collection: LibraryCollection
+    @Environment(MiraSession.self) private var session
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let trackers = session.queries.trackers(following: collection)
+        if trackers.isEmpty {
+            ConfirmSheet(title: "Delete \(collection.title)?", message: "Its items go with it. It stays in Trash until you empty it.",
+                         confirmLabel: "Delete") {
+                session.perform { $0.delete(collection) }
+            }
+        } else {
+            let names = ListFormatter.localizedString(byJoining: trackers.map { "\($0.name.capitalizedFirst)" })
+            VStack(alignment: .leading, spacing: 14) {
+                Text("Delete \(collection.title)?").font(MiraTheme.Fonts.title).foregroundStyle(MiraTheme.ink)
+                Text("Its items go with it. Your \(names) \(trackers.count == 1 ? "tracker follows" : "trackers follow") something in it.")
+                    .font(MiraTheme.Fonts.body).foregroundStyle(MiraTheme.sub)
+                    .fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: 10) {
+                    Button(trackers.count == 1 ? "Keep the tracker (it keeps its own copy)" : "Keep the trackers (they keep their own copy)") {
+                        session.perform { $0.delete(collection, alsoTrackers: false, today: session.today) }
+                        dismiss()
+                    }
+                    .buttonStyle(MiraButtonStyle(kind: .dark))
+                    Button("Cancel") { dismiss() }.buttonStyle(MiraButtonStyle(kind: .ghost))
+                    Button(trackers.count == 1 ? "Delete it too" : "Delete them too") {
+                        session.perform { $0.delete(collection, alsoTrackers: true, today: session.today) }
+                        dismiss()
+                    }
+                    .buttonStyle(MiraButtonStyle(kind: .danger))
+                }
+            }
+            .miraSheet(.small)
+        }
     }
 }

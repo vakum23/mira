@@ -162,29 +162,48 @@ public struct ConfirmSheet: View {
             if let message {
                 Text(message).font(MiraTheme.Fonts.body).foregroundStyle(MiraTheme.sub)
             }
-            HStack {
-                if let secondaryLabel, let secondary {
-                    Button(secondaryLabel) { dismiss(); secondary() }
-                        .buttonStyle(MiraButtonStyle(kind: .link, small: true))
+            // Side by side when they fit; stacked on a narrow iPhone or with large text.
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    secondaryButton
+                    Spacer()
+                    cancelButton
+                    confirmButton
                 }
-                Spacer()
-                Button("Cancel") { dismiss() }
-                    .buttonStyle(MiraButtonStyle(kind: .ghost))
-                    #if !os(watchOS)
-                    .keyboardShortcut(.cancelAction)
-                    #endif
-                    .miraShortcut(.cancelAction)
-                Button(confirmLabel) {
-                    dismiss()
-                    confirm()
+                VStack(alignment: .leading, spacing: 10) {
+                    confirmButton
+                    cancelButton
+                    secondaryButton
                 }
-                .buttonStyle(MiraButtonStyle(kind: danger ? .danger : .dark))
             }
             .padding(.top, 6)
         }
-        .padding(24)
-        .background(MiraTheme.paper)
-        .miraDetents([.height(220)])
+        // As tall as what it holds, not a fixed 220 points that larger text overflows.
+        .miraSheet(.small)
+    }
+
+    @ViewBuilder private var secondaryButton: some View {
+        if let secondaryLabel, let secondary {
+            Button(secondaryLabel) { dismiss(); secondary() }
+                .buttonStyle(MiraButtonStyle(kind: .link, small: true))
+        }
+    }
+
+    private var cancelButton: some View {
+        Button("Cancel") { dismiss() }
+            .buttonStyle(MiraButtonStyle(kind: .ghost))
+            #if !os(watchOS)
+            .keyboardShortcut(.cancelAction)
+            #endif
+            .miraShortcut(.cancelAction)
+    }
+
+    private var confirmButton: some View {
+        Button(confirmLabel) {
+            dismiss()
+            confirm()
+        }
+        .buttonStyle(MiraButtonStyle(kind: danger ? .danger : .dark))
     }
 }
 

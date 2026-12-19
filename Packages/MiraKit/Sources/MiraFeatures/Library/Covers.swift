@@ -557,7 +557,7 @@ struct CollectionStage: View {
                 }
                 .frame(maxWidth: .infinity, minHeight: 192, alignment: .bottom)
                 .padding(.horizontal, 16)
-                Rectangle().fill(LinearGradient(colors: [Color(miraHex: "#E4D5B8"), Color(miraHex: "#D3BF99")], startPoint: .top, endPoint: .bottom))
+                Rectangle().fill(LinearGradient(colors: [MiraTheme.Library.boardA, MiraTheme.Library.boardB], startPoint: .top, endPoint: .bottom))
                     .frame(height: 10).padding(.horizontal, -20)
                     .shadow(color: Color(red: 0.35, green: 0.24, blue: 0.08).opacity(0.45), radius: 7, y: 8)
             }

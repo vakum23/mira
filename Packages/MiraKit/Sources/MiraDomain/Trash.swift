@@ -100,12 +100,21 @@ extension Commands {
         if case .page(let p) = thing {
             alongside = (p.lines ?? []).compactMap(\.entry).filter { $0.deletedAt == when }
         }
+        // A collection deleted with its trackers brings them back too.
+        var trackers: [Tracker] = []
+        if case .collection(let c) = thing {
+            let ids = Set((c.items ?? []).map(\.id))
+            trackers = ((try? context.fetch(FetchDescriptor<Tracker>(predicate: #Predicate { $0.deletedAt != nil }))) ?? [])
+                .filter { $0.deletedAt == when && ($0.itemID.map(ids.contains) ?? false) }
+        }
         thing.setDeleted(nil)
         for e in alongside { e.deletedAt = nil }
+        for t in trackers { t.deletedAt = nil }
         try? context.save()
         return Undo("Restored \(thing.title)") { [self] in
             thing.setDeleted(when)
             for e in alongside { e.deletedAt = when }
+            for t in trackers { t.deletedAt = when }
             try? self.context.save()
         }
     }

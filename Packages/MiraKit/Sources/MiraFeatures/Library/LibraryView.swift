@@ -9,6 +9,7 @@ import MiraDesign
 public struct LibraryView: View {
     @Environment(MiraSession.self) private var session
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.openPlace) private var openPlace
     @State private var section: Section = .notebook
     @State private var detail: Detail?
     @State private var notesByTopic = true
@@ -94,7 +95,9 @@ public struct LibraryView: View {
                     switch detail {
                     case .note(let n)?:
                         backBar("Notes")
-                        NotePage(note: n, openPage: { detail = .page($0) }, openProject: { _ in })
+                        NotePage(note: n, openPage: { detail = .page($0) },
+                                 openProject: { session.opening = .project($0.id); openPlace(.vision) },
+                                 openPerson: { detail = .person($0) })
                     case .collection(let c)?:
                         backBar("Collections")
                         CollectionPage(collection: c, showing: showingItem?.collection?.id == c.id ? showingItem : nil)
@@ -128,6 +131,8 @@ public struct LibraryView: View {
                     else if let n = session.queries.notes().first(where: { $0.title == t }) { detail = .note(n) }
                     else if let p = session.queries.people(today: session.today).first(where: { $0.name == t }) { detail = .person(p) }
                 }
+                // Photos saved before they were kept small shrink a few at a time.
+                if session.commands.shrinkOldPhotos() > 0 { session.changed() }
             }
         }
     }
@@ -292,7 +297,7 @@ struct NotebookOverview: View {
                 }
                 Spacer()
                 if p.hasUnparsedChanges {
-                    HStack(spacing: 5) { Circle().fill(MiraTheme.accent).frame(width: 6, height: 6); Text("Parse").font(MiraTheme.Fonts.hand(17)).underline() }
+                    HStack(spacing: 5) { Circle().fill(MiraTheme.accent).frame(width: 6, height: 6); Text("Not parsed").font(MiraTheme.Fonts.hand(17)) }
                         .foregroundStyle(MiraTheme.accentInk)
                 }
             }
@@ -406,6 +411,8 @@ struct NotesList: View {
     @State private var topicFailed = false
     @State private var deleting: String?
     @State private var merging: (from: String, into: String)?
+    @State private var deletingNote: Entry?
+    @State private var expanded: Set<String> = []
 
     var body: some View {
         let notes = session.queries.notes()
@@ -460,6 +467,7 @@ struct NotesList: View {
                 }
             }
         }
+        .sheet(item: $deletingNote) { DeleteNoteSheet(note: $0) }
     }
 
     private func kicker(_ t: String) -> some View {
@@ -508,14 +516,20 @@ struct NotesList: View {
                 .padding(.bottom, 4)
                 .overlay(alignment: .bottom) { Rectangle().fill(MiraTheme.line).frame(height: 1).offset(y: 6) }
             }
-            ForEach(Array(items.enumerated()), id: \.element.id) { i, n in
+            // Five, then "+N more" (prototype library.js:672).
+            let shown = expanded.contains(key) ? items : Array(items.prefix(5))
+            ForEach(Array(shown.enumerated()), id: \.element.id) { i, n in
                 Button { open(n) } label: { NoteRow(note: n) }
                     .buttonStyle(.plain)
-                    .overlay(alignment: .bottom) { if i < items.count - 1 { Rectangle().fill(MiraTheme.line).frame(height: 1) } }
+                    .overlay(alignment: .bottom) { if i < shown.count - 1 { Rectangle().fill(MiraTheme.line).frame(height: 1) } }
                     .contextMenu {
                         Button(n.isPinned ? "Unpin" : "Pin") { session.perform { $0.setPinned(n, !n.isPinned) } }
-                        Button("Delete", role: .destructive) { session.perform { $0.delete(n) } }
+                        Button("Delete", role: .destructive) { deletingNote = n }
                     }
+            }
+            if items.count > shown.count {
+                Button("+\(items.count - shown.count) more") { expanded.insert(key) }
+                    .font(MiraTheme.Fonts.inter(12.5).weight(.semibold)).foregroundStyle(MiraTheme.accentInk).buttonStyle(.plain)
             }
         }
     }
@@ -612,12 +626,17 @@ struct RuledNoteCard: View {
     let note: Entry
     let open: (Entry) -> Void
     @Environment(MiraSession.self) private var session
+    @State private var confirmDelete = false
+    @ScaledMetric(relativeTo: .body) private var lineHeight: CGFloat = 23
+    @ScaledMetric(relativeTo: .title3) private var titleHeight: CGFloat = 30
+    /// A slight tilt, one way or the other, that straightens on press (prototype `--tilt`).
+    private var tilt: Double { note.id.uuidString.unicodeScalars.reduce(0) { $0 + Int($1.value) } % 2 == 0 ? 0.6 : -0.6 }
     var body: some View {
         Button { open(note) } label: {
             VStack(alignment: .leading, spacing: 0) {
-                Text(note.title).font(MiraTheme.Fonts.serifItalic(19)).foregroundStyle(MiraTheme.ink).lineLimit(1).frame(height: 30, alignment: .bottom)
+                Text(note.title).font(MiraTheme.Fonts.serifItalic(19)).foregroundStyle(MiraTheme.ink).lineLimit(1).frame(minHeight: titleHeight, alignment: .bottom)
                 ForEach(Array(note.body.split(separator: "\n").prefix(4).enumerated()), id: \.offset) { _, l in
-                    Text(String(l)).font(MiraTheme.Fonts.inter(13.5)).foregroundStyle(MiraTheme.ink.opacity(0.8)).lineLimit(1).frame(height: 23, alignment: .bottom)
+                    Text(String(l)).font(MiraTheme.Fonts.inter(13.5)).foregroundStyle(MiraTheme.ink.opacity(0.8)).lineLimit(1).frame(minHeight: lineHeight, alignment: .bottom)
                 }
                 FlowRow(spacing: 6) {
                     Text([note.createdAt.formatted(.dateTime.month(.abbreviated).day()), note.topic].compactMap { $0 }.joined(separator: " · "))
@@ -631,22 +650,58 @@ struct RuledNoteCard: View {
             .background {
                 ZStack(alignment: .leading) {
                     MiraTheme.cardWarm
-                    Canvas { ctx, size in
-                        var y: CGFloat = 38
-                        while y < size.height { ctx.fill(Path(CGRect(x: 0, y: y, width: size.width, height: 0.8)), with: .color(Color(miraHex: "#EDE3D2"))); y += 23 }
+                    Canvas { [titleHeight, lineHeight] ctx, size in
+                        var y: CGFloat = titleHeight + 8
+                        while y < size.height { ctx.fill(Path(CGRect(x: 0, y: y, width: size.width, height: 0.8)), with: .color(MiraTheme.Library.noteRule)); y += lineHeight }
                     }
                     Rectangle().fill(MiraTheme.margin.opacity(0.6)).frame(width: 1).padding(.leading, 11)
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: 14))
             .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(MiraTheme.line))
-            .overlay(alignment: .topTrailing) { LineIcon(.pin, size: 11).foregroundStyle(MiraTheme.faint).padding(10) }
-            .shadow(color: Color(red: 0.35, green: 0.24, blue: 0.08).opacity(0.08), radius: 8, y: 6)
+            .overlay(alignment: .top) { BrassPin().offset(y: -5) }
+            .miraCardShadow()
         }
-        .buttonStyle(PressScale())
+        .buttonStyle(TiltPress(tilt: tilt))
         .contextMenu {
             Button(note.isPinned ? "Unpin" : "Pin") { session.perform { $0.setPinned(note, !note.isPinned) } }
-            Button("Delete", role: .destructive) { session.perform { $0.delete(note) } }
+            Button("Delete", role: .destructive) { confirmDelete = true }
+        }
+        .sheet(isPresented: $confirmDelete) { DeleteNoteSheet(note: note) }
+    }
+}
+
+/// A small brass pushpin on a pinned note (prototype `.nt-pin`).
+struct BrassPin: View {
+    var body: some View {
+        Circle()
+            .fill(RadialGradient(colors: [MiraTheme.Library.pinA, MiraTheme.Library.pinB], center: UnitPoint(x: 0.35, y: 0.3), startRadius: 0, endRadius: 8))
+            .frame(width: 12, height: 12)
+            .shadow(color: MiraTheme.ink.opacity(0.25), radius: 1.5, y: 1.5)
+            .accessibilityHidden(true)
+    }
+}
+
+/// A card that sits a little crooked and straightens while pressed.
+struct TiltPress: ButtonStyle {
+    let tilt: Double
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .rotationEffect(.degrees(configuration.isPressed ? 0 : tilt))
+            .scaleEffect(configuration.isPressed ? 0.98 : 1)
+            .animation(MiraTheme.Motion.spring, value: configuration.isPressed)
+    }
+}
+
+/// "Delete …?": asked wherever a note is deleted, on its page or from a list (library review UI #9).
+struct DeleteNoteSheet: View {
+    let note: Entry
+    var deleted: () -> Void = {}
+    @Environment(MiraSession.self) private var session
+    var body: some View {
+        ConfirmSheet(title: "Delete \(note.title.isEmpty ? "this note" : "“\(note.title)”")?", message: "It stays in Trash until you empty it.", confirmLabel: "Delete") {
+            session.perform { $0.delete(note) }
+            deleted()
         }
     }
 }
@@ -690,6 +745,7 @@ struct NotePage: View {
     let note: Entry
     let openPage: (UUID) -> Void
     let openProject: (Project) -> Void
+    var openPerson: (Person) -> Void = { _ in }
     @Environment(MiraSession.self) private var session
     @State private var title = ""
     @State private var text = ""
@@ -710,17 +766,12 @@ struct NotePage: View {
                 Text([note.topic, note.createdAt.formatted(.dateTime.month(.abbreviated).day())].compactMap { $0 }.joined(separator: " · "))
                     .font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub)
             }
-            if wide {
-                HStack(alignment: .top, spacing: 18) {
-                    VStack(alignment: .leading, spacing: 14) { toolbar; newTopicRow; paper }.frame(maxWidth: .infinity)
-                    VStack(spacing: 14) { links; fromPage }.frame(width: 250)
-                }
-            } else {
-                toolbar
-                newTopicRow
-                paper
-                links
-                fromPage
+            // One layout whose axis changes, so turning the iPad or resizing a window keeps the
+            // editor (and its keyboard and cursor) instead of building a new one.
+            let layout = wide ? AnyLayout(HStackLayout(alignment: .top, spacing: 18)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 16))
+            layout {
+                VStack(alignment: .leading, spacing: 14) { toolbar; newTopicRow; paper }.frame(maxWidth: .infinity)
+                VStack(spacing: 14) { links; fromPage }.frame(width: wide ? 250 : nil).frame(maxWidth: wide ? nil : .infinity)
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
@@ -731,11 +782,7 @@ struct NotePage: View {
             loaded = true
         }
         .onDisappear(perform: save)
-        .sheet(isPresented: $confirmDelete) {
-            ConfirmSheet(title: "Delete \(note.title)?", message: "It stays in Trash until you empty it.", confirmLabel: "Delete") {
-                session.perform { $0.delete(note) }
-            }
-        }
+        .sheet(isPresented: $confirmDelete) { DeleteNoteSheet(note: note) }
     }
 
     private var toolbar: some View {
@@ -746,21 +793,16 @@ struct NotePage: View {
                 .font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.faint)
             Spacer()
             copyButton
-            Menu {
-                ForEach(topics, id: \.self) { t in Button(t) { moveTo(t) } }
-                Button("No topic") { moveTo(nil) }
-                Divider()
-                Button("New topic…") { newTopic = "" }
-            } label: {
-                HStack(spacing: 5) {
-                    Text("Topic").foregroundStyle(MiraTheme.sub)
-                    Text(note.topic ?? "None").foregroundStyle(MiraTheme.ink).fontWeight(.semibold)
-                    LineIcon(.chev, size: 10).foregroundStyle(MiraTheme.faint)
-                }
-                .font(MiraTheme.Fonts.inter(12.5))
-                .padding(.horizontal, 12).frame(height: 30)
-                .background(MiraTheme.card, in: Capsule()).overlay(Capsule().strokeBorder(MiraTheme.line))
+            // Her topics grow, so they're the shared dropdown, with "No topic" and "New topic…".
+            MiraDropdown("Topic", options: topics.map { .init(id: $0, label: $0) },
+                         selection: Binding(get: { note.topic }, set: { moveTo($0) }),
+                         noneLabel: "No topic", newLabel: "New topic…") { name in
+                let t = name.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !t.isEmpty else { return nil }
+                moveTo(t)
+                return t
             }
+            .frame(maxWidth: 200)
             Button(note.isPinned ? "Pinned" : "Pin") { session.perform { $0.setPinned(note, !note.isPinned) } }
                 .font(MiraTheme.Fonts.inter(12.5).weight(.semibold)).foregroundStyle(MiraTheme.ink)
                 .padding(.horizontal, 11).frame(height: 28)
@@ -781,6 +823,7 @@ struct NotePage: View {
 
     @ViewBuilder private var newTopicRow: some View {
         if newTopic != nil {
+            // Kept for a topic typed before the dropdown had "New topic…" (never shown now).
             let failed = newTopic == "\u{0}"
             HStack(spacing: 8) {
                 PlainField(placeholder: "New topic", text: Binding(get: { failed ? "" : newTopic ?? "" }, set: { newTopic = $0 }), failed: failed) { addTopic() }
@@ -821,18 +864,20 @@ struct NotePage: View {
     /// generous type, and it saves as you go.
     private var paper: some View {
         ZStack(alignment: .topLeading) {
-            MiraTheme.cardWarm
+            // A lit sheet in dark mode too, with ink on it (prototype library.css:800).
+            MiraTheme.Library.sheet
             Rectangle().fill(MiraTheme.margin.opacity(0.7)).frame(width: 1.2).padding(.leading, 34).allowsHitTesting(false)
             if text.isEmpty {
                 Text("Start typing…")
-                    .font(MiraTheme.Fonts.serifItalic(18)).foregroundStyle(MiraTheme.faint)
+                    .font(MiraTheme.Fonts.serifItalic(18)).foregroundStyle(MiraTheme.Library.sheetInk.opacity(0.4))
                     .padding(.leading, 53).padding(.top, 26)
                     .allowsHitTesting(false)
             }
+            // Serif 17 with a 1.7 line height, as the prototype's text mode (library.css:270).
             TextEditor(text: $text)
-                .font(MiraTheme.Fonts.inter(17))
-                .foregroundStyle(MiraTheme.ink)
-                .lineSpacing(7)
+                .font(MiraTheme.Fonts.serif(17))
+                .foregroundStyle(MiraTheme.Library.sheetInk)
+                .lineSpacing(12)
                 .scrollContentBackground(.hidden)
                 .focused($writing)
                 .padding(.leading, 48).padding(.trailing, 22).padding(.top, 18).padding(.bottom, 18)
@@ -841,8 +886,9 @@ struct NotePage: View {
         // Fills the screen below the title, like a notepad page.
         .containerRelativeFrame(.vertical, alignment: .top) { h, _ in max(h - 230, width >= 600 ? 620 : 440) }
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color(red: 60 / 255, green: 40 / 255, blue: 20 / 255).opacity(0.05)))
-        .shadow(color: Color(red: 0.35, green: 0.24, blue: 0.08).opacity(0.12), radius: 14, y: 10)
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(MiraTheme.line.opacity(0.5)))
+        .miraCardShadow()
+        .environment(\.colorScheme, .light)
         .contentShape(Rectangle())
         .onTapGesture { writing = true }
         // Saves a moment after typing stops, so nothing is lost if the app is closed.
@@ -858,8 +904,8 @@ struct NotePage: View {
         if note.project != nil || !people.isEmpty {
             Card {
                 Text("LINKS").font(MiraTheme.Fonts.inter(10.5).weight(.semibold)).tracking(1.5).foregroundStyle(MiraTheme.faint)
-                if let p = note.project { linkRow("Project", p.title, icon: .book) }
-                ForEach(people) { linkRow("Person", $0.name, icon: .person) }
+                if let p = note.project { Button { openProject(p) } label: { linkRow("Project", p.title, icon: .book) }.buttonStyle(PressScale()) }
+                ForEach(people) { person in Button { openPerson(person) } label: { linkRow("Person", person.name, icon: .person) }.buttonStyle(PressScale()) }
             }
         }
     }
@@ -872,9 +918,13 @@ struct NotePage: View {
                 Text(v).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink)
             }
             Spacer()
+            LineIcon(.chevR, size: 11).foregroundStyle(MiraTheme.faint)
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
         .background(MiraTheme.paper2, in: RoundedRectangle(cornerRadius: 10))
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
     }
 
     @ViewBuilder

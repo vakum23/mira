@@ -100,8 +100,8 @@ struct TrackerFlowDomainTests {
 
     @Test func aLinksPictureComesWithIt() throws {
         let (_, item, _) = try commands.trackThing(ThingPick(title: "Miso soup", type: .recipe, link: "https://example.com/miso",
-                                                              photo: Data([1, 2, 3])), name: "Cooking")
-        #expect(item.photo == Data([1, 2, 3]))
+                                                              photo: LibraryReviewTests.bigPicture(60, 40)), name: "Cooking")
+        #expect(LibraryReviewTests.pixels(try #require(item.photo)) == (60, 40))
         #expect(item.link == "https://example.com/miso")
     }
 

@@ -551,9 +551,7 @@ struct OwnItemForm: View {
         let l = link.trimmingCharacters(in: .whitespacesAndNewlines)
         do {
             try session.perform { c in
-                let (item, u) = try c.addPhotoItem(n, photo: photo, to: collection)
-                if !l.isEmpty { item.link = l }
-                return u
+                try c.addPhotoItem(n, photo: photo, link: l, to: collection).1
             }
         } catch {
             session.toasts.show(message: "Couldn't add “\(n)”. Try again.")
@@ -604,7 +602,7 @@ struct RemoteCover: View {
     }
 }
 
-/// Photos are kept small: at most 1200 points on the long side, as JPEG.
+/// Photos are kept small: at most 1200 pixels on the long side, as JPEG (PhotoShrink).
 enum PhotoData {
     static func image(_ data: Data?) -> Image? {
         guard let data else { return nil }
@@ -617,18 +615,6 @@ enum PhotoData {
         #endif
     }
 
-    static func shrink(_ data: Data, longSide: CGFloat = 1200) -> Data {
-        #if canImport(UIKit)
-        guard let img = UIImage(data: data) else { return data }
-        let s = min(1, longSide / max(img.size.width, img.size.height))
-        let size = CGSize(width: img.size.width * s, height: img.size.height * s)
-        let out = UIGraphicsImageRenderer(size: size).image { _ in img.draw(in: CGRect(origin: .zero, size: size)) }
-        return out.jpegData(compressionQuality: 0.8) ?? data
-        #elseif canImport(AppKit)
-        guard let img = NSImage(data: data), let tiff = img.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff) else { return data }
-        return rep.representation(using: .jpeg, properties: [.compressionFactor: 0.8]) ?? data
-        #else
-        return data
-        #endif
-    }
+    /// Kept small, at scale 1 on every device; nil when it isn't a picture.
+    static func shrink(_ data: Data) -> Data? { PhotoShrink.shrink(data) }
 }

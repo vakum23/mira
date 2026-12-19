@@ -193,7 +193,7 @@ extension Commands {
                 e.topic = p.topic
                 if p.isDone { e.status = .done; e.doneAt = Date() }
                 e.project = projects.first { $0.title == p.project }
-                e.people = people.filter { p.people.contains($0.name) }
+                e.people = people.named(p.people)
                 e.sourceLine = capture
                 e.sortOrder = Date().timeIntervalSinceReferenceDate + Double(order)
                 if !confident { e.suggestion = p.suggestionLabel(today: today) }
@@ -653,7 +653,7 @@ extension Commands {
                 e.repeatRule = p.repeatRule
                 e.topic = p.topic
                 e.project = projects.first { $0.title == p.project }
-                e.people = people.filter { p.people.contains($0.name) }
+                e.people = people.named(p.people)
             } else {
                 e.suggestion = p.suggestionLabel(today: today)
             }

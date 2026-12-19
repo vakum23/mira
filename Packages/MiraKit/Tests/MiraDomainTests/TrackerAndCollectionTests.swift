@@ -191,8 +191,9 @@ struct TrackerAndCollectionTests {
     @Test func aPhotoListKeepsItsPhotos() throws {
         let (rocks, _) = try commands.addCollection(title: "Rocks", source: SourceMatcher.source(for: "Rocks").source)
         #expect(rocks.source == .photoList)
-        let (r, _) = try commands.addPhotoItem("Amethyst geode", photo: Data([1, 2, 3]), to: rocks)
-        #expect(r.photo == Data([1, 2, 3]))
+        // A real picture (bytes that aren't one are no longer kept: library review, architect #3).
+        let (r, _) = try commands.addPhotoItem("Amethyst geode", photo: LibraryReviewTests.bigPicture(60, 40), to: rocks)
+        #expect(LibraryReviewTests.pixels(try #require(r.photo)) == (60, 40))
         #expect(queries.items(in: rocks).map(\.title) == ["Amethyst geode"])
     }
 }

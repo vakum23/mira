@@ -148,7 +148,7 @@ extension Commands {
             i.total = pick.total
             i.runtime = pick.runtime
             i.link = pick.link
-            i.photo = pick.photo
+            i.photo = pick.photo.flatMap { PhotoShrink.shrink($0) }
             item = i
             undos.append(u)
         }
@@ -233,10 +233,13 @@ extension Commands {
         return (c, u)
     }
 
-    /// Adds a photo-list item: her photo with its name.
-    public func addPhotoItem(_ title: String, photo: Data?, to collection: LibraryCollection) throws -> (CollectionItem, Undo) {
+    /// Adds a photo-list item: her photo with its name, and the link it came from. The photo is
+    /// kept small (PhotoShrink.shrink).
+    public func addPhotoItem(_ title: String, photo: Data?, link: String? = nil, to collection: LibraryCollection) throws -> (CollectionItem, Undo) {
         let (i, u) = try addItem(title, to: collection)
-        i.photo = photo
+        i.photo = photo.flatMap { PhotoShrink.shrink($0) }
+        let l = link?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        i.link = l.isEmpty ? nil : l
         persist()
         return (i, u)
     }

@@ -357,7 +357,7 @@ public struct AskEngine {
                            startMinute: p.startMinute, durationMinutes: p.durationMinutes ?? (p.startMinute == nil ? nil : 60),
                            isAnytime: p.isAnytime, repeatRule: p.repeatRule)
         d.project = queries.projects().first { $0.title == p.project }
-        d.people = people.filter { p.people.contains($0.name) }
+        d.people = people.named(p.people)
         return try commands.add(d)
     }
 

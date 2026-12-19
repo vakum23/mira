@@ -3,6 +3,19 @@ import SwiftData
 import MiraCore
 import MiraModel
 
+extension Array where Element == Person {
+    /// The people with these names, one per name, in the order given.
+    public func named(_ names: [String]) -> [Person] {
+        var seen = Set<String>()
+        return names.compactMap { n in
+            let key = n.lowercased()
+            guard !seen.contains(key), let p = first(where: { $0.name.lowercased() == key }) else { return nil }
+            seen.insert(key)
+            return p
+        }
+    }
+}
+
 extension Queries {
     /// People with the next birthday first; people without one after, A to Z.
     public func people(today: LocalDay) -> [Person] {
@@ -17,14 +30,36 @@ extension Queries {
         }
     }
 
+    /// The live people with these names, one per name (two "Sam"s after a sync merge tag once).
+    public func people(named names: [String]) -> [Person] {
+        guard !names.isEmpty else { return [] }
+        let all = (try? context.fetch(FetchDescriptor<Person>(predicate: #Predicate { $0.deletedAt == nil },
+                                                              sortBy: [SortDescriptor(\.createdAt)]))) ?? []
+        return all.named(names)
+    }
+
+    /// Something in Anytime that names her, as a whole word: a gift idea for her birthday card.
+    public func giftIdea(for person: Person) -> Entry? {
+        anytime().first { NameMatch.mentions($0.title, name: person.name) }
+    }
+
     public func collections() -> [LibraryCollection] {
         (try? context.fetch(FetchDescriptor<LibraryCollection>(
             predicate: #Predicate { $0.deletedAt == nil }, sortBy: [SortDescriptor(\.sortOrder)]))) ?? []
     }
 
-    /// One collection item, as a tracker or a link names it.
+    /// One collection item, as a tracker or a link names it. A thing in a deleted collection is
+    /// gone too: its trackers fall back on their own copy.
     public func collectionItem(id: UUID) -> CollectionItem? {
-        (try? context.fetch(FetchDescriptor<CollectionItem>(predicate: #Predicate { $0.id == id && $0.deletedAt == nil })))?.first
+        guard let i = (try? context.fetch(FetchDescriptor<CollectionItem>(predicate: #Predicate { $0.id == id && $0.deletedAt == nil })))?.first,
+              i.collection?.deletedAt == nil else { return nil }
+        return i
+    }
+
+    /// The live trackers following something in this collection, so deleting it can ask.
+    public func trackers(following collection: LibraryCollection) -> [Tracker] {
+        let ids = Set((collection.items ?? []).filter { $0.deletedAt == nil }.map(\.id))
+        return trackers().filter { $0.itemID.map(ids.contains) ?? false }
     }
 
     /// A tracker's running total over every day up to and including `day` (pages read, episodes watched).
@@ -298,11 +333,24 @@ extension Commands {
         }
     }
 
-    public func delete(_ collection: LibraryCollection) -> Undo {
-        collection.deletedAt = Date()
+    /// Deletes a collection to Trash. Its trackers first take their own copy of what they follow
+    /// (title, cover, where she is), so they never break; with `alsoTrackers` they go to Trash
+    /// too. Undo brings back the collection and the trackers.
+    public func delete(_ collection: LibraryCollection, alsoTrackers: Bool = false, today: LocalDay? = nil) -> Undo {
+        let day = today ?? self.today()
+        let trackers = Queries(context).trackers(following: collection)
+        let before = trackers.map { ($0, $0.configData, $0.deletedAt) }
+        for t in trackers { refreshCopy(t, through: day) }
+        let now = Date()
+        if alsoTrackers { for t in trackers { t.deletedAt = now } }
+        collection.deletedAt = now
         commitLibrary()
-        return Undo("\(collection.title) deleted · in Trash") { [self] in
+        let message = alsoTrackers && !trackers.isEmpty
+            ? "\(collection.title) and its \(trackers.count == 1 ? "tracker" : "trackers") deleted · in Trash"
+            : "\(collection.title) deleted · in Trash"
+        return Undo(message) { [self] in
             collection.deletedAt = nil
+            for (t, data, deleted) in before { t.configData = data; t.deletedAt = deleted }
             commitLibrary()
         }
     }

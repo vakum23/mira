@@ -1100,24 +1100,38 @@ struct RemoveTrackedSheet: View {
         VStack(alignment: .leading, spacing: 14) {
             Text("This is on your \(tracker.name.capitalizedFirst) tracker").font(MiraTheme.Fonts.title).foregroundStyle(MiraTheme.ink)
             Text("Remove it there too?").font(MiraTheme.Fonts.body).foregroundStyle(MiraTheme.sub)
-            HStack {
-                Button("Cancel") { dismiss() }.buttonStyle(MiraButtonStyle(kind: .link, small: true))
-                Spacer()
-                Button("Keep it on the tracker") {
-                    session.perform { $0.remove(item, alsoTrackers: false, today: session.today) }
-                    dismiss(); done()
+            // Side by side when they fit; stacked on a narrow iPhone or with large text.
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    keep
+                    Button("Cancel") { dismiss() }.buttonStyle(MiraButtonStyle(kind: .ghost))
+                    Spacer()
+                    both
                 }
-                .buttonStyle(MiraButtonStyle(kind: .ghost))
-                Button("Remove from both") {
-                    session.perform { $0.remove(item, alsoTrackers: true, today: session.today) }
-                    dismiss(); done()
+                VStack(alignment: .leading, spacing: 10) {
+                    keep
+                    Button("Cancel") { dismiss() }.buttonStyle(MiraButtonStyle(kind: .ghost))
+                    both
                 }
-                .buttonStyle(MiraButtonStyle(kind: .danger))
             }
         }
-        .padding(24)
-        .background(MiraTheme.paper)
-        .miraDetents([.height(220)])
+        .miraSheet(.small)
+    }
+
+    private var keep: some View {
+        Button("Keep it on the tracker") {
+            session.perform { $0.remove(item, alsoTrackers: false, today: session.today) }
+            dismiss(); done()
+        }
+        .buttonStyle(MiraButtonStyle(kind: .dark))
+    }
+
+    private var both: some View {
+        Button("Remove from both") {
+            session.perform { $0.remove(item, alsoTrackers: true, today: session.today) }
+            dismiss(); done()
+        }
+        .buttonStyle(MiraButtonStyle(kind: .danger))
     }
 }
 
