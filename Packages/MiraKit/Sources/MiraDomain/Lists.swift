@@ -37,11 +37,7 @@ extension Commands {
     // MARK: Master lists
 
     public func addList(_ title: String) throws -> (MasterList, Undo) {
-        let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !t.isEmpty else { throw DomainError.emptyTitle }
-        let list = MasterList(title: t)
-        list.sortOrder = (Queries(context).masterLists().map(\.sortOrder).max() ?? 0) + 1
-        context.insert(list)
+        let list = try makeList(title)
         commit()
         return (list, Undo("List added") { [self] in
             self.context.delete(list)

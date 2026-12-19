@@ -38,6 +38,9 @@ public struct NudgeSettings: Codable, Equatable, Sendable {
     /// Settings › AI › Proactivity "Quiet": reminders only, whatever else is switched on.
     /// Optional so older settings decode.
     public var remindersOnly: Bool?
+    /// She set quiet hours of her own on the Nudges page. Nil: quiet hours follow her awake
+    /// hours (quiet is when she's asleep), read at plan time. Optional so older settings decode.
+    public var ownQuietHours: Bool?
     /// "Start your day" and "Close out the day" have their own switches and times, kept apart
     /// from `enabled` so settings saved before they existed turn them on. Optional so older
     /// settings decode; nil start time is the start of the awake hours, nil close time 9 PM.

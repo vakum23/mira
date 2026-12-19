@@ -36,7 +36,7 @@ final class WatchModel {
     var queries: Queries { Queries(commands.context) }
     var today: LocalDay { commands.today() }
     /// Her week start, from the shared settings, so weekly rings match Today's.
-    var weekStart: Weekday { Preferences.load(SharedStore.setting("MiraAppGroup").flatMap { UserDefaults(suiteName: $0) } ?? .standard).weekStart }
+    var weekStart: Weekday { Preferences.load().weekStart }
 
     var minuteNow: Int {
         let c = Calendar.current.dateComponents([.hour, .minute], from: Date())

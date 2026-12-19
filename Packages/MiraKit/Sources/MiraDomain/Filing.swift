@@ -460,14 +460,20 @@ extension Commands {
     /// Starts a new page on `day`, after any already there.
     @discardableResult
     public func newPage(on day: LocalDay, paper: String = "lined") -> (Page, Undo) {
-        let p = Page(day: day)
-        p.paper = paper
-        context.insert(p)
+        let p = makePage(on: day, paper: paper)
         try? context.save()
         return (p, Undo("New page") { [self] in
             self.context.delete(p)
             try? self.context.save()
         })
+    }
+
+    /// The inserting half of `newPage`: a page on `day`, not saved yet.
+    func makePage(on day: LocalDay, paper: String = "lined") -> Page {
+        let p = Page(day: day)
+        p.paper = paper
+        context.insert(p)
+        return p
     }
 
     /// Parse found nothing new (say, only ink was erased): the page counts as read, so its

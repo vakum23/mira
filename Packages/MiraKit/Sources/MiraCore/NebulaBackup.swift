@@ -80,6 +80,9 @@ public struct NebulaBackup: Codable, Sendable {
         decoder.dateDecodingStrategy = .secondsSince1970
         guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw ReadError.notNebula }
         let store = (root["nebulaBackup"] as? [String: Any]) ?? root
+        // A Nebula backup says so: it sits under `nebulaBackup` or carries Nebula's `version`.
+        // Any other .json (a Mira export, say) isn't one, rather than an empty review.
+        guard root["nebulaBackup"] != nil || store["version"] != nil else { throw ReadError.notNebula }
         guard store["tasks"] != nil || store["areas"] != nil || store["goals"] != nil || store["notes"] != nil else { throw ReadError.notNebula }
         let body = try JSONSerialization.data(withJSONObject: store)
         do { return try decoder.decode(NebulaBackup.self, from: body) } catch { throw ReadError.notNebula }
@@ -264,37 +267,73 @@ extension NebulaBackup {
         e.startDate != nil && !isAhead(e, today: today)
     }
 
+    // MARK: One set of rules for the review and the import (architect 8)
+
+    static func clean(_ s: String?) -> String { (s ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    /// Still to do, or repeating: an open task. A done one-off is history.
+    public static func isOpen(_ t: Task) -> Bool { t.isDone != true || !clean(t.recurrenceRule).isEmpty }
+    /// The name a card files under: its name, or its title when it has none.
+    public static func trackerKey(_ c: Card) -> String { (clean(c.name).isEmpty ? clean(c.title) : clean(c.name)).lowercased() }
+    public static func canImport(_ t: Task) -> Bool { t.id != nil && !clean(t.title).isEmpty }
+    public static func canImport(_ e: Event) -> Bool { e.id != nil && e.startDate != nil && !clean(e.title).isEmpty }
+    public static func canImport(_ n: Note) -> Bool {
+        guard n.id != nil else { return false }
+        if let d = n.drawingData, !d.isEmpty { return true }
+        let blocks = n.blocksJSON ?? NebulaBlocks()
+        return !clean(n.title).isEmpty || !(n.bodyRTF ?? Data()).isEmpty || !blocks.boxText.isEmpty || !blocks.inkLines.isEmpty
+    }
+    public static func canImport(_ r: Reference) -> Bool { r.id != nil && !(clean(r.title).isEmpty && clean(r.url).isEmpty) }
+    public func canImport(_ c: Conversation) -> Bool {
+        c.id != nil && (messages ?? []).contains { $0.conversation == c.id && !Self.clean($0.content).isEmpty }
+    }
+
+    /// The import's own lists, each filtered by the rules it files by, so the number the review
+    /// promises is the number filed.
+    public var areaList: [Area] { (areas ?? []).filter { $0.id != nil && !Self.clean($0.name).isEmpty } }
+    public var goalList: [Goal] { (goals ?? []).filter { $0.id != nil && !Self.clean($0.title).isEmpty } }
+    public var openTasks: [Task] { (tasks ?? []).filter { Self.canImport($0) && Self.isOpen($0) } }
+    public var doneTasks: [Task] { (tasks ?? []).filter { Self.canImport($0) && !Self.isOpen($0) } }
+    public func eventsAhead(today: LocalDay) -> [Event] { (events ?? []).filter { Self.canImport($0) && Self.isAhead($0, today: today) } }
+    public func eventsPast(today: LocalDay) -> [Event] { (events ?? []).filter { Self.canImport($0) && Self.isPast($0, today: today) } }
+    public var habitList: [Habit] { (habits ?? []).filter { $0.id != nil && !Self.clean($0.title).isEmpty } }
+    public var routineList: [Routine] { (routines ?? []).filter { $0.id != nil && !Self.clean($0.title).isEmpty } }
+    public var personList: [Person] { (people ?? []).filter { $0.id != nil && !Self.clean($0.name).isEmpty } }
+    public var plainLists: [List] { (lists ?? []).filter { $0.id != nil && !Self.clean($0.title).isEmpty && Self.collectionMatch($0) == nil } }
+    public var thingLists: [List] { (lists ?? []).filter { $0.id != nil && !Self.clean($0.title).isEmpty && Self.collectionMatch($0) != nil } }
+    public var bookList: [Book] { (books ?? []).filter { $0.id != nil && !Self.clean($0.title).isEmpty } }
+    public var noteList: [Note] { (notes ?? []).filter(Self.canImport) }
+    public var referenceList: [Reference] { (references ?? []).filter(Self.canImport) }
+    public var chatList: [Conversation] { (conversations ?? []).filter(canImport) }
+    public var trackerCards: [Card] { (cards ?? []).filter { $0.id != nil && !Self.isInboxCard($0) && !Self.trackerKey($0).isEmpty } }
+    public var inboxCards: [Card] { (cards ?? []).filter { $0.id != nil && Self.isInboxCard($0) } }
+
     /// What each group would bring in, before anything already imported is taken out.
     public func counts(today: LocalDay) -> [NebulaGroup: Int] {
-        let open = (tasks ?? []).filter { $0.isDone != true || !($0.recurrenceRule ?? "").isEmpty }
-        let done = (tasks ?? []).filter { $0.isDone == true && ($0.recurrenceRule ?? "").isEmpty }
-        let trackerNames = Set((cards ?? []).filter { !Self.isInboxCard($0) }
-            .map { ($0.name ?? $0.title ?? "").trimmingCharacters(in: .whitespaces).lowercased() }.filter { !$0.isEmpty })
-        let typedNotes = (notes ?? []).count + (references ?? []).count
-        let thingLists = (lists ?? []).filter { Self.collectionMatch($0) != nil }.count
-        return [
-            .areas: (areas ?? []).count,
-            .projects: (goals ?? []).count,
-            .openTasks: open.count,
-            .events: (events ?? []).filter { Self.isAhead($0, today: today) }.count,
-            .pastEvents: (events ?? []).filter { Self.isPast($0, today: today) }.count,
-            .habits: (habits ?? []).count,
-            .routines: (routines ?? []).count,
-            .people: (people ?? []).count,
-            .lists: (lists ?? []).count - thingLists,
-            .collections: thingLists + (books ?? []).count,
-            .trackers: trackerNames.count,
-            .notes: typedNotes,
-            .doneTasks: done.count,
-            .chats: (conversations ?? []).count,
+        [
+            .areas: areaList.count,
+            .projects: goalList.count,
+            .openTasks: openTasks.count,
+            .events: eventsAhead(today: today).count,
+            .pastEvents: eventsPast(today: today).count,
+            .habits: habitList.count,
+            .routines: routineList.count,
+            .people: personList.count,
+            .lists: plainLists.count,
+            .collections: thingLists.count + bookList.count,
+            .trackers: Set(trackerCards.map(Self.trackerKey)).count,
+            .notes: noteList.count + referenceList.count,
+            .doneTasks: doneTasks.count,
+            .chats: chatList.count,
         ]
     }
 
-    /// What waits in Inbox: things Mira has no home for yet.
-    public var inboxLeftovers: [String] {
-        (cards ?? []).filter(Self.isInboxCard).map { c in
-            let what = (c.title ?? "").isEmpty ? (c.name ?? "Listening") : "\(c.name ?? "Listening"): \(c.title ?? "")"
-            return what
-        }
+    /// The words an Inbox leftover is filed under.
+    public static func inboxTitle(_ c: Card) -> String {
+        let name = clean(c.name).isEmpty ? "Listening" : clean(c.name)
+        return clean(c.title).isEmpty ? name : "\(name): \(clean(c.title))"
     }
+
+    /// What waits in Inbox: things Mira has no home for yet.
+    public var inboxLeftovers: [String] { inboxCards.map(Self.inboxTitle) }
 }

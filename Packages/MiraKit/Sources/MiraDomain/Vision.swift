@@ -27,12 +27,8 @@ extension Commands {
 
     /// A new routine with its steps; blank steps are dropped. An empty name is refused.
     public func addRoutine(title: String, timeMinute: Int?, steps: [String]) throws -> (Routine, Undo) {
-        let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !t.isEmpty else { throw DomainError.emptyTitle }
         let lines = steps.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
-        let r = Routine(title: t, timeMinute: timeMinute, steps: lines.map { RoutineStep(title: $0) })
-        r.sortOrder = (Queries(context).routines().map(\.sortOrder).max() ?? 0) + 1
-        context.insert(r)
+        let r = try makeRoutine(title: title, timeMinute: timeMinute, steps: lines.map { RoutineStep(title: $0) })
         commitVision()
         return (r, Undo("Routine added") { [self] in
             context.delete(r)
@@ -73,12 +69,7 @@ extension Commands {
     // MARK: Habits
 
     public func addHabit(title: String, rhythm: HabitRhythm, unit: String? = nil) throws -> (Habit, Undo) {
-        let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !t.isEmpty else { throw DomainError.emptyTitle }
-        let h = Habit(title: t, rhythm: rhythm, unit: unit)
-        h.startedOn = today()
-        h.sortOrder = (Queries(context).habits(includeArchived: true).map(\.sortOrder).max() ?? 0) + 1
-        context.insert(h)
+        let h = try makeHabit(title: title, rhythm: rhythm, unit: unit)
         commitVision()
         return (h, Undo("Habit added") { [self] in
             context.delete(h)

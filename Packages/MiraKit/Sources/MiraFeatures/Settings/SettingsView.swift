@@ -230,7 +230,7 @@ public struct SettingsView: View {
         // Read again when a page changes nudges or a connection, so the list beside it agrees.
         let _ = connections?.revision
         let p = session.preferences
-        let nudges = connections?.nudges?.settings ?? NudgePreferences.load()
+        let nudges = NudgePreferences.effective(connections?.nudges?.settings ?? NudgePreferences.load(), session.preferences)
         switch sec {
         case .account: return p.appleUserID == nil ? "Your name" : "Your name and sign in"
         case .themes:
@@ -252,7 +252,8 @@ public struct SettingsView: View {
             return "\(TimeZone.current.localizedName(for: .generic, locale: .current) ?? TimeZone.current.identifier), automatic"
         case .data:
             let n = session.queries.trashAll().count
-            return n == 0 ? "Export, import and Trash" : "\(n) in Trash"
+            let nebula = session.queries.hasNebulaImport() ? "Nebula imported · " : ""
+            return nebula + (n == 0 ? "Export, import and Trash" : "\(n) in Trash")
         }
     }
 }
@@ -685,23 +686,14 @@ extension MiraSession {
 struct RitualSettings: View {
     @Environment(MiraSession.self) private var session
     @Environment(Connections.self) private var connections: Connections?
-    /// Saves awake hours and moves nudge quiet hours to match: quiet is when you're asleep.
+    /// Saves awake hours. Nudge quiet hours follow them at plan time (quiet is when you're
+    /// asleep) unless she set her own, so nothing is copied here.
     private func setAwake(start: Int? = nil, end: Int? = nil) {
         let now = session.preferences.awake
         let next = AwakeHours(start: start ?? now.start, end: end ?? now.end)
         session.preferences.awakeStart = next.start
         session.preferences.awakeEnd = next.end
-        // Through the running planner when there is one, so new quiet hours count now, not
-        // after a relaunch.
-        if let coordinator = connections?.nudges {
-            var s = coordinator.settings
-            (s.quietStart, s.quietEnd) = next.quiet
-            coordinator.settings = s
-        } else {
-            var nudges = NudgePreferences.load()
-            (nudges.quietStart, nudges.quietEnd) = next.quiet
-            NudgePreferences.save(nudges)
-        }
+        Task { await connections?.nudges?.replan() }
         connections?.refresh()
     }
 
@@ -817,28 +809,47 @@ struct PaperSwatchPattern: View {
 }
 
 struct NudgeSettingsPage: View {
+    @Environment(MiraSession.self) private var session
     @Environment(Connections.self) private var connections: Connections?
+
+    /// Quiet hours of her own: from now on they no longer follow the awake hours.
+    private func setQuiet(start: Int, end: Int) {
+        settings.quietStart = start
+        settings.quietEnd = end
+        settings.ownQuietHours = true
+    }
+
+    /// The prototype's outlined serif − and + (`.sy-ink-b`), with a 44 pt hit area.
+    private func stepButton(_ sign: String, label: String, disabled: Bool, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(sign).font(MiraTheme.Fonts.serif(20)).foregroundStyle(MiraTheme.sub)
+                .frame(width: 24, height: 24)
+                .overlay(Circle().stroke(MiraTheme.line, lineWidth: 1))
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressScale()).accessibilityLabel(label).disabled(disabled)
+    }
     @State private var settings = NudgePreferences.load()
     @State private var access: NudgeAccess?
 
     var body: some View {
-        SettingsCard(title: "Quiet hours", meta: "\(Labels.time(minute: settings.quietStart))–\(Labels.time(minute: settings.quietEnd))") {
+        let quiet = NudgePreferences.effective(settings, session.preferences)
+        SettingsCard(title: "Quiet hours", meta: "\(Labels.time(minute: quiet.quietStart))–\(Labels.time(minute: quiet.quietEnd))") {
             Text("Set from when you're usually awake (Settings › Planner). Change them here if you'd like them different.")
                 .font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
-            settingRow("Quiet from") { MiraTimePicker(minute: Binding(get: { settings.quietStart }, set: { settings.quietStart = $0 ?? 22 * 60 }), noneLabel: nil, style: .compact) }
-            settingRow("Quiet until") { MiraTimePicker(minute: Binding(get: { settings.quietEnd }, set: { settings.quietEnd = $0 ?? 7 * 60 }), noneLabel: nil, style: .compact) }
+            settingRow("Quiet from") { MiraTimePicker(minute: Binding(get: { quiet.quietStart }, set: { setQuiet(start: $0 ?? 22 * 60, end: quiet.quietEnd) }), noneLabel: nil, style: .compact) }
+            settingRow("Quiet until") { MiraTimePicker(minute: Binding(get: { quiet.quietEnd }, set: { setQuiet(start: quiet.quietStart, end: $0 ?? 7 * 60) }), noneLabel: nil, style: .compact) }
         }
         SettingsCard(title: "Daily maximum") {
-            HStack(spacing: 10) {
-                Text("Up to").font(MiraTheme.Fonts.serif(17)).foregroundStyle(MiraTheme.ink)
-                Button { settings.dailyMaximum = max(1, settings.dailyMaximum - 1) } label: { Text("−").frame(width: 28, height: 28).background(MiraTheme.chip, in: Circle()) }
-                    .buttonStyle(PressScale()).accessibilityLabel("Fewer").disabled(settings.dailyMaximum <= 1)
-                Text("\(settings.dailyMaximum)").font(MiraTheme.Fonts.serif(24)).foregroundStyle(MiraTheme.ink).contentTransition(.numericText())
-                Button { settings.dailyMaximum = min(12, settings.dailyMaximum + 1) } label: { Text("+").frame(width: 28, height: 28).background(MiraTheme.chip, in: Circle()) }
-                    .buttonStyle(PressScale()).accessibilityLabel("More").disabled(settings.dailyMaximum >= 12)
-                Text(settings.dailyMaximum == 1 ? "nudge a day" : "nudges a day").font(MiraTheme.Fonts.serif(17)).foregroundStyle(MiraTheme.ink)
+            HStack(spacing: 6) {
+                Text("Up to").font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
+                stepButton("−", label: "Fewer", disabled: settings.dailyMaximum <= 1) { settings.dailyMaximum = max(1, settings.dailyMaximum - 1) }
+                Text("\(settings.dailyMaximum)").font(MiraTheme.Fonts.serif(26)).foregroundStyle(MiraTheme.ink).contentTransition(.numericText())
+                    .frame(minWidth: 28)
+                stepButton("+", label: "More", disabled: settings.dailyMaximum >= 12) { settings.dailyMaximum = min(12, settings.dailyMaximum + 1) }
+                Text(settings.dailyMaximum == 1 ? "nudge a day" : "nudges a day").font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
             }
-            .font(MiraTheme.Fonts.inter(16).weight(.semibold)).foregroundStyle(MiraTheme.ink)
             .animation(MiraTheme.Motion.pop, value: settings.dailyMaximum)
             .sensoryFeedback(.selection, trigger: settings.dailyMaximum)
         }
@@ -1050,32 +1061,51 @@ struct DataSettings: View {
     var body: some View {
         let _ = session.revision
         let trash = session.queries.trashAll()
-        SettingsCard(title: "Export") {
-            Text("A readable copy of everything, as a JSON file.").font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub)
-            if let exportURL {
-                ShareLink(item: exportURL) { Text("Share the file") }
-                    .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
-            } else {
-                Button("Make the file", action: makeExport).buttonStyle(MiraButtonStyle(kind: .dark, small: true))
+        // The mock: Export, Import from Nebula and Import a list sit together, then the Nebula section.
+        SettingsCard(title: "Export and import") {
+            dataRow("Export", detail: "A readable copy of everything, as a JSON file.") {
+                if let exportURL {
+                    ShareLink(item: exportURL) { Text("Share the file") }.buttonStyle(MiraButtonStyle(kind: .soft, small: true))
+                } else {
+                    Button("Make the file", action: makeExport).buttonStyle(MiraButtonStyle(kind: .soft, small: true))
+                }
             }
-        }
-        if session.queries.sampleLeft(session.preferences.sampleIDs) > 0 {
-            SettingsCard(title: "Sample") {
-                Text("The things the welcome's sample made. Clearing takes away only those.")
-                    .font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub)
-                Button("Clear sample things") { SampleCard.clear(session) }
-                    .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
+            dataRow("Import from Nebula", detail: session.queries.hasNebulaImport() ? "Nebula imported" : "Your Nebula backup, filed into its places") {
+                Button("Choose a file") { choosingNebula = true }.buttonStyle(MiraButtonStyle(kind: .soft, small: true))
+            }
+            dataRow("Import a list", detail: "A text or CSV file, one thing per line. Lines wait in Inbox for you to sort.") {
+                Button("Choose a file") { importing = true }.buttonStyle(MiraButtonStyle(kind: .soft, small: true))
             }
         }
         SettingsCard(title: "Import from Nebula") {
-            Text("Your Nebula backup, filed straight into its places: areas, projects, tasks, habits, people, trackers and notes. You'll see it all before anything changes.")
-                .font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub)
-            Button("Choose file") { choosingNebula = true }.buttonStyle(MiraButtonStyle(kind: .dark, small: true))
+            Button { choosingNebula = true } label: {
+                VStack(spacing: 6) {
+                    Text("Choose your Nebula backup").font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
+                    Text("In Nebula's Settings, make a backup and save the file. Then pick it here.")
+                        .font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub).multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity).padding(18)
+                .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(MiraTheme.line, style: StrokeStyle(lineWidth: 1.2, dash: [5, 4])))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            Text("Nothing in Mira changes until you tap Import on the next screen.")
+                .font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.accentInk)
+                .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+                .background(MiraTheme.accentSoft, in: RoundedRectangle(cornerRadius: 10))
+            Button("Choose file") { choosingNebula = true }.buttonStyle(MiraButtonStyle(kind: .dark)).frame(maxWidth: .infinity)
         }
         .fileImporter(isPresented: $choosingNebula, allowedContentTypes: [.json]) { result in
-            if case .success(let url) = result { nebulaFile = NebulaFile(url: url) }
+            switch result {
+            case .success(let url): nebulaFile = NebulaFile(url: url)
+            case .failure: session.toasts.show(message: "Mira couldn't open that file. Try choosing it again.")
+            }
         }
-        .sheet(item: $nebulaFile) { file in NebulaImportSheet(url: file.url) }
+        .sheet(item: $nebulaFile) { file in
+            NebulaImportSheet(url: file.url, chooseAgain: {
+                Task { try? await Task.sleep(for: .milliseconds(450)); choosingNebula = true }
+            })
+        }
         #if DEBUG
         // UI tests: -MiraNebulaFile <path> opens the import on that file (no Files picker).
         .task {
@@ -1084,10 +1114,13 @@ struct DataSettings: View {
             }
         }
         #endif
-        SettingsCard(title: "Import a list") {
-            Text("A text or CSV file, one thing per line. Lines wait in Inbox for you to sort.")
-                .font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub)
-            Button("Choose a file") { importing = true }.buttonStyle(MiraButtonStyle(kind: .dark, small: true))
+        if session.queries.sampleLeft(session.preferences.sampleIDs) > 0 {
+            SettingsCard(title: "Sample") {
+                Text("The things the welcome's sample made. Clearing takes away only those.")
+                    .font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub)
+                Button("Clear sample") { SampleCard.clear(session) }
+                    .buttonStyle(MiraButtonStyle(kind: .soft, small: true))
+            }
         }
         SettingsCard(title: "Trash", meta: trash.isEmpty ? "" : "\(trash.count)") {
             if trash.isEmpty {
@@ -1100,7 +1133,7 @@ struct DataSettings: View {
                         Text(what).font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint)
                     }
                     Spacer()
-                    Button("Restore") { session.perform { $0.restore(thing) } }.buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
+                    Button("Restore") { session.perform { $0.restore(thing) } }.buttonStyle(MiraButtonStyle(kind: .soft, small: true))
                 }
             }
             if trash.count > 5 && !showAllTrash {
@@ -1164,6 +1197,19 @@ struct DataSettings: View {
             .background(MiraTheme.paper)
             .presentationDetents([.height(260)])
         }
+    }
+
+    /// One row of the Export and import card: a serif title, a small line, its action.
+    private func dataRow<A: View>(_ title: String, detail: String, @ViewBuilder action: () -> A) -> some View {
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
+                Text(detail).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 8)
+            action()
+        }
+        .frame(minHeight: 44)
     }
 
     private func makeExport() {

@@ -11,55 +11,99 @@ import AppKit
 /// Settings › Data › Import from Nebula. Files a Nebula backup straight into its places
 /// (astrid: as little sorting by hand as possible). Inbox gets only what Mira has no home for.
 ///
-/// Doubles: `map` holds each Nebula id with the Mira record it became. Importing the same
-/// backup again skips every id whose record is still there. The map is kept by the app on the
-/// device (no schema change), so a record deleted or undone in Mira comes back on re-import.
+/// Doubles (spec step 6): every record made keeps its Nebula id (`nebulaID`, schema V6), and
+/// syncs with it. Importing the same backup again, on this device or another, skips every id
+/// already in Mira. Records are made through the commands' inserting half (`Commands.make…`),
+/// so they follow the same rules as everything she adds by hand; nothing is saved until
+/// `finish()`, which saves once and returns one Undo. If the import stops partway and
+/// something else saves, what was filed carries its id, so the next import picks up where it
+/// stopped instead of making doubles.
 @MainActor
 public final class NebulaImporter {
     public let backup: NebulaBackup
     public let today: LocalDay
+    private let calendar: Calendar
     private let context: ModelContext
     private let commands: Commands
-    /// Nebula id → Mira id (UUID string), from earlier imports.
-    public private(set) var map: [String: String]
+    /// Records already in Mira by Nebula id, read once with one fetch per type.
+    private var existing: [String: any PersistentModel] = [:]
+    /// Records from an older import on this device (its id map), given their Nebula id in `finish()`.
+    private var stamps: [() -> Void] = []
 
-    public init(backup: NebulaBackup, commands: Commands, today: LocalDay, map: [String: String]) {
+    /// `legacyMap`: the Nebula id → Mira id map older builds kept on the device, so what they
+    /// imported counts as already in.
+    public init(backup: NebulaBackup, commands: Commands, today: LocalDay, calendar: Calendar = .current,
+                legacyMap: [String: String] = [:]) {
         self.backup = backup
         self.commands = commands
         self.context = commands.context
         self.today = today
-        self.map = map
+        self.calendar = calendar
+        loadExisting(legacy: Dictionary(legacyMap.compactMap { k, v in UUID(uuidString: v).map { ($0, k) } }, uniquingKeysWith: { a, _ in a }))
+    }
+
+    private func loadExisting(legacy: [UUID: String]) {
+        func load<T: PersistentModel>(_ t: T.Type, _ id: KeyPath<T, UUID>, _ nebula: ReferenceWritableKeyPath<T, String?>,
+                                       _ deleted: KeyPath<T, Date?>) {
+            for m in (try? context.fetch(FetchDescriptor<T>())) ?? [] where m[keyPath: deleted] == nil {
+                if let n = m[keyPath: nebula] {
+                    existing[n] = m
+                } else if let n = legacy[m[keyPath: id]] {
+                    existing[n] = m
+                    stamps.append { m[keyPath: nebula] = n }
+                }
+            }
+        }
+        load(Area.self, \.id, \.nebulaID, \.deletedAt)
+        load(Project.self, \.id, \.nebulaID, \.deletedAt)
+        load(Milestone.self, \.id, \.nebulaID, \.deletedAt)
+        load(Entry.self, \.id, \.nebulaID, \.deletedAt)
+        load(Habit.self, \.id, \.nebulaID, \.deletedAt)
+        load(Routine.self, \.id, \.nebulaID, \.deletedAt)
+        load(Person.self, \.id, \.nebulaID, \.deletedAt)
+        load(MasterList.self, \.id, \.nebulaID, \.deletedAt)
+        load(Tracker.self, \.id, \.nebulaID, \.deletedAt)
+        load(LibraryCollection.self, \.id, \.nebulaID, \.deletedAt)
+        load(CollectionItem.self, \.id, \.nebulaID, \.deletedAt)
+        load(Page.self, \.id, \.nebulaID, \.deletedAt)
     }
 
     // MARK: Review
 
     /// What each group would bring in now, leaving out what's already in from an earlier import.
     public func counts() -> [NebulaGroup: Int] {
-        var c = backup.counts(today: today)
-        func less(_ g: NebulaGroup, _ ids: [String?]) { c[g] = max(0, (c[g] ?? 0) - ids.filter(alreadyIn).count) }
-        less(.areas, (backup.areas ?? []).map(\.id))
-        less(.projects, (backup.goals ?? []).map(\.id))
-        less(.openTasks, (backup.tasks ?? []).filter { $0.isDone != true || !($0.recurrenceRule ?? "").isEmpty }.map(\.id))
-        less(.doneTasks, (backup.tasks ?? []).filter { $0.isDone == true && ($0.recurrenceRule ?? "").isEmpty }.map(\.id))
-        less(.events, (backup.events ?? []).filter { NebulaBackup.isAhead($0, today: today) }.map(\.id))
-        less(.pastEvents, (backup.events ?? []).filter { NebulaBackup.isPast($0, today: today) }.map(\.id))
-        less(.habits, (backup.habits ?? []).map(\.id))
-        less(.routines, (backup.routines ?? []).map(\.id))
-        less(.people, (backup.people ?? []).map(\.id))
-        less(.lists, (backup.lists ?? []).filter { NebulaBackup.collectionMatch($0) == nil }.map(\.id))
-        less(.collections, (backup.lists ?? []).filter { NebulaBackup.collectionMatch($0) != nil }.map(\.id) + (backup.books ?? []).map(\.id))
-        less(.notes, (backup.notes ?? []).map(\.id) + (backup.references ?? []).map(\.id))
-        less(.chats, (backup.conversations ?? []).map(\.id))
-        let trackerCardsIn = (backup.cards ?? []).filter { !NebulaBackup.isInboxCard($0) && alreadyIn($0.id) }
-        c[.trackers] = max(0, (c[.trackers] ?? 0) - Set(trackerCardsIn.map { Self.key($0.name ?? $0.title) }).count)
-        return c
+        let b = backup
+        func new<T>(_ items: [T], _ id: (T) -> String?) -> Int { items.filter { !alreadyIn(id($0)) }.count }
+        return [
+            .areas: new(b.areaList, \.id),
+            .projects: new(b.goalList, \.id),
+            .openTasks: new(b.openTasks, \.id),
+            .doneTasks: new(b.doneTasks, \.id),
+            .events: new(b.eventsAhead(today: today), \.id),
+            .pastEvents: new(b.eventsPast(today: today), \.id),
+            .habits: new(b.habitList, \.id),
+            .routines: new(b.routineList, \.id),
+            .people: new(b.personList, \.id),
+            .lists: new(b.plainLists, \.id),
+            .collections: new(b.thingLists, \.id) + new(b.bookList, \.id),
+            .notes: new(b.noteList, \.id) + new(b.referenceList, \.id),
+            .chats: new(b.chatList, \.id),
+            // A name counts once; one already in (any of its cards) is in.
+            .trackers: Set(b.trackerCards.map(NebulaBackup.trackerKey))
+                .subtracting(b.trackerCards.filter { alreadyIn($0.id) }.map(NebulaBackup.trackerKey)).count,
+        ]
     }
 
-    /// The Inbox leftovers not already brought in.
+    /// True when every group's count is 0 because it all came in before (not because the
+    /// backup is empty): the review says so.
+    public var everythingAlreadyIn: Bool {
+        let all = backup.counts(today: today).values.reduce(0, +) + backup.inboxCards.count
+        return all > 0 && counts().values.reduce(0, +) + inboxLeftovers.count == 0
+    }
+
+    /// The Inbox leftovers not already brought in. They come in whatever is switched on.
     public var inboxLeftovers: [String] {
-        (backup.cards ?? []).filter { NebulaBackup.isInboxCard($0) && !alreadyIn($0.id) }.map { c in
-            (c.title ?? "").isEmpty ? (c.name ?? "Listening") : "\(c.name ?? "Listening"): \(c.title ?? "")"
-        }
+        backup.inboxCards.filter { !alreadyIn($0.id) }.map(NebulaBackup.inboxTitle)
     }
 
     // MARK: Import
@@ -73,89 +117,128 @@ public final class NebulaImporter {
     public struct Summary: Equatable, Sendable {
         public var filed: [NebulaGroup: Int] = [:]
         public var inbox: Int = 0
+        /// Inside the groups: milestones, history days and so on, for the summary's sentences.
+        public var milestones = 0
+        public var habitDays = 0
+        public var routineSteps = 0
+        public var handwritten = 0
+        public var trackerLogs = 0
         public var total: Int { filed.values.reduce(0, +) + inbox }
         public init() {}
     }
 
     public private(set) var summary = Summary()
+    /// A collection thing that came in with no cover, for `fetchCovers`.
+    public struct CoverJob: Sendable, Equatable {
+        public let itemID: UUID
+        public let title: String
+        public let creator: String?
+        public let source: CollectionSource
+        public let type: ItemType
+    }
+    public private(set) var coverJobs: [CoverJob] = []
+
     private var created: [any PersistentModel] = []
-    private var changedLines: [(MasterList, [String])] = []
+    private var reverts: [() -> Void] = []
     private var areaByNebula: [String: Area] = [:]
     private var projectByNebula: [String: Project] = [:]
     private var milestoneByNebula: [String: Milestone] = [:]
     private var habitByNebula: [String: Habit] = [:]
+    private var wasAutosaving: Bool?
 
     /// The steps for the chosen groups, in an order where links resolve (areas before projects…).
+    /// Nothing is saved until `finish()`.
     public func steps(for groups: Set<NebulaGroup>) -> [Step] {
+        if wasAutosaving == nil { wasAutosaving = context.autosaveEnabled }
+        context.autosaveEnabled = false
+        let b = backup
         var out: [Step] = []
         func add(_ g: NebulaGroup?, _ run: @escaping () -> Void) { out.append(Step(group: g, run: run)) }
         // Areas are needed to link projects and tasks even when the group is off: then only
         // areas that already exist in Mira (same name) are used.
-        for a in backup.areas ?? [] { add(groups.contains(.areas) ? .areas : nil) { [self] in area(a, make: groups.contains(.areas)) } }
+        for a in b.areaList { add(groups.contains(.areas) ? .areas : nil) { [self] in area(a, make: groups.contains(.areas)) } }
         if groups.contains(.projects) {
-            for g in (backup.goals ?? []).sorted(by: { ($0.order ?? 0) < ($1.order ?? 0) }) { add(.projects) { [self] in project(g) } }
-            for m in (backup.milestones ?? []).sorted(by: { ($0.order ?? 0) < ($1.order ?? 0) }) { add(nil) { [self] in milestone(m) } }
+            for g in b.goalList.sorted(by: { ($0.order ?? 0) < ($1.order ?? 0) }) { add(.projects) { [self] in project(g) } }
+            for m in (b.milestones ?? []).sorted(by: { ($0.order ?? 0) < ($1.order ?? 0) }) { add(nil) { [self] in milestone(m) } }
         } else {
-            for g in backup.goals ?? [] { add(nil) { [self] in linkExisting(goal: g) } }
+            for g in b.goalList { add(nil) { [self] in linkExisting(goal: g) } }
         }
-        for t in backup.tasks ?? [] {
-            let open = t.isDone != true || !(t.recurrenceRule ?? "").isEmpty
-            if open, groups.contains(.openTasks) { add(.openTasks) { [self] in task(t, done: false) } }
-            if !open, groups.contains(.doneTasks) { add(.doneTasks) { [self] in task(t, done: true) } }
-        }
-        if groups.contains(.events) {
-            for e in (backup.events ?? []) where NebulaBackup.isAhead(e, today: today) { add(.events) { [self] in event(e) } }
-        }
-        if groups.contains(.pastEvents) {
-            for e in (backup.events ?? []) where NebulaBackup.isPast(e, today: today) { add(.pastEvents) { [self] in event(e, group: .pastEvents) } }
-        }
+        if groups.contains(.openTasks) { for t in b.openTasks { add(.openTasks) { [self] in task(t, done: false) } } }
+        if groups.contains(.doneTasks) { for t in b.doneTasks { add(.doneTasks) { [self] in task(t, done: true) } } }
+        if groups.contains(.events) { for e in b.eventsAhead(today: today) { add(.events) { [self] in event(e) } } }
+        if groups.contains(.pastEvents) { for e in b.eventsPast(today: today) { add(.pastEvents) { [self] in event(e, group: .pastEvents) } } }
         if groups.contains(.habits) || groups.contains(.routines) {
-            for h in backup.habits ?? [] { add(groups.contains(.habits) ? .habits : nil) { [self] in habit(h, make: groups.contains(.habits)) } }
+            for h in b.habitList { add(groups.contains(.habits) ? .habits : nil) { [self] in habit(h, make: groups.contains(.habits)) } }
         }
-        if groups.contains(.routines) { for r in backup.routines ?? [] { add(.routines) { [self] in routine(r) } } }
-        if groups.contains(.people) { for p in backup.people ?? [] { add(.people) { [self] in person(p) } } }
-        for l in backup.lists ?? [] {
-            if let match = NebulaBackup.collectionMatch(l) {
-                if groups.contains(.collections) { add(.collections) { [self] in collection(l, match) } }
-            } else if groups.contains(.lists) {
-                add(.lists) { [self] in list(l) }
-            }
+        if groups.contains(.routines) { for r in b.routineList { add(.routines) { [self] in routine(r) } } }
+        if groups.contains(.people) { for p in b.personList { add(.people) { [self] in person(p) } } }
+        if groups.contains(.lists) { for l in b.plainLists { add(.lists) { [self] in list(l) } } }
+        if groups.contains(.collections) {
+            for l in b.thingLists { if let match = NebulaBackup.collectionMatch(l) { add(.collections) { [self] in collection(l, match) } } }
+            for book in b.bookList { add(.collections) { [self] in self.book(book) } }
         }
-        if groups.contains(.collections) { for b in backup.books ?? [] { add(.collections) { [self] in book(b) } } }
-        // Cards: one Mira tracker per name; Spotify and the like wait in Inbox.
+        // Cards: one Mira tracker per name.
         if groups.contains(.trackers) {
             var seen = Set<String>()
-            for c in (backup.cards ?? []).sorted(by: { ($0.order ?? 0) < ($1.order ?? 0) }) {
-                if NebulaBackup.isInboxCard(c) { add(nil) { [self] in inboxCard(c) }; continue }
-                let first = seen.insert(Self.key(c.name ?? c.title)).inserted
+            for c in b.trackerCards.sorted(by: { ($0.order ?? 0) < ($1.order ?? 0) }) {
+                let first = seen.insert(NebulaBackup.trackerKey(c)).inserted
                 add(first ? .trackers : nil) { [self] in tracker(c, counts: first) }
             }
         }
+        // What Mira has no home for (Spotify and the like) waits in Inbox, whatever is switched on.
+        for c in b.inboxCards { add(nil) { [self] in inboxCard(c) } }
         if groups.contains(.notes) {
-            for n in backup.notes ?? [] { add(.notes) { [self] in note(n) } }
-            for r in backup.references ?? [] { add(.notes) { [self] in reference(r) } }
+            for n in b.noteList { add(.notes) { [self] in note(n) } }
+            for r in b.referenceList { add(.notes) { [self] in reference(r) } }
         }
-        if groups.contains(.chats) { for c in backup.conversations ?? [] { add(.chats) { [self] in chat(c) } } }
+        if groups.contains(.chats) { for c in b.chatList { add(.chats) { [self] in chat(c) } } }
         return out
     }
 
-    /// Saves and returns one Undo for everything this import made. Call after running the steps.
-    public func finish() -> Undo {
-        try? context.save()
-        let made = created
-        let lines = changedLines
+    /// Saves once and returns one Undo for everything this import made (the screen hands it to
+    /// the toast, like every other command's). Throws when the save fails, so the screen never says "All in." for nothing saved.
+    public func finish() throws -> Undo {
+        defer { if let was = wasAutosaving { context.autosaveEnabled = was; wasAutosaving = nil } }
+        for stamp in stamps { stamp() }
+        stamps = []
         let filed = summary.total
-        return Undo(filed == 1 ? "Imported 1 thing from Nebula" : "Imported \(filed) things from Nebula") { [context] in
-            for (list, before) in lines { list.lines = before }
-            for m in made.reversed() { context.delete(m) }
+        let message = filed == 1 ? "Imported 1 thing from Nebula" : "Imported \(filed) things from Nebula"
+        do {
             try context.save()
+        } catch {
+            context.rollback()
+            throw error
+        }
+        let made = created
+        let undoSteps = reverts
+        let commands = self.commands
+        return Undo(message) {
+            for r in undoSteps.reversed() { r() }
+            for m in made.reversed() { commands.context.delete(m) }
+            try commands.context.save()
         }
     }
 
     /// Runs everything at once (tests, and small backups).
-    public func run(_ groups: Set<NebulaGroup>) -> Undo {
+    public func run(_ groups: Set<NebulaGroup>) throws -> Undo {
         for s in steps(for: groups) { s.run() }
-        return finish()
+        return try finish()
+    }
+
+    /// Looks up covers for the collection things that came in without one, as adding a thing by
+    /// hand does. `lookup` asks the thing's catalogue and returns a cover ref, or nil.
+    @discardableResult
+    public func fetchCovers(_ lookup: (CoverJob) async -> String?) async -> Int {
+        var found = 0
+        for job in coverJobs {
+            guard let ref = await lookup(job), !ref.isEmpty else { continue }
+            let id = job.itemID
+            guard let item = try? context.fetch(FetchDescriptor<CollectionItem>(predicate: #Predicate { $0.id == id })).first,
+                  item.coverRef == nil else { continue }
+            _ = commands.setCover(item, ref)
+            found += 1
+        }
+        return found
     }
 
     // MARK: Groups
@@ -163,42 +246,40 @@ public final class NebulaImporter {
     static func key(_ s: String?) -> String { (s ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
 
     private func alreadyIn(_ id: String?) -> Bool {
-        guard let id, let mira = map[id], let uuid = UUID(uuidString: mira) else { return false }
-        return exists(uuid)
+        guard let id else { return false }
+        return existing[id] != nil
     }
 
-    private func exists(_ uuid: UUID) -> Bool {
-        func has<T: PersistentModel>(_ t: T.Type, _ p: Predicate<T>) -> Bool { ((try? context.fetchCount(FetchDescriptor<T>(predicate: p))) ?? 0) > 0 }
-        return has(Entry.self, #Predicate { $0.id == uuid && $0.deletedAt == nil })
-            || has(Project.self, #Predicate { $0.id == uuid && $0.deletedAt == nil })
-            || has(Area.self, #Predicate { $0.id == uuid && $0.deletedAt == nil })
-            || has(Milestone.self, #Predicate { $0.id == uuid && $0.deletedAt == nil })
-            || has(Habit.self, #Predicate { $0.id == uuid && $0.deletedAt == nil })
-            || has(Routine.self, #Predicate { $0.id == uuid && $0.deletedAt == nil })
-            || has(Person.self, #Predicate { $0.id == uuid && $0.deletedAt == nil })
-            || has(MasterList.self, #Predicate { $0.id == uuid && $0.deletedAt == nil })
-            || has(Tracker.self, #Predicate { $0.id == uuid && $0.deletedAt == nil })
-            || has(CollectionItem.self, #Predicate { $0.id == uuid && $0.deletedAt == nil })
-            || has(LibraryCollection.self, #Predicate { $0.id == uuid && $0.deletedAt == nil })
-            || has(Page.self, #Predicate { $0.id == uuid && $0.deletedAt == nil })
+    private func found<T: PersistentModel>(_ t: T.Type, _ id: String?) -> T? {
+        guard let id else { return nil }
+        return existing[id] as? T
     }
 
-    private func fetch<T: PersistentModel>(_ t: T.Type, _ id: String?) -> T? where T: Identifiable, T.ID == UUID {
-        guard let id, let mira = map[id], let uuid = UUID(uuidString: mira) else { return nil }
-        return ((try? context.fetch(FetchDescriptor<T>())) ?? []).first { $0.id == uuid }
-    }
-
-    private func insert<T: PersistentModel>(_ model: T, from nebulaID: String?, id: UUID, group: NebulaGroup?) {
-        context.insert(model)
+    /// Something Mira made: kept for Undo, filed under its Nebula id, counted in its group.
+    private func made<T: PersistentModel>(_ model: T, _ nebula: ReferenceWritableKeyPath<T, String?>, from nebulaID: String?,
+                                           group: NebulaGroup?) {
         created.append(model)
-        if let nebulaID { map[nebulaID] = id.uuidString }
+        if let nebulaID {
+            model[keyPath: nebula] = nebulaID
+            existing[nebulaID] = model
+        }
         if let group { summary.filed[group, default: 0] += 1 }
     }
 
-    private func day(_ d: Date?) -> LocalDay? { d.map { LocalDay($0) } }
+    /// Something she already had, matched by name: it gets the Nebula id if it has none, so the
+    /// next import knows it, and Undo takes that back.
+    private func matched<T: PersistentModel>(_ model: T, _ nebula: ReferenceWritableKeyPath<T, String?>, to nebulaID: String?) {
+        guard let nebulaID else { return }
+        existing[nebulaID] = model
+        guard model[keyPath: nebula] == nil else { return }
+        model[keyPath: nebula] = nebulaID
+        reverts.append { model[keyPath: nebula] = nil }
+    }
+
+    private func day(_ d: Date?) -> LocalDay? { d.map { LocalDay($0, calendar: calendar) } }
 
     private func minute(_ d: Date) -> Int {
-        let c = Calendar.current.dateComponents([.hour, .minute], from: d)
+        let c = calendar.dateComponents([.hour, .minute], from: d)
         return (c.hour ?? 0) * 60 + (c.minute ?? 0)
     }
 
@@ -206,79 +287,80 @@ public final class NebulaImporter {
 
     private func area(_ a: NebulaBackup.Area, make: Bool) {
         guard let id = a.id else { return }
-        if alreadyIn(id), let existing: Area = fetch(Area.self, id) { areaByNebula[id] = existing; return }
+        if let existing = found(Area.self, id) { areaByNebula[id] = existing; return }
         let name = clean(a.name)
         guard !name.isEmpty else { return }
         // Same name as an area she already has in Mira: use that one, nothing new.
         if let same = Queries(context).areas().first(where: { Self.key($0.name) == Self.key(name) }) {
             areaByNebula[id] = same
-            map[id] = same.id.uuidString
+            matched(same, \.nebulaID, to: id)
             return
         }
-        guard make else { return }
-        let area = Area(name: name, sortOrder: Double(a.order ?? 0) + 100)
-        insert(area, from: id, id: area.id, group: .areas)
+        guard make, let area = commands.makeArea(name) else { return }
+        made(area, \.nebulaID, from: id, group: .areas)
         areaByNebula[id] = area
     }
 
     private func linkExisting(goal g: NebulaBackup.Goal) {
-        if let id = g.id, let p: Project = fetch(Project.self, id) { projectByNebula[id] = p }
+        if let id = g.id, let p = found(Project.self, id) { projectByNebula[id] = p }
     }
 
     private func project(_ g: NebulaBackup.Goal) {
         guard let id = g.id else { return }
-        if alreadyIn(id) { linkExisting(goal: g); return }
+        if found(Project.self, id) != nil { linkExisting(goal: g); return }
         let title = clean(g.title)
-        guard !title.isEmpty else { return }
+        let area = g.area.flatMap { areaByNebula[$0] }
+        // A project she already has by this name in the same area is the same project.
+        if let same = Queries(context).projects().first(where: { Self.key($0.title) == Self.key(title) && $0.area === area }) {
+            projectByNebula[id] = same
+            matched(same, \.nebulaID, to: id)
+            return
+        }
         let status: ProjectStatus = switch Self.key(g.status) {
         case "done", "completed", "achieved": .done
         case "paused", "onhold", "on_hold": .paused
         case "someday", "later": .someday
         default: .active
         }
-        let p = Project(title: title, why: clean(g.notes), status: status, isFocus: g.pinned == true)
-        p.area = g.area.flatMap { areaByNebula[$0] }
-        p.deadlineISO = day(g.targetDate)?.iso
+        guard let p = try? commands.makeProject(title: title, why: clean(g.notes), deadline: day(g.targetDate), area: area) else { return }
+        p.status = status
+        p.isFocus = g.pinned == true
         p.sortOrder = Double(g.order ?? 0)
         if let created = g.createdAt { p.createdAt = created }
         if status == .done { p.finishedAt = p.updatedAt }
-        insert(p, from: id, id: p.id, group: .projects)
+        made(p, \.nebulaID, from: id, group: .projects)
         projectByNebula[id] = p
     }
 
     private func milestone(_ m: NebulaBackup.Milestone) {
         guard let id = m.id, let goal = m.goal, let p = projectByNebula[goal] else { return }
-        if alreadyIn(id) { if let existing: Milestone = fetch(Milestone.self, id) { milestoneByNebula[id] = existing }; return }
-        let title = clean(m.title)
-        guard !title.isEmpty else { return }
-        let ms = Milestone(title: title, order: m.order ?? 0, day: day(m.dueDate))
+        if let existing = found(Milestone.self, id) { milestoneByNebula[id] = existing; return }
+        guard let ms = try? commands.makeMilestone(clean(m.title), to: p, day: day(m.dueDate)) else { return }
         ms.isDone = m.isDone == true
-        ms.project = p
-        insert(ms, from: id, id: ms.id, group: nil)
+        made(ms, \.nebulaID, from: id, group: nil)
+        summary.milestones += 1
         milestoneByNebula[id] = ms
     }
 
     private func task(_ t: NebulaBackup.Task, done: Bool) {
         guard let id = t.id, !alreadyIn(id) else { return }
-        let title = clean(t.title)
-        guard !title.isEmpty else { return }
         let when = t.scheduledAt ?? t.dueDate
         let d = day(when) ?? (done ? day(t.completedAt) : nil)
         // A time only when one was set: midnight means "that day".
         let timed = t.scheduledAt.map { minute($0) != 0 } ?? false
-        let e = Entry(kind: .task, title: title, day: d, startMinute: timed ? t.scheduledAt.map(minute) : nil,
-                      durationMinutes: timed && (t.durationMinutes ?? 0) > 0 ? t.durationMinutes : nil,
-                      isAnytime: d == nil)
-        e.body = clean(t.notes)
-        e.project = t.goal.flatMap { projectByNebula[$0] }
-        e.milestone = t.milestone.flatMap { milestoneByNebula[$0] }
-        e.area = t.area.flatMap { areaByNebula[$0] } ?? e.project?.area
-        if let created = t.createdAt { e.createdAt = created }
+        let project = t.goal.flatMap { projectByNebula[$0] }
+        var draft = EntryDraft(kind: .task, title: clean(t.title), body: clean(t.notes), day: d,
+                               startMinute: timed ? t.scheduledAt.map(minute) : nil,
+                               durationMinutes: timed && (t.durationMinutes ?? 0) > 0 ? t.durationMinutes : nil,
+                               isAnytime: d == nil, project: project, milestone: t.milestone.flatMap { milestoneByNebula[$0] },
+                               area: t.area.flatMap { areaByNebula[$0] } ?? project?.area)
         if done {
-            e.statusRaw = EntryStatus.done.rawValue
-            e.doneAt = t.completedAt ?? when
+            draft.status = .done
+            draft.doneAt = t.completedAt ?? when
         }
-        insert(e, from: id, id: e.id, group: done ? .doneTasks : .openTasks)
+        guard let e = try? commands.makeEntry(draft) else { return }
+        if let created = t.createdAt { e.createdAt = created }
+        made(e, \.nebulaID, from: id, group: done ? .doneTasks : .openTasks)
         // A repeating task with no day keeps its repeat and starts today.
         let repeats = !(t.recurrenceRule ?? "").trimmingCharacters(in: .whitespaces).isEmpty
         if let start = d ?? (repeats && !done ? today : nil), let rule = NebulaRecurrence.rules(t.recurrenceRule, start: start).first {
@@ -293,7 +375,7 @@ public final class NebulaImporter {
         var seen = Set<String>()
         for (dates, isDone) in [(done, true), (skipped, false)] {
             for date in dates {
-                let d = LocalDay(date)
+                let d = LocalDay(date, calendar: calendar)
                 guard seen.insert(d.iso).inserted else { continue }
                 let o = Occurrence(day: d, entry: e)
                 if isDone { o.statusRaw = EntryStatus.done.rawValue; o.doneAt = date } else { o.isSkipped = true }
@@ -305,58 +387,65 @@ public final class NebulaImporter {
 
     private func event(_ ev: NebulaBackup.Event, group: NebulaGroup = .events) {
         guard let id = ev.id, !alreadyIn(id), let startDate = ev.startDate else { return }
-        let title = clean(ev.title)
-        guard !title.isEmpty else { return }
         let allDay = ev.isAllDay == true || Self.key(ev.type) == "important_date"
-        let start = LocalDay(startDate)
+        let start = LocalDay(startDate, calendar: calendar)
         var rules = NebulaRecurrence.rules(ev.recurrenceRule, start: start)
         let duration = ev.endDate.map { max(0, Int($0.timeIntervalSince(startDate) / 60)) }
         if rules.isEmpty { rules = [(RepeatRule.once, start)] }
         for (i, r) in rules.enumerated() {
-            let e = Entry(kind: .event, title: title, day: r.start, startMinute: allDay ? nil : minute(startDate),
-                          durationMinutes: allDay ? nil : duration.flatMap { $0 > 0 ? min($0, 24 * 60) : nil })
-            e.body = clean(ev.notes)
+            var draft = EntryDraft(kind: .event, title: clean(ev.title), body: clean(ev.notes), day: r.start,
+                                   startMinute: allDay ? nil : minute(startDate),
+                                   durationMinutes: allDay ? nil : duration.flatMap { $0 > 0 ? min($0, 24 * 60) : nil },
+                                   area: ev.area.flatMap { areaByNebula[$0] })
             if r.rule.repeats {
                 var rule = r.rule
                 rule.until = day(ev.recurrenceEndDate)
-                e.repeatRule = rule
+                draft.repeatRule = rule
             }
-            e.area = ev.area.flatMap { areaByNebula[$0] }
+            guard let e = try? commands.makeEntry(draft) else { return }
             // Only the first one counts and carries the Nebula id; "1st and 15th" makes two.
-            insert(e, from: i == 0 ? id : nil, id: e.id, group: i == 0 ? group : nil)
+            made(e, \.nebulaID, from: i == 0 ? id : nil, group: i == 0 ? group : nil)
             if r.rule.repeats { occurrences(e, done: [], skipped: ev.excludedDates ?? []) }
         }
     }
 
     private func habit(_ h: NebulaBackup.Habit, make: Bool) {
         guard let id = h.id else { return }
-        if alreadyIn(id) { if let existing: Habit = fetch(Habit.self, id) { habitByNebula[id] = existing }; return }
-        guard make else { return }
+        if let existing = found(Habit.self, id) { habitByNebula[id] = existing; return }
         let title = clean(h.title)
-        guard !title.isEmpty else { return }
+        // A habit she already has by this name is the same habit: its history stays hers.
+        if let same = Queries(context).habits(includeArchived: true).first(where: { Self.key($0.title) == Self.key(title) }) {
+            habitByNebula[id] = same
+            matched(same, \.nebulaID, to: id)
+            return
+        }
+        guard make else { return }
         let start = day(h.createdAt) ?? today
         let rule = NebulaRecurrence.rules(h.recurrenceRule, start: start).first?.rule
         // Plain "weekly" names no day: once a week, any day, not the weekday it was made on.
         let rhythm: HabitRhythm = Self.key(h.recurrenceRule) == "weekly" ? .timesPerWeek(1) : HabitRhythm(repeat: rule, start: start)
-        let habit = Habit(title: title, rhythm: rhythm)
-        habit.startedOnISO = start.iso
+        guard let habit = try? commands.makeHabit(title: title, rhythm: rhythm, startedOn: start) else { return }
         if let created = h.createdAt { habit.createdAt = created }
-        insert(habit, from: id, id: habit.id, group: .habits)
+        made(habit, \.nebulaID, from: id, group: .habits)
         habitByNebula[id] = habit
         var seen = Set<String>()
         for date in h.completedDates ?? [] {
-            let d = LocalDay(date)
+            let d = LocalDay(date, calendar: calendar)
             guard seen.insert(d.iso).inserted else { continue }
             let log = HabitLog(day: d, habit: habit)
             context.insert(log)
             created.append(log)
+            summary.habitDays += 1
         }
     }
 
     private func routine(_ r: NebulaBackup.Routine) {
         guard let id = r.id, !alreadyIn(id) else { return }
         let title = clean(r.title)
-        guard !title.isEmpty else { return }
+        if let same = Queries(context).routines().first(where: { Self.key($0.title) == Self.key(title) }) {
+            matched(same, \.nebulaID, to: id)
+            return
+        }
         let steps = (backup.routineSteps ?? []).filter { $0.routine == id }.sorted { ($0.order ?? 0) < ($1.order ?? 0) }
         let routineSteps: [RoutineStep] = steps.compactMap { s in
             guard let hid = s.habit else { return nil }
@@ -364,31 +453,41 @@ public final class NebulaImporter {
             let name = habit?.title ?? clean((backup.habits ?? []).first { $0.id == hid }?.title)
             return name.isEmpty ? nil : RoutineStep(title: name, habitID: habit?.id)
         }
-        let routine = Routine(title: title, timeMinute: r.scheduledTime.map(minute), steps: routineSteps)
-        insert(routine, from: id, id: routine.id, group: .routines)
-        for s in steps { if let hid = s.habit, let habit = habitByNebula[hid] { habit.routine = routine } }
+        guard let routine = try? commands.makeRoutine(title: title, timeMinute: r.scheduledTime.map(minute), steps: routineSteps) else { return }
+        made(routine, \.nebulaID, from: id, group: .routines)
+        summary.routineSteps += routineSteps.count
+        for s in steps {
+            guard let hid = s.habit, let habit = habitByNebula[hid] else { continue }
+            let before = habit.routine
+            habit.routine = routine
+            reverts.append { habit.routine = before }
+        }
     }
 
     private func person(_ p: NebulaBackup.Person) {
         guard let id = p.id, !alreadyIn(id) else { return }
         let name = clean(p.name)
-        guard !name.isEmpty else { return }
+        // Someone she already has (the same name) is the same person: no second Zoya.
+        if let same = ((try? context.fetch(FetchDescriptor<Person>(predicate: #Predicate { $0.deletedAt == nil }))) ?? [])
+            .first(where: { Self.key($0.name) == Self.key(name) }) {
+            matched(same, \.nebulaID, to: id)
+            return
+        }
         var about: [String] = []
         if !clean(p.relationship).isEmpty { about.append(clean(p.relationship)) }
         if !clean(p.notes).isEmpty { about.append(clean(p.notes)) }
         if let n = p.checkInCadenceDays, n > 0 { about.append(n == 7 ? "Check in every week." : "Check in every \(n) days.") }
         let birthday = p.birthday.map { b -> MonthDay in
-            let c = Calendar.current.dateComponents([.year, .month, .day], from: b)
+            let c = calendar.dateComponents([.year, .month, .day], from: b)
             return MonthDay(month: c.month ?? 1, day: c.day ?? 1, year: (c.year ?? 1) > 1900 ? c.year : nil)
         }
-        let person = Person(name: name, about: about.joined(separator: "\n"), birthday: birthday)
-        insert(person, from: id, id: person.id, group: .people)
+        guard let person = try? commands.makePerson(name: name, birthday: birthday, about: about.joined(separator: "\n")) else { return }
+        made(person, \.nebulaID, from: id, group: .people)
     }
 
     private func list(_ l: NebulaBackup.List) {
         guard let id = l.id, !alreadyIn(id) else { return }
         let title = clean(l.title)
-        guard !title.isEmpty else { return }
         let items = (backup.listItems ?? []).filter { $0.list == id }.sorted { ($0.order ?? 0) < ($1.order ?? 0) }
         func line(_ i: NebulaBackup.ListItem) -> String {
             var s = clean(i.title)
@@ -399,51 +498,52 @@ public final class NebulaImporter {
         let done = items.filter { $0.isDone == true }.map(line).filter { !$0.isEmpty }.map { "✓ " + $0 }
         // A list she already has in Mira by this name gets the lines it's missing.
         if let same = Queries(context).masterLists().first(where: { Self.key($0.title) == Self.key(title) }) {
-            changedLines.append((same, same.lines))
+            let before = same.lines
             same.lines += (open + done).filter { !same.lines.contains($0) }
-            map[id] = same.id.uuidString
+            reverts.append { same.lines = before }
+            matched(same, \.nebulaID, to: id)
             summary.filed[.lists, default: 0] += 1
             return
         }
-        let list = MasterList(title: title, lines: open + done)
-        list.sortOrder = (Queries(context).masterLists().map(\.sortOrder).max() ?? 0) + 1
-        insert(list, from: id, id: list.id, group: .lists)
+        guard let list = try? commands.makeList(title, lines: open + done) else { return }
+        made(list, \.nebulaID, from: id, group: .lists)
     }
 
     private var collectionByKey: [String: LibraryCollection] = [:]
 
     /// A list of things as a collection: books, anime, films and shows with their catalogue,
     /// anything else a photo list. One she already has by that name gets the items it lacks.
+    /// Things are tagged with the collection's own tags, never the old status field: done ones
+    /// get its finish tag (library-architect 1).
     private func collection(_ l: NebulaBackup.List, _ match: SourceMatch) {
         guard let id = l.id, !alreadyIn(id) else { return }
         let title = clean(l.title)
-        guard !title.isEmpty else { return }
         let key = Self.key(title)
         let shelf: LibraryCollection
         if let s = collectionByKey[key] ?? Queries(context).collections().first(where: { Self.key($0.title) == key }) {
             shelf = s
-        } else if let (s, _) = try? commands.addCollection(title: title, source: match.source, type: match.type) {
-            created.append(s)
+            matched(s, \.nebulaID, to: id)
+        } else if let s = try? commands.makeCollection(title: title, source: match.source, type: match.type) {
+            made(s, \.nebulaID, from: id, group: nil)
             shelf = s
         } else { return }
         collectionByKey[key] = shelf
-        map[id] = shelf.id.uuidString
         summary.filed[.collections, default: 0] += 1
         // Matched on the words alone: "🎓 A Novel" is the same thing as "A Novel".
-        let have = Set((shelf.items ?? []).filter { $0.deletedAt == nil }.map { Self.key(ThingTitle.lookup($0.title)) })
+        var have = Set((shelf.items ?? []).filter { $0.deletedAt == nil }.map { Self.key(ThingTitle.lookup($0.title)) })
         let items = (backup.listItems ?? []).filter { $0.list == id }.sorted { ($0.order ?? 0) < ($1.order ?? 0) }
-        let statuses = shelf.statuses
         for i in items {
             let (name, creator) = ThingTitle.split(clean(i.title), type: match.type)
-            guard !name.isEmpty, !have.contains(Self.key(ThingTitle.lookup(name))) else { continue }
-            let item = CollectionItem(title: name, creator: creator,
-                                      status: i.isDone == true ? (statuses.last ?? "") : (statuses.first ?? ""), collection: shelf)
+            guard !name.isEmpty, have.insert(Self.key(ThingTitle.lookup(name))).inserted else { continue }
+            let done = i.isDone == true
+            let tags = done ? (ThingRules.tagsOnFinish([], start: shelf.startTag, finish: shelf.finishTag) ?? []) : []
+            guard let item = try? commands.makeItem(name, creator: creator, to: shelf, tags: tags) else { continue }
             item.itemTypeRaw = match.type.rawValue
             item.note = clean(i.noteText)
             item.link = clean(i.linkURL).isEmpty ? nil : clean(i.linkURL)
-            if i.isDone == true { item.finishedAt = Date() }
-            context.insert(item)
-            created.append(item)
+            if done { item.finishedAt = Date() }
+            made(item, \.nebulaID, from: i.id, group: nil)
+            wantsCover(item, source: shelf.source, type: match.type)
         }
     }
 
@@ -452,7 +552,6 @@ public final class NebulaImporter {
     private func book(_ b: NebulaBackup.Book) {
         guard let id = b.id, !alreadyIn(id) else { return }
         let title = clean(b.title)
-        guard !title.isEmpty else { return }
         let shelf: LibraryCollection
         if let s = readingShelf {
             shelf = s
@@ -461,25 +560,44 @@ public final class NebulaImporter {
             !collectionByKey.values.contains { $0 === c }
                 && (c.itemType == .book || Self.key(c.title) == "reading" || Self.key(c.title) == "books") }) {
             shelf = s
-        } else {
-            let s = LibraryCollection(title: "Reading", style: .shelf)
-            s.itemTypeRaw = ItemType.book.rawValue
-            s.sourceRaw = CollectionSource.openLibrary.rawValue
-            insert(s, from: nil, id: s.id, group: nil)
+        } else if let s = try? commands.makeCollection(title: "Reading", source: .openLibrary, type: .book) {
+            made(s, \.nebulaID, from: nil, group: nil)
             shelf = s
-        }
+        } else { return }
         readingShelf = shelf
-        let statuses = shelf.statuses
-        let status: String = switch Self.key(b.statusRaw) {
-        case "finished", "done", "read": statuses.last ?? "finished"
-        case "reading", "current", "inprogress", "in_progress": statuses.count > 1 ? statuses[1] : statuses.first ?? ""
-        default: statuses.first ?? ""
+        // Reading takes the collection's start tag, finished its finish tag (library-architect 1).
+        var tags: [String] = []
+        var started: Date?
+        var finished: Date?
+        switch Self.key(b.statusRaw) {
+        case "finished", "done", "read":
+            tags = ThingRules.tagsOnFinish([], start: shelf.startTag, finish: shelf.finishTag) ?? []
+            finished = Date()
+        case "reading", "current", "inprogress", "in_progress":
+            tags = ThingRules.tagsOnStart([], start: shelf.startTag, finish: shelf.finishTag) ?? []
+            started = Date()
+        default: break
         }
-        let item = CollectionItem(title: title, creator: clean(b.author).isEmpty ? nil : clean(b.author), status: status, collection: shelf)
-        item.coverRef = clean(b.coverURL).isEmpty ? nil : clean(b.coverURL)
+        let cover = Self.coverRef(clean(b.coverURL))
+        guard let item = try? commands.makeItem(title, creator: clean(b.author).isEmpty ? nil : clean(b.author), to: shelf,
+                                                tags: tags, coverRef: cover) else { return }
         item.itemTypeRaw = ItemType.book.rawValue
+        item.startedAt = started
+        item.finishedAt = finished
         if let pages = b.pageCount, pages > 0 { item.total = Double(pages) }
-        insert(item, from: id, id: item.id, group: .collections)
+        made(item, \.nebulaID, from: id, group: .collections)
+        if cover == nil { wantsCover(item, source: .openLibrary, type: .book) }
+    }
+
+    /// A cover URL from the backup, in the form the Library reads ("url:https://…").
+    static func coverRef(_ url: String) -> String? {
+        guard url.lowercased().hasPrefix("https://") else { return nil }
+        return "url:" + url
+    }
+
+    private func wantsCover(_ item: CollectionItem, source: CollectionSource, type: ItemType) {
+        guard item.coverRef == nil, source != .photoList else { return }
+        coverJobs.append(CoverJob(itemID: item.id, title: ThingTitle.lookup(item.title), creator: item.creator, source: source, type: type))
     }
 
     private var trackerByName: [String: Tracker] = [:]
@@ -487,32 +605,37 @@ public final class NebulaImporter {
     private func tracker(_ c: NebulaBackup.Card, counts: Bool) {
         guard let id = c.id, !alreadyIn(id) else { return }
         let name = clean(c.name).isEmpty ? clean(c.title) : clean(c.name)
-        guard !name.isEmpty else { return }
-        let key = Self.key(name)
+        let key = NebulaBackup.trackerKey(c)
+        let setup = Self.trackerSetup(c)
         let t: Tracker
-        if let same = trackerByName[key] ?? Queries(context).trackers().first(where: { Self.key($0.name) == key }) {
-            // Two cards with one name ("Reading" twice) become one tracker with both histories.
+        // Two cards with one name ("Reading" twice) become one tracker with both histories; one
+        // she already has by that name too, but only when it's set up the same way (a yes/no
+        // "Mood" never takes faces).
+        if let same = trackerByName[key] ?? Queries(context).trackers().first(where: {
+            Self.key($0.name) == key && $0.config.resolvedMode == setup.config.resolvedMode && $0.config.check == setup.config.check }) {
             t = same
-            map[id] = t.id.uuidString
+            matched(same, \.nebulaID, to: id)
             if counts { summary.filed[.trackers, default: 0] += 1 }
         } else {
-            let made = Self.trackerSetup(c)
-            t = Tracker(kind: made.kind, name: name, style: Commands.style(for: made.config), unit: made.unit, goal: made.goal)
-            t.config = made.config
-            t.readsHealth = made.config.check == .health || made.config.from == .health
-            t.targetDayISO = made.config.number == .until ? made.config.dayISO : nil
-            t.sortOrder = (Queries(context).trackers().map(\.sortOrder).max() ?? 0) + 1
-            insert(t, from: id, id: t.id, group: counts ? .trackers : nil)
+            guard let made = try? commands.makeTracker(name: name, config: setup.config, unit: setup.unit, goal: setup.goal,
+                                                       kind: setup.kind) else { return }
+            t = made
+            self.made(made, \.nebulaID, from: id, group: counts ? .trackers : nil)
         }
         trackerByName[key] = t
+        // A day the tracker already has a log for keeps hers.
+        var days = Set((t.logs ?? []).filter { $0.deletedAt == nil }.map(\.dayISO))
         for entry in (backup.cardEntries ?? []).filter({ $0.card == id }) {
             guard let date = entry.date else { continue }
+            let d = LocalDay(date, calendar: calendar)
+            guard days.insert(d.iso).inserted else { continue }
             let label = [entry.title, entry.text].map(clean).first { !$0.isEmpty }
-            let log = TrackerLog(day: LocalDay(date), value: entry.number ?? 0, label: label, tracker: t)
+            let log = TrackerLog(day: d, value: entry.number ?? 0, label: label, tracker: t)
             log.note = clean(entry.note).isEmpty ? nil : clean(entry.note)
             log.createdAt = date
             context.insert(log)
             created.append(log)
+            summary.trackerLogs += 1
         }
     }
 
@@ -586,10 +709,9 @@ public final class NebulaImporter {
 
     private func inboxCard(_ c: NebulaBackup.Card) {
         guard let id = c.id, !alreadyIn(id) else { return }
-        let what = (c.title ?? "").isEmpty ? clean(c.name) : "\(clean(c.name).isEmpty ? "Listening" : clean(c.name)): \(clean(c.title))"
-        let e = Entry(kind: .task, title: what.isEmpty ? "From Nebula" : what, state: .inbox)
-        e.body = [c.subtitle, c.note].map(clean).filter { !$0.isEmpty }.joined(separator: "\n")
-        insert(e, from: id, id: e.id, group: nil)
+        let body = [c.subtitle, c.note].map(clean).filter { !$0.isEmpty }.joined(separator: "\n")
+        guard let e = try? commands.makeEntry(EntryDraft(kind: .task, title: NebulaBackup.inboxTitle(c), body: body, state: .inbox)) else { return }
+        made(e, \.nebulaID, from: id, group: nil)
         summary.inbox += 1
     }
 
@@ -603,14 +725,14 @@ public final class NebulaImporter {
         if let drawing = n.drawingData, !drawing.isEmpty {
             // Handwritten: a notebook page on its day, as she wrote it.
             let d = n.journalDay.flatMap { LocalDay(iso: String($0.prefix(10))) } ?? day(n.createdAt) ?? today
-            let page = Page(day: d)
+            let page = commands.makePage(on: d, paper: "lined")
             page.drawing = drawing
-            page.paper = "lined"
             // Its words come too, so they show and can be searched: typed boxes as the page's
             // text, the handwriting Nebula read as its lines.
             if !blocks.boxText.isEmpty { page.typedText = blocks.boxText }
             if let created = n.createdAt { page.createdAt = created; page.updatedAt = created }
-            insert(page, from: id, id: page.id, group: .notes)
+            made(page, \.nebulaID, from: id, group: .notes)
+            summary.handwritten += 1
             for (i, words) in blocks.inkLines.enumerated() {
                 let line = CaptureLine(text: words, order: i, page: page)
                 context.insert(line)
@@ -618,21 +740,18 @@ public final class NebulaImporter {
             }
             return
         }
-        guard !title.isEmpty || !text.isEmpty else { return }
-        let e = Entry(kind: .note, title: title.isEmpty ? String(text.prefix(60)) : title)
-        e.body = text
-        e.area = n.area.flatMap { areaByNebula[$0] }
+        guard let e = try? commands.makeEntry(EntryDraft(kind: .note, title: title.isEmpty ? String(text.prefix(60)) : title,
+                                                         body: text, area: n.area.flatMap { areaByNebula[$0] })) else { return }
         if let created = n.createdAt { e.createdAt = created }
-        insert(e, from: id, id: e.id, group: .notes)
+        made(e, \.nebulaID, from: id, group: .notes)
     }
 
     private func reference(_ r: NebulaBackup.Reference) {
         guard let id = r.id, !alreadyIn(id) else { return }
         let title = clean(r.title).isEmpty ? clean(r.url) : clean(r.title)
-        guard !title.isEmpty else { return }
-        let e = Entry(kind: .note, title: title)
-        e.body = [clean(r.url), clean(r.notes)].filter { !$0.isEmpty }.joined(separator: "\n")
-        insert(e, from: id, id: e.id, group: .notes)
+        let body = [clean(r.url), clean(r.notes)].filter { !$0.isEmpty }.joined(separator: "\n")
+        guard let e = try? commands.makeEntry(EntryDraft(kind: .note, title: title, body: body)) else { return }
+        made(e, \.nebulaID, from: id, group: .notes)
     }
 
     private func chat(_ c: NebulaBackup.Conversation) {
@@ -645,11 +764,10 @@ public final class NebulaImporter {
                 return (Self.key(m.role) == "user" ? "You: " : "Nebula: ") + text
             }
         guard !lines.isEmpty else { return }
-        let e = Entry(kind: .note, title: clean(c.title).isEmpty ? "Chat from Nebula" : clean(c.title))
-        e.body = lines.joined(separator: "\n\n")
-        e.topic = "Nebula chats"
+        guard let e = try? commands.makeEntry(EntryDraft(kind: .note, title: clean(c.title).isEmpty ? "Chat from Nebula" : clean(c.title),
+                                                         body: lines.joined(separator: "\n\n"), topic: "Nebula chats")) else { return }
         if let created = c.createdAt { e.createdAt = created }
-        insert(e, from: id, id: e.id, group: .chats)
+        made(e, \.nebulaID, from: id, group: .chats)
     }
 
     /// The words of an RTF body.
@@ -661,5 +779,19 @@ public final class NebulaImporter {
         }
         #endif
         return String(decoding: rtf, as: UTF8.self).hasPrefix("{\\rtf") ? "" : String(decoding: rtf, as: UTF8.self)
+    }
+}
+
+extension Queries {
+    /// Something in Mira came from Nebula (Settings › Data says "Nebula imported").
+    public func hasNebulaImport() -> Bool {
+        func any<T: PersistentModel>(_ p: Predicate<T>) -> Bool {
+            var d = FetchDescriptor<T>(predicate: p)
+            d.fetchLimit = 1
+            return ((try? context.fetchCount(d)) ?? 0) > 0
+        }
+        return any(#Predicate<Area> { $0.nebulaID != nil && $0.deletedAt == nil })
+            || any(#Predicate<Entry> { $0.nebulaID != nil && $0.deletedAt == nil })
+            || any(#Predicate<Project> { $0.nebulaID != nil && $0.deletedAt == nil })
     }
 }

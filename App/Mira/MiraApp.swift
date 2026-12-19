@@ -53,8 +53,10 @@ struct MiraApp: App {
         if UserDefaults.standard.bool(forKey: "MiraPreviewWorld") {
             let container = PreviewWorld.makeContainer()
             self.container = container
+            // Its own settings store, so the sample day never writes into her real preferences.
+            let sampleDefaults = UserDefaults(suiteName: "app.mira.sampleDay") ?? .standard
             let session = MiraSession(context: container.mainContext, today: { PreviewWorld.today },
-                                      minuteNow: { 14 * 60 + 20 })
+                                      minuteNow: { 14 * 60 + 20 }, defaults: sampleDefaults)
             session.onSampleDay = UserDefaults.standard.bool(forKey: "MiraKeepSampleDay")
             self._session = State(initialValue: session)
             let preview = PreviewWorld.connections()
