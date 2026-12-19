@@ -291,15 +291,16 @@ struct DayStrip: View {
             FlowRow(spacing: 6) {
                 ForEach(spans) { s in
                     HStack(spacing: 4) {
-                        Text(s.title).font(MiraTheme.Fonts.serif(13.5))
-                        Text("· day \(s.from.days(until: day) + 1) of \(s.from.days(until: s.to) + 1)").font(MiraTheme.Fonts.serifItalic(12)).foregroundStyle(MiraTheme.sub)
+                        // One line: a long title ends in "…" and the day count keeps its place.
+                        Text(s.title).font(MiraTheme.Fonts.serif(13.5)).lineLimit(1)
+                        Text("· day \(s.from.days(until: day) + 1) of \(s.from.days(until: s.to) + 1)").font(MiraTheme.Fonts.serifItalic(12)).foregroundStyle(MiraTheme.sub).fixedSize()
                     }
                     .foregroundStyle(MiraTheme.ink).padding(.horizontal, 10).frame(height: 24).background(multiFill, in: RoundedRectangle(cornerRadius: 7))
                 }
                 ForEach(due) { d in
                     HStack(spacing: 6) {
-                        Text(d.milestone != nil ? "\(d.project.title): \(d.title)" : d.title).font(MiraTheme.Fonts.serif(13.5))
-                        Text(d.kind == .hard && d.milestone == nil ? "due · hard" : "due").font(MiraTheme.Fonts.hand(16)).foregroundStyle(MiraTheme.accentInk)
+                        Text(d.milestone != nil ? "\(d.project.title): \(d.title)" : d.title).font(MiraTheme.Fonts.serif(13.5)).lineLimit(1)
+                        Text(d.kind == .hard && d.milestone == nil ? "due · hard" : "due").font(MiraTheme.Fonts.hand(16)).foregroundStyle(MiraTheme.accentInk).fixedSize()
                     }
                     .foregroundStyle(MiraTheme.ink).padding(.horizontal, 10).frame(height: 24)
                     .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(MiraTheme.line))

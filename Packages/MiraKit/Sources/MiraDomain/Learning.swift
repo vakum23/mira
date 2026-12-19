@@ -13,10 +13,24 @@ extension Queries {
 
     /// What Mira did on her own lately, newest first, without the ones she took back.
     public func miraDid(since: Date = Date().addingTimeInterval(-7 * 86_400), limit: Int = 40) -> [MiraAction] {
-        var d = FetchDescriptor<MiraAction>(predicate: #Predicate { $0.undoneAt == nil && $0.at >= since },
+        let carried = MiraAction.Kind.carried.rawValue
+        var d = FetchDescriptor<MiraAction>(predicate: #Predicate { $0.undoneAt == nil && $0.at >= since && $0.kindRaw != carried },
                                             sortBy: [SortDescriptor(\.at, order: .reverse)])
         d.fetchLimit = limit
         return (try? context.fetch(d)) ?? []
+    }
+
+    /// The day an open task was carried from, when its last move brought it forward to the
+    /// day it's on now: the "from yesterday" chip. Nil once it moves again or goes back.
+    public func carriedFrom(_ entry: Entry) -> LocalDay? {
+        guard let on = entry.dayISO else { return nil }
+        let carried = MiraAction.Kind.carried.rawValue
+        let id: UUID? = entry.id
+        var d = FetchDescriptor<MiraAction>(predicate: #Predicate { $0.kindRaw == carried && $0.targetID == id && $0.undoneAt == nil },
+                                            sortBy: [SortDescriptor(\.at, order: .reverse)])
+        d.fetchLimit = 1
+        guard let last = (try? context.fetch(d))?.first, let days = last.tagsBefore, days.count == 2, days[1] == on else { return nil }
+        return LocalDay(iso: days[0])
     }
 
     /// The rule that fits a line best, if any does.
@@ -147,6 +161,9 @@ extension Commands {
                 item.collection = before
                 revert = { item.collection = now }
             }
+        case .carried:
+            // Not in "Mira did", so never taken back from there.
+            break
         case .tagged:
             if let item = fetchOne(CollectionItem.self, id) {
                 let after = (item.tags, item.startedAt, item.finishedAt)

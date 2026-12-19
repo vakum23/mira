@@ -74,8 +74,7 @@ public struct CalendarView: View {
                         Text("Mira reads them from your calendars and never copies them.")
                             .font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub)
                         HStack(spacing: 8) {
-                            Button("Connect calendars") { Task { await connections.connectCalendar() } }
-                                .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
+                            ConnectCalendarButton()
                             Button("Not now") { connectDismissed = true }
                                 .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
                         }

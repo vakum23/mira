@@ -30,6 +30,19 @@ public final class Connections {
         self.health = health
         self.nudges = nudges
         self.sky = sky
+        // Events added in Apple Calendar show without waiting for something else to change.
+        calendarChanges = NotificationCenter.default.addObserver(
+            forName: Notification.Name("EKEventStoreChangedNotification"), object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refresh() }
+        }
+    }
+
+    @ObservationIgnored nonisolated(unsafe) private var calendarChanges: NSObjectProtocol?
+
+    /// Screens read calendars, location and notifications again: access may have changed in
+    /// iOS Settings while Mira was away. Call whenever the app is active again.
+    public func refresh() {
+        revision += 1
     }
 
     public func connectSky() async {

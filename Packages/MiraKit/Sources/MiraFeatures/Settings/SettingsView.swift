@@ -226,8 +226,10 @@ public struct SettingsView: View {
     }
 
     private func summary(_ sec: SettingsPage) -> String {
+        // Read again when a page changes nudges or a connection, so the list beside it agrees.
+        let _ = connections?.revision
         let p = session.preferences
-        let nudges = NudgePreferences.load()
+        let nudges = connections?.nudges?.settings ?? NudgePreferences.load()
         switch sec {
         case .account: return p.appleUserID == nil ? "Your name" : "Your name and sign in"
         case .themes:
@@ -237,7 +239,7 @@ public struct SettingsView: View {
             let reads = ["tasks"] + (p.askReadsNotes ? ["notes"] : []) + (p.askReadsPeople ? ["people"] : [])
             return "Ask reads " + ListFormatter.localizedString(byJoining: reads)
         case .planner:
-            return "Awake \(Labels.time(minute: p.awake.start)) to \(Labels.time(minute: p.awake.end)) · week starts \(["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"][p.weekStart.rawValue])"
+            return "Awake \(Labels.time(minute: p.awake.start)) to \(Labels.time(minute: p.awake.end)) · week starts \(p.weekStart.fullName)"
         case .notebook:
             return "\(p.paper.word) paper · \(p.handedness == .right ? "right" : "left") hand"
         case .notifications:
@@ -678,15 +680,25 @@ extension MiraSession {
 
 struct RitualSettings: View {
     @Environment(MiraSession.self) private var session
+    @Environment(Connections.self) private var connections: Connections?
     /// Saves awake hours and moves nudge quiet hours to match: quiet is when you're asleep.
     private func setAwake(start: Int? = nil, end: Int? = nil) {
         let now = session.preferences.awake
         let next = AwakeHours(start: start ?? now.start, end: end ?? now.end)
         session.preferences.awakeStart = next.start
         session.preferences.awakeEnd = next.end
-        var nudges = NudgePreferences.load()
-        (nudges.quietStart, nudges.quietEnd) = next.quiet
-        NudgePreferences.save(nudges)
+        // Through the running planner when there is one, so new quiet hours count now, not
+        // after a relaunch.
+        if let coordinator = connections?.nudges {
+            var s = coordinator.settings
+            (s.quietStart, s.quietEnd) = next.quiet
+            coordinator.settings = s
+        } else {
+            var nudges = NudgePreferences.load()
+            (nudges.quietStart, nudges.quietEnd) = next.quiet
+            NudgePreferences.save(nudges)
+        }
+        connections?.refresh()
     }
 
     var body: some View {
@@ -714,7 +726,12 @@ struct RitualSettings: View {
             SwitchRow(title: "Weekly reset", detail: "Look back, move what's open, plan the next week",
                       isOn: Binding(get: { session.preferences.resetOn != false }, set: { session.preferences.resetOn = $0 }))
             if session.preferences.resetOn != false {
-                settingRow("Reset on") { ResetDayPicker() }
+                // Its own line under the label: seven days don't fit beside it on an iPhone.
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Reset on").font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
+                    ResetDayPicker()
+                }
+                .padding(.vertical, 4)
             }
         }
     }
@@ -798,7 +815,7 @@ struct PaperSwatchPattern: View {
 struct NudgeSettingsPage: View {
     @Environment(Connections.self) private var connections: Connections?
     @State private var settings = NudgePreferences.load()
-    @State private var asked = false
+    @State private var access: NudgeAccess?
 
     var body: some View {
         SettingsCard(title: "Quiet hours", meta: "\(Labels.time(minute: settings.quietStart))–\(Labels.time(minute: settings.quietEnd))") {
@@ -825,11 +842,24 @@ struct NudgeSettingsPage: View {
             SwitchRow(title: "Reminders", detail: "Before timed tasks and events", isOn: kind(.reminder))
             SwitchRow(title: "Pacing", detail: "When a project with a deadline falls behind", isOn: kind(.pacing))
             SwitchRow(title: "Resurfacing", detail: "Old things in Anytime", isOn: kind(.resurfacing))
-            Button(asked ? "Asked" : "Allow nudges") {
-                Task { _ = await connections?.nudges?.scheduler.requestAccess(); asked = true }
+            // The real answer, read from iOS each time the page shows or Mira comes back.
+            switch access {
+            case .on:
+                Text("Nudges are on. To turn them off, use Settings › Mira › Notifications.")
+                    .font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
+            case .off:
+                OffInSettings(text: "Notifications are off for Mira. Turn them on in Settings › Mira › Notifications.")
+            case .notAsked:
+                Button("Allow nudges") {
+                    Task {
+                        _ = await connections?.nudges?.scheduler.requestAccess()
+                        access = await connections?.nudges?.scheduler.access()
+                    }
+                }
+                .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
+            case nil:
+                EmptyView()
             }
-            .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
-            .disabled(asked)
             HStack(alignment: .top, spacing: 10) {
                 Orb(size: 22, breathes: false)
                 VStack(alignment: .leading, spacing: 2) {
@@ -854,7 +884,9 @@ struct NudgeSettingsPage: View {
         }
         .onChange(of: settings) { _, new in
             if let nudges = connections?.nudges { nudges.settings = new } else { NudgePreferences.save(new) }
+            connections?.refresh()
         }
+        .task(id: connections?.revision) { access = await connections?.nudges?.scheduler.access() ?? .notAsked }
     }
 
     private func kind(_ k: NudgeKind) -> Binding<Bool> {
@@ -882,8 +914,7 @@ struct ConnectionSettings: View {
             } else {
                 Text("Show your calendar events beside your plans. Mira never copies them.")
                     .font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub)
-                Button("Connect calendars") { Task { await connections?.connectCalendar() } }
-                    .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
+                ConnectCalendarButton()
             }
         }
         let health = connections?.healthConnected == true
@@ -916,8 +947,7 @@ struct ConnectionSettings: View {
                     Text("To turn it off, open Settings › Privacy › Location Services › Mira.")
                         .font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.faint)
                 } else if sky.wasRefused {
-                    Text("Location is off for Mira. Turn it on in Settings › Privacy › Location Services › Mira.")
-                        .font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.faint)
+                    OffInSettings(text: "Location is off for Mira. Turn it on in Settings › Mira › Location.")
                 } else {
                     Button("Show the weather") { Task { await connections?.connectSky() } }
                         .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
@@ -933,6 +963,7 @@ struct ConnectionSettings: View {
 
 struct AskSettings: View {
     @Environment(MiraSession.self) private var session
+    @Environment(Connections.self) private var connections: Connections?
     var body: some View {
         let p = session.preferences
         SettingsCard(title: "Where Mira thinks") {
@@ -950,7 +981,19 @@ struct AskSettings: View {
         }
         SettingsCard(title: "Proactivity", meta: p.proactivity.word) {
             MiraSegment([.init(Preferences.Proactivity.quiet, "Quiet"), .init(.gentle, "Helpful"), .init(.chatty, "Hands-on")],
-                        selection: session.pref(\.proactivity))
+                        selection: Binding(get: { session.preferences.proactivity }, set: { level in
+                            session.preferences.proactivity = level
+                            // Quiet really is reminders only: the nudge planner reads it.
+                            if let coordinator = connections?.nudges {
+                                var s = coordinator.settings
+                                s.remindersOnly = level == .quiet
+                                coordinator.settings = s
+                            } else {
+                                var s = NudgePreferences.load()
+                                s.remindersOnly = level == .quiet
+                                NudgePreferences.save(s)
+                            }
+                        }))
             VStack(alignment: .leading, spacing: 4) {
                 Text(example.0).font(MiraTheme.Fonts.inter(12.5).weight(.semibold)).foregroundStyle(MiraTheme.sub)
                 PencilNote(example.1, size: 18)
@@ -964,7 +1007,8 @@ struct AskSettings: View {
         switch session.preferences.proactivity {
         case .quiet: return ("Reminders only", "Bible study at 6:15.")
         case .gentle: return ("Reminders, pacing and the odd good idea", "Walk at 5:30 closes your steps. Petco is on the way.")
-        case .chatty: return ("Plans ahead and offers to move things", "Ch 7 has slipped twice. Block Saturday 10 to 12?")
+        // Honest until Plan my day lands: Hands-on does what Helpful does today.
+        case .chatty: return ("Like Helpful for now. Planning ahead comes with Plan my day.", "Walk at 5:30 closes your steps. Petco is on the way.")
         }
     }
 }

@@ -174,9 +174,16 @@ public final class Commands {
         }
         if d.state == .inbox { d.state = .filed }
         d.apply(to: entry)
+        // A task carried forward to a later day remembers where it came from.
+        var mark: MiraAction?
+        if entry.kind == .task, let from = before.day, let to = d.day, from < to {
+            mark = record(.carried, what: entry.title, why: "", target: entry.id)
+            mark?.tagsBefore = [from.iso, to.iso]
+        }
         save()
         return Undo(message) { [self] in
             before.apply(to: entry)
+            if let mark { self.context.delete(mark) }
             self.save()
         }
     }

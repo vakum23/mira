@@ -273,6 +273,8 @@ struct ResetDayPicker: View {
         HStack(spacing: 4) {
             ForEach(Weekday.allCases, id: \.self) { d in
                 Button {
+                    // The day it already is: nothing changes, and a finished reset stays finished.
+                    guard d != current else { return }
                     session.preferences.resetDay = d
                     session.preferences.resetDoneWeek = nil
                     session.preferences.resetDismissedWeek = nil
@@ -280,7 +282,7 @@ struct ResetDayPicker: View {
                 } label: {
                     Text(d.short).font(MiraTheme.Fonts.inter(12).weight(.semibold))
                         .foregroundStyle(d == current ? MiraTheme.paper : MiraTheme.ink)
-                        .frame(minWidth: 36).frame(height: 30)
+                        .frame(minWidth: 30, maxWidth: 44).frame(height: 30)
                         .background(d == current ? MiraTheme.ink : MiraTheme.paper2, in: Capsule())
                 }
                 .buttonStyle(.plain)

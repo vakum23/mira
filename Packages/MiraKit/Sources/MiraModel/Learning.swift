@@ -49,6 +49,10 @@ public final class MiraAction {
         /// Moved a thing to the collection that matches it (a film out of Shows). Its
         /// `tagsBefore` holds the id of the collection it was in.
         case moved
+        /// A task carried forward to a later day (Close out, "Tomorrow", Move). Not shown in
+        /// "Mira did": it's where the "from yesterday" chip comes from. `tagsBefore` holds
+        /// [from day, to day] as ISO dates. Kept here so the mark needs no schema change.
+        case carried
     }
 
     public var id: UUID = UUID()

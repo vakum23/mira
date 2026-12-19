@@ -67,4 +67,4 @@ one Undo.
 | 35 | Tracker buttons at their cap (`today.js:165-169`) | Water at 12, pages at the book's end, episodes at the end: the button stays and does nothing | A dead button | A done state instead of the button | |
 | 36 | "Added at 12 PM · tap to set the time" (`core-sheets.js:41`) | The toast can't be tapped | It promises something that doesn't happen | Open the editor, or drop the words | |
 | 37 | Person page gifts and notebook lines (`library.js:1121, 1132`) | Matches part of a word ("Al" in "also"), and "Gift for Maria" never matches "maria" | Wrong matches, missed ones | Whole words, ignoring case | |
-
+| 38 | Settings › AI › Proactivity (`system.js`) | "Hands-on: plans ahead and offers to move things" | Nothing in the prototype behaves differently from Helpful | Mira says "Like Helpful for now" until Plan my day gives it something real to do. Or drop it to two choices? | |

@@ -31,6 +31,11 @@ public struct NudgeSettings: Codable, Equatable, Sendable {
     public var noticedMinute: Int?
     /// The kinds of "Mira noticed" she turned off, by raw value. Optional so older settings decode.
     public var noticedOff: [String]?
+    /// Settings › AI › Proactivity "Quiet": reminders only, whatever else is switched on.
+    /// Optional so older settings decode.
+    public var remindersOnly: Bool?
+    /// The kinds that actually go out.
+    public var activeKinds: Set<NudgeKind> { remindersOnly == true ? enabled.intersection([.reminder]) : enabled }
 
     public var noticedOffKinds: Set<Noticing.Kind> {
         get { Set((noticedOff ?? []).compactMap(Noticing.Kind.init(rawValue:))) }
@@ -158,7 +163,7 @@ public enum NudgePlanner {
 
         // Reminders: a lead before each open timed item. One that falls in quiet hours is dropped,
         // because moving it to the end of quiet hours would land after the item has started.
-        if settings.enabled.contains(.reminder) {
+        if settings.activeKinds.contains(.reminder) {
             for item in timed where !item.isDone {
                 guard today.days(until: item.day) < horizonDays else { continue }
                 var day = item.day
@@ -174,7 +179,7 @@ public enum NudgePlanner {
         }
 
         // Pacing: one nudge for the project furthest behind, at the pacing time.
-        if settings.enabled.contains(.pacing) {
+        if settings.activeKinds.contains(.pacing) {
             let behind = projects
                 .filter { $0.due >= today && $0.done < $0.total && $0.lag(today: today) >= behindThreshold }
                 .sorted { $0.lag(today: today) > $1.lag(today: today) }
@@ -187,7 +192,7 @@ public enum NudgePlanner {
         }
 
         // Resurfacing: the longest-waiting Anytime item, once a day.
-        if settings.enabled.contains(.resurfacing) {
+        if settings.activeKinds.contains(.resurfacing) {
             let stale = anytime
                 .filter { $0.lastTouched.days(until: today) >= settings.resurfaceAfterDays }
                 .sorted { $0.lastTouched < $1.lastTouched }
@@ -200,7 +205,7 @@ public enum NudgePlanner {
         }
 
         // Mira noticed: today only (tomorrow's line isn't known yet), never in quiet hours.
-        if settings.enabled.contains(.noticed), let n = noticed {
+        if settings.activeKinds.contains(.noticed), let n = noticed {
             let minute = settings.noticedMinute ?? (12 * 60 + 30)
             if minute > minuteNow, !settings.isQuiet(minute) {
                 out.append(PlannedNudge(id: "noticed.\(today.iso)", kind: .noticed, day: today, minute: minute,

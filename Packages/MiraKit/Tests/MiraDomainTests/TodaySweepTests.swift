@@ -36,5 +36,22 @@ struct TodaySweepTests {
         #expect(due.contains(isToday.id))
         #expect(due.contains(weekly.id))
     }
+
+    /// Sweep 4: "from yesterday" only on a task carried forward, and gone after Undo or a move back.
+    @Test func carriedOverIsMarkedOnlyWhenCarried() throws {
+        let c = PreviewWorld.commands(context)
+        let yesterday = today.adding(days: -1)
+        let (planned, _) = try c.add(EntryDraft(kind: .task, title: "planned for today", day: today))
+        let (late, _) = try c.add(EntryDraft(kind: .task, title: "call the vet", day: yesterday))
+        #expect(queries.carriedFrom(planned) == nil)
+        let undo = c.move(late, to: .day(today))
+        #expect(queries.carriedFrom(late) == yesterday)
+        #expect(!queries.miraDid().contains { $0.targetID == late.id }, "Carrying isn't something Mira did")
+        try undo.revert()
+        #expect(queries.carriedFrom(late) == nil)
+        _ = c.move(late, to: .day(today))
+        _ = c.move(late, to: .day(yesterday))
+        #expect(queries.carriedFrom(late) == nil)
+    }
 }
 #endif

@@ -24,6 +24,13 @@ public struct OnboardingView: View {
     @State private var found: [(group: Bucket, title: String)] = []
     @State private var calendarOn = false
     @State private var healthOn = false
+    /// Asked and answered "no" (or nothing to read): the step says Continue instead of a
+    /// button that would do nothing a second time.
+    @State private var calendarAsked = false
+    @State private var healthAsked = false
+    /// What was read on "Show me", and what it was read from: Back then "Show me" again with
+    /// the same words moves on instead of filing everything twice.
+    @State private var lastRead: (input: String, undo: Undo)?
     @State private var health: [HealthMetric: Double] = [:]
     @State private var importing = false
     @State private var importSource: String?
@@ -87,6 +94,13 @@ public struct OnboardingView: View {
         }
         .animation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.8), value: step)
         .sensoryFeedback(.selection, trigger: step)
+        // "Replay the welcome" with everything already connected says so from the start.
+        .task {
+            calendarOn = connections?.calendar.hasAccess ?? false
+            await connections?.refreshHealth()
+            healthOn = connections?.healthConnected == true
+            if healthOn { health = await healthValues() }
+        }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.plainText, .commaSeparatedText, .text]) { result in
             guard case .success(let url) = result else { importSource = nil; return }
             let access = url.startAccessingSecurityScopedResource()
@@ -148,14 +162,14 @@ public struct OnboardingView: View {
             case .welcome:
                 EmptyView()
             case .calendar:
-                if !calendarOn { secondary("Not now") { next() } }
-                primary(calendarOn ? "Continue" : "Connect calendar") {
-                    if calendarOn { next() } else { Task { await connectCalendar() } }
+                if !calendarOn && !calendarAsked { secondary("Not now") { next() } }
+                primary(calendarOn || calendarAsked ? "Continue" : "Connect calendar") {
+                    if calendarOn || calendarAsked { next() } else { Task { await connectCalendar() } }
                 }
             case .health:
-                if !healthOn { secondary("Not now") { next() } }
-                primary(healthOn ? "Continue" : "Allow Health") {
-                    if healthOn { next() } else { Task { await connectHealth() } }
+                if !healthOn && !healthAsked { secondary("Not now") { next() } }
+                primary(healthOn || healthAsked ? "Continue" : "Allow Health") {
+                    if healthOn || healthAsked { next() } else { Task { await connectHealth() } }
                 }
             case .weather:
                 let on = connections?.sky?.canRead == true
@@ -450,23 +464,42 @@ public struct OnboardingView: View {
 
     private func connectCalendar() async {
         await connections?.connectCalendar()
-        withAnimation(MiraTheme.Motion.ease) { calendarOn = connections?.calendar.hasAccess ?? false }
+        withAnimation(MiraTheme.Motion.ease) {
+            calendarOn = connections?.calendar.hasAccess ?? false
+            calendarAsked = true
+        }
         if !calendarOn { next() }
     }
 
-    private func connectHealth() async {
-        await connections?.connectHealth()
+    private func healthValues() async -> [HealthMetric: Double] {
         var values: [HealthMetric: Double] = [:]
         for m in HealthMetric.allCases {
             if let v = await connections?.health.value(m, on: session.today) { values[m] = v }
         }
-        health = values
-        withAnimation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 1.2)) { healthOn = true }
+        return values
+    }
+
+    private func connectHealth() async {
+        await connections?.connectHealth()
+        health = await healthValues()
+        // On only when Health really answered yes (not on a Mac, not after a no).
+        withAnimation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 1.2)) {
+            healthOn = connections?.healthConnected == true
+            healthAsked = true
+        }
     }
 
     // MARK: Actions
 
     private func readPrompt() async {
+        // Same words as last time (she went Back, then Show me): nothing new to read.
+        var input = sample ? "sample" : typed
+        #if canImport(PencilKit) && os(iOS)
+        if Device.isPad && !sample { input = "ink \(canvas.drawing.dataRepresentation().hashValue)" }
+        #endif
+        if let last = lastRead, last.input == input, !found.isEmpty { next(); return }
+        // Different words: take back what the first read filed, then read again.
+        if let last = lastRead { try? last.undo.revert(); session.changed(); lastRead = nil }
         reading = true
         defer { reading = false }
         let today = session.today
@@ -492,6 +525,7 @@ public struct OnboardingView: View {
         let (_, undo) = await PageParser.parse(page, day: today, session: session)
         session.changed()
         session.show(undo)
+        lastRead = (input, undo)
         let lines = (page.lines ?? []).filter { !before.contains($0.id) }.sorted { $0.order < $1.order }
         guard !lines.isEmpty else { unreadable = true; return }
         found = lines.map { line in

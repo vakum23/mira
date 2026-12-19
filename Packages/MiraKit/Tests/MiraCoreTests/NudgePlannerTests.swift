@@ -63,6 +63,15 @@ struct NudgePlannerTests {
         #expect(n[0].minute == 15 * 60)
     }
 
+    /// Settings › AI › Quiet is "Reminders only", so the old Anytime thing doesn't come back up.
+    @Test func quietSendsRemindersOnly() {
+        var s = settings
+        s.remindersOnly = true
+        let n = plan(settings: s, timed: [TimedItem(id: "t", title: "Bible study", day: today, startMinute: 18 * 60 + 15)],
+                     anytime: [ResurfaceCandidate(id: "old", title: "Learn the ukulele", lastTouched: today.adding(days: -30))])
+        #expect(n.map(\.subjectID) == ["t"])
+    }
+
     @Test func dailyMaximumCountsWhatWasAlreadyShownAndKeepsRemindersFirst() {
         var s = settings
         s.dailyMaximum = 2

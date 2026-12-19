@@ -299,8 +299,15 @@ final class PadWalkthroughTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Hello, I’m Mira."].waitForExistence(timeout: 10), "No welcome")
         XCTAssertTrue(app.buttons["Sign in with Apple"].exists, "No Sign in with Apple")
         shot("pad-10-welcome")
-        // Welcome, calendar and Health can each be passed by.
-        for _ in 0..<3 { app.buttons["Not now"].firstMatch.tap() }
+        // Welcome, calendar and Health can each be passed by. A connection that's already on
+        // (the sample world's calendar) says Continue instead of asking again (Dec 19).
+        app.buttons["Not now"].firstMatch.tap()
+        for step in ["See your calendar", "Health"] {
+            let notNow = app.buttons["Not now"].firstMatch
+            let cont = app.buttons["Continue"].firstMatch
+            XCTAssertTrue(notNow.waitForExistence(timeout: 4) || cont.exists, "No way past the \(step) step")
+            (notNow.exists ? notNow : cont).tap()
+        }
         // Audit, Dec 18: nothing asked for location, so the weather never showed.
         XCTAssertTrue(app.staticTexts["The weather on Today?"].waitForExistence(timeout: 5), "No weather step")
         // Off, it offers "Show the weather" or "Not now"; already on (the sample world's sky), "Continue".

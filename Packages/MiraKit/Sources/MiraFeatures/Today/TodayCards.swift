@@ -544,10 +544,13 @@ struct TodayTaskRow: View {
     let letGo: () -> Void
     @Environment(MiraSession.self) private var session
 
-    /// "from yesterday" was guessed from when the task was written, so a task planned for
-    /// today a week ago wore it too (Dec 19). It comes back with a real carried-over mark,
-    /// set by Close out and "Tomorrow", in the next schema version.
-    private var chip: (String, ChipKind)? { nil }
+    /// "from yesterday" only on a task that was really carried here (Close out, "Tomorrow",
+    /// Move), never guessed from when it was written (Dec 19).
+    private var chip: (String, ChipKind)? {
+        guard !item.isDone, !item.isOccurrence, let from = session.queries.carriedFrom(item.entry) else { return nil }
+        if from == today.adding(days: -1) { return ("from yesterday", .neutral) }
+        return ("from \(Weekday.name(from.weekday))", .neutral)
+    }
 
     var body: some View {
         let note = item.entry.sourceLine?.marginNote

@@ -16,10 +16,15 @@ public enum NudgeAction: String, Sendable {
     case open = "mira.open"
 }
 
+/// Whether Mira may show notifications, as iOS says now.
+public enum NudgeAccess: Sendable { case notAsked, on, off }
+
 /// Hands planned nudges to the system. Planning again replaces what was scheduled.
 @MainActor
 public protocol NudgeScheduler: AnyObject {
     func requestAccess() async -> Bool
+    /// Read fresh each time: she can change it in iOS Settings at any moment.
+    func access() async -> NudgeAccess
     func replace(with nudges: [PlannedNudge]) async
     /// Nudges already shown today, for the daily maximum.
     func shownToday() async -> Int
@@ -32,6 +37,7 @@ public final class SilentNudgeScheduler: NudgeScheduler {
     public private(set) var scheduled: [PlannedNudge] = []
     public init() {}
     public func requestAccess() async -> Bool { false }
+    public func access() async -> NudgeAccess { .notAsked }
     public func replace(with nudges: [PlannedNudge]) async { scheduled = nudges }
     public func shownToday() async -> Int { 0 }
     public func snooze(_ id: String, title: String, body: String, minutes: Int) async {}
@@ -66,6 +72,14 @@ public final class LocalNudgeScheduler: NSObject, NudgeScheduler, UNUserNotifica
 
     public func requestAccess() async -> Bool {
         (try? await center.requestAuthorization(options: [.alert, .sound, .badge])) ?? false
+    }
+
+    public func access() async -> NudgeAccess {
+        switch await center.notificationSettings().authorizationStatus {
+        case .notDetermined: .notAsked
+        case .denied: .off
+        default: .on
+        }
     }
 
     public func replace(with nudges: [PlannedNudge]) async {

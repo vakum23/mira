@@ -382,6 +382,8 @@ struct CalendarsSheet: View {
         let _ = session.revision
         let _ = connections?.revision
         let hidden = session.queries.hiddenCalendarIDs()
+        // Scrolls: iCloud often brings 8 to 12 calendars, and the week settings sit under them.
+        ScrollView {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
                 Text("Calendars").font(MiraTheme.Fonts.sheetTitle).foregroundStyle(MiraTheme.ink)
@@ -397,23 +399,23 @@ struct CalendarsSheet: View {
             } else {
                 Text("Show your calendar events beside your plans. Mira never copies them.")
                     .font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub)
-                Button("Connect calendars") { Task { await connections?.connectCalendar() } }
-                    .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
+                ConnectCalendarButton()
             }
-            ChoiceRow(title: "Weeks start on", options: [(Weekday.monday, "Monday"), (Weekday.sunday, "Sunday")],
+            // The same three days as Settings › Planner, so a Saturday week shows as picked here.
+            ChoiceRow(title: "Weeks start on", options: [(Weekday.monday, "Monday"), (Weekday.sunday, "Sunday"), (Weekday.saturday, "Saturday")],
                       selection: Binding(get: { session.pref(\.weekStart).wrappedValue },
                                          set: { w in
                                              session.pref(\.weekStart).wrappedValue = w
-                                             session.toasts.show(message: "Weeks start on \(w == .monday ? "Monday" : "Sunday")")
+                                             session.toasts.show(message: "Weeks start on \(w.fullName)")
                                          }))
             VStack(alignment: .leading, spacing: 8) {
                 Text("Weekly reset day").font(MiraTheme.Fonts.inter(12.5).weight(.semibold)).foregroundStyle(MiraTheme.sub)
                 ResetDayPicker()
             }
-            Spacer(minLength: 0)
         }
         .padding(24)
+        }
         .background(MiraTheme.paper)
-        .presentationDetents([.medium])
+        .presentationDetents([.medium, .large])
     }
 }

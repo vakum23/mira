@@ -65,6 +65,12 @@ public protocol CalendarSource: AnyObject {
     func createEvent(title: String, day: LocalDay, startMinute: Int, durationMinutes: Int, calendarID: String) throws -> String
 }
 
+public extension CalendarSource {
+    /// She said no (or gave "add events only"): asking again does nothing, so the screen says
+    /// where to turn it on instead of showing a button that doesn't work.
+    var wasRefused: Bool { false }
+}
+
 /// A calendar source with fixed events, for previews and for people who say no to Calendar.
 @MainActor
 public final class FixedCalendarSource: CalendarSource {
@@ -99,6 +105,12 @@ public final class EventKitCalendarSource: CalendarSource {
     public init() {}
 
     public var hasAccess: Bool { EKEventStore.authorizationStatus(for: .event) == .fullAccess }
+    public var wasRefused: Bool {
+        switch EKEventStore.authorizationStatus(for: .event) {
+        case .denied, .restricted, .writeOnly: true
+        default: false
+        }
+    }
 
     public func requestAccess() async -> Bool {
         (try? await store.requestFullAccessToEvents()) ?? false
