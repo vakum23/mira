@@ -14,6 +14,8 @@ public struct LibraryView: View {
     @State private var notesByTopic = true
     @State private var addingCollection = false
     @State private var addingPerson = false
+    /// A thing Ask or Search asked to open, shown over its collection.
+    @State private var showingItem: CollectionItem?
 
     enum Section: Hashable { case notebook, notes, collections, people }
 
@@ -64,6 +66,15 @@ public struct LibraryView: View {
                 if let c = session.queries.collections().first(where: { $0.id == id }) { section = .collections; detail = .collection(c) }
             case .people?: session.opening = nil; section = .people; detail = nil
             case .collections?: session.opening = nil; section = .collections; detail = nil
+            case .note(let id)?:
+                session.opening = nil
+                if let n = session.queries.entry(id: id.uuidString), n.kind == .note { section = .notes; detail = .note(n) }
+            case .page(let id)?: session.opening = nil; section = .notebook; detail = .page(id)
+            case .item(let id)?:
+                session.opening = nil
+                if let i = session.queries.collectionItem(id: id), let c = i.collection {
+                    section = .collections; detail = .collection(c); showingItem = i
+                }
             default: break
             }
         }
@@ -86,7 +97,7 @@ public struct LibraryView: View {
                         NotePage(note: n, openPage: { detail = .page($0) }, openProject: { _ in })
                     case .collection(let c)?:
                         backBar("Collections")
-                        CollectionPage(collection: c)
+                        CollectionPage(collection: c, showing: showingItem?.collection?.id == c.id ? showingItem : nil)
                     case .person(let p)?:
                         backBar("People")
                         PersonPage(person: p, openNote: { detail = .note($0) }, openPage: { detail = .page($0) })
@@ -110,6 +121,7 @@ public struct LibraryView: View {
             .sheet(isPresented: $addingPerson) { PersonEditSheet(person: nil, created: { detail = .person($0) }) }
             // Deleting the note, collection or person on show goes back to its list.
             .onChange(of: session.revision) { if detailIsGone { detail = nil } }
+            .onChange(of: detail) { if case .collection = detail {} else { showingItem = nil } }
             .task {
                 if let t = UserDefaults.standard.string(forKey: "MiraLibraryOpen"), detail == nil {
                     if let c = session.queries.collections().first(where: { $0.title == t }) { detail = .collection(c) }

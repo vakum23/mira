@@ -5,21 +5,50 @@ import MiraDomain
 import MiraDesign
 
 /// Search (prototype `/search`): one field across everything, with "Ask Mira" inside it.
-/// Empty, it shows your recent searches, places to jump to, the latest things you added and
-/// a line from your pages. Typing shows matches, with handwritten lines that match.
-/// Date words ("tomorrow", "this week", "friday") narrow the results to those days.
+/// Empty, it shows your recent searches and places to jump to (and on iPad and Mac the latest
+/// things you added and a line from your pages). Typing shows matches grouped by what they are,
+/// with a filter and counts. Date words ("tomorrow", "this week", "friday") narrow to those days.
 public struct SearchView: View {
     @Environment(MiraSession.self) private var session
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.openPlace) private var openPlace
     @State private var text = ""
-    @State private var kinds: Set<SearchKind> = []
+    @State private var filter: Group?
     @State private var editing: EditorTarget?
     @State private var recent: [String] = SearchView.loadRecent()
-    @State private var width: CGFloat = 1000
+    @State private var size = CGSize(width: 1000, height: 800)
+    /// The index, built once per change to her data, not on every keystroke.
+    @State private var cache = DocCache()
+    @State private var hits: [SearchHit] = []
+    @State private var searched = ""
     @FocusState private var focused: Bool
 
     public init() {}
+
+    /// The result groups and the filter's choices (prototype `group()`).
+    enum Group: String, CaseIterable, Hashable {
+        case items, handwriting, notes, people, collections
+
+        var label: String {
+            switch self {
+            case .items: return "Items"
+            case .handwriting: return "Handwriting"
+            case .notes: return "Notes"
+            case .people: return "People"
+            case .collections: return "Collections"
+            }
+        }
+
+        init(_ kind: SearchKind) {
+            switch kind {
+            case .item, .habit, .project: self = .items
+            case .handwriting: self = .handwriting
+            case .note: self = .notes
+            case .person: self = .people
+            case .collection: self = .collections
+            }
+        }
+    }
 
     static let recentKey = "mira.recentSearches"
     static func loadRecent() -> [String] {
@@ -27,13 +56,16 @@ public struct SearchView: View {
         return UserDefaults.standard.bool(forKey: "MiraPreviewWorld") ? ["venue", "ch 7", "zoya", "pricing", "jan"] : []
     }
 
+    private var phone: Bool { sizeClass == .compact }
+
     public var body: some View {
-        let _ = session.revision
-        // Two columns on the Mac and iPad landscape; one on iPad portrait and iPhone, as the prototype.
-        let wide = width >= 900
+        // Two columns on the Mac and iPad landscape; one on iPad portrait and iPhone, as the
+        // prototype. By orientation, not width, so a 13-inch iPad in portrait stays one column.
+        let wide = !phone && (Device.isMac ? size.width >= 900 : size.width > size.height)
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 Text("Search").font(MiraTheme.Fonts.serifItalic(34)).foregroundStyle(MiraTheme.ink)
+                    .accessibilityAddTraits(.isHeader)
                 field
                 if text.trimmingCharacters(in: .whitespaces).isEmpty {
                     if wide {
@@ -41,6 +73,9 @@ public struct SearchView: View {
                             VStack(spacing: 16) { recentCard; jumpCard }.frame(maxWidth: .infinity)
                             VStack(spacing: 16) { latestCard; pagesCard }.frame(maxWidth: .infinity)
                         }
+                    } else if phone {
+                        // iPhone: Recent and Jump to only.
+                        recentCard; jumpCard
                     } else {
                         recentCard; jumpCard; latestCard; pagesCard
                     }
@@ -50,18 +85,53 @@ public struct SearchView: View {
             }
             .frame(maxWidth: 1180, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, sizeClass == .compact ? 16 : 28)
+            .padding(.horizontal, phone ? 16 : 28)
             .padding(.vertical, 20)
             .padding(.bottom, 60)
         }
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
         .background(MiraTheme.paper)
         .task {
-            // A beat after the page appears, so focus lands on the Mac too (⌘K).
+            if let pending = session.pendingSearch { session.pendingSearch = nil; text = pending }
+            // Only the Mac opens with the keyboard (⌘K); on iPhone and iPad it would cover Jump to.
+            guard Device.isMac else { return }
             try? await Task.sleep(for: .milliseconds(200))
             focused = true
         }
+        .onChange(of: session.pendingSearch) {
+            if let pending = session.pendingSearch { session.pendingSearch = nil; text = pending }
+        }
+        // A short pause after typing (as the prototype's 160 ms), then the match runs off the
+        // main thread on the index built for this revision.
+        .task(id: "\(text)|\(session.revision)") {
+            let q = text
+            guard !q.trimmingCharacters(in: .whitespaces).isEmpty else { hits = []; searched = ""; return }
+            try? await Task.sleep(for: .milliseconds(160))
+            guard !Task.isCancelled else { return }
+            let all = index()
+            let today = session.today, weekStart = session.weekStart
+            let found = await Task.detached { Search.run(q, in: all, today: today, weekStart: weekStart) }.value
+            guard !Task.isCancelled else { return }
+            hits = found
+            searched = q
+            if let f = filter, !found.contains(where: { Group($0.doc.kind) == f }) { filter = nil }
+        }
         .sheet(item: $editing) { EditorSheet(target: $0) }
+    }
+
+    /// The index for the current revision.
+    private func index() -> [SearchDoc] {
+        if cache.revision != session.revision {
+            cache.docs = session.queries.searchDocs()
+            cache.revision = session.revision
+        }
+        return cache.docs
+    }
+
+    /// Held by reference, so filling it while drawing doesn't count as a state change.
+    final class DocCache {
+        var docs: [SearchDoc] = []
+        var revision = -1
     }
 
     private var field: some View {
@@ -72,24 +142,33 @@ public struct SearchView: View {
                 .focused($focused).submitLabel(.search)
                 .onSubmit { remember(text) }
             if !text.isEmpty {
-                Button { text = ""; kinds = []; focused = true } label: { LineIcon(.close, size: 12).foregroundStyle(MiraTheme.faint) }
-                    .buttonStyle(.plain).accessibilityLabel("Clear")
+                Button { text = ""; filter = nil; focused = true } label: {
+                    LineIcon(.close, size: 11).foregroundStyle(MiraTheme.sub)
+                        .frame(width: 28, height: 28).background(MiraTheme.paper2, in: Circle())
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).accessibilityLabel("Clear")
             }
             Button {
                 session.pendingQuestion = text.isEmpty ? nil : text
                 openPlace(.ask)
             } label: {
-                HStack(spacing: 6) { Orb(size: 14, breathes: false); Text("Ask Mira") }
-                    .font(MiraTheme.Fonts.inter(12.5).weight(.semibold)).foregroundStyle(MiraTheme.accentInk)
-                    .padding(.horizontal, 11).frame(height: 32)
-                    .background(MiraTheme.accent2.opacity(0.3), in: Capsule())
+                HStack(spacing: 6) {
+                    Orb(size: 14, breathes: false)
+                    // iPhone: the orb only, so the field keeps its room.
+                    if !phone { Text("Ask Mira") }
+                }
+                .font(MiraTheme.Fonts.inter(12.5).weight(.semibold)).foregroundStyle(MiraTheme.accentInk)
+                .padding(.horizontal, phone ? 9 : 11).frame(height: 32)
+                .background(MiraTheme.accent2.opacity(0.3), in: Capsule())
             }
             .buttonStyle(PressScale())
+            .accessibilityLabel("Ask Mira")
         }
         .padding(.leading, 16).padding(.trailing, 6).frame(height: 52)
         .background(MiraTheme.card, in: RoundedRectangle(cornerRadius: 16))
         .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(MiraTheme.line))
-        .shadow(color: Color(red: 0.35, green: 0.24, blue: 0.08).opacity(0.07), radius: 10, y: 5)
+        .miraCardShadow()
     }
 
     @ViewBuilder
@@ -99,7 +178,7 @@ public struct SearchView: View {
                 Text("Recent").font(MiraTheme.Fonts.serifItalic(21)).foregroundStyle(MiraTheme.ink)
                 FlowLayout(spacing: 6) {
                     ForEach(recent, id: \.self) { r in
-                        Button { text = r; kinds = [] } label: {
+                        Button { text = r; filter = nil } label: {
                             HStack(spacing: 5) { LineIcon(.search, size: 10); Text(r) }
                                 .font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.ink)
                                 .padding(.horizontal, 10).frame(height: 26).background(MiraTheme.chip, in: Capsule())
@@ -122,7 +201,9 @@ public struct SearchView: View {
             jumpRow(.sun, "Today", "\(today.weekdayName), \(Labels.shortMonthName(today.month)) \(today.day)") { openPlace(.today) }
             jumpRow(.chevR, "This week", week.month == end.month
                     ? "\(Labels.shortMonthName(week.month)) \(week.day) to \(end.day)"
-                    : "\(Labels.shortMonthName(week.month)) \(week.day) to \(Labels.shortMonthName(end.month)) \(end.day)") { openPlace(.calendar) }
+                    : "\(Labels.shortMonthName(week.month)) \(week.day) to \(Labels.shortMonthName(end.month)) \(end.day)") {
+                session.opening = .week(today); openPlace(.calendar)
+            }
             jumpRow(.dots, "People", people == 1 ? "1 person · birthdays" : "\(people) people · birthdays") { session.opening = .people; openPlace(.library) }
             jumpRow(.book, "Collections", collections == 1 ? "1 collection" : "\(collections) collections") { session.opening = .collections; openPlace(.library) }
         }
@@ -145,6 +226,7 @@ public struct SearchView: View {
     }
 
     private var latestCard: some View {
+        let _ = session.revision
         let latest = session.queries.latest(5)
         return Card {
             Text("Latest").font(MiraTheme.Fonts.serifItalic(21)).foregroundStyle(MiraTheme.ink)
@@ -152,16 +234,18 @@ public struct SearchView: View {
                 Text("Things you add show here.").font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
             }
             ForEach(latest) { e in
-                Button { editing = EditorTarget(mode: .edit(e, day: e.day)) } label: {
+                let doc = SearchDoc(id: "e:\(e.id.uuidString)", kind: e.kind == .note ? .note : .item, title: e.title,
+                                    day: e.day, sub: SearchWords.sub(entry: e), isEvent: e.kind == .event)
+                Button { open(doc) } label: {
                     HStack(spacing: 10) {
-                        kindMark(e.kind).frame(width: 16)
+                        ItemMark(doc: doc, size: 22)
                         if let written = e.sourceLine?.shownText {
                             Text(written).font(MiraTheme.Fonts.hand(19)).foregroundStyle(Color.miraNavy).lineLimit(1)
                         } else {
                             Text(e.title).font(MiraTheme.Fonts.serif(15.5)).foregroundStyle(MiraTheme.ink).lineLimit(1)
                         }
                         Spacer()
-                        Text(sub(e)).font(MiraTheme.Fonts.inter(11)).foregroundStyle(MiraTheme.faint).lineLimit(1)
+                        Text(doc.sub).font(MiraTheme.Fonts.inter(11)).foregroundStyle(MiraTheme.faint).lineLimit(1)
                         LineIcon(.chevR, size: 11).foregroundStyle(MiraTheme.faint)
                     }
                     .frame(minHeight: 36)
@@ -173,105 +257,142 @@ public struct SearchView: View {
         }
     }
 
+    /// A line from her pages for the last thing she searched, by the same matcher as everything else.
     @ViewBuilder
     private var pagesCard: some View {
-        let q = text.isEmpty ? (recent.first ?? "") : text
-        let lines = session.queries.pageLines(matching: q, limit: 3)
+        let q = recent.first ?? ""
+        let lines = q.isEmpty ? [] : Array(Search.run(q, in: index(), kinds: [.handwriting], today: session.today, weekStart: session.weekStart).prefix(3))
         if !lines.isEmpty {
             Card {
                 Text("From your pages").font(MiraTheme.Fonts.serifItalic(21)).foregroundStyle(MiraTheme.ink)
-                ForEach(Array(lines.enumerated()), id: \.offset) { _, l in
-                    Text(highlight(l.text, q))
-                        .font(MiraTheme.Fonts.hand(20)).foregroundStyle(Color.miraNavy)
-                        .padding(.horizontal, 14).padding(.vertical, 6)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(MiraTheme.cardWarm, in: RoundedRectangle(cornerRadius: 10))
-                        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(MiraTheme.line))
-                }
+                ForEach(lines) { l in inkRow(l.doc, query: q) }
             }
         }
     }
 
+    // MARK: Results
+
     @ViewBuilder
     private var results: some View {
-        let hits = session.queries.search(text, kinds: kinds.isEmpty ? Set(SearchKind.allCases) : kinds,
-                                          today: session.today, weekStart: session.weekStart)
+        let byGroup = Dictionary(grouping: hits, by: { Group($0.doc.kind) })
+        let shownGroups = Group.allCases.filter { byGroup[$0]?.isEmpty == false && (filter == nil || filter == $0) }
+        // One choice at a time: All, then each group with its count; empty groups are hidden.
         FlowLayout(spacing: 6) {
-            ForEach(SearchKind.allCases, id: \.self) { k in
-                ChipButton(k.label, isOn: kinds.contains(k)) {
-                    if kinds.contains(k) { kinds.remove(k) } else { kinds.insert(k) }
-                }
+            ChipButton("All \(hits.count)", isOn: filter == nil) { filter = nil }
+            ForEach(Group.allCases.filter { byGroup[$0]?.isEmpty == false }, id: \.self) { g in
+                ChipButton("\(g.label) \(byGroup[g]?.count ?? 0)", isOn: filter == g) { filter = filter == g ? nil : g }
             }
         }
-        if hits.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Nothing for “\(text)”").font(MiraTheme.Fonts.hand(20)).foregroundStyle(MiraTheme.pencil)
+        if !phone, !hits.isEmpty {
+            Text("\(hits.count) \(hits.count == 1 ? "result" : "results") for “\(searched)”")
+                .font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
+        }
+        if hits.isEmpty, searched == text {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Nothing for “\(text)”").font(MiraTheme.Fonts.serifItalic(26)).foregroundStyle(MiraTheme.ink)
                 Button {
                     session.pendingQuestion = text
                     openPlace(.ask)
                 } label: { HStack(spacing: 6) { Orb(size: 14, breathes: false); Text("Ask Mira instead") } }
-                    .buttonStyle(MiraButtonStyle(kind: .soft, small: true))
+                    .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
             }
+            .padding(.vertical, 12)
         } else {
-            Card {
-                ForEach(hits.prefix(60)) { hit in
-                    Button { remember(text); open(hit.doc) } label: {
-                        HStack(spacing: 10) {
-                            docMark(hit.doc.kind).frame(width: 16)
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(hit.doc.title).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
-                                Text(what(hit.doc)).font(MiraTheme.Fonts.inter(11)).foregroundStyle(MiraTheme.faint)
-                            }
-                            Spacer()
-                            if let d = hit.doc.day {
-                                Text(Labels.day(d, today: session.today)).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub)
-                            }
-                        }
-                        .frame(minHeight: 42)
-                        .overlay(alignment: .top) { Rectangle().fill(MiraTheme.line).frame(height: 1) }
-                        .contentShape(Rectangle())
+            ForEach(shownGroups, id: \.self) { g in
+                let all = byGroup[g] ?? []
+                // 3 a group on iPhone, 4 elsewhere; filtered to one group, all of them.
+                let cap = filter == g ? all.count : (phone ? 3 : 4)
+                Card {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(g.label).font(MiraTheme.Fonts.serifItalic(21)).foregroundStyle(MiraTheme.ink)
+                        Text("\(all.count)").font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.faint)
+                        Spacer()
                     }
-                    .buttonStyle(.plain)
+                    ForEach(all.prefix(cap)) { hit in
+                        if g == .handwriting { inkRow(hit.doc, query: searched) } else { resultRow(hit.doc) }
+                    }
+                    if all.count > cap {
+                        Button("+\(all.count - cap) more") { withAnimation(MiraTheme.Motion.ease) { filter = g } }
+                            .buttonStyle(MiraButtonStyle(kind: .link, small: true))
+                    }
                 }
             }
         }
-        pagesCard
     }
 
-    private func sub(_ e: Entry) -> String {
-        let today = session.today
-        if e.kind == .note { return "note · \(Labels.shortMonthName(LocalDay(e.createdAt).month)) \(LocalDay(e.createdAt).day)" }
-        if let p = e.sourceLine?.page, let d = LocalDay(iso: p.dayISO) {
-            return "\(d.weekdayName.prefix(3)), \(Labels.shortMonthName(d.month)) \(d.day) · your page"
+    private func resultRow(_ doc: SearchDoc) -> some View {
+        Button { remember(text); open(doc) } label: {
+            HStack(spacing: 10) {
+                ItemMark(doc: doc, size: doc.kind == .collection ? 30 : 24)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(highlight(doc.title, searched)).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
+                    if doc.kind == .note, let snippet = snippet(doc.body, searched) {
+                        Text(highlight(snippet, searched)).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub).lineLimit(2)
+                    }
+                    if !doc.sub.isEmpty {
+                        Text(doc.sub).font(MiraTheme.Fonts.inter(11)).foregroundStyle(MiraTheme.faint).lineLimit(1)
+                    }
+                }
+                Spacer()
+                if let d = doc.day, doc.kind != .note {
+                    Text(Labels.day(d, today: session.today)).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub)
+                }
+            }
+            .frame(minHeight: 42)
+            .overlay(alignment: .top) { Rectangle().fill(MiraTheme.line).frame(height: 1) }
+            .contentShape(Rectangle())
         }
-        if let d = e.day { return Labels.day(d, today: today).lowercased() }
-        return "anytime"
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel([doc.title, doc.sub].filter { !$0.isEmpty }.joined(separator: ", "))
+        .accessibilityHint("Opens \(doc.title)")
+        .accessibilityAddTraits(.isButton)
     }
 
-    @ViewBuilder
-    private func kindMark(_ kind: EntryKind) -> some View {
-        switch kind {
-        case .event: Circle().fill(MiraTheme.ink).frame(width: 6, height: 6)
-        case .note: VStack(spacing: 2) { ForEach(0..<3) { _ in Rectangle().fill(MiraTheme.ink).frame(width: 9, height: 1.3) } }
-        default: RoundedRectangle(cornerRadius: 2.5).strokeBorder(MiraTheme.ink, lineWidth: 1.3).frame(width: 10, height: 10)
+    /// A handwritten line: in her hand, with the page it's on and what it became; tapping it
+    /// opens that page.
+    private func inkRow(_ doc: SearchDoc, query: String) -> some View {
+        Button { remember(text); open(doc) } label: {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(highlight(doc.title, query)).font(MiraTheme.Fonts.hand(20)).foregroundStyle(Color.miraNavy)
+                Text(inkLabel(doc)).font(MiraTheme.Fonts.hand(15)).foregroundStyle(MiraTheme.pencil)
+            }
+            .padding(.horizontal, 14).padding(.vertical, 6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(MiraTheme.cardWarm, in: RoundedRectangle(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(MiraTheme.line))
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .accessibilityHint("Opens the page")
     }
 
-    @ViewBuilder
-    private func docMark(_ kind: SearchKind) -> some View {
-        switch kind {
-        case .item: kindMark(.task)
-        case .note: kindMark(.note)
-        case .person: LineIcon(.person, size: 12).foregroundStyle(MiraTheme.ink)
-        case .collection: LineIcon(.book, size: 12).foregroundStyle(MiraTheme.ink)
-        case .project: Circle().strokeBorder(MiraTheme.ink, lineWidth: 1.3).frame(width: 10, height: 10)
-        }
+    /// "Tue, Dec 15 · your page · task".
+    private func inkLabel(_ doc: SearchDoc) -> String {
+        var parts: [String] = []
+        if let d = doc.day { parts.append("\(d.weekdayName.prefix(3)), \(Labels.shortMonthName(d.month)) \(d.day)") }
+        parts.append("your page")
+        if !doc.sub.isEmpty { parts.append(doc.sub) }
+        return parts.joined(separator: " · ")
     }
 
+    /// The part of a note's body around the first match.
+    private func snippet(_ body: String, _ q: String) -> String? {
+        let b = body.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !b.isEmpty else { return nil }
+        let word = q.split(separator: " ").first.map(String.init) ?? q
+        guard let r = b.range(of: word, options: .caseInsensitive) else { return String(b.prefix(90)) }
+        let start = b.index(r.lowerBound, offsetBy: -30, limitedBy: b.startIndex) ?? b.startIndex
+        return (start > b.startIndex ? "…" : "") + String(b[start...].prefix(110))
+    }
+
+    /// Marks each searched word where it starts a word, with the highlighter.
     private func highlight(_ s: String, _ q: String) -> AttributedString {
         var a = AttributedString(s)
-        if !q.isEmpty, let r = a.range(of: q, options: .caseInsensitive) {
-            a[r].backgroundColor = MiraTheme.accent2.opacity(0.35)
+        for w in q.split(whereSeparator: { $0.isWhitespace }).map(String.init) where !w.isEmpty {
+            if let r = a.range(of: w, options: .caseInsensitive) {
+                a[r].backgroundColor = MiraTheme.accent2.opacity(0.35)
+            }
         }
         return a
     }
@@ -283,41 +404,11 @@ public struct SearchView: View {
         UserDefaults.standard.set(recent, forKey: Self.recentKey)
     }
 
-    /// What a result is, in one word or two: "Task", "Event", "Note", "Person", "in Books"
-    /// (it showed the filter's plural, "Tasks and events", QA Dec 19).
-    private func what(_ doc: SearchDoc) -> String {
-        switch session.queries.target(of: doc) {
-        case .entry(let e)?: return e.kind == .event ? "Event" : e.kind == .note ? "Note" : "Task"
-        case .person?: return "Person"
-        case .collection?: return "Collection"
-        case .item(let i)?: return i.collection.map { "in \($0.title)" } ?? "In your Library"
-        case .project?: return "Project"
-        case nil: return doc.kind.label
-        }
-    }
-
     private func open(_ doc: SearchDoc) {
-        switch session.queries.target(of: doc) {
-        case .entry(let e)?: editing = EditorTarget(mode: .edit(e, day: e.day))
-        case .project(let p)?: session.opening = .project(p.id); openPlace(.vision)
-        case .person(let p)?: session.opening = .person(p.id); openPlace(.library)
-        case .collection(let c)?: session.opening = .collection(c.id); openPlace(.library)
-        case .item(let i)?:
-            if let c = i.collection { session.opening = .collection(c.id) }
-            openPlace(.library)
-        case nil: break
+        guard let target = session.queries.target(of: doc) else {
+            session.toasts.show(message: "That's gone now")
+            return
         }
-    }
-}
-
-extension SearchKind {
-    var label: String {
-        switch self {
-        case .item: return "Tasks and events"
-        case .note: return "Notes"
-        case .person: return "People"
-        case .collection: return "Collections"
-        case .project: return "Projects"
-        }
+        AskView.open(target, session: session, openPlace: openPlace, edit: { editing = EditorTarget(mode: .edit($0, day: $0.day)) })
     }
 }

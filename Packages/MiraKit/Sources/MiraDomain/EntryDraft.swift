@@ -107,4 +107,6 @@ public enum DomainError: Error, Equatable {
     case notRepeating
     /// The thing to change is gone (a list line deleted elsewhere, say).
     case notFound
+    /// "Mark done" for something already done that day: nothing changes.
+    case alreadyDone
 }

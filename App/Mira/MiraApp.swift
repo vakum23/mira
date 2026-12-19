@@ -77,6 +77,10 @@ struct MiraApp: App {
         self._session = State(initialValue: session)
         let connections = Self.makeConnections(session)
         connections.hideCalendars { [queries = session.queries] in queries.hiddenCalendarIDs() }
+        // Her own Claude key, when it's on in Settings › AI (Design/feedback/smarter-mira.md).
+        session.cloudMaker = { [claude = connections.claude] p in
+            claude.helper(enabled: p.claudeKeyOn, readsNotes: p.askReadsNotes, readsPeople: p.askReadsPeople)
+        }
         self._connections = State(initialValue: connections)
     }
 

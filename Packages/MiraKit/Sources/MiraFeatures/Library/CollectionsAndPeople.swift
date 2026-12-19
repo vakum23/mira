@@ -109,6 +109,8 @@ struct CollectionsList: View {
 /// tracker; a status filter; covers in a grid with title, maker, status and stars.
 struct CollectionPage: View {
     let collection: LibraryCollection
+    /// A thing to open over the page as it shows (Ask and Search open the thing, not the shelf).
+    var showing: CollectionItem? = nil
     @Environment(MiraSession.self) private var session
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var tag: String?
@@ -171,6 +173,7 @@ struct CollectionPage: View {
         .sheet(isPresented: $adding) { AddItemSheet(collection: collection) }
         .sheet(isPresented: $editing) { CollectionEditSheet(collection: collection) }
         .sheet(item: $openItem) { ItemSheet(item: $0) }
+        .task(id: showing?.id) { if let showing { openItem = showing } }
         .sheet(isPresented: $confirmDelete) {
             ConfirmSheet(title: "Delete \(collection.title)?", message: "Its items go with it.", confirmLabel: "Delete") {
                 session.perform { $0.delete(collection) }

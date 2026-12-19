@@ -57,6 +57,33 @@ public struct ParsePipeline: Sendable {
         return out
     }
 
+    /// The date-fill on lines already read: for each line with a date cue but no day, time or
+    /// repeat, asks the refiner for the words it implies, all at once and each time-boxed.
+    public func fillDates(_ lines: [ParsedLine], context: ParseContext, timeBox: Duration = .seconds(3)) async -> [ParsedLine] {
+        guard refiner.isAvailable else { return lines }
+        var out = lines
+        let refiner = self.refiner
+        await withTaskGroup(of: (Int, String).self) { group in
+            for (i, p) in lines.enumerated()
+            where p.day == nil && p.startMinute == nil && p.repeatRule == nil && p.kind != .habit && p.kind != .mood && DateCues.has(p.source) {
+                let text = p.source
+                group.addTask {
+                    await withCheckedContinuation { (done: CheckedContinuation<(Int, String), Never>) in
+                        let once = FirstAnswer(done)
+                        Task { once.resume((i, await refiner.guessWhen(text, context: context))) }
+                        Task { try? await Task.sleep(for: timeBox); once.resume((i, "")) }
+                    }
+                }
+            }
+            for await (i, words) in group { out[i] = Self.fillWhen(out[i], from: words, context: context) }
+        }
+        return out
+    }
+
+    /// How long one line may wait on the refiner: Claude over the network gets longer than the
+    /// on-device model.
+    public var timeBox: Duration { refiner is CloudRefiner ? .seconds(20) : .seconds(3) }
+
     /// Fills the day and time from the model's words, read by the same rules as everything else.
     /// The rules always win: only an empty day and time are filled, never a repeat, and only with
     /// today or later.
@@ -94,4 +121,18 @@ public struct ParsePipeline: Sendable {
 public enum Legibility {
     /// Below this, a line is "illegible" and goes to Inbox for the user to type out.
     public static let threshold = 0.35
+}
+
+/// Resumes a continuation with whichever answer comes first, and ignores the rest.
+final class FirstAnswer<T: Sendable>: @unchecked Sendable {
+    private var continuation: CheckedContinuation<T, Never>?
+    private let lock = NSLock()
+    init(_ c: CheckedContinuation<T, Never>) { continuation = c }
+    func resume(_ value: T) {
+        lock.lock()
+        let c = continuation
+        continuation = nil
+        lock.unlock()
+        c?.resume(returning: value)
+    }
 }

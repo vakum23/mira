@@ -14,6 +14,8 @@ struct PlanMyDayCard: View {
     @Environment(MiraSession.self) private var session
     @Environment(Connections.self) private var connections: Connections?
     @AppStorage("MiraPlanDismissed") private var dismissedISO = ""
+    /// Her Claude key's one-line lead, when it's on; every number in it is Mira's own.
+    @State private var lead: String?
 
     var body: some View {
         let _ = session.revision
@@ -26,6 +28,10 @@ struct PlanMyDayCard: View {
                     Spacer()
                     Text("\(plan.open) things, room for about \(plan.room)")
                         .font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub)
+                }
+                if let lead {
+                    Text(lead).font(MiraTheme.Fonts.serif(15.5)).foregroundStyle(MiraTheme.ink)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 VStack(alignment: .leading, spacing: 4) {
                     Text("DO THESE FIRST").font(MiraTheme.Fonts.inter(10).weight(.semibold)).tracking(1.3).foregroundStyle(MiraTheme.faint)
@@ -55,6 +61,9 @@ struct PlanMyDayCard: View {
             }
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("Plan my day")
+            .task(id: "\(plan.open)|\(plan.room)|\(plan.keep.map(\.title))") {
+                lead = await CloudSentence.planMyDay(open: plan.open, room: plan.room, first: plan.keep.map(\.title), cloud: session.cloud)
+            }
         }
     }
 

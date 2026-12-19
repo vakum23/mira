@@ -60,28 +60,14 @@ public struct OnDeviceRefiner: LineRefiner {
     }
 
     func merge(_ guess: LineGuess, into line: ParsedLine, projects: [String]) -> ParsedLine {
-        var out = line
+        let kind: String
         switch guess.kind {
-        case .task: out.kind = .task
-        case .event: out.kind = line.startMinute == nil ? .task : .event
-        case .note: out.kind = .note
-        case .mood: out.kind = line.mood == nil ? .note : .mood
+        case .task: kind = "task"
+        case .event: kind = "event"
+        case .note: kind = "note"
+        case .mood: kind = "mood"
         }
-        // The model's project counts only when the line itself shares a word with it, so a
-        // guess never ties "pricing??" to a project the line never mentions.
-        if out.project == nil, let p = projects.first(where: { $0.caseInsensitiveCompare(guess.project) == .orderedSame }),
-           Self.sharesWord(line.source, p) {
-            out.project = p
-        }
-        // The model's certainty can raise a rules guess, but never past what the rules allow
-        // for a question-marked line.
-        let modelConfidence = Double(guess.certainty) / 100
-        // A bare question ("pricing??") waits in Inbox: there is nothing to file it by.
-        let words = line.source.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).count
-        let cap = line.source.contains("?") ? (words <= 2 ? 0.6 : 0.75) : 0.95
-        out.confidence = max(line.confidence, min(modelConfidence, cap))
-        out.needsModel = false
-        return out
+        return LineMerge.merge(kind: kind, project: guess.project, certainty: guess.certainty, into: line, projects: projects)
     }
 
     public func guessWhen(_ line: String, context: ParseContext) async -> String {
@@ -100,10 +86,7 @@ public struct OnDeviceRefiner: LineRefiner {
         }
     }
 
-    static func sharesWord(_ line: String, _ project: String) -> Bool {
-        let words = { (s: String) in Set(s.lowercased().split(whereSeparator: { !$0.isLetter }).map(String.init).filter { $0.count >= 4 }) }
-        return !words(line).isDisjoint(with: words(project))
-    }
+    static func sharesWord(_ line: String, _ project: String) -> Bool { LineMerge.sharesWord(line, project) }
 }
 #endif
 

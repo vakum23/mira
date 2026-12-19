@@ -748,10 +748,11 @@ enum PageParser {
         }
 
         // One thought written over two lines is one item: put the lines back together by meaning.
-        lines = await grouped(lines)
+        lines = await grouped(lines, cloud: session.cloud)
 
         let context = parseContext(day: day, session: session)
-        let pipeline = ParsePipeline()
+        // Her Claude key when it's on (Settings › AI), else the on-device model, else the rules.
+        let pipeline = ParsePipeline(refiner: session.refiner)
         // Rules first; the lines they're unsure of go to the on-device model all at once, each
         // time-boxed, so a page reads in seconds whatever its length.
         var parsedLines = lines.map { RuleParser.parse($0.text, context: context) }
@@ -759,10 +760,12 @@ enum PageParser {
             let refiner = pipeline.refiner
             await withTaskGroup(of: (Int, ParsedLine).self) { group in
                 for (i, p) in parsedLines.enumerated() where p.needsModel {
-                    group.addTask { (i, await refined(p, by: refiner, context: context)) }
+                    group.addTask { (i, await refined(p, by: refiner, context: context, timeBox: pipeline.timeBox)) }
                 }
                 for await (i, p) in group { parsedLines[i] = p }
             }
+            // The date a line implies but the rules missed.
+            parsedLines = await pipeline.fillDates(parsedLines, context: context, timeBox: pipeline.timeBox)
         }
         let toFile = zip(lines, parsedLines).map { line, parsed in
             LineToFile(parsed: parsed, bounds: line.bounds, legibility: line.legibility)
@@ -770,11 +773,13 @@ enum PageParser {
         return toFile.filter { !filed.contains($0.parsed.source.lowercased()) }
     }
 
-    static func grouped(_ lines: [(text: String, bounds: LineBounds?, legibility: Double)]) async -> [(text: String, bounds: LineBounds?, legibility: Double)] {
+    static func grouped(_ lines: [(text: String, bounds: LineBounds?, legibility: Double)],
+                        cloud: (any CloudHelper)? = nil) async -> [(text: String, bounds: LineBounds?, legibility: Double)] {
         var judge: (@Sendable (String, String) async -> Bool)?
+        var onDevice: (@Sendable (String, String) async -> Bool)?
         #if canImport(FoundationModels)
         if #available(iOS 26, macOS 26, *), OnDeviceJoinJudge.isAvailable {
-            judge = { a, b in
+            onDevice = { a, b in
                 // Time-boxed like the refiner: no answer in 3 seconds means they stay apart.
                 await withCheckedContinuation { (done: CheckedContinuation<Bool, Never>) in
                     let once = ResumeOnce(done)
@@ -784,6 +789,20 @@ enum PageParser {
             }
         }
         #endif
+        judge = onDevice
+        // Her Claude key when it's on; any problem asks the device instead.
+        if let cloud {
+            let device = onDevice
+            judge = { a, b in
+                let answer: Bool? = await withCheckedContinuation { (done: CheckedContinuation<Bool?, Never>) in
+                    let once = ResumeOnce(done)
+                    Task { once.resume(await cloud.sameThought(a, b)) }
+                    Task { try? await Task.sleep(for: .seconds(20)); once.resume(nil) }
+                }
+                if let answer { return answer }
+                return await device?(a, b) ?? false
+            }
+        }
         let out = await LineGrouper.group(lines.map { LineGrouper.Line(text: $0.text, bounds: $0.bounds, legibility: $0.legibility) },
                                           lineHeight: 52, judge: judge)
         return out.map { ($0.text, $0.bounds, $0.legibility) }
@@ -798,12 +817,13 @@ enum PageParser {
 
     /// The model's reading of one line, or the rules' own if it takes longer than a few seconds,
     /// so Parse never hangs on a slow model (an unsure rules guess goes to Inbox, as always).
-    private static func refined(_ line: ParsedLine, by refiner: any LineRefiner, context: ParseContext) async -> ParsedLine {
+    private static func refined(_ line: ParsedLine, by refiner: any LineRefiner, context: ParseContext,
+                                timeBox: Duration = .seconds(3)) async -> ParsedLine {
         // Not a task group: a group waits for every child, and the model doesn't stop when cancelled.
         await withCheckedContinuation { (done: CheckedContinuation<ParsedLine, Never>) in
             let once = ResumeOnce(done)
             Task { once.resume(await refiner.refine(line, context: context)) }
-            Task { try? await Task.sleep(for: .seconds(3)); once.resume(line) }
+            Task { try? await Task.sleep(for: timeBox); once.resume(line) }
         }
     }
 

@@ -128,6 +128,20 @@ public final class Commands {
         }
     }
 
+    /// True when `entry` is done on `day` (for a repeating entry, that day's occurrence; for a
+    /// one-off, the entry itself).
+    public func isDone(_ entry: Entry, on day: LocalDay? = nil) -> Bool {
+        Queries(context).isDone(entry, on: day ?? today())
+    }
+
+    /// Marks an entry done: "I did gym", Siri's "mark done", a widget button. Never un-ticks:
+    /// saying it again for something already done throws `alreadyDone`, so the caller can say
+    /// "Already done today" and nothing changes.
+    public func markDone(_ entry: Entry, on day: LocalDay? = nil) throws -> Undo {
+        guard !isDone(entry, on: day) else { throw DomainError.alreadyDone }
+        return toggleDone(entry, on: entry.isRepeating ? (day ?? today()) : nil)
+    }
+
     /// Moves an entry to another day or to Anytime. Moving a repeating entry
     /// "this day only" moves just that occurrence.
     public func move(_ entry: Entry, to target: MoveTarget, scope: RepeatScope = .everyTime, from day: LocalDay? = nil) -> Undo {

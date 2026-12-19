@@ -333,7 +333,8 @@ extension Queries {
 
     /// The newest filed tasks, events and notes, newest first, for Search's Latest card.
     public func latest(_ limit: Int = 5) -> [Entry] {
-        var d = FetchDescriptor<Entry>(predicate: #Predicate { $0.deletedAt == nil && $0.stateRaw == "filed" },
+        let letGo = EntryStatus.letGo.rawValue
+        var d = FetchDescriptor<Entry>(predicate: #Predicate { $0.deletedAt == nil && $0.stateRaw == "filed" && $0.statusRaw != letGo },
                                        sortBy: [SortDescriptor(\.createdAt, order: .reverse)])
         d.fetchLimit = limit
         return (try? context.fetch(d)) ?? []

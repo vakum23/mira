@@ -287,9 +287,9 @@ public struct RootView: View {
                 Button { go(previous) } label: {
                     HStack(spacing: 3) {
                         LineIcon(.chevL, size: 15)
-                        Text(previous.word).font(Font.custom("Inter", size: 13.5, relativeTo: .callout).weight(.medium))
+                        Text(previous.word).font(MiraTheme.Fonts.inter(14).weight(.medium))
                     }
-                    .foregroundStyle(MiraTheme.sub)
+                    .foregroundStyle(MiraTheme.accentInk)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
