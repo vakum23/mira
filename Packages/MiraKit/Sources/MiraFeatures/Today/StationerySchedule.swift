@@ -73,6 +73,10 @@ struct StationerySchedule: View {
             .padding(.bottom, 6)
         }
         .animation(MiraTheme.Motion.spring, value: unfold)
+        // The page is a fixed hour grid: past this size the hours wrap and blocks can't hold their
+        // words, so it stops growing here, as Apple's Calendar day view does. The rest of Today
+        // still follows the largest sizes.
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
     }
 
     private var foldLine: some View {
@@ -112,7 +116,7 @@ struct StationerySchedule: View {
                     .offset(y: y(sunset) - 9)
             }
             ForEach(visible) { e in
-                if e.duration >= 45 {
+                if e.duration >= 45, !isBlock(e) {
                     Bracket(fill: fill(e), finished: isFinished(e))
                         .frame(width: 8, height: max(8, y(e.end) - y(e.start)))
                         .offset(x: gutter + 8 + CGFloat(lanes[e.id]?.lane ?? 0) * 9, y: y(e.start))
@@ -234,8 +238,124 @@ struct StationerySchedule: View {
         return out
     }
 
+    /// Events, and tasks that span time, are drawn as blocks from start to end (astrid, Dec 19:
+    /// "a block that spans the end and start time", in place of the prototype's pop-out chip).
+    private func isBlock(_ e: SchedEntry) -> Bool {
+        e.glyph == .event || (e.glyph == .task && e.duration >= 30)
+    }
+
     @ViewBuilder
     private func entry(_ e: SchedEntry, index i: Int, lanes: [String: (lane: Int, of: Int)], width w: CGFloat) -> some View {
+        if isBlock(e) { block(e, lanes: lanes, width: w) } else { line(e, index: i, lanes: lanes, width: w) }
+    }
+
+    /// One event as a block on the hour grid, like the Calendar week's: a card with a dark bar
+    /// on the left, the title, its note and the time inside, never past Mira's margin. The one
+    /// happening now is tinted with "N min left" inside; overlapping ones share the width in
+    /// columns; one under 30 minutes is a slim line, still tall enough to tap.
+    @ViewBuilder
+    private func block(_ e: SchedEntry, lanes: [String: (lane: Int, of: Int)], width w: CGFloat) -> some View {
+        let ln = lanes[e.id] ?? (0, 1)
+        let left = gutter + 16
+        let full = w - left - right - 4
+        let gap: CGFloat = 4
+        let colW = ln.of < 2 ? full : (full - gap * CGFloat(ln.of - 1)) / CGFloat(ln.of)
+        let x = left + CGFloat(ln.lane) * (colW + gap)
+        let bottom = min(e.end, to * 60)
+        let h = max(24, y(bottom) - y(e.start) - 2)
+        let slim = e.duration < 30 || h < 40
+        let isNow = now.map { e.start <= $0 && e.end > $0 } ?? false
+        let fin = isFinished(e)
+        let inline = margin == 0 ? notesFor(e) : []
+        let range = "\(Labels.time(minute: e.start, withPeriod: false))–\(Labels.time(minute: e.end % (24 * 60), withPeriod: false))"
+        // Under about an hour and a quarter there's room for two lines: the title, then the note
+        // and the time together. Taller blocks give the title more lines and the time its own.
+        let roomy = h >= 64
+        let titleLines = roomy ? max(1, min(3, Int((h - 44) / 19))) : 1
+
+        Group {
+            if slim {
+                HStack(alignment: .center, spacing: 6) {
+                    if e.glyph == .task { glyph(e) }
+                    titleButton(e, lines: 1, fin: fin)
+                    Text(Labels.time(minute: e.start, withPeriod: false))
+                        .font(Font.custom("Inter", size: 11, relativeTo: .caption).weight(.medium)).monospacedDigit()
+                        .foregroundStyle(MiraTheme.faint).lineLimit(1).fixedSize()
+                    Spacer(minLength: 0)
+                    if isNow { minutesLeft(e) }
+                }
+                .padding(.leading, 12).padding(.trailing, 6)
+                .frame(width: max(40, colW), height: h, alignment: .leading)
+            } else {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        if e.glyph == .task { glyph(e) }
+                        titleButton(e, lines: titleLines, fin: fin)
+                    }
+                    if roomy, let first = inline.first {
+                        Text(first).font(MiraTheme.Fonts.hand(16)).foregroundStyle(MiraTheme.accentInk).lineLimit(1)
+                    } else if roomy, let sub = e.sub {
+                        Text(sub).font(MiraTheme.Fonts.serifItalic(13)).foregroundStyle(MiraTheme.faint).lineLimit(1)
+                    }
+                    HStack(spacing: 8) {
+                        if !roomy, ln.of < 2, let sub = inline.first == nil ? e.sub : nil {
+                            Text(sub).font(MiraTheme.Fonts.serifItalic(13)).foregroundStyle(MiraTheme.faint).lineLimit(1)
+                                .layoutPriority(-1)
+                        }
+                        Text(range)
+                            .font(Font.custom("Inter", size: 11, relativeTo: .caption).weight(.medium)).tracking(0.2).monospacedDigit()
+                            .foregroundStyle(MiraTheme.faint).lineLimit(1).fixedSize()
+                        if isNow { minutesLeft(e) }
+                        if let moved = e.movedTo {
+                            Text("→ \(moved)").font(MiraTheme.Fonts.hand(16)).foregroundStyle(MiraTheme.accentInk).lineLimit(1)
+                        }
+                    }
+                }
+                .padding(.leading, 12).padding(.trailing, 6).padding(.vertical, roomy ? 5 : 3)
+                .frame(width: max(40, colW), height: h, alignment: .topLeading)
+            }
+        }
+        .background(isNow ? MiraTheme.accent.opacity(0.10) : Color.clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .background(MiraTheme.card, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .overlay(alignment: .leading) {
+            RoundedRectangle(cornerRadius: 1.5).fill(isNow ? MiraTheme.accent : (fin ? MiraTheme.faint : MiraTheme.ink))
+                .frame(width: 3).padding(.vertical, 4).padding(.leading, 4)
+        }
+        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
+            .strokeBorder(isNow ? MiraTheme.accent.opacity(0.55) : MiraTheme.line, lineWidth: isNow ? 1.4 : 1))
+        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .shadow(color: Color(red: 0.35, green: 0.24, blue: 0.08).opacity(isNow ? 0.22 : 0.10), radius: isNow ? 8 : 4, y: isNow ? 5 : 2)
+        .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .onTapGesture { open(e) }
+        .offset(x: x, y: y(e.start) + 1)
+        .accessibilityElement(children: .contain)
+    }
+
+    private func titleButton(_ e: SchedEntry, lines: Int, fin: Bool) -> some View {
+        Button { open(e) } label: {
+            Text(e.title).font(MiraTheme.Fonts.serif(compact ? 14.5 : 15))
+                .foregroundStyle(e.done ? MiraTheme.sub : MiraTheme.ink)
+                .strikethrough(e.done, color: MiraTheme.ink.opacity(0.55))
+                .lineLimit(lines)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: lines > 1)
+        }
+        .buttonStyle(.plain)
+        .layoutPriority(2)
+    }
+
+    private func minutesLeft(_ e: SchedEntry) -> some View {
+        let left = max(0, e.end - (now ?? e.start))
+        return Text(left < 60 ? "\(left) min left" : "\(Labels.duration(minutes: left)) left")
+            .font(MiraTheme.Fonts.hand(16)).foregroundStyle(MiraTheme.accent)
+            .padding(.horizontal, 5).padding(.bottom, 1)
+            .background(MiraTheme.cardWarm, in: RoundedRectangle(cornerRadius: 4))
+            .rotationEffect(.degrees(-1.2))
+            .lineLimit(1).fixedSize()
+    }
+
+    @ViewBuilder
+    private func line(_ e: SchedEntry, index i: Int, lanes: [String: (lane: Int, of: Int)], width w: CGFloat) -> some View {
         let ln = lanes[e.id] ?? (0, 1)
         // Room before the next entry, less the "free · 2h" line when one sits above it, so
         // nothing written here runs into that pencil note (Dec 19).

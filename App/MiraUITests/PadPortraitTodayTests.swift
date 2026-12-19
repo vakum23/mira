@@ -27,12 +27,24 @@ final class PadPortraitTodayTests: XCTestCase {
 
     /// The Today tasks card's "x of y done" line: where it sits says which layout is showing.
     private var tasksLine: XCUIElement {
-        app.staticTexts.matching(NSPredicate(format: "label ENDSWITH ' done'")).firstMatch
+        app.staticTexts.matching(NSPredicate(format: "label MATCHES %@", "^[0-9]+ of [0-9]+ done$")).firstMatch
     }
 
     private func turn(_ o: UIDeviceOrientation) {
         XCUIDevice.shared.orientation = o
         Thread.sleep(forTimeInterval: 1.5)
+        // The simulator sometimes keeps the old orientation when asked for one it was in
+        // before; nudge it through the other side.
+        let f = app.windows.firstMatch.frame
+        if o.isLandscape, f.width < f.height {
+            XCUIDevice.shared.orientation = o == .landscapeLeft ? .landscapeRight : .landscapeLeft
+            Thread.sleep(forTimeInterval: 1.5)
+        } else if o.isPortrait, f.width > f.height {
+            XCUIDevice.shared.orientation = .portraitUpsideDown
+            Thread.sleep(forTimeInterval: 1)
+            XCUIDevice.shared.orientation = .portrait
+            Thread.sleep(forTimeInterval: 1.5)
+        }
     }
 
     func testPortraitScheduleIsFullWidthAndLandscapeKeepsItsSide() {
