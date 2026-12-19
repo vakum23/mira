@@ -172,6 +172,26 @@ struct RuleParserTests {
         #expect(p.kind == .event)
         #expect(p.suggestionLabel(today: Self.thursday) == "event · Sat, Dec 19 2 PM")
     }
+
+    // Nebula import, Dec 18: a counted number before a date was read as "D mon".
+    @Test func countedNumberBeforeADateStaysInTheTitle() {
+        let a = parse("write chapter 5 jan 4")
+        #expect(a.title == "write chapter 5")
+        #expect(a.day == LocalDay(iso: "2027-01-04"))
+        let b = parse("read book 19, feb 3")
+        #expect(b.title.hasPrefix("read book 19"))
+        #expect(b.day == LocalDay(iso: "2027-02-03"))
+        let c = parse("databases, part 1 dec 22")
+        #expect(c.title == "databases, part 1")
+        #expect(c.day == LocalDay(iso: "2026-12-22"))
+        let d = parse("essay #3 mar 10")
+        #expect(d.title == "essay #3")
+        #expect(d.day == LocalDay(iso: "2027-03-10"))
+        // A plain "D mon" still works.
+        let e = parse("dentist 9 jan")
+        #expect(e.day == LocalDay(iso: "2027-01-09"))
+        #expect(e.title == "dentist")
+    }
 }
 
 /// Library sweep 10: a habit typed in Add keeps the days it was given.

@@ -350,6 +350,9 @@ public enum RuleParser {
                 let hi = tokens[i + size - 1].upperBound
                 let phrase = String(lower[lo..<hi])
                 if size == 1, phrase.allSatisfy(\.isNumber) || phrase.count < 3 { continue }
+                // A date never spans a comma: "read book 19, feb 3" is Feb 3, not "19 feb".
+                if size > 1, phrase.contains(",") { continue }
+                if size > 1, isCountNotDay(tokens, at: i, in: lower) { continue }
                 if size == 1, ["may", "sat", "sun", "wed", "mar"].contains(phrase) && !lowerHasDayCue(lower, before: lo)
                     && !weekdayBeforeTime && !timeFollows(tokens, after: i, in: lower) { continue }
                 // A bare ordinal is a date only as "the 9th": "the loft on 9th" is a street.
@@ -365,6 +368,37 @@ public enum RuleParser {
             }
         }
         return nil
+    }
+
+    /// Words that make the number after them a count, not a day: "chapter 5", "part 1", "book 19".
+    static let countWords: Set<String> = [
+        "chapter", "ch", "chap", "part", "pt", "book", "vol", "volume", "episode", "ep", "season",
+        "lesson", "unit", "module", "page", "pages", "step", "level", "week", "day", "no", "number", "#",
+    ]
+
+    /// A window that starts with a bare number ("5 jan") is not a date when the number counts
+    /// something ("chapter 5 jan 4") or when the month is followed by its own day ("5 jan 4"
+    /// reads as Jan 4). Then the "mon D" window later in the line wins.
+    private static func isCountNotDay(_ tokens: [Range<String.Index>], at i: Int, in lower: String) -> Bool {
+        let first = String(lower[tokens[i]])
+        guard !first.isEmpty, first.allSatisfy(\.isNumber) else { return false }
+        if i > 0 {
+            let prev = String(lower[tokens[i - 1]])
+            if countWords.contains(prev) { return true }
+            // "#5 jan 4": the token holds no "#", so look at the character before the number.
+            if lower[..<tokens[i].lowerBound].hasSuffix("#") { return true }
+        } else if lower[..<tokens[i].lowerBound].hasSuffix("#") {
+            return true
+        }
+        if i + 2 < tokens.count {
+            let next2 = String(lower[tokens[i + 2]])
+            if let n = Int(next2), (1...31).contains(n),
+               WhenParser.day(String(lower[tokens[i + 1].lowerBound..<tokens[i + 2].upperBound]),
+                              today: LocalDay(year: 2026, month: 1, day: 1)!) != nil {
+                return true
+            }
+        }
+        return false
     }
 
     /// "sat 2pm", "sun at 10": a short weekday followed by a time is a day.
