@@ -80,6 +80,11 @@ TOKENS = {
     "checkRing": ("#CFC6B8", "#5A524A"),
     "checkDone": ("#3A332C", "#E9E1D4"),
     "checkTick": ("#FFFFFF", "#1E1B19"),
+    # Settings and the welcome (review part 8): Mira's handwriting on a card, the synced dot,
+    # and a switch that is off.
+    "handInk": ("#2E3A5A", "#B9C7EA"),
+    "synced": ("#5BA86B", "#6BB37E"),
+    "switchOff": ("#DCD4C7", "#4A433D"),
 }
 
 def comp(hexv):

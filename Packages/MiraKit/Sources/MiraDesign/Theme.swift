@@ -77,6 +77,16 @@ public enum MiraTheme {
         }
     }
 
+    /// Settings and the welcome (review part 8).
+    public enum Settings {
+        /// Mira's handwriting on a card (the prototype's `.sy-ink`), light and dark.
+        public static let handInk = color("handInk")
+        /// The synced dot beside the account.
+        public static let synced = color("synced")
+        /// A switch's track when it is off (`.sy-tg`).
+        public static let switchOff = color("switchOff")
+    }
+
     /// Today's own pieces, light and dark (the prototype's components.css dark theme).
     public enum Today {
         public static let skyA = color("skyA"), skyB = color("skyB"), skyC = color("skyC")
