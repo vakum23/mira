@@ -58,6 +58,8 @@ public struct DeviceCalendar: Identifiable, Sendable, Equatable {
 @MainActor
 public protocol CalendarSource: AnyObject {
     var hasAccess: Bool { get }
+    /// She said no (or gave "add events only"). A requirement, so a wrapped source still answers.
+    var wasRefused: Bool { get }
     func requestAccess() async -> Bool
     func calendars() -> [DeviceCalendar]
     func events(from start: LocalDay, through end: LocalDay) -> [CalendarEvent]
@@ -69,6 +71,32 @@ public extension CalendarSource {
     /// She said no (or gave "add events only"): asking again does nothing, so the screen says
     /// where to turn it on instead of showing a button that doesn't work.
     var wasRefused: Bool { false }
+}
+
+/// The one filter for "calendars switched on" (astrid, Dec 19: a calendar turned off in Settings
+/// left its event on Today). Every screen reads events through this, so Today, Plan my day, the
+/// Calendar views, trackers' counts and anything added later all leave a hidden calendar out.
+/// `calendars()` still lists every calendar, so Settings can switch one back on.
+@MainActor
+public final class VisibleCalendarSource: CalendarSource {
+    public let inner: CalendarSource
+    /// The ids of calendars she switched off, read fresh each time (from the store's CalendarLinks).
+    public var hidden: () -> Set<String> = { [] }
+
+    public init(_ inner: CalendarSource) { self.inner = inner }
+
+    public var hasAccess: Bool { inner.hasAccess }
+    public var wasRefused: Bool { inner.wasRefused }
+    public func requestAccess() async -> Bool { await inner.requestAccess() }
+    public func calendars() -> [DeviceCalendar] { inner.calendars() }
+    public func events(from start: LocalDay, through end: LocalDay) -> [CalendarEvent] {
+        let off = hidden()
+        let all = inner.events(from: start, through: end)
+        return off.isEmpty ? all : all.filter { !off.contains($0.calendarID) }
+    }
+    public func createEvent(title: String, day: LocalDay, startMinute: Int, durationMinutes: Int, calendarID: String) throws -> String {
+        try inner.createEvent(title: title, day: day, startMinute: startMinute, durationMinutes: durationMinutes, calendarID: calendarID)
+    }
 }
 
 /// A calendar source with fixed events, for previews and for people who say no to Calendar.

@@ -18,6 +18,9 @@ extension PreviewWorld {
                           calendarID: work.id, calendarTitle: work.title, colorHex: work.colorHex),
             CalendarEvent(id: "e3", title: "Mum's birthday", day: d.adding(days: 6), startMinute: nil, durationMinutes: nil,
                           calendarID: birthdays.id, calendarTitle: birthdays.title, colorHex: birthdays.colorHex),
+            // One work event on the sample day itself, so switching Work off shows on Today.
+            CalendarEvent(id: "e5", title: "Team trivia", day: d, startMinute: 21 * 60, durationMinutes: 60,
+                          calendarID: work.id, calendarTitle: work.title, colorHex: work.colorHex),
             CalendarEvent(id: "e4", title: "Winter break", day: d.adding(days: 7), startMinute: nil, durationMinutes: nil,
                           calendarID: home.id, calendarTitle: home.title, colorHex: home.colorHex, extraDays: 4),
         ]

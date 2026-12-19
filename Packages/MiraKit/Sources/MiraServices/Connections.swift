@@ -26,7 +26,7 @@ public final class Connections {
     public init(calendar: CalendarSource, health: HealthSource, nudges: NudgeCoordinator? = nil, sky: SkySource? = nil,
                 claude: ClaudeAccount? = nil) {
         self.claude = claude ?? ClaudeAccount()
-        self.calendar = calendar
+        self.calendar = (calendar as? VisibleCalendarSource) ?? VisibleCalendarSource(calendar)
         self.health = health
         self.nudges = nudges
         self.sky = sky
@@ -38,6 +38,12 @@ public final class Connections {
     }
 
     @ObservationIgnored nonisolated(unsafe) private var calendarChanges: NSObjectProtocol?
+
+    /// Where the switched-off calendars come from (the store's, through Queries). Set once at launch.
+    public func hideCalendars(_ ids: @escaping () -> Set<String>) {
+        (calendar as? VisibleCalendarSource)?.hidden = ids
+        revision += 1
+    }
 
     /// Screens read calendars, location and notifications again: access may have changed in
     /// iOS Settings while Mira was away. Call whenever the app is active again.

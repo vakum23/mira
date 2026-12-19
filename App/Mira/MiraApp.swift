@@ -57,7 +57,9 @@ struct MiraApp: App {
                                       minuteNow: { 14 * 60 + 20 })
             session.onSampleDay = UserDefaults.standard.bool(forKey: "MiraKeepSampleDay")
             self._session = State(initialValue: session)
-            self._connections = State(initialValue: PreviewWorld.connections())
+            let preview = PreviewWorld.connections()
+            preview.hideCalendars { [queries = session.queries] in queries.hiddenCalendarIDs() }
+            self._connections = State(initialValue: preview)
             // -MiraShowWelcome YES opens on the welcome steps instead, for testing them.
             session.preferences.finishedOnboarding = !UserDefaults.standard.bool(forKey: "MiraShowWelcome")
             // The prototype's sample person.
@@ -70,7 +72,9 @@ struct MiraApp: App {
         let session = MiraSession(context: container.mainContext)
         session.storeProblem = SharedStore.opening.problem
         self._session = State(initialValue: session)
-        self._connections = State(initialValue: Self.makeConnections(session))
+        let connections = Self.makeConnections(session)
+        connections.hideCalendars { [queries = session.queries] in queries.hiddenCalendarIDs() }
+        self._connections = State(initialValue: connections)
     }
 
     /// The real device services. Each asks for access only when the user turns it on.
