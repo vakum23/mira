@@ -85,6 +85,72 @@ final class PadWalkthroughTests: XCTestCase {
         shot("land-07-settings")
     }
 
+    /// Dec 19: "Trip Countdown" froze an iPad Air on the set-up step: the new-tracker sheet sat
+    /// on top of the trackers list and the two sized each other without end. Now the list
+    /// closes first, the kind comes before the source, and the date is a calendar.
+    func testCountdownFromTheTrackersList() {
+        app.launchArguments += ["-MiraOpen", "today"]
+        app.launch()
+        let edit = app.buttons["Edit"].firstMatch
+        let trackers = app.staticTexts["Trackers"].firstMatch
+        for _ in 0..<8 where !(trackers.exists && trackers.isHittable) { scrollDown() }
+        XCTAssertTrue(edit.waitForExistence(timeout: 10))
+        app.buttons.matching(identifier: "Edit").allElementsBoundByIndex.last { $0.isHittable }?.tap()
+        let newTracker = app.buttons["New tracker"].firstMatch
+        XCTAssertTrue(newTracker.waitForExistence(timeout: 5), "No trackers list")
+        newTracker.tap()
+
+        let name = app.textFields["Tracker name"].firstMatch
+        XCTAssertTrue(name.waitForExistence(timeout: 5), "No name field")
+        XCTAssertFalse(app.staticTexts["Yours, in the order they sit on Today."].exists, "The trackers list is still open underneath")
+        name.tap()
+        name.typeText("Trip Countdown")
+        XCTAssertEqual(app.buttons["A number"].firstMatch.value as? String, "Picked", "A countdown should be a number")
+        app.buttons["Next"].tap()
+
+        XCTAssertTrue(app.staticTexts["What date?"].waitForExistence(timeout: 5), "No date question for a countdown")
+        XCTAssertFalse(app.staticTexts["Where it comes from"].exists, "Where it comes from is only for totals")
+        XCTAssertFalse(app.buttons["Add tracker"].isEnabled, "Add before a date is picked")
+        app.buttons["Next month"].firstMatch.tap()
+        let day = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'jan' AND label CONTAINS '15'")).firstMatch
+        XCTAssertTrue(day.waitForExistence(timeout: 3), "No January days in the calendar")
+        day.tap()
+        shot("countdown-1-date")
+        XCTAssertTrue(app.buttons["Add tracker"].isEnabled)
+        app.buttons["Add tracker"].tap()
+
+        // Still responsive, and the new tile is on Today.
+        let tile = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'trip countdown'")).firstMatch
+        XCTAssertTrue(tile.waitForExistence(timeout: 8), "No Trip Countdown tile")
+        shot("countdown-2-tile")
+    }
+
+    /// Dec 19: long titles were cut short on the schedule though the margin beside them was
+    /// empty, and From your page ran off the right edge in landscape. Both ways round, with
+    /// long titles: the card stays inside the screen; screenshots show the titles whole.
+    func testLongTitlesFitBothWaysRound() {
+        app.launchArguments += ["-MiraLongTitles", "YES", "-MiraOpen", "today"]
+        for (name, way) in [("land", UIDeviceOrientation.landscapeLeft), ("port", .portrait)] {
+            XCUIDevice.shared.orientation = way
+            app.launch()
+            let mira = app.buttons["Mira"].firstMatch
+            if mira.waitForExistence(timeout: 5), !app.buttons["Today"].exists { mira.tap() }
+            XCTAssertTrue(app.buttons["Today"].waitForExistence(timeout: 8))
+            app.buttons["Today"].tap()
+            XCTAssertTrue(app.buttons["night routine with skin care and reading in bed"].waitForExistence(timeout: 8),
+                          "No long title on the schedule")
+            shot("long-\(name)-1-schedule")
+            let card = app.otherElements["From your page"].firstMatch
+            for _ in 0..<6 where !(card.exists && card.isHittable) { app.swipeUp() }
+            XCTAssertTrue(card.exists, "No From your page card")
+            let screen = app.windows.firstMatch.frame
+            XCTAssertLessThanOrEqual(card.frame.maxX, screen.maxX - 12, "From your page runs off the edge (\(name))")
+            XCTAssertTrue(app.staticTexts["Eat my chicken for dinner tonight, the one in the freezer"].exists)
+            shot("long-\(name)-2-from-your-page")
+        }
+        XCUIDevice.shared.orientation = .portrait
+    }
+
     /// Dec 18: changing the accent a few times in a row crashed on an iPad Air. Taps through
     /// the accents 20 times, quickly, with motion on, as she did.
     func testChangingTheAccentQuicklyDoesNotCrash() {
@@ -166,8 +232,12 @@ final class PadWalkthroughTests: XCTestCase {
         // 1–2: the name picks "A thing".
         let name = app.textFields["Tracker name"].firstMatch
         XCTAssertTrue(name.waitForExistence(timeout: 5), "No name field")
+        // The list closes before the flow opens: wait for the field to settle before typing.
+        let settled = expectation(for: NSPredicate(format: "isHittable == true"), evaluatedWith: name)
+        wait(for: [settled], timeout: 5)
         name.tap()
         name.typeText("Bedtime reading")
+        XCTAssertEqual(name.value as? String, "Bedtime reading", "The name wasn't typed")
         XCTAssertEqual(app.buttons["A thing"].firstMatch.value as? String, "Picked", "Reading didn't pick A thing")
         shot("tracker-1-name")
         app.buttons["Next"].tap()

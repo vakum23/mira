@@ -50,6 +50,8 @@ struct TrackerFlowSheet: View {
     @State private var period: CountPeriod = .month
     @State private var metric: HealthMetric?
     @State private var day: LocalDay?
+    /// The month the date calendar shows; nil is this month.
+    @State private var dateMonth: LocalDay?
     // Words and places
     @State private var words = ""
 
@@ -117,7 +119,8 @@ struct TrackerFlowSheet: View {
             case .thing: pick != nil
             case .words: !words.trimmingCharacters(in: .whitespaces).isEmpty
             case .place: !words.trimmingCharacters(in: .whitespaces).isEmpty
-            case .number: from != .calendar || !phrase.trimmingCharacters(in: .whitespaces).isEmpty
+            case .number:
+                numberKind == .total ? (from != .calendar || !phrase.trimmingCharacters(in: .whitespaces).isEmpty) : day != nil
             default: true
             }
         }
@@ -341,6 +344,29 @@ struct TrackerFlowSheet: View {
 
     @ViewBuilder
     private var numberSetup: some View {
+        // What it counts comes first; a countdown is about a date, not where a number comes from.
+        FieldLabel("What it counts")
+        FlowLayout(spacing: 6) {
+            ChipButton("Days until", isOn: numberKind == .until) { numberKind = .until; from = .typed }
+            ChipButton("Days since", isOn: numberKind == .since) { numberKind = .since; from = .typed }
+            ChipButton("A total", isOn: numberKind == .total) { numberKind = .total }
+        }
+        if numberKind == .until || numberKind == .since {
+            FieldLabel(numberKind == .until ? "What date?" : "Since when?")
+            MonthGrid(month: Binding(get: { dateMonth ?? (day ?? session.today).firstOfMonth }, set: { dateMonth = $0 }),
+                      selection: $day, today: session.today, weekStart: session.weekStart)
+            if let day {
+                let n = numberKind == .until ? session.today.days(until: day) : day.days(until: session.today)
+                Text("\(Labels.day(day, today: session.today)) · \(n) \(n == 1 ? "day" : "days") \(numberKind == .until ? "to go" : "so far")")
+                    .font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
+            }
+        } else {
+            totalSetup
+        }
+    }
+
+    @ViewBuilder
+    private var totalSetup: some View {
         FieldLabel("Where it comes from")
         FlowLayout(spacing: 6) {
             ChipButton("I add it", isOn: from == .typed) { from = .typed }
@@ -349,18 +375,9 @@ struct TrackerFlowSheet: View {
         }
         switch from {
         case .typed:
-            if suggestion?.kind == .countdown || numberKind == .until || numberKind == .since {
-                FlowLayout(spacing: 6) {
-                    ChipButton("Days until", isOn: numberKind == .until) { numberKind = .until }
-                    ChipButton("Days since", isOn: numberKind == .since) { numberKind = .since }
-                    ChipButton("A total", isOn: numberKind == .total) { numberKind = .total }
-                }
-                if numberKind != .total { DayPicker(day: $day, today: session.today, noneLabel: nil, weekStart: session.weekStart) }
-            } else {
-                HStack(spacing: 8) {
-                    NumberField(placeholder: suggestion?.kind == .water ? "8" : "Goal (optional)", text: $goal)
-                    PlainField(placeholder: suggestion?.kind == .water ? "glasses" : "Unit ($, km, books)", text: $unit)
-                }
+            HStack(spacing: 8) {
+                NumberField(placeholder: suggestion?.kind == .water ? "8" : "Goal (optional)", text: $goal)
+                PlainField(placeholder: suggestion?.kind == .water ? "glasses" : "Unit ($, km, books)", text: $unit)
             }
         case .health:
             FlowLayout(spacing: 6) {

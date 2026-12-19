@@ -718,6 +718,8 @@ struct FromYourPage: View {
             .clipShape(RoundedRectangle(cornerRadius: MiraTheme.Metrics.cardRadius, style: .continuous))
             .shadow(color: Color(red: 60 / 255, green: 40 / 255, blue: 20 / 255).opacity(0.08), radius: 10, y: 6)
             .miraEntrance(delay: 0.12)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("From your page")
         }
     }
 }
@@ -754,7 +756,7 @@ struct TrackersCard: View {
             }
             TrackersGrid(today: today, columns: columns)
         }
-        .sheet(isPresented: $library) { TrackerLibrarySheet() }
+        .trackerLibrary(isPresented: $library)
         .miraEntrance(delay: 0.14)
     }
 }

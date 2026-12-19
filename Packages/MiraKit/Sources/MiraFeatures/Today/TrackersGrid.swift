@@ -43,7 +43,7 @@ struct TrackersGrid: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .padding(.top, 10)
         .sheet(item: $picking) { t in MoodSheet(tracker: t, today: today) }
-        .sheet(isPresented: $library) { TrackerLibrarySheet() }
+        .trackerLibrary(isPresented: $library)
         .sheet(item: $amount) { t in AmountSheet(tracker: t) { v in if t.mode == .thing { logThing(t, v) } else { log(t, v) } } }
         .task(id: "\(today.iso)-\(session.revision)-\(connections?.revision ?? 0)") { await readHealth(trackers) }
     }

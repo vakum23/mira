@@ -11,9 +11,10 @@ import MiraDesign
 /// take off; a new tracker of any kind; and the built-in ones to put back.
 struct TrackerLibrarySheet: View {
     @Environment(MiraSession.self) private var session
-    @State private var building: TrackerDraftTarget?
-    /// A new tracker was added: back to Today, where its tile now is.
-    @State private var added = false
+    /// What to open once this list has closed: a new tracker or one to edit. Sheets are never
+    /// stacked (Dec 19: the new-tracker sheet on top of this one froze an iPad Air, the two
+    /// sheets sizing each other without end).
+    var then: (TrackerDraftTarget) -> Void
     @Environment(\.dismiss) private var dismiss
 
     static let builtIns: [(TrackerKind, String, String)] = [
@@ -30,7 +31,7 @@ struct TrackerLibrarySheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(on.enumerated()), id: \.element.id) { i, t in row(t, index: i, all: on) }
-                    Button { building = .new } label: {
+                    Button { then(.new); dismiss() } label: {
                         HStack(spacing: 6) { LineIcon(.plus, size: 13); Text("New tracker") }
                     }
                     .buttonStyle(MiraButtonStyle(kind: .dark))
@@ -50,12 +51,6 @@ struct TrackerLibrarySheet: View {
             }
         }
         .miraSheet(.medium)
-        .sheet(item: $building, onDismiss: { if added { dismiss() } }) { target in
-            switch target {
-            case .new: TrackerFlowSheet { added = true }
-            case .edit(let t): TrackerBuilderSheet(tracker: t)
-            }
-        }
     }
 
     private func row(_ t: Tracker, index: Int, all: [Tracker]) -> some View {
@@ -67,7 +62,7 @@ struct TrackerLibrarySheet: View {
             Spacer()
             iconButton(.chevR, label: "Move up", rotate: -90, disabled: index == 0) { move(all, index, -1) }
             iconButton(.chevR, label: "Move down", rotate: 90, disabled: index == all.count - 1) { move(all, index, 1) }
-            iconButton(.pencil, label: "Edit \(t.name)") { building = .edit(t) }
+            iconButton(.pencil, label: "Edit \(t.name)") { then(.edit(t)); dismiss() }
             iconButton(.close, label: "Take \(t.name) off Today") { session.perform { $0.remove(t) } }
         }
         .padding(.vertical, 10)
@@ -540,5 +535,34 @@ struct NumberField: View {
         .keyboardType(.decimalPad)
         #endif
         .frame(maxWidth: 140)
+    }
+}
+
+extension View {
+    /// The trackers list, and after it closes, the new-tracker flow or the editor: one sheet at a time.
+    func trackerLibrary(isPresented: Binding<Bool>) -> some View {
+        modifier(TrackerLibraryPresenter(isPresented: isPresented))
+    }
+}
+
+private struct TrackerLibraryPresenter: ViewModifier {
+    @Binding var isPresented: Bool
+    @State private var next: TrackerDraftTarget?
+    @State private var building: TrackerDraftTarget?
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(isPresented: $isPresented, onDismiss: {
+                building = next
+                next = nil
+            }) {
+                TrackerLibrarySheet { next = $0 }
+            }
+            .sheet(item: $building) { target in
+                switch target {
+                case .new: TrackerFlowSheet()
+                case .edit(let t): TrackerBuilderSheet(tracker: t)
+                }
+            }
     }
 }

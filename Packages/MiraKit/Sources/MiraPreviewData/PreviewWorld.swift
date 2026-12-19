@@ -37,6 +37,9 @@ public enum PreviewWorld {
     }
 
     public static func seed(into context: ModelContext) {
+        // -MiraLongTitles YES: the same day with long titles, to check nothing is cut off
+        // where there's room (screenshots and UI tests).
+        defer { if UserDefaults.standard.bool(forKey: "MiraLongTitles") { lengthenTitles(context) } }
         // Areas
         let writing = Area(name: "Writing", sortOrder: 0)
         let side = Area(name: "Side projects", sortOrder: 1)
@@ -451,6 +454,26 @@ public enum PreviewWorld {
         record.startedAt = date("2026-12-17 08:12")
         context.insert(record)
 
+        try? context.save()
+    }
+
+    static func lengthenTitles(_ context: ModelContext) {
+        let longer = [
+            "walk": "walk the long loop past the river and the bakery",
+            "draft ch 7": "draft ch 7, the scene at the lake house",
+            "cat food for nebula": "cat food for nebula and the big bag of litter",
+            "team standup": "team standup with the whole design group",
+        ]
+        for e in (try? context.fetch(FetchDescriptor<Entry>())) ?? [] {
+            if let t = longer[e.title] { e.title = t }
+            if e.title.hasPrefix("walk") { e.body = "toward 15k, in my wellness challenge for December" }
+        }
+        for l in (try? context.fetch(FetchDescriptor<CaptureLine>())) ?? [] where l.text == "cat food for nebula!!" {
+            l.text = "Eat my chicken for dinner tonight, the one in the freezer"
+        }
+        for r in (try? context.fetch(FetchDescriptor<Routine>())) ?? [] where r.title == "night routine" {
+            r.title = "night routine with skin care and reading in bed"
+        }
         try? context.save()
     }
 }

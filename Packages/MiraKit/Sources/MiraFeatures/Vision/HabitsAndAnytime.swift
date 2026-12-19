@@ -48,7 +48,7 @@ struct HabitsList: View {
             routines(cols: cols, today: today)
         }
         .sheet(isPresented: $adding) { HabitEditSheet(habit: nil) }
-        .sheet(isPresented: $trackers) { TrackerLibrarySheet() }
+        .trackerLibrary(isPresented: $trackers)
         .sheet(item: $routineEdit) { RoutineEditSheet(routine: $0.routine) }
         .sheet(item: $running) { RoutineSheet(routine: $0, day: today) }
     }
