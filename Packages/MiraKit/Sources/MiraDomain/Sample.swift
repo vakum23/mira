@@ -4,11 +4,26 @@ import MiraCore
 import MiraModel
 
 /// The welcome's sample (astrid, Dec 19): "I should be able to clear the sample if I see it."
-/// What the sample made is the difference between `liveIDs()` before and after it was read, kept
-/// in preferences. Clearing moves exactly those to Trash, in one Undo. A sample thing she later
+/// What the sample made is exactly what its parse made (`FileSummary.made`), plus a fresh page
+/// it started, never a diff of the store: iCloud downloads, Watch and Siri adds arrive while it
+/// reads, and today's own page is hers (architect 2). The ids are kept in preferences and only
+/// ever added to, so a second sample or a relaunch never loses the first (UI expert 3). Clearing moves exactly those to Trash, in one Undo. A sample thing she later
 /// edited still counts as sample: it came from the sample, and Undo brings it back if she minds.
 /// Things made before ids were kept (older builds) are never in the list, so never cleared.
 extension Commands {
+    /// What a sample read made: its parse's things, and the page when the welcome had to start
+    /// a fresh one. Today's page, which was hers or will be, is never sample.
+    public static func sampleMade(by summary: FileSummary, freshPage: Page?) -> [UUID] {
+        summary.made + (freshPage.map { [$0.id] } ?? [])
+    }
+
+    /// Adds a new sample's ids to those already kept. Only clearing empties the list.
+    public static func addingSample(_ ids: [UUID], to kept: [UUID]?) -> [UUID] {
+        var out = kept ?? []
+        for id in ids where !out.contains(id) { out.append(id) }
+        return out
+    }
+
     /// Every live thing that can be cleared, by id.
     public func liveIDs() -> Set<UUID> { Self.liveIDs(in: context) }
 

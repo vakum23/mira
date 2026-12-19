@@ -23,6 +23,9 @@ public struct FileSummary: Equatable, Sendable {
     public var filed: Int
     public var inInbox: Int
     public var skipped: Int
+    /// The ids of the things this parse made (tasks, events, notes, habits, collection things),
+    /// so a caller can say exactly what came from it (the welcome's sample) without diffing the store.
+    public var made: [UUID] = []
 
     public var label: String {
         var parts = ["Filed \(filed)"]
@@ -211,6 +214,14 @@ extension Commands {
             }
         }
 
+        summary.made = created.compactMap { m in
+            switch m {
+            case let e as Entry: e.id
+            case let h as Habit: h.id
+            case let i as CollectionItem: i.id
+            default: nil
+            }
+        }
         page.parsedAt = Date()
         try? context.save()
 

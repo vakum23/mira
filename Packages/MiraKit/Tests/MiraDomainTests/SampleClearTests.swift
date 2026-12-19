@@ -5,6 +5,7 @@ import Testing
 import MiraCore
 @testable import MiraModel
 @testable import MiraDomain
+import MiraParse
 
 /// "Clear sample" (astrid, Dec 19): only what the welcome's sample made goes, and Undo brings it back.
 @MainActor
@@ -68,6 +69,40 @@ struct SampleClearTests {
         _ = try seed(c)
         #expect(q.sampleLeft(nil) == 0)
         #expect(c.clearSample([]).count == 0)
+    }
+
+    /// Architect 2: the sample is exactly what its own read made. A task that syncs in from another
+    /// device (another context) while it reads, and today's page she already had, are never sample.
+    @Test func onlyWhatTheSampleReadMadeIsTagged() throws {
+        let (container, c, q) = try setUp()
+        let today = c.page(for: Self.today)
+        _ = c.appendLine("her own line", to: today)
+        // The welcome starts a fresh page when today's already has writing.
+        let (fresh, _) = c.newPage(on: Self.today)
+        let pctx = ParseContext(pageDay: Self.today, people: [], projects: [], habits: [])
+        let lines = ["water the plants today", "book a dentist visit this week"].map {
+            LineToFile(parsed: RuleParser.parse($0, context: pctx))
+        }
+        // Meanwhile, iCloud brings a task from her phone.
+        let other = ModelContext(container)
+        let synced = Entry(kind: .task, title: "from her phone", state: .filed)
+        other.insert(synced)
+        try other.save()
+        let (summary, _) = c.file(lines, on: fresh)
+        let ids = Commands.sampleMade(by: summary, freshPage: fresh)
+        #expect(summary.made.count == 2)
+        #expect(ids.contains(fresh.id) && !ids.contains(today.id) && !ids.contains(synced.id))
+        _ = c.clearSample(Commands.addingSample(ids, to: nil))
+        #expect(q.sampleLeft(ids) == 0)
+        let phone = try container.mainContext.fetch(FetchDescriptor<Entry>()).first { $0.title == "from her phone" }
+        #expect(phone?.deletedAt == nil && today.deletedAt == nil)
+    }
+
+    /// UI expert 3: a second sample adds to what's kept; nothing of the first is lost.
+    @Test func aSecondSampleAddsToTheFirst() {
+        let a = UUID(), b = UUID(), c = UUID()
+        #expect(Commands.addingSample([b, c], to: [a, b]) == [a, b, c])
+        #expect(Commands.addingSample([a], to: nil) == [a])
     }
 }
 #endif

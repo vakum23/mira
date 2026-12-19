@@ -30,6 +30,8 @@ public struct OnboardingView: View {
     /// What was read on "Show me", and what it was read from: Back then "Show me" again with
     /// the same words moves on instead of filing everything twice.
     @State private var lastRead: (input: String, undo: Undo)?
+    /// What the last read of the sample made, so taking that read back also drops its ids.
+    @State private var lastSampleMade: [UUID] = []
     @State private var health: [HealthMetric: Double] = [:]
     /// The name as typed on "What should I call you?", saved on Continue.
     @State private var name = ""
@@ -529,13 +531,15 @@ public struct OnboardingView: View {
 
     private func readPrompt() async {
         // Same words as last time (she went Back, then Show me): nothing new to read.
-        var input = sample ? "sample" : typed
+        // The sample, edited, is her own words (architect 10): keyed on the text itself.
+        if sample && typed != Self.sample { sample = false }
+        var input = typed
         #if canImport(PencilKit) && os(iOS)
         if Device.isPad && !sample { input = "ink \(canvas.drawing.dataRepresentation().hashValue)" }
         #endif
         if let last = lastRead, last.input == input, !found.isEmpty { next(); return }
         // Different words: take back what the first read filed, then read again.
-        if let last = lastRead { try? last.undo.revert(); session.changed(); lastRead = nil }
+        if let last = lastRead { try? last.undo.revert(); session.changed(); lastRead = nil; dropLastSample() }
         reading = true
         defer { reading = false }
         let today = session.today
@@ -548,11 +552,12 @@ public struct OnboardingView: View {
         // step is kept in one Undo, so going Back and reading new words takes back the page
         // and its words too, not just what was filed (QA, Dec 19: a stray page was left).
         var steps: [Undo] = []
-        let liveBefore = sample ? session.commands.liveIDs() : []
+        var freshPage: Page?
         var page = session.commands.page(for: today)
         if !(page.lines ?? []).isEmpty || !(page.typedText ?? "").isEmpty || page.drawing != nil {
             let (fresh, made) = session.commands.newPage(on: today, paper: session.preferences.paper.rawValue)
             page = fresh
+            freshPage = fresh
             steps.append(made)
         }
         let before = Set((page.lines ?? []).map(\.id))
@@ -568,12 +573,16 @@ public struct OnboardingView: View {
         #else
         steps += appendTyped(to: page)
         #endif
-        let (_, parsed) = await PageParser.parse(page, day: today, session: session)
+        let (summary, parsed) = await PageParser.parse(page, day: today, session: session)
         session.changed()
         session.show(parsed)
         lastRead = (input, Undo.combined(parsed.message, steps + [parsed]))
-        // What the sample made, so it can be cleared later without touching anything of hers.
-        session.preferences.sampleIDs = sample ? Array(session.commands.liveIDs().subtracting(liveBefore)) : nil
+        // Exactly what the sample's read made (and a fresh page it started), added to any kept
+        // before; never a diff of the store, so nothing synced in meanwhile is taken (architect 2).
+        if sample {
+            lastSampleMade = Commands.sampleMade(by: summary, freshPage: freshPage)
+            session.preferences.sampleIDs = Commands.addingSample(lastSampleMade, to: session.preferences.sampleIDs)
+        }
         session.preferences.sampleCardClosed = nil
         let lines = (page.lines ?? []).filter { !before.contains($0.id) }.sorted { $0.order < $1.order }
         guard !lines.isEmpty else { unreadable = true; return }
@@ -635,7 +644,16 @@ public struct OnboardingView: View {
     }
 
     /// "Here's what I found" came from the sample, not her words.
-    private var fromSample: Bool { lastRead?.input == "sample" }
+    private var fromSample: Bool { lastRead?.input == Self.sample }
+
+    /// The last sample read was taken back: its ids go too; any earlier sample's stay.
+    private func dropLastSample() {
+        guard !lastSampleMade.isEmpty else { return }
+        let gone = Set(lastSampleMade)
+        let left = (session.preferences.sampleIDs ?? []).filter { !gone.contains($0) }
+        session.preferences.sampleIDs = left.isEmpty ? nil : left
+        lastSampleMade = []
+    }
 
     /// Back to the blank page or field, with its faint hints.
     private func clearPrompt() {
@@ -654,7 +672,7 @@ public struct OnboardingView: View {
         if let last = lastRead { try? last.undo.revert(); session.changed() }
         lastRead = nil
         found = []
-        session.preferences.sampleIDs = nil
+        dropLastSample()
         clearPrompt()
         if let i = steps.firstIndex(of: .prompt) { step = i }
     }
