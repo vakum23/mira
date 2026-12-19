@@ -53,6 +53,52 @@ final class PadWalkthroughTests: XCTestCase {
 
     /// Landscape: the notebook with the pen pop-over, Today's trackers, the new tracker and new
     /// collection sheets, Library and Settings all fit side to side.
+    /// astrid, Dec 19: turning the iPad left the notebook page at the old width (cut off on one
+    /// side), and the next turn froze Mira. Turn it ten times, writing and zoomed in: the page,
+    /// its ink and the bar fit every time and Mira still answers.
+    func testNotebookRefitsEveryTurn() {
+        app.launchArguments += ["-MiraFingerInk", "YES"]
+        XCUIDevice.shared.orientation = .portrait
+        defer { XCUIDevice.shared.orientation = .portrait }
+        app.launch()
+        let parse = app.buttons["Parse"].firstMatch
+        XCTAssertTrue(parse.waitForExistence(timeout: 10), "No notebook")
+        let page = app.descendants(matching: .any)["Notebook page"].firstMatch
+        XCTAssertTrue(page.waitForExistence(timeout: 5), "No page")
+        func check(_ when: String) {
+            let w = app.windows.firstMatch.frame
+            // A frozen app can't answer this query in time.
+            XCTAssertTrue(parse.waitForExistence(timeout: 5), "\(when): Mira stopped answering")
+            let f = page.frame
+            XCTAssertGreaterThanOrEqual(f.minX, w.minX - 1, "\(when): the page starts off the left edge (\(f) in \(w))")
+            XCTAssertLessThanOrEqual(f.width, w.width + 1, "\(when): the page is wider than the screen (\(f) in \(w))")
+            XCTAssertTrue(parse.isHittable && parse.frame.maxX <= w.maxX + 1, "\(when): Parse is off screen")
+        }
+        check("start")
+        for i in 0..<10 {
+            if i == 3 {
+                // Write a line mid-run.
+                let a = page.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.2))
+                a.press(forDuration: 0.05, thenDragTo: page.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.21)))
+            }
+            if i == 6 { page.pinch(withScale: 1.6, velocity: 1) }
+            XCUIDevice.shared.orientation = i % 2 == 0 ? .landscapeLeft : .portrait
+            Thread.sleep(forTimeInterval: 1.2)
+            if i == 6 || i == 7 {
+                // Zoomed in, the page may be wider than the screen, but it still starts at the left.
+                XCTAssertTrue(parse.waitForExistence(timeout: 5), "turn \(i + 1) zoomed: Mira stopped answering")
+                XCTAssertGreaterThanOrEqual(page.frame.minX, app.windows.firstMatch.frame.minX - 1, "turn \(i + 1) zoomed: page off the left")
+            } else {
+                check("turn \(i + 1)")
+            }
+            if i == 7 {
+                let fit = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Fit the page'")).firstMatch
+                if fit.exists { fit.tap() }
+            }
+            shot("rotate-\(i + 1)")
+        }
+    }
+
     func testLandscapeScreens() {
         XCUIDevice.shared.orientation = .landscapeLeft
         defer { XCUIDevice.shared.orientation = .portrait }

@@ -237,7 +237,10 @@ struct StationerySchedule: View {
     @ViewBuilder
     private func entry(_ e: SchedEntry, index i: Int, lanes: [String: (lane: Int, of: Int)], width w: CGFloat) -> some View {
         let ln = lanes[e.id] ?? (0, 1)
-        let room = i + 1 < visible.count ? y(visible[i + 1].start) - y(e.start) : 99
+        // Room before the next entry, less the "free · 2h" line when one sits above it, so
+        // nothing written here runs into that pencil note (Dec 19).
+        let freeAbove = i + 1 < visible.count && visible[i + 1].start - e.end >= 59
+        let room = i + 1 < visible.count ? y(visible[i + 1].start) - y(e.start) - (freeAbove ? 26 : 0) : 99
         // Entries end before Mira's margin, always: nothing crosses the pink line (prototype
         // U.schedule: the margin is a fixed band at the right edge, entries stop at margin + 14).
         let full = w - textX - right - 6
@@ -302,9 +305,12 @@ struct StationerySchedule: View {
                         Text(sub).font(MiraTheme.Fonts.serifItalic(13)).foregroundStyle(MiraTheme.faint).lineLimit(1)
                     }
                     if long, !compact, ln.of < 2 {
+                        // "10:00–11:00" never breaks inside a number.
                         Text("\(Labels.time(minute: e.start, withPeriod: false))–\(Labels.time(minute: e.end, withPeriod: false))")
                             .font(Font.custom("Inter", size: 11, relativeTo: .caption).weight(.medium)).tracking(0.2)
                             .foregroundStyle(MiraTheme.faint)
+                            .lineLimit(1).fixedSize()
+                            .layoutPriority(3)
                     }
                     pencilNotes(e, isNow: isNow, isNext: isNext)
                     // On a phone there is no margin: Mira's note sits under the title, as on paper.

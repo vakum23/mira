@@ -65,6 +65,12 @@ public struct NotebookView: View {
         let page = currentPage(pages)
         let index = page.flatMap { p in pages.firstIndex { $0.id == p.id } }
 
+        // The width comes from the space the screen gives the notebook, never from what's in
+        // it (Dec 19). It used to be read off the page's scroll view, which sits under the bar:
+        // turned to portrait, the landscape bar held the column wide, so the width stayed
+        // landscape (page and Parse cut off), and near the 900-point switch the two layouts
+        // kept swapping each other until iOS stopped Mira.
+        GeometryReader { space in
         VStack(spacing: 0) {
             NotebookBar(layout: layout, page: page, pageNumber: index.map { pages.count - $0 },
                         today: session.today, hasPrev: index.map { $0 + 1 < pages.count } ?? !pages.isEmpty,
@@ -91,9 +97,10 @@ public struct NotebookView: View {
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
                     .scaleEffect(zoom, anchor: .topLeading)
                     .frame(width: pageWidth > 0 ? pageWidth * zoom : nil, height: contentHeight > 0 ? contentHeight * zoom : nil, alignment: .topLeading)
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier("Notebook page")
             }
             .scrollDismissesKeyboard(.interactively)
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { pageWidth = $0 }
             .overlay {
                 // Tapping the page closes the pen menu, as in the prototype.
                 if toolPop {
@@ -124,6 +131,11 @@ public struct NotebookView: View {
                 .transition(.move(edge: .bottom))
             }
             #endif
+        }
+        .frame(width: space.size.width, height: space.size.height)
+        .onChange(of: space.size.width, initial: true) { _, w in
+            if abs(w - pageWidth) > 0.5 { pageWidth = w }
+        }
         }
         .background(MiraTheme.paper)
         .sheet(isPresented: $showMore) {

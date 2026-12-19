@@ -24,6 +24,7 @@ public struct TodayView: View {
     @State private var moving: MovingItem?
     @State private var sky: SkyReading?
     @State private var width: CGFloat = 0
+    @State private var height: CGFloat = 0
     @State private var sideHeight: CGFloat = 0
 
     enum PhoneTab: Hashable { case day, todo, habits }
@@ -57,7 +58,7 @@ public struct TodayView: View {
             .padding(.top, layout == .phone ? 8 : 18)
             .padding(.bottom, 28)
         }
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { width = $0.width; height = $0.height }
         .background(MiraTheme.paper)
         .task(id: connections?.revision ?? 0) { sky = await connections?.sky?.reading() }
         .sheet(item: $editing) { target in EditorSheet(target: target) }
@@ -112,21 +113,27 @@ public struct TodayView: View {
         }
     }
 
+    /// The iPad schedule's hour: the card runs about three quarters of the screen's height, and
+    /// an hour is never shorter than 56 points. It sets its own size and never shrinks to fit
+    /// what's beside it (astrid, Dec 19: "make it way longer and a little wider").
+    private var padHour: CGFloat {
+        guard height > 0 else { return 56 }
+        return Swift.max(56, (height * 0.75 - 110) / 16)
+    }
+
     @ViewBuilder
     private func padL(today: LocalDay, minute: Int) -> some View {
+        // The schedule takes two thirds of the width (astrid: 5/8 to 3/4); Today, Habits and
+        // From your page share the column beside it, and From your page fills what's left.
+        let inner = Swift.max(0, width - 56)
         HStack(alignment: .top, spacing: 18) {
-            schedule(today, minute, hourHeight: fitted(min: 44, cap: 60), margin: 120, fold: eveningFold(minute))
-                .frame(maxWidth: 540)
-            // The schedule fits the cards beside it; From your page then takes whatever height
-            // is left, so the column ends flush with the schedule (prototype today.js).
+            schedule(today, minute, hourHeight: padHour, margin: 120, fold: eveningFold(minute))
+                .frame(width: (inner * 0.66).rounded())
             VStack(spacing: 18) {
-                VStack(spacing: 18) {
-                    RitualCard(today: today, minute: minute)
-                    NoticedLine(today: today)
-                    tasks(today)
-                    HabitsCard(today: today)
-                }
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { sideHeight = $0 + 18 + FromYourPage.least }
+                RitualCard(today: today, minute: minute)
+                NoticedLine(today: today)
+                tasks(today)
+                HabitsCard(today: today)
                 FromYourPage(today: today, max: 14, fills: true)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -140,7 +147,7 @@ public struct TodayView: View {
         VStack(spacing: 16) {
             RitualCard(today: today, minute: minute)
             NoticedLine(today: today)
-            schedule(today, minute, hourHeight: 46, margin: 150, fold: eveningFold(minute))
+            schedule(today, minute, hourHeight: padHour, margin: 150, fold: eveningFold(minute))
         }
         HStack(alignment: .top, spacing: 16) {
             tasks(today).frame(maxWidth: .infinity, alignment: .top)
