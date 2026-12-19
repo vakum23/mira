@@ -97,7 +97,7 @@ struct TrackerAndCollectionTests {
         var move = Commands.ItemChange(a)
         move.collection = other
         #expect(try commands.update(a, move).message == "Moved to Shelf two")
-        #expect(commands.remove(a).message == "Removed from Shelf two")
+        #expect(commands.remove(a).message == "Removed from Shelf two · in Trash")
     }
 
     @Test func searchingACollectionOfFiveThousandIsQuickAndExact() throws {

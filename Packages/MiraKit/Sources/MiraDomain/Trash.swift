@@ -9,6 +9,8 @@ import MiraModel
 @MainActor
 public enum Trashed: @MainActor Identifiable {
     case entry(Entry), page(Page), project(Project), collection(LibraryCollection), person(Person), list(MasterList)
+    /// One thing taken out of a collection (library review, architect #4).
+    case item(CollectionItem)
 
     public var id: PersistentIdentifier { model.persistentModelID }
 
@@ -20,6 +22,7 @@ public enum Trashed: @MainActor Identifiable {
         case .collection(let m): m
         case .person(let m): m
         case .list(let m): m
+        case .item(let m): m
         }
     }
 
@@ -31,6 +34,7 @@ public enum Trashed: @MainActor Identifiable {
         case .collection(let c): c.title
         case .person(let p): p.name
         case .list(let l): l.title
+        case .item(let i): i.title
         }
     }
 
@@ -44,6 +48,7 @@ public enum Trashed: @MainActor Identifiable {
         case .collection: "collection"
         case .person: "person"
         case .list: "list"
+        case .item(let i): i.collection.map { "from \($0.title)" }
         }
     }
 
@@ -55,6 +60,7 @@ public enum Trashed: @MainActor Identifiable {
         case .collection(let c): c.deletedAt
         case .person(let p): p.deletedAt
         case .list(let l): l.deletedAt
+        case .item(let i): i.deletedAt
         }
         return d ?? .distantPast
     }
@@ -67,6 +73,7 @@ public enum Trashed: @MainActor Identifiable {
         case .collection(let c): c.deletedAt = d
         case .person(let p): p.deletedAt = d
         case .list(let l): l.deletedAt = d
+        case .item(let i): i.deletedAt = d
         }
     }
 }
@@ -87,6 +94,9 @@ extension Queries {
         out += fetch(LibraryCollection.self, #Predicate { $0.deletedAt != nil }).map { .collection($0) }
         out += fetch(Person.self, #Predicate { $0.deletedAt != nil }).map { .person($0) }
         out += fetch(MasterList.self, #Predicate { $0.deletedAt != nil }).map { .list($0) }
+        // A thing taken out of a live collection; one in a deleted collection goes with it.
+        out += fetch(CollectionItem.self, #Predicate { $0.deletedAt != nil })
+            .filter { $0.collection?.deletedAt == nil }.map { .item($0) }
         return out.filter { !Purging.ids.contains($0.id) }.sorted { $0.deletedAt > $1.deletedAt }
     }
 }

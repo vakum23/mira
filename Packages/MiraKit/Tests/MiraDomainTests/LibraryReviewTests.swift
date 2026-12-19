@@ -103,6 +103,31 @@ struct LibraryReviewTests {
         #expect(found.map(\.id) == [first.id])
     }
 
+    // MARK: A removed thing goes to Trash
+
+    @Test func aRemovedThingCanBeRestoredAndIsPurgedWithTrash() throws {
+        let (c, _) = try commands.addCollection(title: "Quokka shelf", style: .shelf)
+        let (i, _) = try commands.addItem("Quokka tales", to: c)
+        let id = i.id
+        _ = commands.remove(i)
+        let trashed = try #require(queries.trashAll().first { if case .item(let x) = $0 { x.id == id } else { false } })
+        #expect(trashed.what == "from Quokka shelf")
+        _ = commands.restore(trashed)
+        #expect(i.deletedAt == nil)
+        _ = commands.remove(i)
+        let trash = commands
+        _ = trash.emptyAllTrash()
+        trash.commitPendingPurge()
+        #expect(((try? context.fetch(FetchDescriptor<CollectionItem>(predicate: #Predicate { $0.id == id }))) ?? []).isEmpty)
+    }
+
+    @Test func aThingInADeletedCollectionComesBackWithIt() throws {
+        let (c, _) = try commands.addCollection(title: "Quokka shelf", style: .shelf)
+        let (i, _) = try commands.addItem("Quokka tales", to: c)
+        _ = commands.delete(c)
+        #expect(!queries.trashAll().contains { if case .item(let x) = $0 { x.id == i.id } else { false } })
+    }
+
     // MARK: A deleted person
 
     @Test func aPersonInTrashIsLeftOffEverything() throws {

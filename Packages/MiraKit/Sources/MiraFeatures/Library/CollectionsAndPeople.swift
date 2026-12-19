@@ -58,6 +58,7 @@ struct CollectionsList: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var adding: LibraryCollection?
     @State private var openItem: CollectionItem?
+    @State private var justAdded: CollectionItem?
     @State private var width: CGFloat = 1000
 
     var body: some View {
@@ -72,7 +73,9 @@ struct CollectionsList: View {
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-        .sheet(item: $adding) { AddItemSheet(collection: $0) }
+        .sheet(item: $adding, onDismiss: { if let i = justAdded { justAdded = nil; openItem = i } }) {
+            AddItemSheet(collection: $0) { justAdded = $0 }
+        }
         .sheet(item: $openItem) { ItemSheet(item: $0) }
     }
 
@@ -119,6 +122,7 @@ struct CollectionPage: View {
     @State private var editing = false
     @State private var confirmDelete = false
     @State private var openItem: CollectionItem?
+    @State private var justAdded: CollectionItem?
     @State private var width: CGFloat = 1000
 
     var body: some View {
@@ -170,7 +174,10 @@ struct CollectionPage: View {
             HStack { Spacer(); Button("Delete collection") { confirmDelete = true }.font(MiraTheme.Fonts.inter(12.5).weight(.semibold)).foregroundStyle(MiraTheme.danger).buttonStyle(.plain) }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-        .sheet(isPresented: $adding) { AddItemSheet(collection: collection) }
+        // After Add, the new thing's sheet opens so she can tag it (prototype library.js:1088).
+        .sheet(isPresented: $adding, onDismiss: { if let i = justAdded { justAdded = nil; openItem = i } }) {
+            AddItemSheet(collection: collection) { justAdded = $0 }
+        }
         .sheet(isPresented: $editing) { CollectionEditSheet(collection: collection) }
         .sheet(item: $openItem) { ItemSheet(item: $0) }
         .task(id: showing?.id) { if let showing { openItem = showing } }
@@ -314,6 +321,8 @@ struct ItemSheet: View {
     @State private var confirmRemove = false
     @State private var removingTracked: Tracker?
     @State private var failed = false
+    /// Set once it's saved or removed here, so closing the sheet doesn't save it again.
+    @State private var settled = false
 
     var body: some View {
         ScrollView {
@@ -347,12 +356,20 @@ struct ItemSheet: View {
                         session.perform { $0.setTags(item, t) }
                     }
                 FieldLabel("Note")
+                // Saves as she types, as Notes do (prototype library.js:964).
                 TextEditor(text: binding(\.note))
                     .font(MiraTheme.Fonts.body)
                     .scrollContentBackground(.hidden)
                     .frame(minHeight: 90)
                     .padding(8)
                     .background(MiraTheme.paper2, in: RoundedRectangle(cornerRadius: MiraTheme.Metrics.smallRadius))
+                    .task(id: change?.note) {
+                        guard let note = change?.note, note != item.note else { return }
+                        try? await Task.sleep(for: .seconds(1))
+                        guard !Task.isCancelled else { return }
+                        _ = session.commands.setNote(item, note)
+                        session.changed()
+                    }
                 let others = session.queries.collections().filter { $0.id != item.collection?.id }
                 if !others.isEmpty {
                     FieldLabel("Move to")
@@ -363,26 +380,34 @@ struct ItemSheet: View {
                                                     set: { id in change?.collection = others.first { $0.id.uuidString == id } ?? item.collection }),
                                  noneLabel: "Keep it in \(item.collection?.title ?? "this collection")")
                 }
+                // The prototype's order: the main action first, the danger one at the far end.
                 HStack {
+                    Button("Done", action: save).buttonStyle(MiraButtonStyle(kind: .dark)).keyboardShortcut(.defaultAction)
+                    Spacer()
                     Button("Remove") {
                         if let t = session.queries.trackers(following: item).first { removingTracked = t } else { confirmRemove = true }
-                    }.buttonStyle(MiraButtonStyle(kind: .ghost))
-                    Spacer()
-                    Button("Save", action: save).buttonStyle(MiraButtonStyle(kind: .dark)).keyboardShortcut(.defaultAction)
+                    }
+                    .font(MiraTheme.Fonts.inter(12.5).weight(.semibold)).foregroundStyle(MiraTheme.danger).buttonStyle(.plain)
                 }
             }
-            .padding(24)
+            .padding(.trailing, 36)
         }
-        .background(MiraTheme.paper)
+        .overlay(alignment: .topTrailing) { SheetClose() }
+        .miraSheet(.medium)
         .onAppear {
             change = MiraDomain.Commands.ItemChange(item)
             tags = item.tags
         }
+        // Closed with ✕ or a swipe: what she typed is kept, not lost.
+        .onDisappear { if !settled { saveQuietly() } }
         .sheet(item: $removingTracked) { t in
             RemoveTrackedSheet(item: item, tracker: t) { dismiss() }
         }
         .sheet(isPresented: $confirmRemove) {
-            ConfirmSheet(title: "Remove \(item.title)?", confirmLabel: "Remove") {
+            ConfirmSheet(title: "Remove \(item.title)?",
+                         message: "It leaves \(item.collection?.title ?? "the collection"), with its rating, tags and note.",
+                         confirmLabel: "Remove") {
+                settled = true
                 session.perform { $0.remove(item) }
                 dismiss()
             }
@@ -398,10 +423,23 @@ struct ItemSheet: View {
         c.tags = tags
         do {
             try session.perform { try $0.update(item, c) }
+            settled = true
             dismiss()
         } catch {
             failed = true
         }
+    }
+
+    /// Keeps a title, by-line or move typed before the sheet was swiped away; an emptied
+    /// title keeps the old one.
+    private func saveQuietly() {
+        guard var c = change, item.deletedAt == nil else { return }
+        c.tags = item.tags
+        c.rating = item.rating
+        if c.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { c.title = item.title }
+        let unchanged = c.title == item.title && c.creator == item.creator && c.note == item.note && c.collection?.id == item.collection?.id
+        guard !unchanged, let u = try? session.commands.update(item, c) else { return }
+        session.show(Undo("Saved \(c.title)", revert: u.revert))
     }
 }
 
@@ -559,7 +597,7 @@ struct PersonEditSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(person.map { "Edit \($0.name)" } ?? "Add a person").font(MiraTheme.Fonts.title).foregroundStyle(MiraTheme.ink)
+            Text(person.map { "Edit \($0.name)" } ?? "Add a person").font(MiraTheme.Fonts.sheetTitle).foregroundStyle(MiraTheme.ink)
             FieldLabel("Name")
             PlainField(placeholder: "Name", text: $name, failed: failed, submit: save)
             if failed { Text("Add a name").font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.danger) }
@@ -567,15 +605,16 @@ struct PersonEditSheet: View {
             PlainField(placeholder: "How you know them", text: $about)
             FieldLabel("Birthday")
             BirthdayPicker(birthday: $birthday, today: session.today)
-            Spacer()
-            HStack {
+            // The prototype's order: the main action, then Cancel.
+            HStack(spacing: 10) {
+                Button("Save", action: save).buttonStyle(MiraButtonStyle(kind: .dark)).keyboardShortcut(.defaultAction)
                 Button("Cancel") { dismiss() }.buttonStyle(MiraButtonStyle(kind: .ghost)).keyboardShortcut(.cancelAction)
                 Spacer()
-                Button("Save", action: save).buttonStyle(MiraButtonStyle(kind: .dark)).keyboardShortcut(.defaultAction)
             }
+            .padding(.top, 6)
         }
-        .padding(24)
-        .background(MiraTheme.paper)
+        .overlay(alignment: .topTrailing) { SheetClose() }
+        .miraSheet(.small)
         .onAppear {
             guard let person else { return }
             name = person.name

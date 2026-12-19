@@ -176,5 +176,33 @@ extension ClaudeKeyTests {
         StubProtocol.reset([(529, "{}"), (529, "{}")])
         #expect(await CloudSentence.planMyDay(open: 9, room: 5, first: ["a"], cloud: try helper()) == nil)
     }
+
+    // MARK: Catalogue problems (library review, architect #10)
+
+    @Test func aCatalogueSaysWhichProblemItHad() async {
+        let catalogues = Catalogues(session: StubProtocol.session, tmdbKey: "")
+        StubProtocol.reset([], offline: true)
+        #expect(await catalogues.find("wrinkle in time", in: .openLibrary, type: .book).problem == .offline)
+        StubProtocol.reset([(401, "{}")])
+        #expect(await catalogues.find("wrinkle in time", in: .openLibrary, type: .book).problem == .notSetUp)
+        StubProtocol.reset([(429, "{}")])
+        #expect(await catalogues.find("wrinkle in time", in: .openLibrary, type: .book).problem == .busy)
+        StubProtocol.reset([(200, #"{"docs":[]}"#)])
+        #expect(await catalogues.find("wrinkle in time", in: .openLibrary, type: .book).problem == nil)
+        #expect(Catalogues.say(.offline, .openLibrary) == "Can't reach Open Library right now. Add it as your own.")
+        #expect(!Catalogues.say(.notSetUp, .tmdb).lowercased().contains("key"))
+    }
+
+    @Test func aCatalogueMatchIsAddedWithEverythingItHas() async throws {
+        StubProtocol.reset([])
+        let container = PreviewWorld.makeContainer()
+        let commands = PreviewWorld.commands(container.mainContext)
+        let (c, _) = try commands.addCollection(title: "Quokka films", source: .tmdb, type: .film)
+        let pick = ThingPick(title: "Paterson", creator: "Jim Jarmusch", type: .film, sourceID: "tmdb:movie:1",
+                             runtime: 118, link: "https://example.com/p", year: 2016)
+        let (i, _) = try commands.addItem(from: pick, to: c)
+        #expect(i.year == 2016 && i.runtime == 118 && i.sourceID == "tmdb:movie:1" && i.link == "https://example.com/p")
+        #expect(i.itemType == .film)
+    }
 }
 #endif

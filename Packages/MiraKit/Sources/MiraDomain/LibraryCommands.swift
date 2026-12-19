@@ -406,6 +406,17 @@ extension Commands {
         }
     }
 
+    /// The item's note, saved as she types.
+    public func setNote(_ item: CollectionItem, _ note: String) -> Undo {
+        let was = item.note
+        item.note = note
+        commitLibrary()
+        return Undo("Note saved") { [self] in
+            item.note = was
+            commitLibrary()
+        }
+    }
+
     public struct ItemChange {
         public var title: String
         public var creator: String?
@@ -470,7 +481,7 @@ extension Commands {
     public func remove(_ item: CollectionItem) -> Undo {
         item.deletedAt = Date()
         commitLibrary()
-        return Undo(item.collection.map { "Removed from \($0.title)" } ?? "Removed") { [self] in
+        return Undo(item.collection.map { "Removed from \($0.title) · in Trash" } ?? "Removed · in Trash") { [self] in
             item.deletedAt = nil
             commitLibrary()
         }
