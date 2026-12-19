@@ -54,3 +54,17 @@ switches now limit Ask (they did nothing before); the rest were already wired. 2
 already optional ("Not now"). 26: "Sign out" in place; "Birthdays from Contacts" comes with the
 Contacts import. 28: the editor offers Habit and Project too; Save turns the item into one, with
 one Undo.
+
+## Added Dec 19 (from the state sweep)
+
+| # | Where | Prototype does | Why it seems off | Suggestion | astrid's call |
+|---|-------|----------------|------------------|------------|---------------|
+| 30 | Calendar sheet week start (`calendar.js:886`) | Offers Sunday and Monday; Settings offers all 7 days | Pick Saturday in Settings and the sheet shows nothing selected | The same choices in both places (Mira: Mon, Sun, Sat) | |
+| 31 | Settings › Apple Health (`system.js:565`) | A switch to turn Health off | An app can't revoke its own Health access, so the switch would lie | Keep Mira's "change it in the Health app" line | |
+| 32 | Account and Data (`system.js:576, 504`) | "iCloud synced just now", "Backed up …" are fixed text | Not true in every state; Mira has no separate backup | Mira shows the real sync state and no backup line | |
+| 33 | Welcome Health and Calendar steps (`system.js:825, 853`) | Show "connected" whatever she answers | Misleads after a no | Show the real answer, with how to turn it on later | |
+| 34 | Start the day "Hide for today" (`components.js:339`, `today.js:190`) | Shows "Started undefined · no intention today" | A placeholder for an empty field | Hiding the card hides the strip too | |
+| 35 | Tracker buttons at their cap (`today.js:165-169`) | Water at 12, pages at the book's end, episodes at the end: the button stays and does nothing | A dead button | A done state instead of the button | |
+| 36 | "Added at 12 PM · tap to set the time" (`core-sheets.js:41`) | The toast can't be tapped | It promises something that doesn't happen | Open the editor, or drop the words | |
+| 37 | Person page gifts and notebook lines (`library.js:1121, 1132`) | Matches part of a word ("Al" in "also"), and "Gift for Maria" never matches "maria" | Wrong matches, missed ones | Whole words, ignoring case | |
+
