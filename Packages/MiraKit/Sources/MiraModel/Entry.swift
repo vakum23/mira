@@ -43,6 +43,8 @@ public final class Entry {
     public var createdAt: Date = Date()
     public var updatedAt: Date = Date()
     public var deletedAt: Date?
+    /// The Nebula id it was imported from (V6), so a second import, on any device, makes no doubles.
+    public var nebulaID: String?
 
     /// Hidden while an Empty Trash toast can still be undone. Never stored.
     @Transient public var isPurging: Bool = false

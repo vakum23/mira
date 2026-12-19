@@ -27,6 +27,9 @@ public struct FileSummary: Equatable, Sendable {
     public var filed: Int
     public var inInbox: Int
     public var skipped: Int
+    /// The ids of the things this parse made (tasks, events, notes, habits, collection things),
+    /// so a caller can say exactly what came from it (the welcome's sample) without diffing the store.
+    public var made: [UUID] = []
 
     public var label: String {
         var parts = ["Filed \(filed)"]
@@ -236,6 +239,14 @@ extension Commands {
             }
         }
 
+        summary.made = created.compactMap { m in
+            switch m {
+            case let e as Entry: e.id
+            case let h as Habit: h.id
+            case let i as CollectionItem: i.id
+            default: nil
+            }
+        }
         page.parsedAt = Date()
         try? context.save()
 
@@ -501,14 +512,20 @@ extension Commands {
     /// Starts a new page on `day`, after any already there.
     @discardableResult
     public func newPage(on day: LocalDay, paper: String = "lined") -> (Page, Undo) {
-        let p = Page(day: day)
-        p.paper = paper
-        context.insert(p)
+        let p = makePage(on: day, paper: paper)
         try? context.save()
         return (p, Undo("New page") { [self] in
             self.context.delete(p)
             try? self.context.save()
         })
+    }
+
+    /// The inserting half of `newPage`: a page on `day`, not saved yet.
+    func makePage(on day: LocalDay, paper: String = "lined") -> Page {
+        let p = Page(day: day)
+        p.paper = paper
+        context.insert(p)
+        return p
     }
 
     /// Parse found nothing new (say, only ink was erased): the page counts as read, so its

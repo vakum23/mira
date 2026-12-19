@@ -186,12 +186,9 @@ extension Commands {
     // MARK: People
 
     public func addPerson(name: String, birthday: MonthDay? = nil, about: String = "") throws -> (Person, Undo) {
-        let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !n.isEmpty else { throw DomainError.emptyTitle }
-        let p = Person(name: n, about: about, birthday: birthday)
-        context.insert(p)
+        let p = try makePerson(name: name, birthday: birthday, about: about)
         commitLibrary()
-        return (p, Undo("\(n) added") { [self] in
+        return (p, Undo("\(p.name) added") { [self] in
             context.delete(p)
             commitLibrary()
         })
@@ -231,14 +228,9 @@ extension Commands {
     /// tags given, Mira guesses them from the tag names.
     public func addCollection(title: String, style: CollectionStyle, tags: [String]? = nil,
                               smart: (start: String?, finish: String?)? = nil) throws -> (LibraryCollection, Undo) {
-        let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !t.isEmpty else { throw DomainError.emptyTitle }
-        let c = LibraryCollection(title: t, style: style)
-        c.sortOrder = (Queries(context).collections().map(\.sortOrder).max() ?? 0) + 1
-        context.insert(c)
-        setUpTags(c, tags, smart)
+        let c = try makeCollection(title: title, style: style, tags: tags, smart: smart)
         commitLibrary()
-        return (c, Undo("\(t) created") { [self] in
+        return (c, Undo("\(c.title) created") { [self] in
             context.delete(c)
             commitLibrary()
         })
@@ -320,12 +312,7 @@ extension Commands {
 
     public func addItem(_ title: String, creator: String? = nil, to collection: LibraryCollection,
                         tags: [String] = [], coverRef: String? = nil) throws -> (CollectionItem, Undo) {
-        let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !t.isEmpty else { throw DomainError.emptyTitle }
-        let item = CollectionItem(title: t, creator: creator, status: "", collection: collection)
-        item.tags = Self.cleanTags(tags)
-        item.coverRef = coverRef
-        context.insert(item)
+        let item = try makeItem(title, creator: creator, to: collection, tags: tags, coverRef: coverRef)
         commitLibrary()
         return (item, Undo("Added to \(collection.title)") { [self] in
             context.delete(item)

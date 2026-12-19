@@ -71,7 +71,7 @@ struct WristProvider: TimelineProvider {
         let now = timed.first { $0.startMinute! <= minute && $0.startMinute! + ($0.durationMinutes ?? 60) > minute }
         let next = timed.first { $0.startMinute! > minute }
         let habits = q.habitsDue(on: today)
-        let weekStart = Preferences.load(SharedStore.setting("MiraAppGroup").flatMap { UserDefaults(suiteName: $0) } ?? .standard).weekStart
+        let weekStart = Preferences.load().weekStart
         var e = WristEntry(date: date)
         if let now { e.nowTitle = now.title; e.nowLeft = now.startMinute! + (now.durationMinutes ?? 60) - minute }
         if let next { e.nextTitle = next.title; e.nextTime = Labels.time(minute: next.startMinute!) }

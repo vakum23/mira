@@ -20,6 +20,8 @@ public final class Tracker {
     public var itemID: UUID?
     public var sortOrder: Double = 0
     public var deletedAt: Date?
+    /// The Nebula id it was imported from (V6), so a second import, on any device, makes no doubles.
+    public var nebulaID: String?
     /// Everything else it's set to (a `TrackerConfig`), as JSON. nil reads as what `kind` implies.
     public var configData: Data?
 
@@ -130,6 +132,8 @@ public final class Person {
     public var contactID: String?
     public var createdAt: Date = Date()
     public var deletedAt: Date?
+    /// The Nebula id it was imported from (V6), so a second import, on any device, makes no doubles.
+    public var nebulaID: String?
 
     @Relationship(deleteRule: .nullify, inverse: \Entry.people)
     public var entries: [Entry]? = []
@@ -165,6 +169,8 @@ public final class LibraryCollection {
     public var finishTag: String?
     public var sortOrder: Double = 0
     public var deletedAt: Date?
+    /// The Nebula id it was imported from (V6), so a second import, on any device, makes no doubles.
+    public var nebulaID: String?
     /// The catalogue it looks things up in (`CollectionSource`); nil reads as a photo list.
     public var sourceRaw: String?
     /// What its items are (`ItemType`), so trackers count them right.
@@ -234,6 +240,8 @@ public final class CollectionItem {
     public var coverRef: String?
     public var createdAt: Date = Date()
     public var deletedAt: Date?
+    /// The Nebula id it was imported from (V6), so a second import, on any device, makes no doubles.
+    public var nebulaID: String?
     /// The catalogue's own id ("/works/OL45883W", "tmdb:tv:1396").
     public var sourceID: String?
     /// What it is (`ItemType`); nil reads as its collection's type.
@@ -271,6 +279,8 @@ public final class Page {
     public var createdAt: Date = Date()
     public var updatedAt: Date = Date()
     public var deletedAt: Date?
+    /// The Nebula id it was imported from (V6), so a second import, on any device, makes no doubles.
+    public var nebulaID: String?
 
     @Relationship(deleteRule: .cascade, inverse: \CaptureLine.page)
     public var lines: [CaptureLine]? = []

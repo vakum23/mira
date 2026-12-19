@@ -38,13 +38,7 @@ public final class Commands {
     /// Creates an entry from the Add sheet or the editor.
     @discardableResult
     public func add(_ draft: EntryDraft) throws -> (Entry, Undo) {
-        guard let title = draft.validTitle else { throw DomainError.emptyTitle }
-        let entry = Entry(kind: draft.kind, title: title)
-        context.insert(entry)
-        var d = draft
-        d.title = title
-        d.apply(to: entry)
-        entry.sortOrder = Date().timeIntervalSinceReferenceDate
+        let entry = try makeEntry(draft)
         save()
         let message = entry.state == .inbox ? "Kept in Inbox" : "Added"
         return (entry, Undo(message) { [self] in
@@ -329,13 +323,7 @@ public final class Commands {
 
     public func addProject(title: String, why: String = "", deadline: LocalDay? = nil,
                            deadlineKind: DeadlineKind? = nil, area: Area? = nil) throws -> (Project, Undo) {
-        let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !t.isEmpty else { throw DomainError.emptyTitle }
-        let p = Project(title: t, why: why)
-        p.deadline = deadline
-        p.deadlineKind = deadline == nil ? nil : (deadlineKind ?? .soft)
-        p.area = area
-        context.insert(p)
+        let p = try makeProject(title: title, why: why, deadline: deadline, deadlineKind: deadlineKind, area: area)
         save()
         return (p, Undo("Project added") { [self] in
             self.context.delete(p)
@@ -351,8 +339,7 @@ public final class Commands {
         if let same = q.areas().first(where: { $0.name.lowercased() == t.lowercased() }) {
             return (same, Undo("Area kept") {})
         }
-        let a = Area(name: t, sortOrder: (q.areas().map(\.sortOrder).max() ?? 0) + 1)
-        context.insert(a)
+        guard let a = makeArea(t) else { return nil }
         save()
         return (a, Undo("Area added") { [self] in
             self.context.delete(a)
@@ -376,12 +363,7 @@ public final class Commands {
     }
 
     public func addMilestone(_ title: String, to project: Project, day: LocalDay? = nil) throws -> (Milestone, Undo) {
-        let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !t.isEmpty else { throw DomainError.emptyTitle }
-        let order = (project.orderedMilestones.last?.order ?? -1) + 1
-        let m = Milestone(title: t, order: order, day: day)
-        m.project = project
-        context.insert(m)
+        let m = try makeMilestone(title, to: project, day: day)
         save()
         return (m, Undo("Milestone added") { [self] in
             self.context.delete(m)

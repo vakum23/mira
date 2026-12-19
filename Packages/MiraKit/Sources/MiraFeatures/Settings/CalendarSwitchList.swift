@@ -14,24 +14,25 @@ struct CalendarSwitchList: View {
 
     var body: some View {
         let _ = session.revision
-        let hidden = session.queries.hiddenCalendarIDs()
+        let shown = session.queries.shownCalendarIDs()
         let all = connections?.calendar.calendars() ?? []
         let accounts = all.reduce(into: [String]()) { if !$0.contains($1.account) { $0.append($1.account) } }
         VStack(alignment: .leading, spacing: 4) {
             ForEach(accounts, id: \.self) { account in
                 if accounts.count > 1, !account.isEmpty {
                     Text(account.uppercased())
-                        .font(Font.custom("Inter", size: 11, relativeTo: .caption).weight(.semibold)).tracking(0.8)
+                        .font(MiraTheme.Fonts.inter(11).weight(.semibold)).tracking(0.8)
                         .foregroundStyle(MiraTheme.faint)
                         .padding(.top, account == accounts.first ? 0 : 10)
                 }
                 ForEach(all.filter { $0.account == account }) { cal in
                     SwitchRow(title: cal.title, dot: Color(miraHex: cal.colorHex),
-                              isOn: Binding(get: { !hidden.contains(cal.id) }, set: { on in
+                              isOn: Binding(get: { shown.contains(cal.id) }, set: { on in
+                        let seen = cal.seen
                         if quiet {
-                            session.performQuietly { $0.setHidden(!on, calendarID: cal.id, title: cal.title) }
+                            session.performQuietly { $0.setShown(on, calendarID: seen.id, title: seen.title, account: seen.account) }
                         } else {
-                            session.perform { $0.setHidden(!on, calendarID: cal.id, title: cal.title) }
+                            session.perform { $0.setShown(on, calendarID: seen.id, title: seen.title, account: seen.account) }
                         }
                     }))
                 }

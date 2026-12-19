@@ -125,7 +125,7 @@ public struct SettingsView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(p.name ?? "You").font(MiraTheme.Fonts.serifItalic(18)).foregroundStyle(MiraTheme.ink)
                         HStack(spacing: 5) {
-                            Circle().fill(p.appleUserID == nil ? MiraTheme.faint : Color(red: 0.36, green: 0.66, blue: 0.42)).frame(width: 6, height: 6)
+                            Circle().fill(p.appleUserID == nil ? MiraTheme.faint : MiraTheme.Settings.synced).frame(width: 6, height: 6)
                             Text(p.appleUserID == nil ? "Not signed in" : "Signed in with Apple")
                         }
                         .font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub)
@@ -184,12 +184,8 @@ public struct SettingsView: View {
     private func detail(_ page: SettingsPage, back: Bool) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             if back {
-                Button { pageRaw = "" } label: {
-                    HStack(spacing: 4) { LineIcon(.chevL, size: 13); Text("Settings") }
-                        .font(MiraTheme.Fonts.inter(13.5).weight(.semibold)).foregroundStyle(MiraTheme.accentInk)
-                }
-                .buttonStyle(.plain)
-                .keyboardShortcut(.cancelAction)
+                BackLink("Settings") { pageRaw = "" }
+                    .keyboardShortcut(.cancelAction)
                 .preference(key: HasOwnBackLink.self, value: true)
             }
             VStack(alignment: .leading, spacing: 3) {
@@ -230,12 +226,14 @@ public struct SettingsView: View {
         // Read again when a page changes nudges or a connection, so the list beside it agrees.
         let _ = connections?.revision
         let p = session.preferences
-        let nudges = connections?.nudges?.settings ?? NudgePreferences.load()
+        let nudges = NudgePreferences.effective(connections?.nudges?.settings ?? NudgePreferences.load(), session.preferences)
         switch sec {
         case .account: return p.appleUserID == nil ? "Your name" : "Your name and sign in"
         case .themes:
             return "\(MiraPalette.theme(p.lightTheme ?? "studio")?.name ?? "Studio") and \(MiraPalette.theme(p.darkTheme ?? "ink")?.name ?? "Ink")"
-        case .ai: return "On device · \(p.proactivity.word)"
+        case .ai:
+            let ownKey = p.claudeKeyOn && connections?.claude.hasKey == true
+            return "\(ownKey ? "Your own key" : "On device") · \(p.proactivity.word)"
         case .privacy:
             let reads = ["tasks"] + (p.askReadsNotes ? ["notes"] : []) + (p.askReadsPeople ? ["people"] : [])
             return "Ask reads " + ListFormatter.localizedString(byJoining: reads)
@@ -246,13 +244,21 @@ public struct SettingsView: View {
         case .notifications:
             return "Quiet \(Labels.time(minute: nudges.quietStart))–\(Labels.time(minute: nudges.quietEnd)) · at most \(nudges.dailyMaximum) a day"
         case .connections:
-            let cals = connections?.calendar.hasAccess == true ? "Calendars on" : "Calendars off"
-            return "\(cals) · covers from Open Library"
+            // As the prototype: "N calendars · Health on/off", counted by a query (designer 7, UI 6).
+            guard let connections else { return "Calendars off · covers from Open Library" }
+            var cals = "Calendars off"
+            if connections.calendar.hasAccess {
+                let n = session.queries.shownCalendarCount(among: connections.calendar.calendars().map(\.id))
+                cals = n == 0 ? "No calendars shown" : n == 1 ? "1 calendar" : "\(n) calendars"
+            }
+            guard connections.health.isAvailable else { return cals }
+            return cals + (connections.healthConnected && connections.healthReading ? " · Health on" : " · Health off")
         case .time:
             return "\(TimeZone.current.localizedName(for: .generic, locale: .current) ?? TimeZone.current.identifier), automatic"
         case .data:
             let n = session.queries.trashAll().count
-            return n == 0 ? "Export, import and Trash" : "\(n) in Trash"
+            let nebula = session.queries.hasNebulaImport() ? "Nebula imported · " : ""
+            return nebula + (n == 0 ? "Export, import and Trash" : "\(n) in Trash")
         }
     }
 }
@@ -297,7 +303,7 @@ struct SettingsCard<Content: View>: View {
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(MiraTheme.card, in: RoundedRectangle(cornerRadius: MiraTheme.Metrics.cardRadius))
-        .shadow(color: Color(red: 0.35, green: 0.24, blue: 0.08).opacity(0.06), radius: 10, y: 5)
+        .miraCardShadow()
     }
 }
 
@@ -322,6 +328,10 @@ struct NameField: View {
         .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(focused ? MiraTheme.accent : MiraTheme.line))
         .onAppear { text = session.preferences.name ?? "" }
         .onChange(of: text) { save() }
+        // Changed elsewhere (sign in, Delete everything): the field shows it.
+        .onChange(of: session.preferences.name) { _, new in
+            if (new ?? "") != text.trimmingCharacters(in: .whitespaces) { text = new ?? "" }
+        }
     }
     private func save() {
         let t = text.trimmingCharacters(in: .whitespaces)
@@ -340,14 +350,14 @@ struct AccountSettings: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(p.name ?? "You").font(MiraTheme.Fonts.serifItalic(26)).foregroundStyle(MiraTheme.ink)
                     if p.appleUserID != nil {
-                        Text("Signed in with Apple · email hidden").font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
+                        Text("Signed in with Apple · email hidden").settingsHelp()
                     } else {
-                        Text("Sign in to keep your name on your other devices.").font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
+                        Text("Sign in with Apple to fill in your name.").settingsHelp()
                     }
                     // Sync depends on iCloud and on the data opening with it, not on signing in.
                     let sync = SyncState.now(session.storeProblem)
                     HStack(spacing: 5) {
-                        Circle().fill(sync.isOn ? Color(red: 0.36, green: 0.66, blue: 0.42) : MiraTheme.faint).frame(width: 6, height: 6)
+                        Circle().fill(sync.isOn ? MiraTheme.Settings.synced : MiraTheme.faint).frame(width: 6, height: 6)
                         Text(sync.words)
                     }
                     .font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub)
@@ -377,17 +387,41 @@ struct AccountSettings: View {
     }
 }
 
+/// The back link on Settings and in the welcome (the prototype's `.sy-back`: accent, 600 13).
+struct BackLink: View {
+    let label: String
+    let action: () -> Void
+    init(_ label: String, action: @escaping () -> Void) { self.label = label; self.action = action }
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 4) { LineIcon(.chevL, size: 13); Text(label) }
+                .font(MiraTheme.Fonts.inter(13).weight(.semibold)).foregroundStyle(MiraTheme.accent)
+                .frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// The one style for a card's explanation line (the prototype's `.sy-help`: 12.5 sub), and a
+/// quieter one for the small print under a control (designer 9).
+extension Text {
+    func settingsHelp(quiet: Bool = false) -> some View {
+        self.font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(quiet ? MiraTheme.faint : MiraTheme.sub)
+            .lineSpacing(2).fixedSize(horizontal: false, vertical: true)
+    }
+}
+
 /// One settings line: a title (and a quiet line under it) with its control at the right.
 func settingRow<C: View>(_ title: String, _ sub: String = "", @ViewBuilder control: () -> C) -> some View {
     HStack(spacing: 12) {
         VStack(alignment: .leading, spacing: 1) {
             Text(title).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
-            if !sub.isEmpty { Text(sub).font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub) }
+            if !sub.isEmpty { Text(sub).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub) }
         }
         Spacer(minLength: 8)
         control()
     }
-    .frame(minHeight: 40)
+    .frame(minHeight: 44)
 }
 
 /// Themes: light or dark, four papers for each, and an accent of your own.
@@ -421,6 +455,8 @@ struct ThemeSettings: View {
                     }
                     .frame(width: 28, height: 28)
                     .overlay(Circle().strokeBorder(custom ? MiraTheme.ink : .clear, lineWidth: 1.5))
+                    .frame(width: 44, height: 44)
+                    .contentShape(Circle())
                 }
                 .buttonStyle(PressScale())
                 .accessibilityLabel("Custom colour")
@@ -431,7 +467,7 @@ struct ThemeSettings: View {
                                                       set: { session.preferences.accentHex = $0 }))
                     }
                     .padding(20)
-                    .frame(width: 400)
+                    .frame(maxWidth: 400)
                     .background(MiraTheme.card)
                     .presentationCompactAdaptation(.sheet)
                 }
@@ -457,10 +493,9 @@ struct ThemeSettings: View {
             }
             // A live preview of where the accent shows (`.sy-cust-pv`).
             HStack(spacing: 12) {
-                Text("today").font(MiraTheme.Fonts.inter(11.5).weight(.semibold)).foregroundStyle(MiraTheme.accentInk)
-                    .padding(.horizontal, 9).frame(height: 22).background(MiraTheme.accentSoft, in: Capsule())
-                Text("Start").font(MiraTheme.Fonts.inter(12.5).weight(.semibold)).foregroundStyle(.white)
-                    .padding(.horizontal, 14).frame(height: 30).background(MiraTheme.accent, in: Capsule())
+                Chip("today", kind: .due)
+                Button("Start") {}.buttonStyle(MiraButtonStyle(kind: .accent, small: true)).allowsHitTesting(false)
+                    .accessibilityHidden(true)
                 Text("→ the hardware store is on your walk").font(MiraTheme.Fonts.hand(17)).foregroundStyle(MiraTheme.accentInk)
                 Spacer()
                 if p.accentHex != nil || p.paperTone != nil {
@@ -543,7 +578,16 @@ struct ThemeSettings: View {
                         }
                         .frame(height: 74)
                         .clipShape(RoundedRectangle(cornerRadius: 12))
-                        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(chosen == t.id ? MiraTheme.ink : MiraTheme.line, lineWidth: chosen == t.id ? 2 : 1))
+                        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(chosen == t.id ? MiraTheme.accent : MiraTheme.line, lineWidth: chosen == t.id ? 2.5 : 1))
+                        .overlay(alignment: .topTrailing) {
+                            if chosen == t.id {
+                                LineIcon(.check, size: 11, weight: 2.2).foregroundStyle(Color.white)
+                                    .frame(width: 22, height: 22).background(MiraTheme.accent, in: Circle())
+                                    .padding(6)
+                                    .transition(.scale.combined(with: .opacity))
+                            }
+                        }
+                        .animation(MiraTheme.Motion.spring, value: chosen)
                         Text(t.name).font(MiraTheme.Fonts.inter(12.5).weight(chosen == t.id ? .semibold : .regular)).foregroundStyle(MiraTheme.ink)
                     }
                 }
@@ -564,6 +608,8 @@ struct ThemeSettings: View {
             }
             .frame(width: 28, height: 28)
             .overlay(Circle().strokeBorder(on ? MiraTheme.ink : .clear, lineWidth: 1.5))
+            .frame(width: 44, height: 44)
+            .contentShape(Circle())
         }
         .buttonStyle(PressScale())
         .accessibilityLabel(label)
@@ -648,16 +694,20 @@ struct SwitchRow: View {
         Button { isOn.toggle() } label: {
             HStack(spacing: 10) {
                 if let dot { Circle().fill(dot).frame(width: 10, height: 10) }
+                // One row style for all of Settings (designer 1): serif 16 title, 12 pt line.
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(MiraTheme.Fonts.body).foregroundStyle(MiraTheme.ink)
-                    if let detail { Text(detail).font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub) }
+                    Text(title).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
+                    if let detail { Text(detail).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub) }
                 }
                 Spacer()
+                // The prototype's `.sy-tg`: warm grey when off, a white knob with a soft shadow.
                 Capsule()
-                    .fill(isOn ? MiraTheme.accent : MiraTheme.chip)
-                    .frame(width: 44, height: 26)
+                    .fill(isOn ? MiraTheme.accent : MiraTheme.Settings.switchOff)
+                    .frame(width: 46, height: 28)
                     .overlay(alignment: isOn ? .trailing : .leading) {
-                        Circle().fill(MiraTheme.card).frame(width: 22, height: 22).padding(2)
+                        Circle().fill(Color.white).frame(width: 22, height: 22)
+                            .shadow(color: Color.black.opacity(0.25), radius: 3, y: 2)
+                            .padding(3)
                     }
                     .animation(MiraTheme.Motion.spring, value: isOn)
             }
@@ -666,7 +716,6 @@ struct SwitchRow: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(title)
-        .accessibilityValue(isOn ? "On" : "Off")
         .accessibilityValue(isOn ? "On" : "Off")
         .accessibilityAddTraits(.isToggle)
     }
@@ -685,23 +734,14 @@ extension MiraSession {
 struct RitualSettings: View {
     @Environment(MiraSession.self) private var session
     @Environment(Connections.self) private var connections: Connections?
-    /// Saves awake hours and moves nudge quiet hours to match: quiet is when you're asleep.
+    /// Saves awake hours. Nudge quiet hours follow them at plan time (quiet is when you're
+    /// asleep) unless she set her own, so nothing is copied here.
     private func setAwake(start: Int? = nil, end: Int? = nil) {
         let now = session.preferences.awake
         let next = AwakeHours(start: start ?? now.start, end: end ?? now.end)
         session.preferences.awakeStart = next.start
         session.preferences.awakeEnd = next.end
-        // Through the running planner when there is one, so new quiet hours count now, not
-        // after a relaunch.
-        if let coordinator = connections?.nudges {
-            var s = coordinator.settings
-            (s.quietStart, s.quietEnd) = next.quiet
-            coordinator.settings = s
-        } else {
-            var nudges = NudgePreferences.load()
-            (nudges.quietStart, nudges.quietEnd) = next.quiet
-            NudgePreferences.save(nudges)
-        }
+        Task { await connections?.nudges?.replan() }
         connections?.refresh()
     }
 
@@ -717,7 +757,7 @@ struct RitualSettings: View {
         }
         SettingsCard(title: "When are you usually awake?", meta: "\(Labels.time(minute: p.awake.start)) to \(Labels.time(minute: p.awake.end))") {
             Text("Mira plans free time and nudges inside these hours and keeps the rest quiet. Late nights are fine: 10 PM to 4 AM works too.")
-                .font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
+                .settingsHelp()
             settingRow("Up from") { MiraTimePicker(minute: Binding(get: { session.preferences.awake.start }, set: { setAwake(start: $0 ?? 7 * 60) }), noneLabel: nil, style: .compact) }
             settingRow("Winding down at") { MiraTimePicker(minute: Binding(get: { session.preferences.awake.end }, set: { setAwake(end: $0 ?? 23 * 60) }), noneLabel: nil, style: .compact) }
             PencilNote(p.awake.overnight ? "a night owl: your day runs past midnight" : "awake \(p.awake.length / 60) hours", size: 18)
@@ -753,10 +793,10 @@ struct NotebookSettings: View {
                             ZStack(alignment: .topLeading) {
                                 RoundedRectangle(cornerRadius: 10).fill(MiraTheme.cardWarm)
                                 PaperSwatchPattern(paper: paper).clipShape(RoundedRectangle(cornerRadius: 10))
-                                Text("wfh, yoga").font(MiraTheme.Fonts.hand(15)).foregroundStyle(Color.miraNavy).padding(.leading, 12).padding(.top, 13)
+                                Text("wfh, yoga").font(MiraTheme.Fonts.hand(15)).foregroundStyle(MiraTheme.Settings.handInk).padding(.leading, 12).padding(.top, 13)
                             }
                             .frame(height: 78)
-                            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(p.paper == paper ? MiraTheme.ink : MiraTheme.line, lineWidth: p.paper == paper ? 2 : 1))
+                            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(p.paper == paper ? MiraTheme.accent : MiraTheme.line, lineWidth: p.paper == paper ? 2.5 : 1))
                             Text(paper.word).font(MiraTheme.Fonts.inter(12.5).weight(p.paper == paper ? .semibold : .regular)).foregroundStyle(MiraTheme.ink)
                         }
                     }
@@ -777,7 +817,7 @@ struct NotebookSettings: View {
         SettingsCard(title: "Mira’s marks", meta: p.showMarks ? "shown" : "hidden") {
             SwitchRow(title: "Show pencil marks", detail: "Notes in the margin after Parse", isOn: session.pref(\.showMarks))
             HStack(spacing: 14) {
-                Text("water the plants!!").font(MiraTheme.Fonts.hand(20)).foregroundStyle(Color.miraNavy)
+                Text("water the plants!!").font(MiraTheme.Fonts.hand(20)).foregroundStyle(MiraTheme.Settings.handInk)
                 if p.showMarks { PencilNote("← the garden shop is on your walk", size: 17).transition(.opacity) }
             }
             .animation(MiraTheme.Motion.ease, value: p.showMarks)
@@ -817,28 +857,47 @@ struct PaperSwatchPattern: View {
 }
 
 struct NudgeSettingsPage: View {
+    @Environment(MiraSession.self) private var session
     @Environment(Connections.self) private var connections: Connections?
+
+    /// Quiet hours of her own: from now on they no longer follow the awake hours.
+    private func setQuiet(start: Int, end: Int) {
+        settings.quietStart = start
+        settings.quietEnd = end
+        settings.ownQuietHours = true
+    }
+
+    /// The prototype's outlined serif − and + (`.sy-ink-b`), with a 44 pt hit area.
+    private func stepButton(_ sign: String, label: String, disabled: Bool, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(sign).font(MiraTheme.Fonts.serif(20)).foregroundStyle(MiraTheme.sub)
+                .frame(width: 24, height: 24)
+                .overlay(Circle().stroke(MiraTheme.line, lineWidth: 1))
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressScale()).accessibilityLabel(label).disabled(disabled)
+    }
     @State private var settings = NudgePreferences.load()
     @State private var access: NudgeAccess?
 
     var body: some View {
-        SettingsCard(title: "Quiet hours", meta: "\(Labels.time(minute: settings.quietStart))–\(Labels.time(minute: settings.quietEnd))") {
+        let quiet = NudgePreferences.effective(settings, session.preferences)
+        SettingsCard(title: "Quiet hours", meta: "\(Labels.time(minute: quiet.quietStart))–\(Labels.time(minute: quiet.quietEnd))") {
             Text("Set from when you're usually awake (Settings › Planner). Change them here if you'd like them different.")
-                .font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
-            settingRow("Quiet from") { MiraTimePicker(minute: Binding(get: { settings.quietStart }, set: { settings.quietStart = $0 ?? 22 * 60 }), noneLabel: nil, style: .compact) }
-            settingRow("Quiet until") { MiraTimePicker(minute: Binding(get: { settings.quietEnd }, set: { settings.quietEnd = $0 ?? 7 * 60 }), noneLabel: nil, style: .compact) }
+                .settingsHelp()
+            settingRow("Quiet from") { MiraTimePicker(minute: Binding(get: { quiet.quietStart }, set: { setQuiet(start: $0 ?? 22 * 60, end: quiet.quietEnd) }), noneLabel: nil, style: .compact) }
+            settingRow("Quiet until") { MiraTimePicker(minute: Binding(get: { quiet.quietEnd }, set: { setQuiet(start: quiet.quietStart, end: $0 ?? 7 * 60) }), noneLabel: nil, style: .compact) }
         }
         SettingsCard(title: "Daily maximum") {
-            HStack(spacing: 10) {
-                Text("Up to").font(MiraTheme.Fonts.serif(17)).foregroundStyle(MiraTheme.ink)
-                Button { settings.dailyMaximum = max(1, settings.dailyMaximum - 1) } label: { Text("−").frame(width: 28, height: 28).background(MiraTheme.chip, in: Circle()) }
-                    .buttonStyle(PressScale()).accessibilityLabel("Fewer").disabled(settings.dailyMaximum <= 1)
-                Text("\(settings.dailyMaximum)").font(MiraTheme.Fonts.serif(24)).foregroundStyle(MiraTheme.ink).contentTransition(.numericText())
-                Button { settings.dailyMaximum = min(12, settings.dailyMaximum + 1) } label: { Text("+").frame(width: 28, height: 28).background(MiraTheme.chip, in: Circle()) }
-                    .buttonStyle(PressScale()).accessibilityLabel("More").disabled(settings.dailyMaximum >= 12)
-                Text(settings.dailyMaximum == 1 ? "nudge a day" : "nudges a day").font(MiraTheme.Fonts.serif(17)).foregroundStyle(MiraTheme.ink)
+            HStack(spacing: 6) {
+                Text("Up to").font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
+                stepButton("−", label: "Fewer", disabled: settings.dailyMaximum <= 1) { settings.dailyMaximum = max(1, settings.dailyMaximum - 1) }
+                Text("\(settings.dailyMaximum)").font(MiraTheme.Fonts.serif(26)).foregroundStyle(MiraTheme.ink).contentTransition(.numericText())
+                    .frame(minWidth: 28)
+                stepButton("+", label: "More", disabled: settings.dailyMaximum >= 12) { settings.dailyMaximum = min(12, settings.dailyMaximum + 1) }
+                Text(settings.dailyMaximum == 1 ? "nudge a day" : "nudges a day").font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
             }
-            .font(MiraTheme.Fonts.inter(16).weight(.semibold)).foregroundStyle(MiraTheme.ink)
             .animation(MiraTheme.Motion.pop, value: settings.dailyMaximum)
             .sensoryFeedback(.selection, trigger: settings.dailyMaximum)
         }
@@ -850,7 +909,7 @@ struct NudgeSettingsPage: View {
             switch access {
             case .on:
                 Text("Nudges are on. To turn them off, use Settings › Mira › Notifications.")
-                    .font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
+                    .settingsHelp()
             case .off:
                 OffInSettings(text: "Notifications are off for Mira. Turn them on in Settings › Mira › Notifications.")
             case .notAsked:
@@ -892,11 +951,11 @@ struct NudgeSettingsPage: View {
                 }
             }
             Text("Never in quiet hours, and not counted in the daily maximum.")
-                .font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
+                .settingsHelp()
         }
         SettingsCard(title: "Mira noticed") {
             Text("One line on Today, on days something stands out. Every number in it comes from what you logged.")
-                .font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub)
+                .settingsHelp()
             ForEach(Noticing.Kind.allCases, id: \.self) { k in
                 SwitchRow(title: k.label, detail: nil, isOn: Binding(
                     get: { !settings.noticedOffKinds.contains(k) },
@@ -926,47 +985,68 @@ struct ConnectionSettings: View {
         let _ = session.revision
         let _ = connections?.revision
         let hidden = session.queries.hiddenCalendarIDs()
-        SettingsCard(title: "Calendars") {
+        let shownCount = connections.map { c in
+            c.calendar.hasAccess ? session.queries.shownCalendarCount(among: c.calendar.calendars().map(\.id)) : 0
+        } ?? 0
+        SettingsCard(title: "Calendars", meta: connections?.calendar.hasAccess == true ? "\(shownCount) shown" : "") {
             if let connections, connections.calendar.hasAccess {
                 let _ = hidden
                 CalendarSwitchList()
             } else {
                 Text("Show your calendar events beside your plans. Mira never copies them.")
-                    .font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub)
+                    .settingsHelp()
                 ConnectCalendarButton()
             }
         }
-        let health = connections?.healthConnected == true
-        SettingsCard(title: "Apple Health", meta: health ? "connected" : "off") {
+        let asked = connections?.healthConnected == true
+        // Connected only once Health has given a value: it never says if she declined (architect 9).
+        let health = asked && connections?.healthReading == true
+        if connections?.health.isAvailable == false {
+            // The Mac has no Health: no button that does nothing (architect 4).
+            SettingsCard(title: "Apple Health", meta: "on iPhone") {
+                Text("Health comes from your iPhone. Trackers that use it fill in there.")
+                    .settingsHelp()
+            }
+        } else {
+        SettingsCard(title: "Apple Health", meta: health ? "connected" : asked ? "asked" : "off") {
             Text("Steps, sleep and mindful minutes for your trackers. Read only, never stored.")
-                .font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub)
-            if health {
+                .settingsHelp()
+            if asked && !health {
+                Text("Mira reads what Health shares. Nothing has come through yet; check the Health app › Sharing › Apps › Mira.")
+                    .settingsHelp(quiet: true)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if health {
                 // The prototype's `.sy-health`: what Mira reads, ticked.
                 HStack(spacing: 6) {
-                    ForEach(["steps", "sleep", "mindful"], id: \.self) { Chip($0, kind: .on, icon: .check) }
+                    ForEach(Array(["steps", "sleep", "mindful"].enumerated()), id: \.element) { i, word in
+                        Chip(word, kind: .due, icon: .check).miraEntrance(delay: Double(i) * 0.08)
+                    }
                 }
                 Text("To change what Mira can read, open the Health app › Sharing › Apps › Mira.")
-                    .font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.faint)
+                    .settingsHelp(quiet: true)
                 if connections?.healthHasMore == true {
                     // Mira learned to read more (exercise, water, heart rate…) after she connected.
                     Button("Allow exercise, water and more") { Task { await connections?.connectHealth() } }
                         .buttonStyle(MiraButtonStyle(kind: .soft, small: true))
                 }
             } else {
-                Button("Connect Health") { Task { await connections?.connectHealth() } }
+                Button("Allow Health") { Task { await connections?.connectHealth() } }
                     .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
             }
         }
         .task { await connections?.refreshHealth() }
+        }
         if let sky = connections?.sky {
             SettingsCard(title: "Weather", meta: sky.canRead ? "on" : "off") {
                 Text("The weather and sunset on Today, from your rough location. Your location stays on this device.")
-                    .font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub)
+                    .settingsHelp()
                 if sky.canRead {
                     Text("To turn it off, open Settings › Privacy › Location Services › Mira.")
-                        .font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.faint)
+                        .settingsHelp(quiet: true)
                 } else if sky.wasRefused {
-                    OffInSettings(text: "Location is off for Mira. Turn it on in Settings › Mira › Location.")
+                    OffInSettings(text: "Location is off for Mira. Turn it on in Settings › Mira › Location.",
+                                  mac: "Location is off for Mira. Turn it on in System Settings › Privacy & Security › Location Services.",
+                                  pane: "Privacy_LocationServices")
                 } else {
                     Button("Show the weather") { Task { await connections?.connectSky() } }
                         .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
@@ -975,7 +1055,7 @@ struct ConnectionSettings: View {
         }
         SettingsCard(title: "Cover sources") {
             Text("Covers and search come from Open Library for books, TMDB for films and shows, and others for games, anime and music. Only your search words are sent.")
-                .font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub)
+                .settingsHelp()
         }
     }
 }
@@ -1050,32 +1130,51 @@ struct DataSettings: View {
     var body: some View {
         let _ = session.revision
         let trash = session.queries.trashAll()
-        SettingsCard(title: "Export") {
-            Text("A readable copy of everything, as a JSON file.").font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub)
-            if let exportURL {
-                ShareLink(item: exportURL) { Text("Share the file") }
-                    .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
-            } else {
-                Button("Make the file", action: makeExport).buttonStyle(MiraButtonStyle(kind: .dark, small: true))
+        // The mock: Export, Import from Nebula and Import a list sit together, then the Nebula section.
+        SettingsCard(title: "Export and import") {
+            dataRow("Export a summary", detail: "A readable summary of your things, as a JSON file. Mira can't read it back.") {
+                if let exportURL {
+                    ShareLink(item: exportURL) { Text("Share the file") }.buttonStyle(MiraButtonStyle(kind: .soft, small: true))
+                } else {
+                    Button("Make the file", action: makeExport).buttonStyle(MiraButtonStyle(kind: .soft, small: true))
+                }
             }
-        }
-        if session.queries.sampleLeft(session.preferences.sampleIDs) > 0 {
-            SettingsCard(title: "Sample") {
-                Text("The things the welcome's sample made. Clearing takes away only those.")
-                    .font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub)
-                Button("Clear sample things") { SampleCard.clear(session) }
-                    .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
+            dataRow("Import from Nebula", detail: session.queries.hasNebulaImport() ? "Nebula imported" : "Your Nebula backup, filed into its places") {
+                Button("Choose a file") { choosingNebula = true }.buttonStyle(MiraButtonStyle(kind: .soft, small: true))
+            }
+            dataRow("Import a list", detail: "A text or CSV file, one thing per line. Lines wait in Inbox for you to sort.") {
+                Button("Choose a file") { importing = true }.buttonStyle(MiraButtonStyle(kind: .soft, small: true))
             }
         }
         SettingsCard(title: "Import from Nebula") {
-            Text("Your Nebula backup, filed straight into its places: areas, projects, tasks, habits, people, trackers and notes. You'll see it all before anything changes.")
-                .font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub)
-            Button("Choose file") { choosingNebula = true }.buttonStyle(MiraButtonStyle(kind: .dark, small: true))
+            Button { choosingNebula = true } label: {
+                VStack(spacing: 6) {
+                    Text("Choose your Nebula backup").font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
+                    Text("In Nebula's Settings, make a backup and save the file. Then pick it here.")
+                        .settingsHelp().multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity).padding(18)
+                .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(MiraTheme.line, style: StrokeStyle(lineWidth: 1.2, dash: [5, 4])))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            Text("Nothing in Mira changes until you tap Import on the next screen.")
+                .font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.accentInk)
+                .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+                .background(MiraTheme.accentSoft, in: RoundedRectangle(cornerRadius: 10))
+            Button("Choose file") { choosingNebula = true }.buttonStyle(MiraButtonStyle(kind: .dark)).frame(maxWidth: .infinity)
         }
         .fileImporter(isPresented: $choosingNebula, allowedContentTypes: [.json]) { result in
-            if case .success(let url) = result { nebulaFile = NebulaFile(url: url) }
+            switch result {
+            case .success(let url): nebulaFile = NebulaFile(url: url)
+            case .failure: session.toasts.show(message: "Mira couldn't open that file. Try choosing it again.")
+            }
         }
-        .sheet(item: $nebulaFile) { file in NebulaImportSheet(url: file.url) }
+        .sheet(item: $nebulaFile) { file in
+            NebulaImportSheet(url: file.url, chooseAgain: {
+                Task { try? await Task.sleep(for: .milliseconds(450)); choosingNebula = true }
+            })
+        }
         #if DEBUG
         // UI tests: -MiraNebulaFile <path> opens the import on that file (no Files picker).
         .task {
@@ -1084,14 +1183,17 @@ struct DataSettings: View {
             }
         }
         #endif
-        SettingsCard(title: "Import a list") {
-            Text("A text or CSV file, one thing per line. Lines wait in Inbox for you to sort.")
-                .font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub)
-            Button("Choose a file") { importing = true }.buttonStyle(MiraButtonStyle(kind: .dark, small: true))
+        if session.queries.sampleLeft(session.preferences.sampleIDs) > 0 {
+            SettingsCard(title: "Sample") {
+                Text("The things the welcome's sample made. Clearing takes away only those.")
+                    .settingsHelp()
+                Button("Clear sample") { SampleCard.clear(session) }
+                    .buttonStyle(MiraButtonStyle(kind: .soft, small: true))
+            }
         }
         SettingsCard(title: "Trash", meta: trash.isEmpty ? "" : "\(trash.count)") {
             if trash.isEmpty {
-                Text("Trash is empty.").font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub)
+                Text("Trash is empty.").settingsHelp()
             }
             ForEach(showAllTrash ? trash : Array(trash.prefix(5))) { thing in
                 HStack(spacing: 8) {
@@ -1100,7 +1202,7 @@ struct DataSettings: View {
                         Text(what).font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint)
                     }
                     Spacer()
-                    Button("Restore") { session.perform { $0.restore(thing) } }.buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
+                    Button("Restore") { session.perform { $0.restore(thing) } }.buttonStyle(MiraButtonStyle(kind: .soft, small: true))
                 }
             }
             if trash.count > 5 && !showAllTrash {
@@ -1121,7 +1223,7 @@ struct DataSettings: View {
         #endif
         SettingsCard(title: "Delete everything") {
             Text("Removes all your data from this device and iCloud, with your name, settings and Claude key. This can't be undone.")
-                .font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub)
+                .settingsHelp()
             Button("Delete everything…") { showDelete = true }.buttonStyle(MiraButtonStyle(kind: .danger, small: true))
         }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.plainText, .commaSeparatedText, .text]) { result in
@@ -1136,34 +1238,76 @@ struct DataSettings: View {
             let (_, undo) = session.commands.importLines(text, csv: url.pathExtension.lowercased() == "csv")
             session.show(undo)
         }
-        .sheet(isPresented: $showDelete) {
-            VStack(alignment: .leading, spacing: 14) {
-                Text("Delete everything?").font(MiraTheme.Fonts.title).foregroundStyle(MiraTheme.ink)
-                Text("Type delete to confirm.").font(MiraTheme.Fonts.body).foregroundStyle(MiraTheme.sub)
-                PlainField(placeholder: "delete", text: $confirmText)
-                HStack {
-                    Button("Keep my data") { showDelete = false; confirmText = "" }.buttonStyle(MiraButtonStyle(kind: .ghost)).keyboardShortcut(.cancelAction)
-                    Spacer()
-                    Button("Delete everything") {
-                        session.commands.deleteEverything()
-                        // Her name and settings go too; she has used Mira, so no welcome again.
-                        var fresh = Preferences()
-                        fresh.finishedOnboarding = true
-                        session.preferences = fresh
-                        connections?.claude.remove()
-                        session.changed()
-                        showDelete = false
-                        confirmText = ""
-                        session.toasts.show(message: "Everything deleted")
+        .sheet(isPresented: $showDelete, onDismiss: { confirmText = "" }) {
+            // Scrolls and sizes to its content, so it fits at every text size (UI expert 8).
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text("Delete everything?").font(MiraTheme.Fonts.title).foregroundStyle(MiraTheme.ink)
+                    let n = session.queries.everythingCount()
+                    Text(Self.deleteWords(things: n.things, pages: n.pages))
+                        .settingsHelp()
+                        .fixedSize(horizontal: false, vertical: true)
+                    dataRow("Export a copy first", detail: "A readable summary, as a JSON file.") {
+                        if let exportURL {
+                            ShareLink(item: exportURL) { Text("Share the file") }.buttonStyle(MiraButtonStyle(kind: .soft, small: true))
+                        } else {
+                            Button("Make the file", action: makeExport).buttonStyle(MiraButtonStyle(kind: .soft, small: true))
+                        }
                     }
-                    .buttonStyle(MiraButtonStyle(kind: .danger))
-                    .disabled(confirmText.lowercased() != "delete")
+                    Text("Type delete to confirm.").font(MiraTheme.Fonts.body).foregroundStyle(MiraTheme.sub)
+                    PlainField(placeholder: "delete", text: $confirmText)
+                    ViewThatFits(in: .horizontal) {
+                        HStack { keepButton; Spacer(); deleteButton }
+                        VStack(alignment: .leading, spacing: 10) { keepButton; deleteButton }
+                    }
                 }
+                .padding(24)
             }
-            .padding(24)
             .background(MiraTheme.paper)
-            .presentationDetents([.height(260)])
+            .presentationDetents([.medium, .large])
         }
+    }
+
+    static func deleteWords(things: Int, pages: Int) -> String {
+        var parts: [String] = []
+        if things > 0 { parts.append(things == 1 ? "1 thing" : "\(things) things") }
+        if pages > 0 { parts.append(pages == 1 ? "1 notebook page" : "\(pages) notebook pages") }
+        let what = parts.isEmpty ? "" : "This removes \(parts.joined(separator: " and ")), "
+        return what.isEmpty
+            ? "This removes your name, settings and Claude key from this device and iCloud. It can't be undone."
+            : what + "with your name, settings and Claude key, from this device and iCloud. It can't be undone."
+    }
+
+    private var keepButton: some View {
+        Button("Keep my data") { showDelete = false }
+            .buttonStyle(MiraButtonStyle(kind: .dark)).keyboardShortcut(.cancelAction)
+    }
+
+    private var deleteButton: some View {
+        Button("Delete everything") {
+            session.deleteEverything()
+            connections?.claude.remove()
+            // Nudges back to how they start, planned again; calendars read again (all off now).
+            connections?.nudges?.settings = NudgeSettings()
+            connections?.refresh()
+            showDelete = false
+            session.toasts.show(message: "Everything deleted")
+        }
+        .buttonStyle(MiraButtonStyle(kind: .danger))
+        .disabled(confirmText.lowercased() != "delete")
+    }
+
+    /// One row of the Export and import card: a serif title, a small line, its action.
+    private func dataRow<A: View>(_ title: String, detail: String, @ViewBuilder action: () -> A) -> some View {
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
+                Text(detail).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 8)
+            action()
+        }
+        .frame(minHeight: 44)
     }
 
     private func makeExport() {

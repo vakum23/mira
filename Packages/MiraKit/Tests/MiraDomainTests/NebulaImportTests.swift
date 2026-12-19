@@ -96,9 +96,9 @@ struct NebulaImportTests {
         let ctx = container.mainContext
         let c = PreviewWorld.commands(ctx)
         let q = Queries(ctx)
-        let importer = NebulaImporter(backup: try backup(), commands: c, today: Self.today, map: [:])
+        let importer = NebulaImporter(backup: try backup(), commands: c, today: Self.today)
         let groups = Set(NebulaGroup.allCases.filter(\.onByDefault))
-        _ = importer.run(groups)
+        _ = try importer.run(groups)
         let entries = try ctx.fetch(FetchDescriptor<Entry>()).filter { $0.deletedAt == nil }
         // Every task, note and event is filed except the one Spotify card.
         #expect(entries.filter { $0.state == .inbox }.count == 1)
@@ -140,32 +140,39 @@ struct NebulaImportTests {
         let ctx = container.mainContext
         let c = PreviewWorld.commands(ctx)
         let all = Set(NebulaGroup.allCases)
-        let first = NebulaImporter(backup: try backup(), commands: c, today: Self.today, map: [:])
-        _ = first.run(all)
+        let first = NebulaImporter(backup: try backup(), commands: c, today: Self.today)
+        _ = try first.run(all)
         let entries = try ctx.fetchCount(FetchDescriptor<Entry>())
         let areas = Queries(ctx).areas().count
-        let second = NebulaImporter(backup: try backup(), commands: c, today: Self.today, map: first.map)
+        // A fresh importer knows nothing but what's in the store: the ids on the records.
+        let second = NebulaImporter(backup: try backup(), commands: c, today: Self.today)
         #expect(second.counts().values.allSatisfy { $0 == 0 })
         #expect(second.inboxLeftovers.isEmpty)
-        _ = second.run(all)
+        _ = try second.run(all)
         #expect(try ctx.fetchCount(FetchDescriptor<Entry>()) == entries && Queries(ctx).areas().count == areas)
         #expect(second.summary.total == 0)
     }
 
+    /// Nebula architect 10: one Undo takes back every kind of record the import made, on a store
+    /// that already has a same-named list and tracker, and puts the merged list's lines back.
     @Test func oneUndoTakesItAllBack() throws {
         let container = PreviewWorld.makeContainer()
         let ctx = container.mainContext
         let c = PreviewWorld.commands(ctx)
-        func count<T: PersistentModel>(_ t: T.Type) throws -> Int { try ctx.fetchCount(FetchDescriptor<T>()) }
-        let before = (try count(Entry.self), try count(Project.self), try count(Area.self), try count(Habit.self), try count(Tracker.self), try count(Page.self))
-        let importer = NebulaImporter(backup: try backup(), commands: c, today: Self.today, map: [:])
-        let undo = importer.run(Set(NebulaGroup.allCases))
-        #expect(try count(Entry.self) > before.0)
+        let (groceries, _) = try c.addList("Grocery list")
+        _ = try c.addLine("bread", to: groceries)
+        func count<T: PersistentModel>(_ t: T.Type) -> Int { (try? ctx.fetchCount(FetchDescriptor<T>())) ?? -1 }
+        func counts() -> [Int] { MiraSchemaCurrent.models.map { count($0) } }
+        let before = counts()
+        let importer = NebulaImporter(backup: try backup(), commands: c, today: Self.today)
+        let undo = try importer.run(Set(NebulaGroup.allCases))
+        #expect(counts() != before)
+        #expect(groceries.lines == ["bread", "oat milk", "✓ lemons"])
         try undo.revert()
-        let after = (try count(Entry.self), try count(Project.self), try count(Area.self), try count(Habit.self), try count(Tracker.self), try count(Page.self))
-        #expect(after == before)
+        #expect(counts() == before, "every model type is back to what it was")
+        #expect(groceries.lines == ["bread"] && groceries.nebulaID == nil)
         // Undone, so importing again brings it all back.
-        #expect(NebulaImporter(backup: try backup(), commands: c, today: Self.today, map: importer.map).counts()[.projects] == 1)
+        #expect(NebulaImporter(backup: try backup(), commands: c, today: Self.today).counts()[.projects] == 1)
     }
 
     @Test func anAreaSheAlreadyHasIsUsedNotCopied() throws {
@@ -174,8 +181,8 @@ struct NebulaImportTests {
         let c = PreviewWorld.commands(ctx)
         _ = c.addArea("making things")
         let n = Queries(ctx).areas().count
-        let importer = NebulaImporter(backup: try backup(), commands: c, today: Self.today, map: [:])
-        _ = importer.run([.areas])
+        let importer = NebulaImporter(backup: try backup(), commands: c, today: Self.today)
+        _ = try importer.run([.areas])
         #expect(Queries(ctx).areas().count == n + 1, "only Home is new")
     }
 
@@ -184,8 +191,8 @@ struct NebulaImportTests {
     func imported(_ groups: Set<NebulaGroup> = Set(NebulaGroup.allCases.filter(\.onByDefault))) throws -> (ModelContext, NebulaImporter, ModelContainer) {
         let container = try empty()
         let ctx = container.mainContext
-        let importer = NebulaImporter(backup: try backup(), commands: PreviewWorld.commands(ctx), today: Self.today, map: [:])
-        _ = importer.run(groups)
+        let importer = NebulaImporter(backup: try backup(), commands: PreviewWorld.commands(ctx), today: Self.today)
+        _ = try importer.run(groups)
         return (ctx, importer, container)
     }
 
@@ -233,13 +240,17 @@ struct NebulaImportTests {
         #expect(films.source == .tmdb && films.itemType == .film)
         let filmItems = (films.items ?? []).sorted { $0.title < $1.title }
         #expect(filmItems.map(\.title) == ["Paterson", "Perfect Days"])
-        #expect(filmItems.last?.status == films.statuses.last, "done items are finished")
+        // Done items carry the collection's finish tag, never the old status field (library-architect 1).
+        #expect(films.finishTag != nil && filmItems.last?.tags == [films.finishTag!] && filmItems.last?.isDone == true)
+        #expect(filmItems.allSatisfy { $0.status.isEmpty })
+        #expect(filmItems.first?.tags.isEmpty == true, "one still to see has no tag")
         let books = try #require(cols.first { $0.title == "Books to read" })
         #expect(books.source == .openLibrary)
         #expect(Set((books.items ?? []).map(\.title)) == ["The Overstory", "🎓 A Made-Up Novel"], "the emoji stays on the title")
         #expect(books.items?.first { $0.title.hasPrefix("🎓") }?.creator == "Some Author")
         #expect((books.items ?? []).first { $0.title == "The Overstory" }?.creator == nil)
-        #expect((books.items ?? []).first { $0.title == "The Overstory" }?.note == "from the library", "relationship order is not kept")
+        // By title: a relationship's order isn't kept, so `.first` was whichever came back first.
+        #expect((books.items ?? []).first { $0.title == "The Overstory" }?.note == "from the library")
         #expect(Queries(ctx).masterLists().contains { $0.title == "Grocery list" })
         #expect(!cols.contains { $0.title == "Grocery list" })
         #expect(importer.summary.filed[.collections] == 5 && importer.summary.filed[.lists] == 2)

@@ -10,6 +10,8 @@ public final class Area {
     public var sortOrder: Double = 0
     public var archivedAt: Date?
     public var deletedAt: Date?
+    /// The Nebula id it was imported from (V6), so a second import, on any device, makes no doubles.
+    public var nebulaID: String?
 
     @Relationship(deleteRule: .nullify, inverse: \Project.area)
     public var projects: [Project]? = []
@@ -39,6 +41,8 @@ public final class Project {
     public var createdAt: Date = Date()
     public var updatedAt: Date = Date()
     public var deletedAt: Date?
+    /// The Nebula id it was imported from (V6), so a second import, on any device, makes no doubles.
+    public var nebulaID: String?
     /// When she marked it done (V5). nil while it isn't.
     public var finishedAt: Date?
 
@@ -86,6 +90,8 @@ public final class Milestone {
     public var isDone: Bool = false
     public var order: Int = 0
     public var deletedAt: Date?
+    /// The Nebula id it was imported from (V6), so a second import, on any device, makes no doubles.
+    public var nebulaID: String?
 
     public var project: Project?
     @Relationship(deleteRule: .nullify, inverse: \Entry.milestone)
@@ -121,6 +127,8 @@ public final class Habit {
     public var sortOrder: Double = 0
     public var createdAt: Date = Date()
     public var deletedAt: Date?
+    /// The Nebula id it was imported from (V6), so a second import, on any device, makes no doubles.
+    public var nebulaID: String?
 
     @Relationship(deleteRule: .cascade, inverse: \HabitLog.habit)
     public var logs: [HabitLog]? = []
@@ -184,6 +192,8 @@ public final class Routine {
     public var stepsData: Data?
     public var sortOrder: Double = 0
     public var deletedAt: Date?
+    /// The Nebula id it was imported from (V6), so a second import, on any device, makes no doubles.
+    public var nebulaID: String?
 
     @Relationship(deleteRule: .nullify, inverse: \Habit.routine)
     public var habits: [Habit]? = []
@@ -215,6 +225,8 @@ public final class DayRecord {
     /// Routine steps checked off on this day, by step id.
     public var doneStepIDs: [String] = []
     public var deletedAt: Date?
+    /// Cards she hid for this day only, such as "plan" or "noticed" (V6). Synced, like `dismissedStart`.
+    public var hiddenCards: [String] = []
 
     public init(day: LocalDay) {
         self.dayISO = day.iso
@@ -229,6 +241,8 @@ public final class MasterList {
     public var lines: [String] = []
     public var sortOrder: Double = 0
     public var deletedAt: Date?
+    /// The Nebula id it was imported from (V6), so a second import, on any device, makes no doubles.
+    public var nebulaID: String?
 
     public init(title: String, lines: [String] = []) {
         self.title = title
@@ -242,11 +256,40 @@ public final class CalendarLink {
     public var id: UUID = UUID()
     public var ekIdentifier: String = ""
     public var title: String = ""
+    /// Before V6 the choice was stored as hidden; kept in step with `isShown` for older builds.
     public var isHidden: Bool = false
+    /// She switched it on (V6). A calendar with no link, or a link that is off, stays out of Mira.
+    public var isShown: Bool = false
+    /// The calendar's account ("iCloud", "Gmail") (V6), to match a calendar on another device,
+    /// where its identifier differs, by title and account.
+    public var account: String?
 
-    public init(ekIdentifier: String, title: String, isHidden: Bool = false) {
+    public init(ekIdentifier: String, title: String, account: String? = nil, isShown: Bool = false) {
         self.ekIdentifier = ekIdentifier
         self.title = title
-        self.isHidden = isHidden
+        self.account = account
+        self.isShown = isShown
+        self.isHidden = !isShown
     }
+}
+
+/// After the V5 to V6 stage. Until V6 a calendar with no link, or with `isHidden` false, showed;
+/// now only calendars she switched on show. Each link keeps the choice it had, and calendars on
+/// this device that had no link yet (so they showed) are switched on once, the next time Mira
+/// reads the device's calendars (`CalendarUpgrade.pending`). Safe to run again.
+public enum CalendarUpgrade {
+    /// Where "keep this device's unseen calendars on, once" is kept until Mira next lists calendars.
+    public static let pendingKey = "mira.calendarsKeepUnseenOn"
+    public static var defaults: UserDefaults { MiraDefaults.shared }
+
+    public static func fill(_ context: ModelContext) {
+        for link in (try? context.fetch(FetchDescriptor<CalendarLink>())) ?? [] {
+            link.isShown = !link.isHidden
+        }
+        defaults.set(true, forKey: pendingKey)
+    }
+
+    /// True once after an upgrade from V5, until `Commands.adoptCalendars` has run.
+    public static var pending: Bool { defaults.bool(forKey: pendingKey) }
+    public static func done() { defaults.removeObject(forKey: pendingKey) }
 }

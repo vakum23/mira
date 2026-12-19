@@ -100,6 +100,10 @@ TOKENS = {
     "visionRoutine": ("#FFFAF0", "#2A2623"),
     "visionNextRule": ("#EADFC9", "#3A3430"),
     "visionStreak": ("#D9A24E", "#E9A84A"),
+    # Settings and the welcome (review part 8): Mira's handwriting on a card, the synced dot,
+    # and a switch that is off.
+    "synced": ("#5BA86B", "#6BB37E"),
+    "switchOff": ("#DCD4C7", "#4A433D"),
 }
 
 def comp(hexv):

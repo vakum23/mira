@@ -14,7 +14,7 @@ struct WidgetReader {
     let weekStart: Weekday
 
     init() {
-        let prefs = Preferences.load(SharedStore.setting("MiraAppGroup").flatMap { UserDefaults(suiteName: $0) } ?? .standard)
+        let prefs = Preferences.load()
         prefs.applyPalette()
         let commands = SharedStore.commands
         q = Queries(commands.context)

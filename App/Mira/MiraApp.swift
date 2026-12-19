@@ -53,12 +53,16 @@ struct MiraApp: App {
         if UserDefaults.standard.bool(forKey: "MiraPreviewWorld") {
             let container = PreviewWorld.makeContainer()
             self.container = container
+            // Its own settings store, so the sample day never writes into her real preferences.
+            let sampleDefaults = UserDefaults(suiteName: "app.mira.sampleDay") ?? .standard
             let session = MiraSession(context: container.mainContext, today: { PreviewWorld.today },
-                                      minuteNow: { 14 * 60 + 20 })
+                                      minuteNow: { 14 * 60 + 20 }, defaults: sampleDefaults)
             session.onSampleDay = UserDefaults.standard.bool(forKey: "MiraKeepSampleDay")
             self._session = State(initialValue: session)
             let preview = PreviewWorld.connections()
-            preview.hideCalendars { [queries = session.queries] in queries.hiddenCalendarIDs() }
+            // The sample day's calendars start on, so its week shows; switches still work.
+            preview.useCalendarChoices(shown: { [queries = session.queries] in queries.shownCalendarIDs() },
+                                       seen: { [commands = session.commands] in commands.adoptCalendars($0.map(\.seen), startOn: true) })
             self._connections = State(initialValue: preview)
             // -MiraShowWelcome YES opens on the welcome steps instead, for testing them.
             session.preferences.finishedOnboarding = !UserDefaults.standard.bool(forKey: "MiraShowWelcome")
@@ -76,7 +80,8 @@ struct MiraApp: App {
         session.storeProblem = SharedStore.opening.problem
         self._session = State(initialValue: session)
         let connections = Self.makeConnections(session)
-        connections.hideCalendars { [queries = session.queries] in queries.hiddenCalendarIDs() }
+        connections.useCalendarChoices(shown: { [queries = session.queries] in queries.shownCalendarIDs() },
+                                       seen: { [commands = session.commands] in commands.adoptCalendars($0.map(\.seen)) })
         self._connections = State(initialValue: connections)
     }
 

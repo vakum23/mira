@@ -19,6 +19,9 @@ public final class Connections {
     public private(set) var healthConnected = false
     /// Connected, but Mira now reads more than she was asked about: Settings offers to ask.
     public private(set) var healthHasMore = false
+    /// Health has given Mira a value (steps, sleep or mindful, today or yesterday). Asked is
+    /// not allowed: HealthKit never says a read was declined, so this is the honest "connected".
+    public private(set) var healthReading = false
 
     /// Her own Claude key, when she adds one (Settings › AI).
     public let claude: ClaudeAccount
@@ -39,15 +42,23 @@ public final class Connections {
 
     @ObservationIgnored nonisolated(unsafe) private var calendarChanges: NSObjectProtocol?
 
-    /// Where the switched-off calendars come from (the store's, through Queries). Set once at launch.
-    public func hideCalendars(_ ids: @escaping () -> Set<String>) {
-        (calendar as? VisibleCalendarSource)?.hidden = ids
+    /// Wires calendars to the store once at launch: `shown` is the ids she switched on (through
+    /// Queries); `seen` files every calendar Mira hasn't seen yet as off (`Commands.adoptCalendars`).
+    /// It runs now and whenever calendars are read again, so every way access is given, and a
+    /// calendar added later, follows the same rule.
+    public func useCalendarChoices(shown: @escaping () -> Set<String>, seen: @escaping ([DeviceCalendar]) -> Void) {
+        (calendar as? VisibleCalendarSource)?.shown = shown
+        calendarsSeen = seen
+        seen(calendar.calendars())
         revision += 1
     }
+
+    @ObservationIgnored private var calendarsSeen: (([DeviceCalendar]) -> Void)?
 
     /// Screens read calendars, location and notifications again: access may have changed in
     /// iOS Settings while Mira was away. Call whenever the app is active again.
     public func refresh() {
+        calendarsSeen?(calendar.calendars())
         revision += 1
     }
 
@@ -58,6 +69,7 @@ public final class Connections {
 
     public func connectCalendar() async {
         _ = await calendar.requestAccess()
+        calendarsSeen?(calendar.calendars())
         revision += 1
     }
 
@@ -67,13 +79,23 @@ public final class Connections {
         revision += 1
     }
 
+    static func reads(_ health: HealthSource) async -> Bool {
+        let today = LocalDay.today()
+        for day in [today, today.adding(days: -1)] {
+            for m in [HealthMetric.steps, .sleepMinutes, .mindfulMinutes] where await health.value(m, on: day) != nil { return true }
+        }
+        return false
+    }
+
     /// Reads whether Health is connected. Call at launch and whenever the app is active again.
     public func refreshHealth() async {
         let now = await health.isConnected()
         let more = now ? await health.hasNewThingsToAsk() : false
-        if now != healthConnected || more != healthHasMore {
+        let reading = now ? await Self.reads(health) : false
+        if now != healthConnected || more != healthHasMore || reading != healthReading {
             healthConnected = now
             healthHasMore = more
+            healthReading = reading
             revision += 1
         }
     }

@@ -19,7 +19,7 @@ struct AppleSignInButton: View {
                     LineIcon(.check, size: 18)
                     Text("Signed in")
                 }
-                .font(Font.custom("Inter", size: 15, relativeTo: .body).weight(.semibold))
+                .font(MiraTheme.Fonts.inter(15).weight(.semibold))
                 .foregroundStyle(MiraTheme.accentInk)
                 .frame(width: width, height: 52)
                 .background(MiraTheme.accentSoft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -33,7 +33,9 @@ struct AppleSignInButton: View {
                         guard let credential = auth.credential as? ASAuthorizationAppleIDCredential else { return }
                         withAnimation(MiraTheme.Motion.spring) {
                             session.preferences.appleUserID = credential.user
-                            if let given = credential.fullName?.givenName, !given.isEmpty {
+                            // Only when she has no name yet: the one she chose stays (UI expert 9).
+                            if let given = credential.fullName?.givenName, !given.isEmpty,
+                               (session.preferences.name ?? "").trimmingCharacters(in: .whitespaces).isEmpty {
                                 session.preferences.name = given
                             }
                         }

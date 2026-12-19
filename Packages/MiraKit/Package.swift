@@ -42,7 +42,7 @@ let package = Package(
 
         .testTarget(name: "MiraCoreTests", dependencies: ["MiraCore"]),
         .testTarget(name: "MiraParseTests", dependencies: ["MiraCore", "MiraParse"]),
-        .testTarget(name: "MiraDomainTests", dependencies: ["MiraCore", "MiraModel", "MiraDomain", "MiraParse", "MiraServices", "MiraPreviewData"]),
+        .testTarget(name: "MiraDomainTests", dependencies: ["MiraCore", "MiraModel", "MiraDomain", "MiraParse", "MiraServices", "MiraPreviewData", "MiraDesign"]),
     ],
     swiftLanguageModes: [.v6]
 )

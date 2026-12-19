@@ -59,16 +59,9 @@ extension Commands {
     /// A new tracker after the others, set up as she chose.
     public func addTracker(name: String, config: TrackerConfig, unit: String? = nil, goal: Double? = nil,
                            kind: TrackerKind = .custom) throws -> (Tracker, Undo) {
-        let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !n.isEmpty else { throw DomainError.emptyTitle }
-        let t = Tracker(kind: kind, name: n, style: Self.style(for: config), unit: unit, goal: goal)
-        t.config = config
-        t.readsHealth = config.check == .health || config.from == .health
-        t.targetDayISO = config.number == .until ? config.dayISO : nil
-        t.sortOrder = (Queries(context).trackers().map(\.sortOrder).max() ?? 0) + 1
-        context.insert(t)
+        let t = try makeTracker(name: name, config: config, unit: unit, goal: goal, kind: kind)
         persist()
-        return (t, Undo("Added \(n)") { [self] in
+        return (t, Undo("Added \(t.name)") { [self] in
             t.deletedAt = Date()
             self.persist()
         })
@@ -225,12 +218,12 @@ extension Commands {
     /// A collection that looks things up in `source` (a photo list when there's none).
     public func addCollection(title: String, source: CollectionSource, type: ItemType? = nil, tags: [String]? = nil,
                               smart: (start: String?, finish: String?)? = nil) throws -> (LibraryCollection, Undo) {
-        let (c, u) = try addCollection(title: title, style: source.style, tags: tags, smart: smart)
-        c.source = source
-        c.itemType = type ?? source.defaultType
-        if tags == nil { setUpTags(c, nil, smart) }
+        let c = try makeCollection(title: title, source: source, type: type, tags: tags, smart: smart)
         persist()
-        return (c, u)
+        return (c, Undo("\(c.title) created") { [self] in
+            context.delete(c)
+            persist()
+        })
     }
 
     /// Adds a photo-list item: her photo with its name.

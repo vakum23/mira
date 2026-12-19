@@ -10,10 +10,10 @@ public enum MiraSchemaV1: VersionedSchema {
         [
             MiraSchemaV4.Entry.self, MiraSchemaV4.Occurrence.self,
             MiraSchemaV4.Area.self, MiraSchemaV4.Project.self, MiraSchemaV4.Milestone.self,
-            Habit.self, HabitLog.self, Routine.self,
+            MiraSchemaV5.Habit.self, MiraSchemaV5.HabitLog.self, MiraSchemaV5.Routine.self,
             MiraSchemaV1.Tracker.self, MiraSchemaV1.TrackerLog.self,
             MiraSchemaV4.Person.self, MiraSchemaV1.LibraryCollection.self, MiraSchemaV1.CollectionItem.self,
-            MasterList.self, DayRecord.self, CalendarLink.self,
+            MiraSchemaV5.MasterList.self, MiraSchemaV5.DayRecord.self, MiraSchemaV5.CalendarLink.self,
             MiraSchemaV4.Page.self, MiraSchemaV4.CaptureLine.self,
         ]
     }
@@ -30,10 +30,10 @@ public enum MiraSchemaV2: VersionedSchema {
         [
             MiraSchemaV4.Entry.self, MiraSchemaV4.Occurrence.self,
             MiraSchemaV4.Area.self, MiraSchemaV4.Project.self, MiraSchemaV4.Milestone.self,
-            Habit.self, HabitLog.self, Routine.self,
-            Tracker.self, TrackerLog.self,
+            MiraSchemaV5.Habit.self, MiraSchemaV5.HabitLog.self, MiraSchemaV5.Routine.self,
+            MiraSchemaV5.Tracker.self, MiraSchemaV5.TrackerLog.self,
             MiraSchemaV4.Person.self, MiraSchemaV2.LibraryCollection.self, MiraSchemaV2.CollectionItem.self,
-            MasterList.self, DayRecord.self, CalendarLink.self,
+            MiraSchemaV5.MasterList.self, MiraSchemaV5.DayRecord.self, MiraSchemaV5.CalendarLink.self,
             MiraSchemaV4.Page.self, MiraSchemaV4.CaptureLine.self,
         ]
     }
@@ -49,10 +49,10 @@ public enum MiraSchemaV3: VersionedSchema {
         [
             MiraSchemaV4.Entry.self, MiraSchemaV4.Occurrence.self,
             MiraSchemaV4.Area.self, MiraSchemaV4.Project.self, MiraSchemaV4.Milestone.self,
-            Habit.self, HabitLog.self, Routine.self,
-            Tracker.self, TrackerLog.self,
-            MiraSchemaV4.Person.self, LibraryCollection.self, CollectionItem.self,
-            MasterList.self, DayRecord.self, CalendarLink.self,
+            MiraSchemaV5.Habit.self, MiraSchemaV5.HabitLog.self, MiraSchemaV5.Routine.self,
+            MiraSchemaV5.Tracker.self, MiraSchemaV5.TrackerLog.self,
+            MiraSchemaV4.Person.self, MiraSchemaV5.LibraryCollection.self, MiraSchemaV5.CollectionItem.self,
+            MiraSchemaV5.MasterList.self, MiraSchemaV5.DayRecord.self, MiraSchemaV5.CalendarLink.self,
             MiraSchemaV4.Page.self, MiraSchemaV4.CaptureLine.self,
         ]
     }
@@ -77,6 +77,28 @@ public enum MiraSchemaV5: VersionedSchema {
 
     public static var models: [any PersistentModel.Type] {
         [
+            MiraSchemaV5.Entry.self, MiraSchemaV5.Occurrence.self,
+            MiraSchemaV5.Area.self, MiraSchemaV5.Project.self, MiraSchemaV5.Milestone.self,
+            MiraSchemaV5.Habit.self, MiraSchemaV5.HabitLog.self, MiraSchemaV5.Routine.self,
+            MiraSchemaV5.Tracker.self, MiraSchemaV5.TrackerLog.self,
+            MiraSchemaV5.Person.self, MiraSchemaV5.LibraryCollection.self, MiraSchemaV5.CollectionItem.self,
+            MiraSchemaV5.MasterList.self, MiraSchemaV5.DayRecord.self, MiraSchemaV5.CalendarLink.self,
+            MiraSchemaV5.Page.self, MiraSchemaV5.CaptureLine.self,
+            FilingRule.self, MiraAction.self,
+        ]
+    }
+}
+
+/// Version 6 (Dec 19): each record Mira brought in from Nebula keeps its Nebula id, so importing
+/// the same backup again, on any device, makes no doubles. Calendars keep which ones she switched
+/// on (an allow-list, so a calendar Mira hasn't seen starts off) and their account, to match them
+/// across devices. A day keeps the cards she hid for it. Every new field has a default or is
+/// optional; after the stage each calendar link is given the choice it had (shown unless hidden).
+public enum MiraSchemaV6: VersionedSchema {
+    public static var versionIdentifier: Schema.Version { Schema.Version(6, 0, 0) }
+
+    public static var models: [any PersistentModel.Type] {
+        [
             Entry.self, Occurrence.self,
             Area.self, Project.self, Milestone.self,
             Habit.self, HabitLog.self, Routine.self,
@@ -90,13 +112,21 @@ public enum MiraSchemaV5: VersionedSchema {
 }
 
 /// The schema the app runs on now.
-public typealias MiraSchemaCurrent = MiraSchemaV5
+public typealias MiraSchemaCurrent = MiraSchemaV6
 
 public enum MiraMigrationPlan: SchemaMigrationPlan {
     public static var schemas: [any VersionedSchema.Type] {
-        [MiraSchemaV1.self, MiraSchemaV2.self, MiraSchemaV3.self, MiraSchemaV4.self, MiraSchemaV5.self]
+        [MiraSchemaV1.self, MiraSchemaV2.self, MiraSchemaV3.self, MiraSchemaV4.self, MiraSchemaV5.self, MiraSchemaV6.self]
     }
-    public static var stages: [MigrationStage] { [v1toV2, v2toV3, v3toV4, v4toV5] }
+    public static var stages: [MigrationStage] { [v1toV2, v2toV3, v3toV4, v4toV5, v5toV6] }
+
+    static let v5toV6 = MigrationStage.custom(
+        fromVersion: MiraSchemaV5.self, toVersion: MiraSchemaV6.self,
+        willMigrate: nil,
+        didMigrate: { context in
+            CalendarUpgrade.fill(context)
+            try context.save()
+        })
 
     static let v4toV5 = MigrationStage.custom(
         fromVersion: MiraSchemaV4.self, toVersion: MiraSchemaV5.self,
@@ -112,7 +142,7 @@ public enum MiraMigrationPlan: SchemaMigrationPlan {
         fromVersion: MiraSchemaV2.self, toVersion: MiraSchemaV3.self,
         willMigrate: nil,
         didMigrate: { context in
-            TagUpgrade.fill(context)
+            TagUpgrade.fillFrozen(context)
             try context.save()
         })
 

@@ -4,6 +4,9 @@ import Observation
 import MiraCore
 import MiraModel
 import MiraDomain
+#if canImport(WidgetKit) && !os(watchOS)
+import WidgetKit
+#endif
 
 /// What every screen needs to change data: the commands, the queries, the toast, and today.
 /// Put one in the environment at the app's root.
@@ -16,9 +19,19 @@ public final class MiraSession {
     public var preferences: Preferences {
         didSet {
             guard preferences != oldValue else { return }
-            preferences.save()
+            preferences.save(defaults)
             preferences.applyPalette()
+            // Widgets read the same store: draw them again when something they show changed.
+            if preferences.widgetKey != oldValue.widgetKey { Self.reloadWidgets() }
         }
+    }
+    /// Where her settings are saved: the shared (App Group) store, or the sample day's own.
+    public let defaults: UserDefaults
+
+    nonisolated static func reloadWidgets() {
+        #if canImport(WidgetKit) && !os(watchOS)
+        WidgetCenter.shared.reloadAllTimelines()
+        #endif
     }
     public var weekStart: Weekday { preferences.weekStart }
     /// What went wrong opening the store this launch, if anything, to tell her plainly.
@@ -69,12 +82,28 @@ public final class MiraSession {
     public var today: LocalDay { commands.today() }
     public var queries: Queries { Queries(commands.context) }
 
+    /// `defaults`: the sample day passes its own suite, so it never writes into her real settings.
     public init(context: ModelContext, today: @escaping () -> LocalDay = { LocalDay.today() },
-                minuteNow: @escaping () -> Int = MiraSession.clockMinute) {
+                minuteNow: @escaping () -> Int = MiraSession.clockMinute, defaults: UserDefaults = MiraDefaults.shared) {
         self.commands = MiraDomain.Commands(context: context, today: today)
         self.minuteNow = minuteNow
-        self.preferences = Preferences.load()
+        self.defaults = defaults
+        self.preferences = Preferences.load(defaults)
         preferences.applyPalette()
+    }
+
+    /// Delete everything (settings architect 6): the data, then everything this device kept
+    /// about her, and every Undo that pointed at the deleted records (Mira did list, the toast).
+    /// Her name and settings go too; she has used Mira, so the welcome isn't shown again.
+    public func deleteEverything(suites: [UserDefaults]? = nil) {
+        commands.deleteEverything()
+        MiraDefaults.forgetDevice(suites ?? [defaults, .standard])
+        actionLog = []
+        toasts.dismiss()
+        var fresh = Preferences()
+        fresh.finishedOnboarding = true
+        preferences = fresh
+        changed()
     }
 
     /// Runs a change Ask Mira made, shows its Undo, and keeps it in the action log.
