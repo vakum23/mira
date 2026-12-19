@@ -45,12 +45,15 @@ public struct DeviceCalendar: Identifiable, Sendable, Equatable {
     public var title: String
     public var colorHex: String
     public var allowsWrites: Bool
+    /// The account it belongs to ("iCloud", "Gmail"), for grouping the list of calendars.
+    public var account: String
 
-    public init(id: String, title: String, colorHex: String, allowsWrites: Bool) {
+    public init(id: String, title: String, colorHex: String, allowsWrites: Bool, account: String = "") {
         self.id = id
         self.title = title
         self.colorHex = colorHex
         self.allowsWrites = allowsWrites
+        self.account = account
     }
 }
 
@@ -104,15 +107,22 @@ public final class VisibleCalendarSource: CalendarSource {
 public final class FixedCalendarSource: CalendarSource {
     public var stored: [CalendarEvent]
     public var list: [DeviceCalendar]
-    public init(events: [CalendarEvent] = [], calendars: [DeviceCalendar] = []) {
+    /// False until asked, to walk through a first welcome; true by default.
+    public var granted: Bool
+    public init(events: [CalendarEvent] = [], calendars: [DeviceCalendar] = [], granted: Bool = true) {
         self.stored = events
         self.list = calendars
+        self.granted = granted
     }
-    public var hasAccess: Bool { !list.isEmpty }
-    public func requestAccess() async -> Bool { hasAccess }
-    public func calendars() -> [DeviceCalendar] { list }
+    public var hasAccess: Bool { granted && !list.isEmpty }
+    public func requestAccess() async -> Bool {
+        granted = true
+        return hasAccess
+    }
+    public func calendars() -> [DeviceCalendar] { hasAccess ? list : [] }
     public func events(from start: LocalDay, through end: LocalDay) -> [CalendarEvent] {
-        stored.filter { e in e.day <= end && e.day.adding(days: e.extraDays) >= start }
+        guard hasAccess else { return [] }
+        return stored.filter { e in e.day <= end && e.day.adding(days: e.extraDays) >= start }
     }
     public func createEvent(title: String, day: LocalDay, startMinute: Int, durationMinutes: Int, calendarID: String) throws -> String {
         let id = UUID().uuidString
@@ -148,7 +158,7 @@ public final class EventKitCalendarSource: CalendarSource {
         guard hasAccess else { return [] }
         return store.calendars(for: .event).map {
             DeviceCalendar(id: $0.calendarIdentifier, title: $0.title, colorHex: Self.hex($0.cgColor),
-                           allowsWrites: $0.allowsContentModifications)
+                           allowsWrites: $0.allowsContentModifications, account: $0.source?.title ?? "")
         }
     }
 

@@ -641,11 +641,13 @@ struct ChoiceRow<T: Hashable>: View {
 struct SwitchRow: View {
     let title: String
     var detail: String?
+    var dot: Color? = nil
     @Binding var isOn: Bool
 
     var body: some View {
         Button { isOn.toggle() } label: {
-            HStack {
+            HStack(spacing: 10) {
+                if let dot { Circle().fill(dot).frame(width: 10, height: 10) }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(MiraTheme.Fonts.body).foregroundStyle(MiraTheme.ink)
                     if let detail { Text(detail).font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub) }
@@ -664,6 +666,7 @@ struct SwitchRow: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(title)
+        .accessibilityValue(isOn ? "On" : "Off")
         .accessibilityValue(isOn ? "On" : "Off")
         .accessibilityAddTraits(.isToggle)
     }
@@ -925,11 +928,8 @@ struct ConnectionSettings: View {
         let hidden = session.queries.hiddenCalendarIDs()
         SettingsCard(title: "Calendars") {
             if let connections, connections.calendar.hasAccess {
-                ForEach(connections.calendar.calendars()) { cal in
-                    SwitchRow(title: cal.title, isOn: Binding(get: { !hidden.contains(cal.id) }, set: { on in
-                        session.perform { $0.setHidden(!on, calendarID: cal.id, title: cal.title) }
-                    }))
-                }
+                let _ = hidden
+                CalendarSwitchList()
             } else {
                 Text("Show your calendar events beside your plans. Mira never copies them.")
                     .font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub)

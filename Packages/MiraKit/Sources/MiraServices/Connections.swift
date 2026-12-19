@@ -80,8 +80,8 @@ public final class Connections {
 
     /// Stand-ins for previews and tests.
     public static func fixed(events: [CalendarEvent] = [], calendars: [DeviceCalendar] = [],
-                             health: [HealthMetric: Double] = [:], sky: SkyReading? = nil) -> Connections {
-        Connections(calendar: FixedCalendarSource(events: events, calendars: calendars), health: FixedHealthSource(health),
+                             health: [HealthMetric: Double] = [:], sky: SkyReading? = nil, calendarGranted: Bool = true) -> Connections {
+        Connections(calendar: FixedCalendarSource(events: events, calendars: calendars, granted: calendarGranted), health: FixedHealthSource(health),
                     sky: FixedSkySource(sky))
     }
 }

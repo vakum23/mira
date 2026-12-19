@@ -38,5 +38,38 @@ struct HiddenCalendarTests {
         try undo.revert()
         #expect(connections.calendar.events(from: Self.today, through: Self.today).count == 2)
     }
+
+    /// astrid, Dec 19: a first welcome brings no calendar until she switches it on; one she
+    /// already chose keeps her choice; the choice is the one Settings reads.
+    @Test func aFirstWelcomeStartsEveryNewCalendarOff() async throws {
+        let container = try MiraStoreFactory.makeContainer(.preview)
+        let commands = Commands(context: container.mainContext, today: { Self.today })
+        let queries = Queries(container.mainContext)
+        let source = FixedCalendarSource(
+            events: [CalendarEvent(id: "w", title: "standup", day: Self.today, startMinute: 600, durationMinutes: 15,
+                                   calendarID: "work", calendarTitle: "Work", colorHex: "#333333")],
+            calendars: [DeviceCalendar(id: "work", title: "Work", colorHex: "#333333", allowsWrites: true, account: "Gmail"),
+                        DeviceCalendar(id: "home", title: "Home", colorHex: "#666666", allowsWrites: true, account: "iCloud")],
+            granted: false)
+        let connections = Connections(calendar: source, health: FixedHealthSource([:]))
+        connections.hideCalendars { queries.hiddenCalendarIDs() }
+        // Not asked yet: nothing to read or list.
+        #expect(connections.calendar.calendars().isEmpty)
+        #expect(connections.calendar.events(from: Self.today, through: Self.today).isEmpty)
+
+        _ = commands.setHidden(false, calendarID: "home", title: "Home")   // chosen before
+        #expect(await connections.calendar.requestAccess())
+        let undo = commands.startCalendarsOff(connections.calendar.calendars().map { ($0.id, $0.title) })
+        #expect(queries.hiddenCalendarIDs() == ["work"])
+        #expect(connections.calendar.events(from: Self.today, through: Self.today).isEmpty)
+
+        _ = commands.setHidden(false, calendarID: "work", title: "Work")
+        #expect(queries.hiddenCalendarIDs().isEmpty)
+        #expect(connections.calendar.events(from: Self.today, through: Self.today).map(\.title) == ["standup"])
+        // Starting off again (a replayed welcome) leaves her choices alone.
+        _ = commands.startCalendarsOff(connections.calendar.calendars().map { ($0.id, $0.title) })
+        #expect(queries.hiddenCalendarIDs().isEmpty)
+        try undo.revert()
+    }
 }
 #endif

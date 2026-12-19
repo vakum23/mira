@@ -7,9 +7,9 @@ extension PreviewWorld {
     /// device side of Calendar and the Health trackers without asking for access.
     @MainActor
     public static func connections() -> Connections {
-        let home = DeviceCalendar(id: "home", title: "Home", colorHex: "#5E97E0", allowsWrites: true)
-        let work = DeviceCalendar(id: "work", title: "Work", colorHex: "#E06A9B", allowsWrites: true)
-        let birthdays = DeviceCalendar(id: "birthdays", title: "Birthdays", colorHex: "#8776C9", allowsWrites: false)
+        let home = DeviceCalendar(id: "home", title: "Home", colorHex: "#5E97E0", allowsWrites: true, account: "iCloud")
+        let work = DeviceCalendar(id: "work", title: "Work", colorHex: "#E06A9B", allowsWrites: true, account: "Gmail")
+        let birthdays = DeviceCalendar(id: "birthdays", title: "Birthdays", colorHex: "#8776C9", allowsWrites: false, account: "Other")
         let d = today
         var events = [
             CalendarEvent(id: "e1", title: "Dentist", day: d.adding(days: 1), startMinute: 10 * 60 + 30, durationMinutes: 45,
@@ -43,6 +43,8 @@ extension PreviewWorld {
         return Connections.fixed(events: events, calendars: [home, work, birthdays],
                                  health: [.steps: 9_240, .sleepMinutes: 7 * 60 + 12, .mindfulMinutes: 12],
                                  sky: SkyReading(temperature: 57, summary: "Clear and bright", symbol: .sun,
-                                                 sunrise: 7 * 60 + 19, sunset: 16 * 60 + 53))
+                                                 sunrise: 7 * 60 + 19, sunset: 16 * 60 + 53),
+                                 // -MiraCalendarNotAsked YES: Calendar access isn't granted until the welcome asks.
+                                 calendarGranted: !UserDefaults.standard.bool(forKey: "MiraCalendarNotAsked"))
     }
 }

@@ -10,7 +10,7 @@ import PencilKit
 
 /// First launch, drawn from the prototype (`system.js` onboarding): a warm glow that moves per
 /// step, the wordmark, progress dashes and "Skip to Today". Welcome with Sign in with Apple →
-/// Bring your calendar? → Apple Health? → (iPad) which hand → Coming from somewhere? → What do
+/// What should I call you? → Bring your calendar? → Apple Health? → (iPad) which hand → Coming from somewhere? → What do
 /// you want to get done? (handwritten on iPad) → "I found N things." beside your first planner.
 public struct OnboardingView: View {
     @Environment(MiraSession.self) private var session
@@ -31,6 +31,9 @@ public struct OnboardingView: View {
     /// the same words moves on instead of filing everything twice.
     @State private var lastRead: (input: String, undo: Undo)?
     @State private var health: [HealthMetric: Double] = [:]
+    /// The name as typed on "What should I call you?", saved on Continue.
+    @State private var name = ""
+    @FocusState private var nameFocused: Bool
     #if canImport(PencilKit) && os(iOS)
     @State private var canvas = PKCanvasView()
     #endif
@@ -41,11 +44,11 @@ public struct OnboardingView: View {
         self.finish = finish
     }
 
-    enum Step { case welcome, calendar, health, weather, pencil, prompt, answer }
+    enum Step { case welcome, name, calendar, health, weather, pencil, prompt, answer }
     enum Bucket: String, CaseIterable { case today = "Today", week = "This week", year = "This year", someday = "Someday" }
 
     private var steps: [Step] {
-        var s: [Step] = [.welcome, .calendar, .health]
+        var s: [Step] = [.welcome, .name, .calendar, .health]
         if connections?.sky != nil { s.append(.weather) }
         if Device.isPad { s.append(.pencil) }
         // No "Coming from somewhere?" step (astrid, Dec 19): importing lives in Settings › Data.
@@ -130,13 +133,14 @@ public struct OnboardingView: View {
             .accessibilityElement()
             .accessibilityLabel("Step \(step + 1) of \(steps.count)")
             Spacer()
-            Button(current == .answer ? "" : "Skip to Today", action: done)
+            Button(current == .answer ? "" : "Skip to Today", action: skip)
                 .font(Font.custom("Inter", size: phone ? 12 : 13, relativeTo: .callout).weight(.medium))
                 .foregroundStyle(MiraTheme.accent)
                 .buttonStyle(.plain)
                 .fixedSize()
                 .frame(minWidth: phone ? 0 : 90, alignment: .trailing)
-                .opacity(current == .answer ? 0 : 1)
+                .opacity(current == .answer || current == .name ? 0 : 1)
+                .disabled(current == .name)
         }
         .padding(.horizontal, phone ? 20 : 32)
         .padding(.top, phone ? 14 : 22)
@@ -149,10 +153,19 @@ public struct OnboardingView: View {
             switch current {
             case .welcome:
                 EmptyView()
+            case .name:
+                primary("Continue") { saveName(); next() }
+                    .disabled(trimmedName.isEmpty)
+                    .opacity(trimmedName.isEmpty ? 0.4 : 1)
             case .calendar:
-                if !calendarOn && !calendarAsked { secondary("Not now") { next() } }
-                primary(calendarOn || calendarAsked ? "Continue" : "Connect calendar") {
-                    if calendarOn || calendarAsked { next() } else { Task { await connectCalendar() } }
+                if calendarOn {
+                    let n = shownCalendars
+                    primary(n == 0 ? "Not now" : n == 1 ? "Bring 1 calendar" : "Bring \(n) calendars") { next() }
+                } else {
+                    if !calendarAsked { secondary("Not now") { next() } }
+                    primary(calendarAsked ? "Continue" : "Connect calendar") {
+                        if calendarAsked { next() } else { Task { await connectCalendar() } }
+                    }
                 }
             case .health:
                 if !healthOn && !healthAsked { secondary("Not now") { next() } }
@@ -214,19 +227,48 @@ public struct OnboardingView: View {
                 // Sign in can fail on a test device; she can still set up and sign in later in Settings.
                 Button("Not now") { next() }.buttonStyle(MiraButtonStyle(kind: .link)).fixedSize()
             }
+        case .name:
+            kicker("First")
+            heading("What should I call you?")
+            TextField("Your name", text: $name)
+                .font(MiraTheme.Fonts.serifItalic(phone ? 22 : 26))
+                .foregroundStyle(MiraTheme.ink)
+                .multilineTextAlignment(.center)
+                .textContentType(.givenName)
+                #if os(iOS)
+                .textInputAutocapitalization(.words)
+                #endif
+                .autocorrectionDisabled()
+                .focused($nameFocused)
+                .submitLabel(.continue)
+                .onSubmit { if !trimmedName.isEmpty { saveName(); next() } }
+                .padding(.horizontal, 18).padding(.vertical, 14)
+                .frame(maxWidth: 380)
+                .background(MiraTheme.cardWarm, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .strokeBorder(nameFocused ? MiraTheme.accent : MiraTheme.line))
+                .accessibilityLabel("Your name")
+                .padding(.top, 10)
+                .onAppear {
+                    // Sign in with Apple may have given a first name; she can change it here.
+                    if name.isEmpty { name = session.preferences.name ?? "" }
+                    nameFocused = name.isEmpty
+                }
+            lede("You can change it later in Settings.").padding(.top, 4)
         case .calendar:
+            let _ = session.revision
             kicker("Optional")
             heading("Bring your calendar?")
+            if let first = firstName { lede("Nice to meet you, \(first). Pick the calendars you want in Mira.") }
             MiniWeek(on: calendarOn, today: session.today, events: weekEvents)
                 .padding(.top, 6)
             if calendarOn {
-                HStack(spacing: 6) {
-                    LineIcon(.check, size: 14)
-                    Text(calendarNames)
-                }
-                .font(Font.custom("Inter", size: 13, relativeTo: .footnote))
-                .foregroundStyle(MiraTheme.accentInk)
-                .transition(.opacity)
+                CalendarSwitchList(quiet: true)
+                    .padding(.horizontal, 16).padding(.vertical, 10)
+                    .frame(maxWidth: 460)
+                    .background(MiraTheme.card.opacity(0.8), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(MiraTheme.line))
+                    .transition(.opacity)
             }
         case .health:
             kicker("Optional")
@@ -435,13 +477,30 @@ public struct OnboardingView: View {
         return c.events(from: start, through: start.adding(days: 6))
     }
 
-    private var calendarNames: String {
-        let names = connections?.calendar.calendars().map(\.title) ?? []
-        return names.isEmpty ? "Calendar connected" : names.prefix(3).joined(separator: ", ")
+    /// Calendars switched on: the button says how many come into Mira.
+    private var shownCalendars: Int {
+        let hidden = session.queries.hiddenCalendarIDs()
+        return (connections?.calendar.calendars() ?? []).filter { !hidden.contains($0.id) }.count
+    }
+
+    private var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var firstName: String? {
+        (session.preferences.name ?? "").split(separator: " ").first.map(String.init)
+    }
+
+    private func saveName() {
+        guard !trimmedName.isEmpty else { return }
+        name = trimmedName
+        session.preferences.name = name
     }
 
     private func connectCalendar() async {
+        let had = connections?.calendar.hasAccess ?? false
         await connections?.connectCalendar()
+        // A first yes brings nothing yet: every calendar starts off and she picks (astrid, Dec 19).
+        if !had, let cals = connections?.calendar.calendars(), !cals.isEmpty {
+            session.performQuietly { $0.startCalendarsOff(cals.map { ($0.id, $0.title) }) }
+        }
         withAnimation(MiraTheme.Motion.ease) {
             calendarOn = connections?.calendar.hasAccess ?? false
             calendarAsked = true
@@ -566,6 +625,15 @@ public struct OnboardingView: View {
     }
 
     private func next() { if step < steps.count - 1 { step += 1 } }
+
+    /// "Skip to Today" still asks your name first: Mira greets you by it everywhere.
+    private func skip() {
+        if (session.preferences.name ?? "").trimmingCharacters(in: .whitespaces).isEmpty, let i = steps.firstIndex(of: .name) {
+            step = i
+        } else {
+            done()
+        }
+    }
 
     /// "Here's what I found" came from the sample, not her words.
     private var fromSample: Bool { lastRead?.input == "sample" }

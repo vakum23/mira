@@ -103,6 +103,24 @@ extension Commands {
 
     // MARK: Calendars
 
+    /// A first welcome brings no calendar until you switch it on (astrid, Dec 19): every calendar
+    /// Mira hasn't seen before starts hidden. Ones you already chose keep your choice.
+    public func startCalendarsOff(_ calendars: [(id: String, title: String)]) -> Undo {
+        let known = Set(((try? context.fetch(FetchDescriptor<CalendarLink>())) ?? []).map(\.ekIdentifier))
+        var added: [CalendarLink] = []
+        for c in calendars where !known.contains(c.id) {
+            let link = CalendarLink(ekIdentifier: c.id, title: c.title)
+            link.isHidden = true
+            context.insert(link)
+            added.append(link)
+        }
+        commit()
+        return Undo("Calendars off") { [self] in
+            for link in added { self.context.delete(link) }
+            self.commit()
+        }
+    }
+
     /// Hides or shows a device calendar everywhere in Mira.
     public func setHidden(_ hidden: Bool, calendarID: String, title: String) -> Undo {
         let existing = try? context.fetch(FetchDescriptor<CalendarLink>(predicate: #Predicate { $0.ekIdentifier == calendarID })).first

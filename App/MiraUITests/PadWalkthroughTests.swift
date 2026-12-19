@@ -216,8 +216,15 @@ final class PadWalkthroughTests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 3))
         field.tap()
         field.typeText("Maame")
-        app.buttons["Use “Maame”"].firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["Maame"].waitForExistence(timeout: 3), "Maame isn't the pick")
+        // Live search results arrive and push "Use “Maame”" down; tap it once they've settled,
+        // and check the pick by its "Change" button (a search result also reads "Maame").
+        let use = app.buttons["Use “Maame”"].firstMatch
+        XCTAssertTrue(use.waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 3)
+        use.tap()
+        let change = app.buttons["Change"].firstMatch
+        if !change.waitForExistence(timeout: 3), use.exists { use.tap() }
+        XCTAssertTrue(change.waitForExistence(timeout: 3) && app.staticTexts["Maame"].exists, "Maame isn't the pick")
         // Put the keyboard away: tap the title, or the keyboard's own hide key when the
         // (taller since the month arrows grew) editor has scrolled the title out of view.
         let title = app.staticTexts["Edit tracker"].firstMatch
@@ -367,7 +374,14 @@ final class PadWalkthroughTests: XCTestCase {
         // Welcome, calendar and Health can each be passed by. A connection that's already on
         // (the sample world's calendar) says Continue instead of asking again (Dec 19).
         app.buttons["Not now"].firstMatch.tap()
-        for step in ["See your calendar", "Health"] {
+        // astrid, Dec 19: then your name; the sample world's name is filled in.
+        XCTAssertTrue(app.staticTexts["What should I call you?"].waitForExistence(timeout: 5), "No name step")
+        app.buttons["Continue"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Bring your calendar?"].waitForExistence(timeout: 5), "No calendar step")
+        let bring = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Bring '")).firstMatch
+        let brought = bring.exists
+        if brought { bring.tap() }
+        for step in brought ? ["Health"] : ["See your calendar", "Health"] {
             let notNow = app.buttons["Not now"].firstMatch
             let cont = app.buttons["Continue"].firstMatch
             XCTAssertTrue(notNow.waitForExistence(timeout: 4) || cont.exists, "No way past the \(step) step")
@@ -415,7 +429,8 @@ final class PadWalkthroughTests: XCTestCase {
             let cont = app.buttons["Continue"].firstMatch
             _ = notNow.waitForExistence(timeout: 3)
             if app.buttons["Right hand"].exists { app.buttons["Right hand"].tap() }
-            (notNow.exists ? notNow : cont).tap()
+            let bring = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Bring '")).firstMatch
+            (bring.exists ? bring : notNow.exists ? notNow : cont).tap()
             _ = app.staticTexts["What do you want to get done?"].waitForExistence(timeout: 2)
         }
         XCTAssertTrue(app.staticTexts["What do you want to get done?"].waitForExistence(timeout: 5))

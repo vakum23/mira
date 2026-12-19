@@ -64,6 +64,9 @@ struct MiraApp: App {
             session.preferences.finishedOnboarding = !UserDefaults.standard.bool(forKey: "MiraShowWelcome")
             // The prototype's sample person.
             if session.preferences.name == nil { session.preferences.name = "Sam" }
+            // -MiraNoName YES: a first welcome with no name yet, for testing that it's asked.
+            if UserDefaults.standard.bool(forKey: "MiraNoName") { session.preferences.name = nil }
+            if let name = UserDefaults.standard.string(forKey: "MiraName") { session.preferences.name = name }
             return
         }
         #endif
