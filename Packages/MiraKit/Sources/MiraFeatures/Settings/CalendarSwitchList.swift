@@ -21,7 +21,7 @@ struct CalendarSwitchList: View {
             ForEach(accounts, id: \.self) { account in
                 if accounts.count > 1, !account.isEmpty {
                     Text(account.uppercased())
-                        .font(Font.custom("Inter", size: 11, relativeTo: .caption).weight(.semibold)).tracking(0.8)
+                        .font(MiraTheme.Fonts.inter(11).weight(.semibold)).tracking(0.8)
                         .foregroundStyle(MiraTheme.faint)
                         .padding(.top, account == accounts.first ? 0 : 10)
                 }

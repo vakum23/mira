@@ -184,12 +184,8 @@ public struct SettingsView: View {
     private func detail(_ page: SettingsPage, back: Bool) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             if back {
-                Button { pageRaw = "" } label: {
-                    HStack(spacing: 4) { LineIcon(.chevL, size: 13); Text("Settings") }
-                        .font(MiraTheme.Fonts.inter(13.5).weight(.semibold)).foregroundStyle(MiraTheme.accentInk)
-                }
-                .buttonStyle(.plain)
-                .keyboardShortcut(.cancelAction)
+                BackLink("Settings") { pageRaw = "" }
+                    .keyboardShortcut(.cancelAction)
                 .preference(key: HasOwnBackLink.self, value: true)
             }
             VStack(alignment: .leading, spacing: 3) {
@@ -332,6 +328,10 @@ struct NameField: View {
         .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(focused ? MiraTheme.accent : MiraTheme.line))
         .onAppear { text = session.preferences.name ?? "" }
         .onChange(of: text) { save() }
+        // Changed elsewhere (sign in, Delete everything): the field shows it.
+        .onChange(of: session.preferences.name) { _, new in
+            if (new ?? "") != text.trimmingCharacters(in: .whitespaces) { text = new ?? "" }
+        }
     }
     private func save() {
         let t = text.trimmingCharacters(in: .whitespaces)
@@ -384,6 +384,21 @@ struct AccountSettings: View {
                 }
             }
         }
+    }
+}
+
+/// The back link on Settings and in the welcome (the prototype's `.sy-back`: accent, 600 13).
+struct BackLink: View {
+    let label: String
+    let action: () -> Void
+    init(_ label: String, action: @escaping () -> Void) { self.label = label; self.action = action }
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 4) { LineIcon(.chevL, size: 13); Text(label) }
+                .font(MiraTheme.Fonts.inter(13).weight(.semibold)).foregroundStyle(MiraTheme.accent)
+                .frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -452,7 +467,7 @@ struct ThemeSettings: View {
                                                       set: { session.preferences.accentHex = $0 }))
                     }
                     .padding(20)
-                    .frame(width: 400)
+                    .frame(maxWidth: 400)
                     .background(MiraTheme.card)
                     .presentationCompactAdaptation(.sheet)
                 }

@@ -20,7 +20,7 @@ struct SampleCard: View {
                 Button("Clear sample") { SampleCard.clear(session) }
                     .buttonStyle(MiraButtonStyle(kind: .dark, small: true)).fixedSize()
                 Button { withAnimation(MiraTheme.Motion.ease) { session.preferences.sampleCardClosed = true } } label: {
-                    LineIcon(.close, size: 11).foregroundStyle(MiraTheme.faint).frame(width: 28, height: 28)
+                    LineIcon(.close, size: 11).foregroundStyle(MiraTheme.faint).frame(width: 44, height: 44).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).accessibilityLabel("Hide")
             }

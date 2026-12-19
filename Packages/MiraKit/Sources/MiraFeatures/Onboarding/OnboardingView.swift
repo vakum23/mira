@@ -113,14 +113,9 @@ public struct OnboardingView: View {
         HStack(spacing: 14) {
             Group {
                 if step > 0 {
-                    Button { step -= 1 } label: {
-                        HStack(spacing: 3) { LineIcon(.chevL, size: 15); Text("Back") }
-                            .font(Font.custom("Inter", size: 13.5, relativeTo: .callout).weight(.medium))
-                            .foregroundStyle(MiraTheme.sub)
-                    }
-                    .buttonStyle(.plain)
+                    BackLink("Back") { step -= 1 }
                 } else {
-                    Text("mira").font(Font.custom("Fraunces", size: 24, relativeTo: .title2).italic().weight(.medium))
+                    Text("mira").font(MiraTheme.Fonts.serifItalic(24).weight(.medium))
                         .foregroundStyle(MiraTheme.ink)
                 }
             }
@@ -137,14 +132,18 @@ public struct OnboardingView: View {
             .accessibilityElement()
             .accessibilityLabel("Step \(step + 1) of \(steps.count)")
             Spacer()
-            Button(current == .answer ? "" : "Skip to Today", action: skip)
-                .font(Font.custom("Inter", size: phone ? 12 : 13, relativeTo: .callout).weight(.medium))
-                .foregroundStyle(MiraTheme.accent)
-                .buttonStyle(.plain)
-                .fixedSize()
-                .frame(minWidth: phone ? 0 : 90, alignment: .trailing)
-                .opacity(current == .answer || current == .name ? 0 : 1)
-                .disabled(current == .name)
+            // Left out where it can't be used, so nothing invisible is tappable or read aloud.
+            Group {
+                if current != .answer && current != .name {
+                    Button("Skip to Today", action: skip)
+                        .font(MiraTheme.Fonts.inter(phone ? 12 : 13).weight(.medium))
+                        .foregroundStyle(MiraTheme.accent)
+                        .buttonStyle(.plain)
+                        .fixedSize()
+                        .frame(minHeight: 44)
+                }
+            }
+            .frame(minWidth: phone ? 0 : 90, alignment: .trailing)
         }
         .padding(.horizontal, phone ? 20 : 32)
         .padding(.top, phone ? 14 : 22)
@@ -162,12 +161,14 @@ public struct OnboardingView: View {
                     .disabled(trimmedName.isEmpty)
                     .opacity(trimmedName.isEmpty ? 0.4 : 1)
             case .calendar:
-                if calendarOn {
+                if !calendarOn && connections?.calendar.wasRefused == true {
+                    primary("Continue") { next() }
+                } else if calendarOn {
                     let n = shownCalendars
                     primary(n == 0 ? "Not now" : n == 1 ? "Bring 1 calendar" : "Bring \(n) calendars") { next() }
                 } else {
                     if !calendarAsked { secondary("Not now") { next() } }
-                    primary(calendarAsked ? "Continue" : "Connect calendar") {
+                    primary(calendarAsked ? "Continue" : "Connect calendars") {
                         if calendarAsked { next() } else { Task { await connectCalendar() } }
                     }
                 }
@@ -178,12 +179,15 @@ public struct OnboardingView: View {
                 }
             case .weather:
                 let on = connections?.sky?.canRead == true
-                if !on { secondary("Not now") { next() } }
-                primary(on ? "Continue" : "Show the weather") {
-                    if on { next() } else {
+                if on || connections?.sky?.wasRefused == true {
+                    primary("Continue") { next() }
+                } else {
+                    secondary("Not now") { next() }
+                    primary("Show the weather") {
                         Task {
                             await connections?.connectSky()
-                            next()
+                            // A yes moves on; a no stays, saying where to turn it on.
+                            if connections?.sky?.canRead == true { next() }
                         }
                     }
                 }
@@ -264,8 +268,11 @@ public struct OnboardingView: View {
             kicker("Optional")
             heading("Bring your calendar?")
             if let first = firstName { lede("Nice to meet you, \(first). Pick the calendars you want in Mira.") }
-            MiniWeek(on: calendarOn, today: session.today, events: weekEvents)
+            MiniWeek(on: calendarOn, today: session.today, weekStart: session.preferences.weekStart, events: weekEvents)
                 .padding(.top, 6)
+            if !calendarOn && connections?.calendar.wasRefused == true {
+                ConnectCalendarButton().frame(maxWidth: 380).padding(.top, 6)
+            }
             if calendarOn {
                 CalendarSwitchList(quiet: true)
                     .padding(.horizontal, 16).padding(.vertical, 10)
@@ -280,17 +287,23 @@ public struct OnboardingView: View {
             lede("Steps, sleep and mindful minutes.")
             HStack(spacing: 28) {
                 HealthRing(label: "Steps", value: healthOn ? health[.steps].map { $0.formatted(.number.precision(.fractionLength(0))) } : nil,
-                           color: Color(miraHex: "#E06A9B"), progress: healthOn ? min(1, (health[.steps] ?? 0) / 15000) : 0, delay: 0)
+                           color: MiraTheme.Tracker.steps, progress: healthOn ? min(1, (health[.steps] ?? 0) / 15000) : 0, delay: 0)
                 HealthRing(label: "Sleep", value: healthOn ? health[.sleepMinutes].map { "\(Int($0) / 60)h \(Int($0) % 60)m" } : nil,
-                           color: Color(miraHex: "#8776C9"), progress: healthOn ? Double(SleepReading(minutes: health[.sleepMinutes] ?? 0).score) / 100 : 0, delay: 0.15)
+                           color: MiraTheme.Tracker.sleep, progress: healthOn ? Double(SleepReading(minutes: health[.sleepMinutes] ?? 0).score) / 100 : 0, delay: 0.15)
                 HealthRing(label: "Mindful", value: healthOn ? health[.mindfulMinutes].map { "\(Int($0)) min" } : nil,
-                           color: Color(miraHex: "#4C9E90"), progress: healthOn ? min(1, (health[.mindfulMinutes] ?? 0) / 20) : 0, delay: 0.3)
+                           color: MiraTheme.Tracker.mindful, progress: healthOn ? min(1, (health[.mindfulMinutes] ?? 0) / 20) : 0, delay: 0.3)
             }
             .padding(.top, 8)
         case .weather:
             kicker("Optional")
             heading("The weather on Today?")
             lede("Mira uses your rough location for the weather and sunset. It stays on this device.")
+            if connections?.sky?.wasRefused == true {
+                OffInSettings(text: "Location is off for Mira. Turn it on in Settings › Mira › Location.",
+                              mac: "Location is off for Mira. Turn it on in System Settings › Privacy & Security › Location Services.",
+                              pane: "Privacy_LocationServices")
+                    .frame(maxWidth: 380).padding(.top, 6)
+            }
         case .pencil:
             kicker("This iPad")
             heading("Which hand holds the Pencil?")
@@ -335,7 +348,7 @@ public struct OnboardingView: View {
                 if sample {
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(Array(typed.split(separator: "\n").enumerated()), id: \.offset) { i, line in
-                            Text(line).font(MiraTheme.Fonts.hand(30)).foregroundStyle(Color.miraNavy)
+                            Text(line).font(MiraTheme.Fonts.hand(30)).foregroundStyle(MiraTheme.Settings.handInk)
                                 .frame(height: 52, alignment: .bottomLeading)
                                 .writeIn(delay: Double(i) * 0.35, duration: 0.9)
                         }
@@ -345,7 +358,7 @@ public struct OnboardingView: View {
                 } else {
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(Self.hints, id: \.self) { h in
-                            Text(h).font(MiraTheme.Fonts.hand(26)).foregroundStyle(Color(red: 160 / 255, green: 140 / 255, blue: 120 / 255).opacity(0.32))
+                            Text(h).font(MiraTheme.Fonts.hand(26)).foregroundStyle(MiraTheme.Today.handPlaceholder.opacity(0.6))
                                 .frame(height: 52, alignment: .bottomLeading)
                         }
                     }
@@ -389,7 +402,7 @@ public struct OnboardingView: View {
         return layout {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 8) { Orb(size: 22); Text("Mira") }
-                    .font(Font.custom("Inter", size: 13, relativeTo: .footnote).weight(.semibold))
+                    .font(MiraTheme.Fonts.inter(13).weight(.semibold))
                     .foregroundStyle(MiraTheme.accentInk)
                 Text(found.isEmpty ? "Your planner is ready." : "I found \(found.count) thing\(found.count == 1 ? "" : "s").")
                     .font(MiraTheme.Fonts.serifItalic(phone ? 32 : 46))
@@ -430,7 +443,7 @@ public struct OnboardingView: View {
     // MARK: Pieces
 
     private func kicker(_ s: String) -> some View {
-        Text(s.uppercased()).font(Font.custom("Inter", size: 10.5, relativeTo: .caption2).weight(.bold))
+        Text(s.uppercased()).font(MiraTheme.Fonts.inter(10.5).weight(.bold))
             .tracking(1.5).foregroundStyle(MiraTheme.faint)
     }
 
@@ -440,7 +453,7 @@ public struct OnboardingView: View {
     }
 
     private func lede(_ s: String) -> some View {
-        Text(s).font(Font.custom("Inter", size: phone ? 14.5 : 15.5, relativeTo: .body)).foregroundStyle(MiraTheme.sub)
+        Text(s).font(MiraTheme.Fonts.inter(phone ? 14.5 : 15.5)).foregroundStyle(MiraTheme.sub)
             .lineSpacing(4).frame(maxWidth: 460).fixedSize(horizontal: false, vertical: true)
     }
 
@@ -450,8 +463,8 @@ public struct OnboardingView: View {
                 Text(label)
                 if let icon { LineIcon(icon, size: 15) }
             }
-            .font(Font.custom("Inter", size: 15, relativeTo: .body).weight(.semibold))
-            .foregroundStyle(MiraTheme.paper)
+            .font(MiraTheme.Fonts.inter(15).weight(.semibold))
+            .foregroundStyle(MiraTheme.onDark)
             .padding(.horizontal, 26)
             .frame(maxWidth: phone ? .infinity : nil, minHeight: 46)
             .background(MiraTheme.dark, in: Capsule())
@@ -463,7 +476,7 @@ public struct OnboardingView: View {
     private func secondary(_ label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(label)
-                .font(Font.custom("Inter", size: 15, relativeTo: .body).weight(.semibold))
+                .font(MiraTheme.Fonts.inter(15).weight(.semibold))
                 .foregroundStyle(MiraTheme.ink)
                 .padding(.horizontal, 26)
                 .frame(maxWidth: phone ? .infinity : nil, minHeight: 46)
@@ -477,7 +490,7 @@ public struct OnboardingView: View {
 
     private var weekEvents: [CalendarEvent] {
         guard calendarOn, let c = connections?.calendar else { return [] }
-        let start = session.today.adding(days: -session.today.weekday.rawValue)
+        let start = MiniWeek.start(of: session.today, weekStart: session.preferences.weekStart)
         return c.events(from: start, through: start.adding(days: 6))
     }
 
@@ -508,7 +521,7 @@ public struct OnboardingView: View {
             calendarOn = connections?.calendar.hasAccess ?? false
             calendarAsked = true
         }
-        if !calendarOn { next() }
+        // A no stays here, saying where to turn it on (the same rule as Settings).
     }
 
     private func healthValues() async -> [HealthMetric: Double] {
@@ -712,23 +725,29 @@ private struct Ripples: View {
 
 /// The week that fills with events once the calendar is connected.
 private struct MiniWeek: View {
+    /// The first day of today's week, as her week starts (as every other week in the app).
+    static func start(of today: LocalDay, weekStart: Weekday) -> LocalDay {
+        today.adding(days: -((today.weekday.rawValue - weekStart.rawValue + 7) % 7))
+    }
+
     let on: Bool
     let today: LocalDay
+    var weekStart: Weekday = .monday
     let events: [CalendarEvent]
 
     var body: some View {
-        let start = today.adding(days: -today.weekday.rawValue)
+        let start = MiniWeek.start(of: today, weekStart: weekStart)
         HStack(spacing: 6) {
             ForEach(0..<7, id: \.self) { i in
                 let day = start.adding(days: i)
                 let isToday = day == today
                 VStack(spacing: 4) {
                     Text(["M", "T", "W", "T", "F", "S", "S"][day.weekday.rawValue])
-                        .font(Font.custom("Inter", size: 10, relativeTo: .caption2).weight(.bold)).foregroundStyle(MiraTheme.faint)
+                        .font(MiraTheme.Fonts.inter(10).weight(.bold)).foregroundStyle(MiraTheme.faint)
                     Text("\(day.day)").font(MiraTheme.Fonts.serif(20)).foregroundStyle(isToday ? MiraTheme.accent : MiraTheme.ink)
                     ForEach(Array(events.filter { $0.day == day }.prefix(3).enumerated()), id: \.offset) { k, e in
                         Text(e.title)
-                            .font(Font.custom("Inter", size: 9.5, relativeTo: .caption2).weight(.medium))
+                            .font(MiraTheme.Fonts.inter(9.5).weight(.medium))
                             .foregroundStyle(MiraTheme.accentInk)
                             .lineLimit(2)
                             .minimumScaleFactor(0.75)
@@ -770,7 +789,7 @@ private struct HealthRing: View {
             .frame(width: 60, height: 60)
             .padding(7)
             Text(value ?? "—").font(MiraTheme.Fonts.serif(18)).foregroundStyle(MiraTheme.ink)
-            Text(label).font(Font.custom("Inter", size: 11.5, relativeTo: .caption)).foregroundStyle(MiraTheme.sub)
+            Text(label).font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub)
         }
         .accessibilityElement(children: .combine)
     }
@@ -795,7 +814,7 @@ private struct HandChoice: View {
                     .shadow(color: Color(red: 60 / 255, green: 40 / 255, blue: 20 / 255).opacity(0.4), radius: 6, y: 4)
                     .padding(10)
                     Scribble().trim(from: 0, to: drawn)
-                        .stroke(Color.miraNavy, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                        .stroke(MiraTheme.Settings.handInk, style: StrokeStyle(lineWidth: 2, lineCap: .round))
                         .frame(width: 120, height: 30)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .offset(y: 15)
@@ -853,7 +872,7 @@ private struct FirstPlanner: View {
             ForEach(Array(timed.enumerated()), id: \.offset) { i, item in
                 HStack(spacing: 10) {
                     Text(Labels.time(minute: item.startMinute ?? 0).replacingOccurrences(of: " AM", with: "").replacingOccurrences(of: " PM", with: ""))
-                        .font(Font.custom("Inter", size: 11, relativeTo: .caption).weight(.medium))
+                        .font(MiraTheme.Fonts.inter(11).weight(.medium))
                         .foregroundStyle(MiraTheme.faint)
                         .frame(width: 44, alignment: .leading)
                         .padding(.leading, -56)
