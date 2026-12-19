@@ -14,7 +14,7 @@ struct CalendarSwitchList: View {
 
     var body: some View {
         let _ = session.revision
-        let hidden = session.queries.hiddenCalendarIDs()
+        let shown = session.queries.shownCalendarIDs()
         let all = connections?.calendar.calendars() ?? []
         let accounts = all.reduce(into: [String]()) { if !$0.contains($1.account) { $0.append($1.account) } }
         VStack(alignment: .leading, spacing: 4) {
@@ -27,11 +27,12 @@ struct CalendarSwitchList: View {
                 }
                 ForEach(all.filter { $0.account == account }) { cal in
                     SwitchRow(title: cal.title, dot: Color(miraHex: cal.colorHex),
-                              isOn: Binding(get: { !hidden.contains(cal.id) }, set: { on in
+                              isOn: Binding(get: { shown.contains(cal.id) }, set: { on in
+                        let seen = cal.seen
                         if quiet {
-                            session.performQuietly { $0.setHidden(!on, calendarID: cal.id, title: cal.title) }
+                            session.performQuietly { $0.setShown(on, calendarID: seen.id, title: seen.title, account: seen.account) }
                         } else {
-                            session.perform { $0.setHidden(!on, calendarID: cal.id, title: cal.title) }
+                            session.perform { $0.setShown(on, calendarID: seen.id, title: seen.title, account: seen.account) }
                         }
                     }))
                 }

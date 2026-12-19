@@ -1,5 +1,6 @@
 import Foundation
 import MiraCore
+import MiraDomain
 #if canImport(EventKit)
 import EventKit
 import CoreGraphics
@@ -40,6 +41,11 @@ public struct CalendarEvent: Identifiable, Sendable, Equatable {
     }
 }
 
+extension DeviceCalendar {
+    /// What Mira files her choice under.
+    public var seen: Commands.SeenCalendar { Commands.SeenCalendar(id: id, title: title, account: account.isEmpty ? nil : account) }
+}
+
 public struct DeviceCalendar: Identifiable, Sendable, Equatable {
     public var id: String
     public var title: String
@@ -77,14 +83,16 @@ public extension CalendarSource {
 }
 
 /// The one filter for "calendars switched on" (astrid, Dec 19: a calendar turned off in Settings
-/// left its event on Today). Every screen reads events through this, so Today, Plan my day, the
+/// left its event on Today; and she picks which calendars come in, all start off). Every screen reads events through this, so Today, Plan my day, the
 /// Calendar views, trackers' counts and anything added later all leave a hidden calendar out.
 /// `calendars()` still lists every calendar, so Settings can switch one back on.
 @MainActor
 public final class VisibleCalendarSource: CalendarSource {
     public let inner: CalendarSource
-    /// The ids of calendars she switched off, read fresh each time (from the store's CalendarLinks).
-    public var hidden: () -> Set<String> = { [] }
+    /// The ids of calendars she switched on, read fresh each time (from the store's CalendarLinks).
+    /// Anything else, a calendar Mira hasn't seen included, stays out. Nil shows every calendar
+    /// (a source nobody wired to the store, such as a preview).
+    public var shown: (() -> Set<String>)?
 
     public init(_ inner: CalendarSource) { self.inner = inner }
 
@@ -93,9 +101,9 @@ public final class VisibleCalendarSource: CalendarSource {
     public func requestAccess() async -> Bool { await inner.requestAccess() }
     public func calendars() -> [DeviceCalendar] { inner.calendars() }
     public func events(from start: LocalDay, through end: LocalDay) -> [CalendarEvent] {
-        let off = hidden()
         let all = inner.events(from: start, through: end)
-        return off.isEmpty ? all : all.filter { !off.contains($0.calendarID) }
+        guard let on = shown?() else { return all }
+        return all.filter { on.contains($0.calendarID) }
     }
     public func createEvent(title: String, day: LocalDay, startMinute: Int, durationMinutes: Int, calendarID: String) throws -> String {
         try inner.createEvent(title: title, day: day, startMinute: startMinute, durationMinutes: durationMinutes, calendarID: calendarID)

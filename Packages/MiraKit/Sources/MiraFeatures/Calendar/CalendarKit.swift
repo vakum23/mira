@@ -389,7 +389,7 @@ struct CalendarsSheet: View {
     var body: some View {
         let _ = session.revision
         let _ = connections?.revision
-        let hidden = session.queries.hiddenCalendarIDs()
+        let shown = session.queries.shownCalendarIDs()
         // Scrolls: iCloud often brings 8 to 12 calendars, and the week settings sit under them.
         ScrollView {
         VStack(alignment: .leading, spacing: 14) {
@@ -400,7 +400,7 @@ struct CalendarsSheet: View {
             }
             if let connections, connections.calendar.hasAccess {
                 ForEach(connections.calendar.calendars()) { cal in
-                    SwitchRow(title: cal.title, isOn: Binding(get: { !hidden.contains(cal.id) }, set: { on in
+                    SwitchRow(title: cal.title, isOn: Binding(get: { shown.contains(cal.id) }, set: { on in
                         session.perform { $0.setHidden(!on, calendarID: cal.id, title: cal.title) }
                     }))
                 }

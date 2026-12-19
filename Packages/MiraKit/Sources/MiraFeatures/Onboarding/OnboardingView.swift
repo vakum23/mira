@@ -479,8 +479,7 @@ public struct OnboardingView: View {
 
     /// Calendars switched on: the button says how many come into Mira.
     private var shownCalendars: Int {
-        let hidden = session.queries.hiddenCalendarIDs()
-        return (connections?.calendar.calendars() ?? []).filter { !hidden.contains($0.id) }.count
+        session.queries.shownCalendarCount(among: (connections?.calendar.calendars() ?? []).map(\.id))
     }
 
     private var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
