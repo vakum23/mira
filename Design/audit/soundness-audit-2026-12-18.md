@@ -27,7 +27,7 @@ asks for location.
 2. ✓ (Dec 19, fixed: tries again, then keeps the old file aside and starts fresh, with a sheet to share the copy) **Crash on every launch if the data can't open.** No recovery screen.
    `App/Shared/SharedStore.swift:25` (`fatalError`).
    Fix: show a "Mira can't open your data" screen, move the bad file aside, and offer export.
-3. **Data versions share today's model classes.** Versions 1 to 4 all list the live `Entry`, `Project`,
+3. ✓ (Dec 18, fixed in 2c6f7c9: V1 to V4 list frozen copies; freeze V5 the same way before the next model change) **Data versions share today's model classes.** Versions 1 to 4 all list the live `Entry`, `Project`,
    `Habit`… types, so the next change to one of them without a frozen copy will make existing stores
    unrecognisable, which triggers item 2.
    `MiraModel/Schema.swift:9-68`.
