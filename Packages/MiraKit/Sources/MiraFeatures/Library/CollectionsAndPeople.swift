@@ -242,6 +242,18 @@ struct CollectionPage: View {
         }
     }
 
+    /// The strip's one button: a step that fits the thing. A film is finished from Today, where
+    /// Mira asks how it was, so it has none here.
+    private func nowStep(_ type: ItemType) -> (String, Double)? {
+        switch type {
+        case .book: return ("+10 pages", 10)
+        case .manga: return ("+1 chapter", 1)
+        case .show, .anime: return ("Watched one", 1)
+        case .game: return ("Played today", 1)
+        default: return nil
+        }
+    }
+
     @ViewBuilder
     private func nowStrip(_ item: CollectionItem, _ kind: CollectionKind) -> some View {
         let tracker = session.queries.trackers().first { $0.itemID == item.id }
@@ -252,21 +264,25 @@ struct CollectionPage: View {
                 Text((collection.startTag ?? "Now").uppercased()).font(MiraTheme.Fonts.inter(10).weight(.bold)).tracking(1.4).foregroundStyle(Color(miraHex: "#4FA87E"))
                 Text(item.title).font(MiraTheme.Fonts.serifItalic(16)).foregroundStyle(MiraTheme.ink)
                 if let t = tracker {
-                    let total = session.queries.runningTotal(of: t, through: today)
-                    let todayValue = total - session.queries.runningTotal(of: t, through: today.adding(days: -1))
-                    let goal = t.goal ?? 300
-                    let reading = t.kind == .reading
-                    Text(reading ? "p. \(Int(total)) of \(Int(goal))" : "ep. \(Int(total)) of \(Int(goal))").font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub)
-                    GeometryReader { g in
-                        Capsule().fill(MiraTheme.line).overlay(alignment: .leading) { Capsule().fill(Color(miraHex: "#4FA87E")).frame(width: g.size.width * min(1, total / max(1, goal))) }
+                    // The same numbers and words as the tile on Today: what this item reached (not
+                    // the tracker's total across swaps), its real length, and words for its type
+                    // (sweep 6: it said "ep." for games and films and made up 300 pages).
+                    let thing = session.queries.thing(of: t)
+                    let type = thing?.type ?? t.config.itemType ?? .book
+                    let reached = session.queries.reached(t, through: today)
+                    let total = thing?.total
+                    let line = thingProgress(t, reached: reached, total: total, type: type, today: today, session: session)
+                    if !line.isEmpty { Text(line).font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub) }
+                    if let total, total > 0, !ThingUnit.of(type).isYes {
+                        GeometryReader { g in
+                            Capsule().fill(MiraTheme.line).overlay(alignment: .leading) { Capsule().fill(Color(miraHex: "#4FA87E")).frame(width: g.size.width * min(1, reached / total)) }
+                        }
+                        .frame(height: 3).padding(.vertical, 4)
                     }
-                    .frame(height: 3).padding(.vertical, 4)
-                    HStack {
-                        Button(reading ? "+10 pages" : "Watched one") { session.perform { $0.log(t, on: today, value: reading ? 10 : 1) } }
+                    if let (label, step) = nowStep(type), session.queries.item(of: t)?.isDone != true {
+                        Button(label) { session.perform { $0.log(t, on: today, value: step) } }
                             .font(MiraTheme.Fonts.inter(12).weight(.semibold)).foregroundStyle(.white)
                             .padding(.horizontal, 11).padding(.vertical, 5).background(Color(miraHex: "#4FA87E"), in: Capsule()).buttonStyle(PressScale())
-                        Spacer()
-                        if todayValue > 0 { Text("\(Int(todayValue)) \(reading ? "pages" : "episodes") today").font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint) }
                     }
                 }
             }
@@ -564,6 +580,7 @@ struct PersonEditSheet: View {
 struct PersonPage: View {
     let person: Person
     var openNote: (Entry) -> Void = { _ in }
+    var openPage: (UUID) -> Void = { _ in }
     @Environment(MiraSession.self) private var session
     @State private var editing = false
     @State private var confirmDelete = false
@@ -576,10 +593,11 @@ struct PersonPage: View {
         let tagged = session.queries.entries(about: person)
         let tasks = tagged.filter { $0.kind != .note }
         let notes = tagged.filter { $0.kind == .note }
-        let name = person.name.lowercased()
+        // Her name as a whole word: "Al" finds "call Al", not "also" (sweep 11).
+        let word = "\\b" + NSRegularExpression.escapedPattern(for: person.name) + "\\b"
         let lines = session.queries.pages().flatMap { p in
             (p.textLines.map(\.text) + p.shownLines.filter { $0.bounds != nil }.map(\.text))
-                .filter { $0.lowercased().contains(name) }.map { (page: p, text: $0) }
+                .filter { $0.range(of: word, options: [.regularExpression, .caseInsensitive]) != nil }.map { (page: p, text: $0) }
         }
         let projects = Array(Set(tagged.compactMap { $0.project?.title })).sorted()
         let wide = width >= 760
@@ -695,6 +713,8 @@ struct PersonPage: View {
             Card {
                 CalCardHead("In your notebook", meta: "\(lines.count)")
                 ForEach(Array(lines.enumerated()), id: \.offset) { _, l in
+                    // Each line opens its page, as its arrow says (sweep 11).
+                    Button { openPage(l.page.id) } label: {
                     HStack(spacing: 8) {
                         highlighted(l.text).font(MiraTheme.Fonts.hand(20)).foregroundStyle(Color.miraNavy).lineLimit(1)
                         if let d = LocalDay(iso: l.page.dayISO) {
@@ -702,7 +722,11 @@ struct PersonPage: View {
                         }
                     }
                     .padding(.horizontal, 12).padding(.vertical, 6)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .background(MiraTheme.paper2, in: RoundedRectangle(cornerRadius: 12))
+                    .contentShape(Rectangle())
+                    }
+                    .buttonStyle(PressScale())
                 }
             }
         }
@@ -710,7 +734,8 @@ struct PersonPage: View {
 
     private func highlighted(_ text: String) -> Text {
         var a = AttributedString(text)
-        if let r = a.range(of: person.name.lowercased(), options: .caseInsensitive) {
+        if let r = text.range(of: "\\b" + NSRegularExpression.escapedPattern(for: person.name) + "\\b", options: [.regularExpression, .caseInsensitive]),
+           let r = Range(r, in: a) {
             a[r].backgroundColor = MiraTheme.accent2.opacity(0.55)
         }
         return Text(a)

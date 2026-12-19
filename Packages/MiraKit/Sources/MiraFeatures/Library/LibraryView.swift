@@ -54,6 +54,20 @@ public struct LibraryView: View {
     }
 
     public var body: some View {
+        content.onChange(of: session.opening, initial: true) { _, o in
+            switch o {
+            case .person(let id)?:
+                session.opening = nil
+                if let p = session.queries.people(today: session.today).first(where: { $0.id == id }) { section = .people; detail = .person(p) }
+            case .collection(let id)?:
+                session.opening = nil
+                if let c = session.queries.collections().first(where: { $0.id == id }) { section = .collections; detail = .collection(c) }
+            default: break
+            }
+        }
+    }
+
+    @ViewBuilder private var content: some View {
         let _ = session.revision
         if case .page(let id)? = detail {
             VStack(spacing: 0) {
@@ -73,7 +87,7 @@ public struct LibraryView: View {
                         CollectionPage(collection: c)
                     case .person(let p)?:
                         backBar("People")
-                        PersonPage(person: p, openNote: { detail = .note($0) })
+                        PersonPage(person: p, openNote: { detail = .note($0) }, openPage: { detail = .page($0) })
                     default:
                         switch section {
                         case .notebook: NotebookOverview(open: { detail = .page($0) }, openNotebook: { detail = .page(nil) }, newPage: newPage)
@@ -182,6 +196,9 @@ struct NotebookOverview: View {
     @State private var query = ""
     @State private var width: CGFloat = 1000
     @State private var parsing: UUID?
+    /// What Parse read on a page, shown for her to check before anything is filed, as in the
+    /// notebook (sweep 4: Parse here used to file without asking).
+    @State private var review: ReviewBatch?
 
     var body: some View {
         let all = session.queries.pages()
@@ -233,6 +250,12 @@ struct NotebookOverview: View {
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .sheet(item: $review) { batch in
+            ParseReviewSheet(batch: batch) { lines in
+                let (_, undo) = session.commands.file(lines, on: batch.page)
+                session.show(undo)
+            }
+        }
     }
 
     private func pageLabel(_ p: Page) -> String {
@@ -292,9 +315,15 @@ struct NotebookOverview: View {
                         guard parsing == nil, let d = day else { return }
                         parsing = p.id
                         Task {
-                            let (_, undo) = await PageParser.parse(p, day: d, session: session)
-                            session.show(undo)
+                            let lines = await PageParser.read(p, day: d, session: session)
                             parsing = nil
+                            if lines.isEmpty {
+                                _ = session.commands.markRead(p)
+                                session.changed()
+                                session.toasts.show(message: "Nothing new to read on this page")
+                            } else {
+                                review = ReviewBatch(page: p, lines: lines, context: PageParser.parseContext(day: d, session: session))
+                            }
                         }
                     }
                     .font(MiraTheme.Fonts.serif(15).weight(.semibold)).underline().foregroundStyle(MiraTheme.ink).buttonStyle(.plain)
@@ -650,7 +679,6 @@ struct NotePage: View {
     @Environment(MiraSession.self) private var session
     @State private var title = ""
     @State private var text = ""
-    @State private var topic = ""
     @State private var loaded = false
     @State private var confirmDelete = false
     @State private var newTopic: String?
@@ -686,7 +714,6 @@ struct NotePage: View {
             guard !loaded else { return }
             title = note.title
             text = note.body
-            topic = note.topic ?? ""
             loaded = true
         }
         .onDisappear(perform: save)
@@ -713,7 +740,7 @@ struct NotePage: View {
             } label: {
                 HStack(spacing: 5) {
                     Text("Topic").foregroundStyle(MiraTheme.sub)
-                    Text(topic.isEmpty ? "None" : topic).foregroundStyle(MiraTheme.ink).fontWeight(.semibold)
+                    Text(note.topic ?? "None").foregroundStyle(MiraTheme.ink).fontWeight(.semibold)
                     LineIcon(.chev, size: 10).foregroundStyle(MiraTheme.faint)
                 }
                 .font(MiraTheme.Fonts.inter(12.5))
@@ -730,10 +757,11 @@ struct NotePage: View {
         }
     }
 
+    /// The topic is the note's own, changed only here, so its Undo sticks: typing never
+    /// writes it back (sweep 2).
     private func moveTo(_ t: String?) {
         save()
         guard (t ?? "") != (note.topic ?? "") else { return }
-        topic = t ?? ""
         session.perform { $0.setTopic(note, t) }
     }
 
@@ -855,13 +883,14 @@ struct NotePage: View {
         }
     }
 
+    /// Saves the words as she goes, quietly: a note saving itself isn't an action to undo, and
+    /// a toast at every pause was noise whose Undo the next save wrote straight back (sweep 2).
+    /// The keyboard's own undo takes back typing.
     private func save() {
-        let t = topic.trimmingCharacters(in: .whitespaces)
-        guard note.deletedAt == nil, title != note.title || text != note.body || (t.isEmpty ? nil : t) != note.topic else { return }
+        guard note.deletedAt == nil, title != note.title || text != note.body else { return }
         var d = EntryDraft(note)
         d.title = title
         d.body = text
-        d.topic = t.isEmpty ? nil : t
-        try? session.perform { try $0.save(note, draft: d) }
+        _ = try? session.performQuietly { try $0.save(note, draft: d) }
     }
 }

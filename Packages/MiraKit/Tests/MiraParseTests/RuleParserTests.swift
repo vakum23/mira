@@ -173,3 +173,27 @@ struct RuleParserTests {
         #expect(p.suggestionLabel(today: Self.thursday) == "event · Sat, Dec 19 2 PM")
     }
 }
+
+/// Library sweep 10: a habit typed in Add keeps the days it was given.
+@Suite("Habit days from Add")
+struct HabitDaysFromAddTests {
+    static let thursday = LocalDay(iso: "2026-12-17")!
+    let context = ParseContext(pageDay: thursday, people: [], projects: [], habits: [])
+
+    func rhythm(_ line: String) -> HabitRhythm {
+        let p = RuleParser.parse(line, context: context)
+        return HabitRhythm(repeat: p.repeatRule, start: p.day ?? Self.thursday)
+    }
+
+    @Test func everyMondayIsMondays() {
+        #expect(rhythm("water the plants every monday") == .onDays([.monday]))
+    }
+
+    @Test func weekdaysAreMondayToFriday() {
+        #expect(rhythm("stretch every weekday") == .onDays([.monday, .tuesday, .wednesday, .thursday, .friday]))
+    }
+
+    @Test func everyDayStaysDaily() {
+        #expect(rhythm("vitamins every day") == .daily)
+    }
+}

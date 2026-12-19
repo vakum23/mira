@@ -2,6 +2,19 @@ import Foundation
 
 /// How often a habit is meant to happen.
 public enum HabitRhythm: Hashable, Codable, Sendable {
+    /// The rhythm a typed repeat means for a habit: "every monday" is Mondays, "weekdays" is
+    /// Monday to Friday, and anything else (or nothing said) is every day.
+    public init(repeat rule: RepeatRule?, start: LocalDay) {
+        guard let rule else { self = .daily; return }
+        switch rule.freq {
+        case .weekdays: self = .onDays([.monday, .tuesday, .wednesday, .thursday, .friday])
+        case .weekly: self = .onDays(rule.days.isEmpty ? [start.weekday] : rule.days)
+        case .custom where rule.unit == .week && rule.every == 1:
+            self = .onDays(rule.days.isEmpty ? [start.weekday] : rule.days)
+        default: self = .daily
+        }
+    }
+
     /// Once every day.
     case daily
     /// On chosen days of the week.

@@ -27,6 +27,14 @@ public struct VisionView: View {
     }
 
     public var body: some View {
+        content.onChange(of: session.opening, initial: true) { _, o in
+            guard case .project(let id)? = o else { return }
+            session.opening = nil
+            if let p = session.queries.projects().first(where: { $0.id == id }) { section = .projects; project = p }
+        }
+    }
+
+    @ViewBuilder private var content: some View {
         let _ = session.revision
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {

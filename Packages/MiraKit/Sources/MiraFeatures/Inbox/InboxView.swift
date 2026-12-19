@@ -14,6 +14,8 @@ public struct InboxView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var editing: EditorTarget?
     @State private var moving: Entry?
+    /// The As and Project chips chosen before "Pick a day…", kept for when the day is picked.
+    @State private var movingAs: InboxCard.Drawer?
     @State private var tab: Tab = .waiting
     @State private var width: CGFloat = 1000
 
@@ -33,7 +35,10 @@ public struct InboxView: View {
                 HStack(alignment: .bottom) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Inbox").font(MiraTheme.Fonts.serifItalic(34)).foregroundStyle(MiraTheme.ink)
-                        Text(waiting.isEmpty ? "All sorted" : "\(waiting.count) waiting").font(MiraTheme.Fonts.inter(13.5)).foregroundStyle(MiraTheme.sub)
+                        // Erased lines still to settle count as waiting too, so the header never
+                        // says "All sorted" above them.
+                        let open = waiting.count + session.queries.erasedButOpen().count
+                        Text(open == 0 ? "All sorted" : "\(open) waiting").font(MiraTheme.Fonts.inter(13.5)).foregroundStyle(MiraTheme.sub)
                     }
                     Spacer()
                     let readable = waiting.filter { $0.suggestion != nil && $0.suggestion != "illegible" }
@@ -77,8 +82,14 @@ public struct InboxView: View {
         .sheet(item: $moving) { entry in
             MoveToSheet(title: entry.title, today: session.today, current: entry.day,
                         startMinute: entry.startMinute, durationMinutes: entry.durationMinutes) { target in
-                session.perform { c in
-                    Undo.combined("Moved", [c.move(entry, to: target), c.file(entry)])
+                let chosen = movingAs
+                try? session.perform { c in
+                    let moved = c.move(entry, to: target)
+                    if let chosen {
+                        let filed = try c.fileAs(entry, kind: chosen.kind, when: nil, project: chosen.project, weekStart: session.weekStart)
+                        return Undo.combined("Moved", [moved, filed])
+                    }
+                    return Undo.combined("Moved", [moved, c.file(entry)])
                 }
             }
         }
@@ -102,7 +113,7 @@ public struct InboxView: View {
             VStack(spacing: 14) {
                 ForEach(Array(items.enumerated()), id: \.element.id) { i, entry in
                     InboxCard(entry: entry, first: i == 0,
-                              change: { moving = entry },
+                              change: { movingAs = $0; moving = entry },
                               edit: { editing = EditorTarget(mode: .edit(entry, day: entry.day), direct: true) })
                         .transition(.asymmetric(insertion: .opacity, removal: .move(edge: .leading).combined(with: .opacity)))
                 }
@@ -116,7 +127,8 @@ public struct InboxView: View {
 struct InboxCard: View {
     let entry: Entry
     let first: Bool
-    let change: () -> Void
+    /// Opens the day picker, carrying the drawer's As and Project chips when it's open.
+    let change: (Drawer?) -> Void
     let edit: () -> Void
     @Environment(MiraSession.self) private var session
     @State private var typed = ""
@@ -321,7 +333,7 @@ struct InboxCard: View {
                 ForEach(InboxWhen.allCases, id: \.self) { w in
                     chip(w.label, on: drawer?.when == w) { drawer?.when = drawer?.when == w ? nil : w }
                 }
-                Button("Pick a day…", action: change).font(MiraTheme.Fonts.inter(12).weight(.semibold)).foregroundStyle(MiraTheme.accentInk).buttonStyle(.plain)
+                Button("Pick a day…") { change(drawer) }.font(MiraTheme.Fonts.inter(12).weight(.semibold)).foregroundStyle(MiraTheme.accentInk).buttonStyle(.plain)
             }
             if !projects.isEmpty {
                 drawerRow("Project") {

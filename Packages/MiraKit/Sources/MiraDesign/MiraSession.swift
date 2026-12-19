@@ -30,6 +30,13 @@ public final class MiraSession {
         get { preferences.showMarks }
         set { preferences.showMarks = newValue }
     }
+    /// A person, collection or project another screen asked to show (a card in Ask or a search
+    /// result). The Library or Vision opens it and clears this.
+    public enum Opening: Equatable, Sendable {
+        case person(UUID), collection(UUID), project(UUID)
+    }
+    public var opening: Opening?
+
     /// One change Ask Mira made: what, when, and its Undo.
     public struct LoggedAction: Identifiable {
         public let id: UUID

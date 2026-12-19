@@ -398,6 +398,38 @@ final class PadWalkthroughTests: XCTestCase {
         XCTAssertTrue(app.buttons["Completed"].exists, "Books' tags are missing")
     }
 
+    /// The Library, Notebook, Inbox and Ask sweep: Undo and Redo are off until there's ink to
+    /// take back, and a person found from search opens on her page, not just the Library.
+    func testUndoFollowsInkAndPeopleOpenFromSearch() {
+        app.launchArguments += ["-MiraFingerInk", "YES"]
+        app.launch()
+        let undo = app.buttons["Undo"].firstMatch
+        let redo = app.buttons["Redo"].firstMatch
+        XCTAssertTrue(undo.waitForExistence(timeout: 10), "No Undo on the notebook bar")
+        XCTAssertFalse(undo.isEnabled, "Undo is on with nothing to undo")
+        XCTAssertFalse(redo.isEnabled, "Redo is on with nothing to redo")
+        scribble(in: app.windows.firstMatch, at: 260)
+        XCTAssertTrue(NSPredicate(format: "isEnabled == true").evaluate(with: undo) || {
+            Thread.sleep(forTimeInterval: 1); return undo.isEnabled }(), "Undo stayed off after writing")
+        undo.tap()
+        Thread.sleep(forTimeInterval: 0.6)
+        XCTAssertTrue(redo.isEnabled, "Redo stayed off after an undo")
+        shot("lib-01-undo")
+
+        app.buttons["Mira"].firstMatch.tap()
+        let search = app.buttons["Search"].firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 5), "No Search")
+        search.tap()
+        let field = app.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.typeText("Maria")
+        let hit = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Maria")).firstMatch
+        XCTAssertTrue(hit.waitForExistence(timeout: 5), "Search didn't find Maria")
+        hit.tap()
+        XCTAssertTrue(app.buttons["Delete Maria"].waitForExistence(timeout: 6), "Maria's page didn't open")
+        shot("lib-02-person")
+    }
+
     /// Scrolls the page by its right edge, clear of the schedule.
     private func scrollDown() {
         let w = app.windows.firstMatch

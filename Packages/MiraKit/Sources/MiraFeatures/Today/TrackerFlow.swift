@@ -783,27 +783,7 @@ struct ThingTile: View {
     }
 
     private func progressLine(reached: Double, total: Double?, type: ItemType) -> String {
-        let item = session.queries.item(of: tracker)
-        // A film is watched or not; a game is played in sessions. Neither has a "so far" count.
-        if type == .film {
-            guard item?.isDone == true else { return "" }
-            // The day she logged it, not the device clock.
-            let day = session.queries.itemLogs(tracker).map(\.dayISO).max().flatMap(LocalDay.init(iso:))
-            let when = day.map { $0 == today ? "today" : Labels.day($0, today: today) } ?? "today"
-            return "Watched ✓ · \(when)"
-        }
-        if ThingUnit.of(type).isYes {
-            let n = session.queries.sessions(tracker, inWeekOf: today, weekStart: session.weekStart)
-            // Today's done state shows on the button row; this line is the week.
-            return n == 0 ? "" : "\(n) \(type == .game ? (n == 1 ? "session" : "sessions") : (n == 1 ? "day" : "days")) this week"
-        }
-        let r = Int(reached)
-        guard let total, total > 0 else { return type == .book ? "p. \(r)" : "\(r) so far" }
-        if type == .book || type == .manga {
-            let left = type == .book ? WhereStopped.timeLeft(page: reached, total: total) : nil
-            return (type == .book ? "p. \(r) of \(Int(total))" : "ch. \(r) of \(Int(total))") + (left.map { " · \($0)" } ?? "")
-        }
-        return "ep. \(r) of \(Int(total))"
+        thingProgress(tracker, reached: reached, total: total, type: type, today: today, session: session)
     }
 
     @ViewBuilder
@@ -1131,4 +1111,31 @@ struct PickCover: View {
             RemoteCover(ref: pick.coverRef, title: pick.title, width: width)
         }
     }
+}
+
+/// The line under a followed thing: "p. 40 of 256 · about 5h left", "ep. 3 of 10",
+/// "Watched ✓ · today", "2 sessions this week". Shared by Today's tile and the collection's Now strip.
+@MainActor
+func thingProgress(_ tracker: Tracker, reached: Double, total: Double?, type: ItemType, today: LocalDay, session: MiraSession) -> String {
+    let item = session.queries.item(of: tracker)
+    // A film is watched or not; a game is played in sessions. Neither has a "so far" count.
+    if type == .film {
+        guard item?.isDone == true else { return "" }
+        // The day she logged it, not the device clock.
+        let day = session.queries.itemLogs(tracker).map(\.dayISO).max().flatMap(LocalDay.init(iso:))
+        let when = day.map { $0 == today ? "today" : Labels.day($0, today: today) } ?? "today"
+        return "Watched ✓ · \(when)"
+    }
+    if ThingUnit.of(type).isYes {
+        let n = session.queries.sessions(tracker, inWeekOf: today, weekStart: session.weekStart)
+        // Today's done state shows on the button row; this line is the week.
+        return n == 0 ? "" : "\(n) \(type == .game ? (n == 1 ? "session" : "sessions") : (n == 1 ? "day" : "days")) this week"
+    }
+    let r = Int(reached)
+    guard let total, total > 0 else { return type == .book ? "p. \(r)" : "\(r) so far" }
+    if type == .book || type == .manga {
+        let left = type == .book ? WhereStopped.timeLeft(page: reached, total: total) : nil
+        return (type == .book ? "p. \(r) of \(Int(total))" : "ch. \(r) of \(Int(total))") + (left.map { " · \($0)" } ?? "")
+    }
+    return "ep. \(r) of \(Int(total))"
 }

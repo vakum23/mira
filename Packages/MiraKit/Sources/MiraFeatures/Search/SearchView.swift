@@ -286,8 +286,12 @@ public struct SearchView: View {
     private func open(_ doc: SearchDoc) {
         switch session.queries.target(of: doc) {
         case .entry(let e)?: editing = EditorTarget(mode: .edit(e, day: e.day))
-        case .project?: openPlace(.vision)
-        case .person?, .collection?, .item?: openPlace(.library)
+        case .project(let p)?: session.opening = .project(p.id); openPlace(.vision)
+        case .person(let p)?: session.opening = .person(p.id); openPlace(.library)
+        case .collection(let c)?: session.opening = .collection(c.id); openPlace(.library)
+        case .item(let i)?:
+            if let c = i.collection { session.opening = .collection(c.id) }
+            openPlace(.library)
         case nil: break
         }
     }

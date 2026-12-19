@@ -433,6 +433,18 @@ extension Commands {
         })
     }
 
+    /// Parse found nothing new (say, only ink was erased): the page counts as read, so its
+    /// "not parsed" mark and Parse's dot go away instead of waiting forever (sweep 3).
+    public func markRead(_ page: Page) -> Undo {
+        let before = page.parsedAt
+        page.parsedAt = Date()
+        try? context.save()
+        return Undo("Nothing new to read") { [self] in
+            page.parsedAt = before
+            try? self.context.save()
+        }
+    }
+
     /// Takes back what Parse made of one line: the item goes, and the line waits to be parsed again.
     public func unfile(_ line: CaptureLine) -> Undo {
         let entry = line.entry

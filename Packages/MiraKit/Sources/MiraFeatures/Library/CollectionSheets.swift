@@ -432,7 +432,9 @@ struct AddItemSheet: View {
 
     private func search() async {
         let q = query
-        guard q.trimmingCharacters(in: .whitespaces).count >= 2 else { matches = []; searched = false; return }
+        // Too short to look up: stop any search still running for longer words, or its
+        // spinner never stops (sweep 7).
+        guard q.trimmingCharacters(in: .whitespaces).count >= 2 else { matches = []; searched = false; searching = false; return }
         searching = true
         let r = await catalogues.lookUp(q, in: source, type: collection.itemType)
         guard q == query else { return }
@@ -540,7 +542,11 @@ struct OwnItemForm: View {
     private func readLink() async {
         reading = true
         defer { reading = false }
-        guard let r = await catalogues.preview(link) else { failed = true; return }
+        // Says what went wrong instead of turning the name red with no word (sweep 13).
+        guard let r = await catalogues.preview(link) else {
+            session.toasts.show(message: "Couldn’t read that link. Type the name yourself.")
+            return
+        }
         if name.isEmpty { name = r.match.title }
         if let img = r.image { photo = PhotoData.shrink(img) }
     }

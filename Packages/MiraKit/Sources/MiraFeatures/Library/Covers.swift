@@ -589,6 +589,17 @@ struct CollectionStage: View {
 struct CollectionNowLine: View {
     let collection: LibraryCollection
     let items: [CollectionItem]
+
+    /// "12 books", and "1 book", not "1 books" (sweep 12). A name with no plain singular
+    /// ("Series", "Watchlist") counts items instead.
+    static func countLabel(_ n: Int, _ title: String) -> String {
+        let t = title.lowercased()
+        guard n == 1 else { return "\(n) \(t)" }
+        if t.hasSuffix("s") && !t.hasSuffix("ss") && !t.hasSuffix("ies") && !t.hasSuffix("series") && !t.contains(" ") {
+            return "1 \(t.dropLast())"
+        }
+        return "1 item"
+    }
     @State private var breathe = false
     var body: some View {
         if let cur = items.first(where: \.isStarted) {
@@ -596,7 +607,7 @@ struct CollectionNowLine: View {
         } else if let next = items.first(where: \.isWaiting) {
             line(on: false, "Next", next.title)
         } else {
-            Text("\(items.count) \(collection.title.lowercased())").font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
+            Text(Self.countLabel(items.count, collection.title)).font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
         }
     }
     private func line(on: Bool, _ label: String, _ title: String) -> some View {

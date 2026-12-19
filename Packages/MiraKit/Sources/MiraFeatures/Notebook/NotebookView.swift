@@ -40,6 +40,10 @@ public struct NotebookView: View {
     #if canImport(PencilKit) && os(iOS)
     @State private var canvas = PKCanvasView()
     #endif
+    /// Whether the page's ink has a step to undo or redo, read from the canvas's undo manager
+    /// whenever it changes, so the bar's buttons are off when there's nothing to do.
+    @State private var canUndo = false
+    @State private var canRedo = false
 
     struct ParseChip: Equatable {
         let id = UUID()
@@ -79,7 +83,7 @@ public struct NotebookView: View {
                         parsing: parsing, parsedTick: parsedTick,
                         flip: { flip(by: $0, pages: pages, current: index) },
                         allPages: { openPlace(.library) },
-                        undo: undoInk, redo: redoInk,
+                        undo: undoInk, redo: redoInk, canUndo: canUndo, canRedo: canRedo,
                         type: { typing = true },
                         parse: { Task { await parse(page) } },
                         more: { showMore = true },
@@ -138,6 +142,12 @@ public struct NotebookView: View {
         }
         }
         .background(MiraTheme.paper)
+        // Not the undo manager's checkpoint: that fires on every pass of the run loop, and
+        // reading it kept Mira from ever going idle. A stroke closes a group; undo and redo say so.
+        .onReceive(NotificationCenter.default.publisher(for: .NSUndoManagerDidCloseUndoGroup)) { _ in readUndo() }
+        .onReceive(NotificationCenter.default.publisher(for: .NSUndoManagerDidUndoChange)) { _ in readUndo() }
+        .onReceive(NotificationCenter.default.publisher(for: .NSUndoManagerDidRedoChange)) { _ in readUndo() }
+        .onChange(of: pageID) { readUndo() }
         .sheet(isPresented: $showMore) {
             NotebookMoreSheet(page: page, showMarks: Binding(get: { session.showMarks }, set: { session.showMarks = $0 }),
                               newPage: newPage, allPages: { openPlace(.library) }, delete: { confirmDelete = true })
@@ -501,7 +511,12 @@ public struct NotebookView: View {
         let lines = await PageParser.read(page, day: page.day ?? session.today, session: session)
         // Nothing is filed until she's seen it: everything Mira read, to edit, then "Add to Mira".
         // Always, not a setting (call-out 14, Dec 18).
-        guard !lines.isEmpty else { return }
+        guard !lines.isEmpty else {
+            _ = session.commands.markRead(page)
+            session.changed()
+            session.toasts.show(message: "Nothing new to read on this page")
+            return
+        }
         review = ReviewBatch(page: page, lines: lines,
                              context: PageParser.parseContext(day: page.day ?? session.today, session: session))
     }
@@ -531,11 +546,21 @@ public struct NotebookView: View {
         #if canImport(PencilKit) && os(iOS)
         canvas.undoManager?.undo()
         #endif
+        readUndo()
     }
 
     private func redoInk() {
         #if canImport(PencilKit) && os(iOS)
         canvas.undoManager?.redo()
+        #endif
+        readUndo()
+    }
+
+    private func readUndo() {
+        #if canImport(PencilKit) && os(iOS)
+        let u = canvas.undoManager
+        if canUndo != (u?.canUndo ?? false) { canUndo = u?.canUndo ?? false }
+        if canRedo != (u?.canRedo ?? false) { canRedo = u?.canRedo ?? false }
         #endif
     }
 
@@ -1157,6 +1182,8 @@ struct NotebookBar: View {
     let allPages: () -> Void
     let undo: () -> Void
     let redo: () -> Void
+    var canUndo = true
+    var canRedo = true
     let type: () -> Void
     let parse: () -> Void
     let more: () -> Void
@@ -1217,8 +1244,8 @@ struct NotebookBar: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(zoomBoxOn ? "Close the zoom box" : "Zoom box")
-                    barButton(.undo, label: "Undo", size: 19, action: undo)
-                    barButton(.redo, label: "Redo", size: 19, action: redo)
+                    barButton(.undo, label: "Undo", size: 19, action: undo).disabled(!canUndo).opacity(canUndo ? 1 : 0.3)
+                    barButton(.redo, label: "Redo", size: 19, action: redo).disabled(!canRedo).opacity(canRedo ? 1 : 0.3)
                     divider
                     if layout != .padP { marksButton }
                     parseButton

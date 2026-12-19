@@ -392,7 +392,14 @@ struct PhotoCaptureSheet: View {
 
     private func cgImage(from data: Data) -> CGImage? {
         #if os(iOS)
-        return UIImage(data: data)?.cgImage
+        // A phone photo is stored sideways with a note saying which way is up; the raw pixels
+        // lose that note, so a portrait page was read on its side (sweep 1). Draw it upright first.
+        guard let ui = UIImage(data: data) else { return nil }
+        if ui.imageOrientation == .up { return ui.cgImage }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: ui.size, format: format)
+            .image { _ in ui.draw(in: CGRect(origin: .zero, size: ui.size)) }.cgImage
         #elseif os(macOS)
         return NSImage(data: data)?.cgImage(forProposedRect: nil, context: nil, hints: nil)
         #else

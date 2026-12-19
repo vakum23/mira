@@ -159,7 +159,7 @@ struct AddAnythingSheet: View {
         do {
             switch k {
             case .habit:
-                let (_, undo) = try session.commands.addHabit(title: title, rhythm: .daily)
+                let (_, undo) = try session.commands.addHabit(title: title, rhythm: HabitRhythm(repeat: p.repeatRule, start: p.day ?? session.today))
                 session.show(Undo("Habit added", revert: undo.revert))
             case .project:
                 let (_, undo) = try session.commands.addProject(title: p.source)
@@ -189,7 +189,7 @@ struct AddAnythingSheet: View {
     }
 
     private func message(for d: EntryDraft, eventWithoutTime: Bool) -> String {
-        if eventWithoutTime { return "Added at 12 PM · tap to set the time" }
+        if eventWithoutTime { return "Added at 12 PM · open it to change the time" }
         guard let day = d.day else { return "Added to Anytime" }
         if day == session.today {
             if let m = d.startMinute { return "Added to your schedule at \(Labels.time(minute: m))" }

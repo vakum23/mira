@@ -34,3 +34,34 @@ use case listed here is done: don't run it again unless its code changes.
 | Welcome: Back, then Show me again | code | no double filing | this batch |
 | iPhone month + adds to that day | iPhone sim, UI test | works | a6f24b3 |
 | Settings › Connections on iPhone: "‹ Today" and "‹ Settings" stacked | iPhone sim shot | open: two back links, confusing | next |
+
+## Rotation and the bigger Schedule (done: build 202612181901, 95633fa)
+
+| Use case | Checked on | Result | Fix |
+|---|---|---|---|
+| Turn the iPad with the Notebook open, and back again | her photos, hang report | page cut off, then frozen; fixed (width from the screen) | 95633fa |
+| Today on iPad Air 11" (her model), portrait | Air sim, UI test | schedule full width, hours at least 56 pt | 95633fa |
+| Today landscape (13" sim, same layout) | sim, UI test | schedule two thirds wide, From your page fills the column | 95633fa |
+| Rotate both ways on a live simulator | not yet | the sim won't turn without a permission card for Simulator | open |
+
+## Library, Notebook, Inbox and Ask
+
+| Use case | Checked on | Result | Fix |
+|---|---|---|---|
+| Photo of a portrait page in Capture | code | read sideways; now drawn upright first | this batch |
+| Type in a note, pause, Undo | code | toast at every pause, Undo didn't stick; now saves quietly | this batch |
+| Change a note's topic, then Undo | code | typing wrote the old topic back; topic now only changes from its menu | this batch |
+| Erase ink, Parse | unit test | did nothing, "not parsed" forever; now marks the page read | this batch |
+| Parse from the Library's page grid | code | filed without the review; now shows "Here's what I found" | this batch |
+| Tap a person, project, collection or book card in Ask or Search | iPad sim, UI test | did nothing / only opened the tab; now opens it | this batch |
+| A book in Ask's cards | code | said "collection"; now "in Books" | this batch |
+| Collection Now strip after a swap; games and films | code | old pages, made-up 300, "ep." for games; now the Today tile's numbers and words | this batch |
+| Add to a collection: type, then delete back to one letter | code | spinner never stopped; fixed | this batch |
+| Inbox with only erased lines | code | "All sorted" above them; now counts them | this batch |
+| Inbox: As and Project chips, then Pick a day… | unit test | chips were dropped; now kept | this batch |
+| Add "water the plants every monday" | unit test | became a daily habit; now Mondays | this batch |
+| Add an event with no time | code | toast said "tap to set the time" but can't be tapped; words changed | this batch |
+| Person page: notebook lines; "Al" in "also" | iPad sim, UI test | rows didn't open; part-word matches; both fixed | this batch |
+| A collection with one book | code | "1 books"; now "1 book" | this batch |
+| Add by link that can't be read | code | name went red, no word; now says why | this batch |
+| Notebook Undo/Redo on a fresh page | iPad sim, UI test | always on; now off until there's ink to undo | this batch |

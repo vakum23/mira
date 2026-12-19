@@ -13,6 +13,7 @@ import FoundationModels
 public struct AskView: View {
     @Environment(MiraSession.self) private var session
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.openPlace) private var openPlace
     @State private var question = ""
     @State private var turns: [Turn] = []
     @State private var thinking = false
@@ -180,9 +181,19 @@ public struct AskView: View {
         }
     }
 
+    /// Every card opens what it names: an item in its editor; a project in Vision; a person,
+    /// a collection or something in one in the Library (sweep 5).
     private func open(_ doc: SearchDoc) {
         guard let target = session.queries.target(of: doc) else { return }
-        if case .entry(let e) = target { editing = EditorTarget(mode: .edit(e, day: e.day)) }
+        switch target {
+        case .entry(let e): editing = EditorTarget(mode: .edit(e, day: e.day))
+        case .project(let p): session.opening = .project(p.id); openPlace(.vision)
+        case .person(let p): session.opening = .person(p.id); openPlace(.library)
+        case .collection(let c): session.opening = .collection(c.id); openPlace(.library)
+        case .item(let i):
+            if let c = i.collection { session.opening = .collection(c.id) }
+            openPlace(.library)
+        }
     }
 }
 
@@ -277,6 +288,12 @@ struct TurnView: View {
 struct SourceCard: View {
     let doc: SearchDoc
     @Environment(MiraSession.self) private var session
+
+    /// A book or film in a collection says where it lives ("in Books"), not "collection".
+    private var itemPlace: String {
+        if case .item(let i)? = session.queries.target(of: doc), let c = i.collection { return "in \(c.title)" }
+        return "in your Library"
+    }
     var body: some View {
         HStack(spacing: 8) {
             Group {
@@ -304,7 +321,7 @@ struct SourceCard: View {
         case .note: return ["note", doc.day.map { "\(Labels.shortMonthName($0.month)) \($0.day)" }].compactMap { $0 }.joined(separator: " · ")
         case .project: return "project"
         case .person: return "person"
-        case .collection: return "collection"
+        case .collection: return doc.id.hasPrefix("i:") ? itemPlace : "collection"
         case .item: return doc.day.map { Labels.day($0, today: today).lowercased() } ?? "anytime"
         }
     }
