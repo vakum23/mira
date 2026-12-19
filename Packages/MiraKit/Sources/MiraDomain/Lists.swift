@@ -51,7 +51,7 @@ extension Commands {
     public func delete(_ list: MasterList) -> Undo {
         list.deletedAt = Date()
         commit()
-        return Undo("List deleted") { [self] in
+        return Undo("List deleted · in Trash") { [self] in
             list.deletedAt = nil
             self.commit()
         }

@@ -89,45 +89,6 @@ extension Color {
     }
 }
 
-/// One row on Day, Week and Month lists: check or calendar dot, title, time.
-struct ThingRow: View {
-    let thing: CalendarThing
-    let toggle: (DayItem) -> Void
-    let open: (CalendarThing) -> Void
-
-    var body: some View {
-        HStack(spacing: 10) {
-            switch thing {
-            case .item(let item):
-                if item.kind == .task {
-                    Check(isDone: item.isDone, size: 20, label: item.title) { toggle(item) }
-                } else {
-                    Circle().fill(MiraTheme.accent).frame(width: 8, height: 8).frame(width: 20)
-                }
-            case .event(let e):
-                Circle().fill(Color(hex: e.colorHex)).frame(width: 8, height: 8).frame(width: 20)
-            }
-            Button { open(thing) } label: {
-                HStack {
-                    Text(thing.title)
-                        .font(MiraTheme.Fonts.body)
-                        .foregroundStyle(thing.isDone ? MiraTheme.sub : MiraTheme.ink)
-                        .strikethrough(thing.isDone, color: MiraTheme.sub)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
-                    Spacer(minLength: 8)
-                    if let t = thing.timeLabel {
-                        Text(t).font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub)
-                    }
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-        }
-        .frame(minHeight: 34)
-    }
-}
-
 /// A device event's details. Events live in the Calendar app, so Mira shows them read-only.
 struct EventSheet: View {
     let event: CalendarEvent

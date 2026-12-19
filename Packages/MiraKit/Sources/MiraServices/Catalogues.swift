@@ -56,22 +56,37 @@ public struct Catalogues: Sendable {
     }
 
     public func search(_ text: String, in source: CollectionSource, type: ItemType) async -> [CatalogueMatch] {
+        await lookUp(text, in: source, type: type).matches
+    }
+
+    /// A search that also says when the catalogue couldn't be reached, so "offline" doesn't
+    /// look like "no results" (audit, Dec 18).
+    public func lookUp(_ text: String, in source: CollectionSource, type: ItemType) async -> (matches: [CatalogueMatch], failed: Bool) {
         let q = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard q.count >= 2, canSearch(source) else { return [] }
+        guard q.count >= 2, canSearch(source) else { return ([], false) }
         do {
             switch source {
-            case .openLibrary: return try await openLibrary(q)
-            case .tmdb: return try await tmdb(q, type: type)
-            case .aniList: return try await aniList(q, type: type)
-            case .iTunes: return try await iTunes(q, media: type == .audiobook ? "audiobook" : "podcast", type: type)
-            case .appleMusic: return try await iTunes(q, media: "music", type: .music)
-            case .wikipediaGames: return try await wikipediaGames(q)
-            case .artInstitute: return try await artInstitute(q)
-            case .recipes, .photoList: return []
+            case .openLibrary: return (try await openLibrary(q), false)
+            case .tmdb: return (try await tmdb(q, type: type), false)
+            case .aniList: return (try await aniList(q, type: type), false)
+            case .iTunes: return (try await iTunes(q, media: type == .audiobook ? "audiobook" : "podcast", type: type), false)
+            case .appleMusic: return (try await iTunes(q, media: "music", type: .music), false)
+            case .wikipediaGames: return (try await wikipediaGames(q), false)
+            case .artInstitute: return (try await artInstitute(q), false)
+            case .recipes, .photoList: return ([], false)
             }
+        } catch is CancellationError {
+            return ([], false)
+        } catch let e as URLError where e.code == .cancelled {
+            return ([], false)
         } catch {
-            return []
+            return ([], true)
         }
+    }
+
+    /// The toast when a search couldn't reach its catalogue.
+    public static func unreachable(_ source: CollectionSource) -> String {
+        "Couldn't reach \(source.label). Check your connection and try again."
     }
 
     /// Fills in what a search leaves out: a show's episodes, a film's runtime.

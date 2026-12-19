@@ -42,8 +42,6 @@ public struct ParsePipeline: Sendable {
         return out
     }
 
-    public func isConfident(_ line: ParsedLine) -> Bool { line.confidence >= gate }
-
     /// Apple's on-device model where the device has it, otherwise rules only.
     public static func bestRefiner() -> any LineRefiner {
         #if canImport(FoundationModels)

@@ -1174,6 +1174,8 @@ struct MonthPage: View {
     let open: (CalendarThing) -> Void
     let select: (LocalDay) -> Void
     let openDay: (LocalDay) -> Void
+    /// Adds to a day: the + on the selected day's card (iPhone).
+    var add: (LocalDay) -> Void = { _ in }
     @Environment(MiraSession.self) private var session
 
     var body: some View {
@@ -1187,7 +1189,7 @@ struct MonthPage: View {
                 if layout == .phone {
                     DayMainCard(day: selected, today: today, style: .agenda, layout: layout,
                                 lines: reader.lines(on: selected, events: events), spans: reader.spans(from: selected, through: selected, events: events),
-                                open: open, add: {})
+                                open: open, add: { add(selected) })
                 }
             case .due:
                 DueList(range: month...month.adding(days: LocalDay.daysIn(month: month.month, year: month.year) - 1 + 90), today: today)

@@ -28,8 +28,15 @@ public struct SkyReading: Sendable, Equatable {
 public protocol SkySource: AnyObject {
     /// Whether the user has let Mira use their location.
     var canRead: Bool { get }
+    /// She said no (or it's off in Settings): Mira can't ask again, only point to Settings.
+    var wasRefused: Bool { get }
+    /// Asks for location and returns once she has answered.
     func requestAccess() async
     func reading() async -> SkyReading?
+}
+
+public extension SkySource {
+    var wasRefused: Bool { false }
 }
 
 /// A fixed sky, for previews and the sample day.
@@ -49,6 +56,7 @@ public final class WeatherSkySource: NSObject, SkySource, CLLocationManagerDeleg
     private let manager = CLLocationManager()
     private var cached: (Date, SkyReading)?
     private var waiting: [CheckedContinuation<CLLocation?, Never>] = []
+    private var answering: [CheckedContinuation<Void, Never>] = []
 
     public override init() {
         super.init()
@@ -66,13 +74,30 @@ public final class WeatherSkySource: NSObject, SkySource, CLLocationManagerDeleg
         }
     }
 
+    public var wasRefused: Bool {
+        [.denied, .restricted].contains(manager.authorizationStatus)
+    }
+
     public func requestAccess() async {
         guard manager.authorizationStatus == .notDetermined else { return }
-        #if os(macOS)
-        manager.requestAlwaysAuthorization()
-        #else
-        manager.requestWhenInUseAuthorization()
-        #endif
+        await withCheckedContinuation { c in
+            answering.append(c)
+            #if os(macOS)
+            manager.requestAlwaysAuthorization()
+            #else
+            manager.requestWhenInUseAuthorization()
+            #endif
+        }
+    }
+
+    nonisolated public func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        let status = manager.authorizationStatus
+        Task { @MainActor in
+            guard status != .notDetermined else { return }
+            let a = self.answering
+            self.answering = []
+            a.forEach { $0.resume() }
+        }
     }
 
     public func reading() async -> SkyReading? {

@@ -248,7 +248,7 @@ public struct SettingsView: View {
         case .time:
             return "\(TimeZone.current.localizedName(for: .generic, locale: .current) ?? TimeZone.current.identifier), automatic"
         case .data:
-            let n = session.queries.trash().count
+            let n = session.queries.trashAll().count
             return n == 0 ? "Export, import and Trash" : "\(n) in Trash"
         }
     }
@@ -338,14 +338,17 @@ struct AccountSettings: View {
                     Text(p.name ?? "You").font(MiraTheme.Fonts.serifItalic(26)).foregroundStyle(MiraTheme.ink)
                     if p.appleUserID != nil {
                         Text("Signed in with Apple · email hidden").font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
-                        HStack(spacing: 5) {
-                            Circle().fill(Color(red: 0.36, green: 0.66, blue: 0.42)).frame(width: 6, height: 6)
-                            Text("Syncs with iCloud · Mac, iPad, iPhone, Watch")
-                        }
-                        .font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub)
                     } else {
-                        Text("Sign in to keep your name and sync with your other devices.").font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
+                        Text("Sign in to keep your name on your other devices.").font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
                     }
+                    // Sync depends on iCloud and on the data opening with it, not on signing in.
+                    let sync = SyncState.now(session.storeProblem)
+                    HStack(spacing: 5) {
+                        Circle().fill(sync.isOn ? Color(red: 0.36, green: 0.66, blue: 0.42) : MiraTheme.faint).frame(width: 6, height: 6)
+                        Text(sync.words)
+                    }
+                    .font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub)
+                    .accessibilityIdentifier("Sync state")
                 }
             }
             if p.appleUserID == nil { AppleSignInButton(width: 260) }
@@ -894,12 +897,33 @@ struct ConnectionSettings: View {
                 }
                 Text("To change what Mira can read, open the Health app › Sharing › Apps › Mira.")
                     .font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.faint)
+                if connections?.healthHasMore == true {
+                    // Mira learned to read more (exercise, water, heart rate…) after she connected.
+                    Button("Allow exercise, water and more") { Task { await connections?.connectHealth() } }
+                        .buttonStyle(MiraButtonStyle(kind: .soft, small: true))
+                }
             } else {
                 Button("Connect Health") { Task { await connections?.connectHealth() } }
                     .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
             }
         }
         .task { await connections?.refreshHealth() }
+        if let sky = connections?.sky {
+            SettingsCard(title: "Weather", meta: sky.canRead ? "on" : "off") {
+                Text("The weather and sunset on Today, from your rough location. Your location stays on this device.")
+                    .font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub)
+                if sky.canRead {
+                    Text("To turn it off, open Settings › Privacy › Location Services › Mira.")
+                        .font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.faint)
+                } else if sky.wasRefused {
+                    Text("Location is off for Mira. Turn it on in Settings › Privacy › Location Services › Mira.")
+                        .font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.faint)
+                } else {
+                    Button("Show the weather") { Task { await connections?.connectSky() } }
+                        .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
+                }
+            }
+        }
         SettingsCard(title: "Cover sources") {
             Text("Covers and search come from Open Library for books, TMDB for films and shows, and others for games, anime and music. Only your search words are sent.")
                 .font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub)
@@ -947,6 +971,7 @@ struct AskSettings: View {
 
 struct DataSettings: View {
     @Environment(MiraSession.self) private var session
+    @Environment(Connections.self) private var connections: Connections?
     @State private var importing = false
     @State private var exportURL: URL?
     @State private var confirmText = ""
@@ -956,7 +981,7 @@ struct DataSettings: View {
 
     var body: some View {
         let _ = session.revision
-        let trash = session.queries.trash()
+        let trash = session.queries.trashAll()
         SettingsCard(title: "Export") {
             Text("A readable copy of everything, as a JSON file.").font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub)
             if let exportURL {
@@ -975,11 +1000,14 @@ struct DataSettings: View {
             if trash.isEmpty {
                 Text("Trash is empty.").font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub)
             }
-            ForEach(showAllTrash ? trash : Array(trash.prefix(5))) { e in
-                HStack {
-                    Text(e.title).font(MiraTheme.Fonts.body).foregroundStyle(MiraTheme.ink)
+            ForEach(showAllTrash ? trash : Array(trash.prefix(5))) { thing in
+                HStack(spacing: 8) {
+                    Text(thing.title).font(MiraTheme.Fonts.body).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                    if let what = thing.what {
+                        Text(what).font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint)
+                    }
                     Spacer()
-                    Button("Restore") { session.perform { $0.restore(e) } }.buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
+                    Button("Restore") { session.perform { $0.restore(thing) } }.buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
                 }
             }
             if trash.count > 5 && !showAllTrash {
@@ -999,7 +1027,7 @@ struct DataSettings: View {
         SampleDayCard()
         #endif
         SettingsCard(title: "Delete everything") {
-            Text("Removes all your data from this device and iCloud. This can't be undone.")
+            Text("Removes all your data from this device and iCloud, with your name, settings and Claude key. This can't be undone.")
                 .font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub)
             Button("Delete everything…") { showDelete = true }.buttonStyle(MiraButtonStyle(kind: .danger, small: true))
         }
@@ -1007,7 +1035,11 @@ struct DataSettings: View {
             guard case .success(let url) = result else { return }
             let access = url.startAccessingSecurityScopedResource()
             defer { if access { url.stopAccessingSecurityScopedResource() } }
-            guard let text = try? String(contentsOf: url, encoding: .utf8) else { return }
+            guard let text = (try? String(contentsOf: url, encoding: .utf8)) ?? (try? String(contentsOf: url, encoding: .isoLatin1)),
+                  !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                session.toasts.show(message: "Mira couldn't read that file. Export it as text or CSV and try again.")
+                return
+            }
             let (_, undo) = session.commands.importLines(text)
             session.show(undo)
         }
@@ -1021,6 +1053,11 @@ struct DataSettings: View {
                     Spacer()
                     Button("Delete everything") {
                         session.commands.deleteEverything()
+                        // Her name and settings go too; she has used Mira, so no welcome again.
+                        var fresh = Preferences()
+                        fresh.finishedOnboarding = true
+                        session.preferences = fresh
+                        connections?.claude.remove()
                         session.changed()
                         showDelete = false
                         confirmText = ""

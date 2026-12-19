@@ -83,11 +83,16 @@ public protocol HealthSource: AnyObject {
     /// True once she has been asked for Health and answered. Health never says what she
     /// allowed to be read, so this is "connected", not "everything is allowed".
     func isConnected() async -> Bool
+    /// True when Mira reads more from Health than she has been asked about yet (it learned to
+    /// read exercise, water and more after she first connected).
+    func hasNewThingsToAsk() async -> Bool
     /// The day's total, or nil when Health has nothing or access was declined.
     func value(_ metric: HealthMetric, on day: LocalDay) async -> Double?
 }
 
 extension HealthSource {
+    public func hasNewThingsToAsk() async -> Bool { false }
+
     /// What Health actually has for her: each metric with a value in the past week.
     public func available(before day: LocalDay) async -> [HealthMetric] {
         guard isAvailable, await requestAccess() else { return [] }
@@ -154,10 +159,22 @@ public final class HealthKitSource: HealthSource {
         }
     }
 
+    /// What Mira first asked for. Once she has answered for these, Health is connected, even
+    /// when Mira has since learned to read more (Dec 19: she connected, and Settings still said
+    /// "Connect Health" because seven newer types hadn't been asked about).
+    private var firstTypes: Set<HKObjectType> {
+        [HKQuantityType(.stepCount), HKCategoryType(.sleepAnalysis), HKCategoryType(.mindfulSession)]
+    }
+
     public func isConnected() async -> Bool {
         guard isAvailable else { return false }
-        // `.unnecessary`: she has already been asked for everything Mira reads.
-        return (try? await store.statusForAuthorizationRequest(toShare: [], read: readTypes)) == .unnecessary
+        // `.unnecessary`: she has already been asked about each of these.
+        return (try? await store.statusForAuthorizationRequest(toShare: [], read: firstTypes)) == .unnecessary
+    }
+
+    public func hasNewThingsToAsk() async -> Bool {
+        guard isAvailable else { return false }
+        return (try? await store.statusForAuthorizationRequest(toShare: [], read: readTypes)) == .shouldRequest
     }
 
     public func value(_ metric: HealthMetric, on day: LocalDay) async -> Double? {

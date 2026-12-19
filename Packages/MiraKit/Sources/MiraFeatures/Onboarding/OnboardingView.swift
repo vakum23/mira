@@ -38,11 +38,12 @@ public struct OnboardingView: View {
         self.finish = finish
     }
 
-    enum Step { case welcome, calendar, health, pencil, importOffer, prompt, answer }
+    enum Step { case welcome, calendar, health, weather, pencil, importOffer, prompt, answer }
     enum Bucket: String, CaseIterable { case today = "Today", week = "This week", year = "This year", someday = "Someday" }
 
     private var steps: [Step] {
         var s: [Step] = [.welcome, .calendar, .health]
+        if connections?.sky != nil { s.append(.weather) }
         if Device.isPad { s.append(.pencil) }
         return s + [.importOffer, .prompt, .answer]
     }
@@ -53,7 +54,7 @@ public struct OnboardingView: View {
     /// Where the warm glow sits for each step.
     private var glow: UnitPoint {
         [UnitPoint(x: 0.18, y: 0.22), .init(x: 0.78, y: 0.18), .init(x: 0.7, y: 0.72), .init(x: 0.24, y: 0.7),
-         .init(x: 0.5, y: 0.2), .init(x: 0.82, y: 0.5), .init(x: 0.5, y: 0.6)][step % 7]
+         .init(x: 0.5, y: 0.2), .init(x: 0.82, y: 0.5), .init(x: 0.5, y: 0.6), .init(x: 0.3, y: 0.3)][step % 8]
     }
 
     public var body: some View {
@@ -156,6 +157,17 @@ public struct OnboardingView: View {
                 primary(healthOn ? "Continue" : "Allow Health") {
                     if healthOn { next() } else { Task { await connectHealth() } }
                 }
+            case .weather:
+                let on = connections?.sky?.canRead == true
+                if !on { secondary("Not now") { next() } }
+                primary(on ? "Continue" : "Show the weather") {
+                    if on { next() } else {
+                        Task {
+                            await connections?.connectSky()
+                            next()
+                        }
+                    }
+                }
             case .pencil:
                 primary("Continue") { next() }
             case .importOffer:
@@ -230,6 +242,10 @@ public struct OnboardingView: View {
                            color: Color(miraHex: "#4C9E90"), progress: healthOn ? min(1, (health[.mindfulMinutes] ?? 0) / 20) : 0, delay: 0.3)
             }
             .padding(.top, 8)
+        case .weather:
+            kicker("Optional")
+            heading("The weather on Today?")
+            lede("Mira uses your rough location for the weather and sunset. It stays on this device.")
         case .pencil:
             kicker("This iPad")
             heading("Which hand holds the Pencil?")

@@ -423,22 +423,6 @@ extension ProjectStatus {
     }
 }
 
-/// A thin progress bar in the accent colour.
-struct ProgressBar: View {
-    let fraction: Double
-    var body: some View {
-        GeometryReader { g in
-            ZStack(alignment: .leading) {
-                Capsule().fill(MiraTheme.chip)
-                Capsule().fill(MiraTheme.accent).frame(width: g.size.width * min(1, max(0, fraction)))
-            }
-        }
-        .frame(height: 5)
-        .animation(MiraTheme.Motion.ease, value: fraction)
-        .accessibilityValue("\(Int((fraction * 100).rounded())) percent")
-    }
-}
-
 /// New project: a title, why, an optional deadline (soft or hard), and first steps.
 struct NewProjectSheet: View {
     @Environment(MiraSession.self) private var session
@@ -909,26 +893,6 @@ struct InlineAdd: View {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return }
         do { try add(t); text = ""; failed = false } catch { failed = true }
-    }
-}
-
-/// A field that adds a line on Return, and flags an empty one.
-struct AddLine: View {
-    let placeholder: String
-    let add: (String) throws -> Void
-    @State private var text = ""
-    @State private var failed = false
-
-    var body: some View {
-        PlainField(placeholder: placeholder, text: $text, failed: failed) {
-            do {
-                try add(text)
-                text = ""
-                failed = false
-            } catch {
-                failed = true
-            }
-        }
     }
 }
 

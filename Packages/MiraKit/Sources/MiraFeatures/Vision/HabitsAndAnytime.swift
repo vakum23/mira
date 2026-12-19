@@ -422,22 +422,6 @@ struct RoutineEditSheet: View {
     }
 }
 
-/// Seven dots for the week: filled when done, ringed when not, faint for days ahead.
-struct WeekDots: View {
-    let values: [Double?]
-    var body: some View {
-        HStack(spacing: 4) {
-            ForEach(Array(values.enumerated()), id: \.offset) { _, v in
-                Circle()
-                    .fill(v.map { $0 > 0 } == true ? MiraTheme.accent : Color.clear)
-                    .overlay { Circle().stroke(v == nil ? MiraTheme.line : MiraTheme.checkRing, lineWidth: 1) }
-                    .frame(width: 10, height: 10)
-            }
-        }
-        .accessibilityHidden(true)
-    }
-}
-
 /// The last 28 days as a small heatmap.
 struct MonthHeat: View {
     let habit: Habit

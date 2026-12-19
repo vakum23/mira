@@ -641,8 +641,8 @@ struct Masonry: Layout {
     }
 }
 
-/// A note's page: the title, "Ideas · Dec 15", Handwriting | Text, topic, pinned and delete; the note
-/// on ruled paper in her hand (or as text to edit); links and the page it came from.
+/// A note's page: the title, "Ideas · Dec 15", topic, pinned and delete; the note as text to
+/// edit; links and the page it came from.
 struct NotePage: View {
     let note: Entry
     let openPage: (UUID) -> Void

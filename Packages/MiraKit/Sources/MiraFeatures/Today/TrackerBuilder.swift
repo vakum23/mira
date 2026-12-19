@@ -168,7 +168,7 @@ struct TrackerBuilderSheet: View {
                         kindRow(.number, "A number", "A goal, a running total, days since or until, or a count of events")
                         kindRow(.thing, "A thing", "A book, show, film or game you're on")
                         kindRow(.words, "A few words", "A mantra, an intention, a question")
-                        kindRow(.place, "A place", "Where you are, or where you.re headed")
+                        kindRow(.place, "A place", "Where you are, or where you’re headed")
                     }
                 }
                 if config.mode != nil { options.transition(.opacity) }
@@ -534,8 +534,10 @@ struct ThingChooser: View {
     private func search(_ source: CollectionSource?) async {
         guard let source else { return }
         searching = true
-        found = await catalogues.search(query, in: source, type: type)
+        let r = await catalogues.lookUp(query, in: source, type: type)
+        found = r.matches
         searching = false
+        if r.failed { session.toasts.show(message: Catalogues.unreachable(source)) }
     }
 }
 

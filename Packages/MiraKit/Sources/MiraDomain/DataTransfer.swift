@@ -30,7 +30,21 @@ public struct MiraExport: Codable, Sendable {
         public var name: String, about: String, birthday: String?
     }
     public struct CollectionOut: Codable, Sendable {
-        public var title: String, tags: [String], items: [String]
+        public var title: String, tags: [String], items: [ThingOut]
+    }
+    /// A book, film or anything in a collection, with what she wrote about it.
+    public struct ThingOut: Codable, Sendable {
+        public var title: String, creator: String?, type: String, tags: [String], rating: Int?, note: String?
+        public var started: String?, finished: String?, year: Int?, link: String?
+    }
+    public struct TrackerOut: Codable, Sendable {
+        public struct LogOut: Codable, Sendable { public var day: String, value: Double, label: String?, note: String? }
+        public var name: String, kind: String, unit: String?, goal: Double?, thing: String?, logs: [LogOut]
+    }
+    /// A notebook page: what Mira read from it, any typed words, and the handwriting itself
+    /// (PencilKit drawing data, base64 in the file), so the page can be brought back.
+    public struct PageOut: Codable, Sendable {
+        public var day: String, paper: String, typed: String?, lines: [String], drawing: Data?
     }
     public var exportedAt: Date
     public var items: [Item]
@@ -39,6 +53,8 @@ public struct MiraExport: Codable, Sendable {
     public var people: [PersonOut]
     public var collections: [CollectionOut]
     public var lists: [String: [String]]
+    public var trackers: [TrackerOut]
+    public var pages: [PageOut]
 }
 
 extension Queries {
@@ -64,9 +80,24 @@ extension Queries {
             },
             people: people.map { MiraExport.PersonOut(name: $0.name, about: $0.about, birthday: $0.birthday.map { "\($0.month)-\($0.day)" }) },
             collections: collections().map { c in
-                MiraExport.CollectionOut(title: c.title, tags: c.tags, items: items(in: c).map(\.title))
+                MiraExport.CollectionOut(title: c.title, tags: c.tags, items: items(in: c).map { i in
+                    MiraExport.ThingOut(title: i.title, creator: i.creator, type: i.itemType.rawValue, tags: i.tags, rating: i.rating,
+                                        note: i.note.isEmpty ? nil : i.note,
+                                        started: i.startedAt.map { LocalDay($0).iso }, finished: i.finishedAt.map { LocalDay($0).iso },
+                                        year: i.year, link: i.link)
+                })
             },
-            lists: Dictionary(masterLists().map { ($0.title, $0.lines) }, uniquingKeysWith: { a, _ in a }))
+            lists: Dictionary(masterLists().map { ($0.title, $0.lines) }, uniquingKeysWith: { a, _ in a }),
+            trackers: trackers().map { t in
+                MiraExport.TrackerOut(name: t.name, kind: t.kind.rawValue, unit: t.unit, goal: t.goal,
+                                      thing: item(of: t)?.title ?? t.config.copy?.title,
+                                      logs: (t.logs ?? []).filter { $0.deletedAt == nil }.sorted { $0.dayISO < $1.dayISO }
+                                        .map { .init(day: $0.dayISO, value: $0.value, label: $0.label, note: $0.note) })
+            },
+            pages: pages().map { p in
+                MiraExport.PageOut(day: p.dayISO, paper: p.paper, typed: p.typedText,
+                                   lines: (p.lines ?? []).filter { $0.bounds?.erasedAt == nil }.sorted { $0.order < $1.order }.map { $0.text }, drawing: p.drawing)
+            })
     }
 }
 
@@ -101,25 +132,14 @@ extension Commands {
     }
 
     /// Deletes everything in the store. There is no Undo: Settings asks the user to type to confirm.
+    /// Every kind of record in the schema the app runs on, so nothing new is ever missed
+    /// (Dec 18 audit: what Mira learned and "Mira did" were left behind).
     public func deleteEverything() {
-        try? context.delete(model: Entry.self)
-        try? context.delete(model: Occurrence.self)
-        try? context.delete(model: Project.self)
-        try? context.delete(model: Milestone.self)
-        try? context.delete(model: Area.self)
-        try? context.delete(model: Habit.self)
-        try? context.delete(model: HabitLog.self)
-        try? context.delete(model: Routine.self)
-        try? context.delete(model: DayRecord.self)
-        try? context.delete(model: MasterList.self)
-        try? context.delete(model: CalendarLink.self)
-        try? context.delete(model: Tracker.self)
-        try? context.delete(model: TrackerLog.self)
-        try? context.delete(model: Person.self)
-        try? context.delete(model: LibraryCollection.self)
-        try? context.delete(model: CollectionItem.self)
-        try? context.delete(model: Page.self)
-        try? context.delete(model: CaptureLine.self)
+        for model in MiraSchemaCurrent.models { wipe(model) }
         try? context.save()
+    }
+
+    private func wipe<T: PersistentModel>(_ model: T.Type) {
+        try? context.delete(model: model)
     }
 }

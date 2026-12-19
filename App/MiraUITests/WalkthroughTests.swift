@@ -93,6 +93,18 @@ final class WalkthroughTests: XCTestCase {
         shot("31-calendar-next-day")
     }
 
+    /// Audit, Dec 18: on the phone's month, the + on the picked day's card did nothing.
+    func testPhoneMonthPlusOpensANewPlanForThatDay() {
+        place("Calendar")
+        app.buttons["Month"].firstMatch.tap()
+        let plus = app.buttons["Add to this day"].firstMatch
+        for _ in 0..<6 where !(plus.exists && plus.isHittable) { app.swipeUp() }
+        XCTAssertTrue(plus.waitForExistence(timeout: 5), "No + on the day's card")
+        plus.tap()
+        XCTAssertTrue(app.textFields.firstMatch.waitForExistence(timeout: 5), "The + did nothing")
+        shot("34-calendar-month-add")
+    }
+
     /// The phone's week in Blocks: a strip of seven days and three days of hours. Picking Monday
     /// in the strip shows Monday to Wednesday (this view once crashed on fewer than seven days).
     func testPhoneWeekStripPicksTheDaysShown() {

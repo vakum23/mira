@@ -20,6 +20,8 @@ public final class Commands {
 
     /// Entries removed by Empty Trash, waiting for the toast to close before they're gone for good.
     private var pendingPurge: [Entry] = []
+    /// Everything Empty Trash will delete for good when its toast closes.
+    var pendingPurgeModels: [any PersistentModel] = []
 
     public init(context: ModelContext, today: @escaping () -> LocalDay = { LocalDay.today() }) {
         self.context = context
@@ -310,6 +312,9 @@ public final class Commands {
     public func commitPendingPurge() {
         for e in pendingPurge { context.delete(e) }
         pendingPurge.removeAll()
+        for m in pendingPurgeModels { context.delete(m) }
+        Purging.ids.subtract(pendingPurgeModels.map(\.persistentModelID))
+        pendingPurgeModels.removeAll()
         save()
     }
 
@@ -347,7 +352,7 @@ public final class Commands {
     public func delete(_ project: Project) -> Undo {
         project.deletedAt = Date()
         save()
-        return Undo("Project deleted") { [self] in
+        return Undo("Project deleted · in Trash") { [self] in
             project.deletedAt = nil
             self.save()
         }

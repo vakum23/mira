@@ -94,7 +94,7 @@ public struct CalendarView: View {
                                  open: open, openDay: { go($0, .day) })
                     case .month:
                         MonthPage(month: day.firstOfMonth, selected: day, today: today, style: monthStyle, layout: layout, reader: reader,
-                                  open: open, select: { anchor = $0 }, openDay: { go($0, .day) })
+                                  open: open, select: { anchor = $0 }, openDay: { go($0, .day) }, add: { add(on: $0) })
                     case .year:
                         YearPage(year: day.year, today: today, style: yearStyle, layout: layout, reader: reader,
                                  openMonth: { go($0, .month) }, openDay: { go($0, .day) })

@@ -303,14 +303,13 @@ struct CollectionEditSheet: View {
         let m = match
         do {
             if let collection {
+                // Where it looks things up changes with the title or the picked source, inside the
+                // command so Undo takes it back too (audit, Dec 18).
+                let lookupChanged = collection.sourceRaw != m.source.rawValue || collection.title != title
                 try session.perform { c in
-                    let u = try c.update(collection, title: title, style: style, tags: tags,
-                                         startTag: startTag, finishTag: finishTag, renamed: renamed)
-                    if collection.sourceRaw != m.source.rawValue || collection.title != title {
-                        collection.source = m.source
-                        collection.itemType = m.type
-                    }
-                    return u
+                    try c.update(collection, title: title, style: style, tags: tags,
+                                 startTag: startTag, finishTag: finishTag, renamed: renamed,
+                                 lookup: lookupChanged ? (m.source, m.type) : nil)
                 }
             } else {
                 var made: LibraryCollection?
@@ -435,9 +434,10 @@ struct AddItemSheet: View {
         let q = query
         guard q.trimmingCharacters(in: .whitespaces).count >= 2 else { matches = []; searched = false; return }
         searching = true
-        let found = await catalogues.search(q, in: source, type: collection.itemType)
+        let r = await catalogues.lookUp(q, in: source, type: collection.itemType)
         guard q == query else { return }
-        matches = found
+        if r.failed { session.toasts.show(message: Catalogues.unreachable(source)) }
+        matches = r.matches
         searching = false
         searched = true
     }
@@ -445,15 +445,21 @@ struct AddItemSheet: View {
     private func add(_ m: CatalogueMatch) async {
         adding = m.id
         let full = await catalogues.details(m)
-        try? session.perform { c in
-            let (item, u) = try c.addItem(full.title, creator: full.creator, to: collection, coverRef: full.coverRef)
-            item.sourceID = full.sourceID
-            item.itemType = full.type
-            item.total = full.total
-            item.runtime = full.runtime
-            item.year = full.year
-            item.link = full.link
-            return u
+        do {
+            try session.perform { c in
+                let (item, u) = try c.addItem(full.title, creator: full.creator, to: collection, coverRef: full.coverRef)
+                item.sourceID = full.sourceID
+                item.itemType = full.type
+                item.total = full.total
+                item.runtime = full.runtime
+                item.year = full.year
+                item.link = full.link
+                return u
+            }
+        } catch {
+            adding = nil
+            session.toasts.show(message: "Couldn't add “\(full.title)”. Try again.")
+            return
         }
         dismiss()
     }
@@ -543,10 +549,15 @@ struct OwnItemForm: View {
         let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !n.isEmpty else { failed = true; return }
         let l = link.trimmingCharacters(in: .whitespacesAndNewlines)
-        try? session.perform { c in
-            let (item, u) = try c.addPhotoItem(n, photo: photo, to: collection)
-            if !l.isEmpty { item.link = l }
-            return u
+        do {
+            try session.perform { c in
+                let (item, u) = try c.addPhotoItem(n, photo: photo, to: collection)
+                if !l.isEmpty { item.link = l }
+                return u
+            }
+        } catch {
+            session.toasts.show(message: "Couldn't add “\(n)”. Try again.")
+            return
         }
         done()
     }

@@ -4,11 +4,6 @@ import MiraCore
 import MiraModel
 
 extension Queries {
-    /// Note topics in use, A to Z.
-    public func noteTopics() -> [String] {
-        Array(Set(notes().compactMap(\.topic).filter { !$0.isEmpty })).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
-    }
-
     /// People with the next birthday first; people without one after, A to Z.
     public func people(today: LocalDay) -> [Person] {
         let all = (try? context.fetch(FetchDescriptor<Person>(predicate: #Predicate { $0.deletedAt == nil }))) ?? []
@@ -212,7 +207,7 @@ extension Commands {
         let entries = person.entries ?? []
         person.deletedAt = Date()
         commitLibrary()
-        return Undo("\(person.name) deleted") { [self] in
+        return Undo("\(person.name) deleted · in Trash") { [self] in
             person.deletedAt = nil
             person.entries = entries
             commitLibrary()
@@ -261,13 +256,19 @@ extension Commands {
     /// Saves a collection's name, look and tags. `renamed` maps old tag names to new ones and
     /// renames them on every item; a tag taken out comes off every item. Undo puts it all back.
     public func update(_ collection: LibraryCollection, title: String, style: CollectionStyle, tags: [String],
-                       startTag: String?, finishTag: String?, renamed: [String: String] = [:]) throws -> Undo {
+                       startTag: String?, finishTag: String?, renamed: [String: String] = [:],
+                       lookup: (source: CollectionSource, type: ItemType)? = nil) throws -> Undo {
         let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { throw DomainError.emptyTitle }
         let clean = Self.cleanTags(tags)
         let before = (collection.title, collection.style, collection.tags, collection.startTag, collection.finishTag)
         let items = collection.items ?? []
         let itemTags = items.map(\.tags)
+        let lookupBefore = (collection.sourceRaw, collection.itemTypeRaw)
+        if let lookup {
+            collection.source = lookup.source
+            collection.itemType = lookup.type
+        }
         collection.title = t
         collection.style = style
         collection.tags = clean
@@ -290,6 +291,8 @@ extension Commands {
             collection.tags = before.2
             collection.startTag = before.3
             collection.finishTag = before.4
+            collection.sourceRaw = lookupBefore.0
+            collection.itemTypeRaw = lookupBefore.1
             for (item, tags) in zip(items, itemTags) { item.tags = tags }
             commitLibrary()
         }
@@ -298,7 +301,7 @@ extension Commands {
     public func delete(_ collection: LibraryCollection) -> Undo {
         collection.deletedAt = Date()
         commitLibrary()
-        return Undo("\(collection.title) deleted") { [self] in
+        return Undo("\(collection.title) deleted · in Trash") { [self] in
             collection.deletedAt = nil
             commitLibrary()
         }
@@ -353,14 +356,6 @@ extension Commands {
             item.rating = was
             commitLibrary()
         }
-    }
-
-    /// Adds or takes off one tag.
-    public func toggleTag(_ item: CollectionItem, _ tag: String) -> Undo {
-        if item.tags.contains(tag) {
-            return setTags(item, item.tags.filter { $0 != tag }, label: "Took off \(tag)")
-        }
-        return setTags(item, item.tags + [tag])
     }
 
     public struct ItemChange {

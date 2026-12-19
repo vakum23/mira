@@ -1,0 +1,128 @@
+import Foundation
+import SwiftData
+import MiraCore
+import MiraModel
+
+/// One thing in Trash: a task, event or note, or a whole page, project, collection, person or list
+/// (audit, Dec 18: only the first three showed, so the rest had a few seconds of Undo and were
+/// never purged).
+@MainActor
+public enum Trashed: @MainActor Identifiable {
+    case entry(Entry), page(Page), project(Project), collection(LibraryCollection), person(Person), list(MasterList)
+
+    public var id: PersistentIdentifier { model.persistentModelID }
+
+    var model: any PersistentModel {
+        switch self {
+        case .entry(let m): m
+        case .page(let m): m
+        case .project(let m): m
+        case .collection(let m): m
+        case .person(let m): m
+        case .list(let m): m
+        }
+    }
+
+    public var title: String {
+        switch self {
+        case .entry(let e): e.title
+        case .page(let p): LocalDay(iso: p.dayISO).map { "Page · \(Labels.day($0, today: LocalDay.today()))" } ?? "Page"
+        case .project(let p): p.title
+        case .collection(let c): c.title
+        case .person(let p): p.name
+        case .list(let l): l.title
+        }
+    }
+
+    /// What it was, in a word, for the Trash row: "page", "project"…; nil for a task or note,
+    /// whose title says enough.
+    public var what: String? {
+        switch self {
+        case .entry: nil
+        case .page: nil
+        case .project: "project"
+        case .collection: "collection"
+        case .person: "person"
+        case .list: "list"
+        }
+    }
+
+    public var deletedAt: Date {
+        let d: Date? = switch self {
+        case .entry(let e): e.deletedAt
+        case .page(let p): p.deletedAt
+        case .project(let p): p.deletedAt
+        case .collection(let c): c.deletedAt
+        case .person(let p): p.deletedAt
+        case .list(let l): l.deletedAt
+        }
+        return d ?? .distantPast
+    }
+
+    func setDeleted(_ d: Date?) {
+        switch self {
+        case .entry(let e): e.deletedAt = d
+        case .page(let p): p.deletedAt = d
+        case .project(let p): p.deletedAt = d
+        case .collection(let c): c.deletedAt = d
+        case .person(let p): p.deletedAt = d
+        case .list(let l): l.deletedAt = d
+        }
+    }
+}
+
+/// What Empty Trash is about to delete for good, hidden from Trash until the toast closes.
+@MainActor
+enum Purging {
+    static var ids = Set<PersistentIdentifier>()
+}
+
+extension Queries {
+    /// Everything in Trash, most recently deleted first.
+    public func trashAll() -> [Trashed] {
+        func fetch<T: PersistentModel>(_ t: T.Type, _ p: Predicate<T>) -> [T] { (try? context.fetch(FetchDescriptor<T>(predicate: p))) ?? [] }
+        var out: [Trashed] = trash().map { .entry($0) }
+        out += fetch(Page.self, #Predicate { $0.deletedAt != nil }).map { .page($0) }
+        out += fetch(Project.self, #Predicate { $0.deletedAt != nil }).map { .project($0) }
+        out += fetch(LibraryCollection.self, #Predicate { $0.deletedAt != nil }).map { .collection($0) }
+        out += fetch(Person.self, #Predicate { $0.deletedAt != nil }).map { .person($0) }
+        out += fetch(MasterList.self, #Predicate { $0.deletedAt != nil }).map { .list($0) }
+        return out.filter { !Purging.ids.contains($0.id) }.sorted { $0.deletedAt > $1.deletedAt }
+    }
+}
+
+extension Commands {
+    /// Takes one thing out of Trash. A page deleted with its items brings them back too.
+    public func restore(_ thing: Trashed) -> Undo {
+        if case .entry(let e) = thing { return restore(e) }
+        let when = thing.deletedAt
+        var alongside: [Entry] = []
+        if case .page(let p) = thing {
+            alongside = (p.lines ?? []).compactMap(\.entry).filter { $0.deletedAt == when }
+        }
+        thing.setDeleted(nil)
+        for e in alongside { e.deletedAt = nil }
+        try? context.save()
+        return Undo("Restored \(thing.title)") { [self] in
+            thing.setDeleted(when)
+            for e in alongside { e.deletedAt = when }
+            try? self.context.save()
+        }
+    }
+
+    /// Empties all of Trash after she confirms. Things leave Trash at once but are deleted for
+    /// good only when the toast closes, so Undo still works.
+    public func emptyAllTrash() -> Undo {
+        let things = Queries(context).trashAll()
+        let ids = Set(things.map(\.id))
+        let entries = things.compactMap { if case .entry(let e) = $0 { e } else { nil } }
+        for e in entries { e.isPurging = true }
+        Purging.ids.formUnion(ids)
+        pendingPurgeModels.append(contentsOf: things.map(\.model))
+        return Undo("Emptied \(things.count) from Trash") { [self] in
+            for e in entries { e.isPurging = false }
+            Purging.ids.subtract(ids)
+            self.pendingPurgeModels.removeAll { ids.contains($0.persistentModelID) }
+        }
+    }
+}

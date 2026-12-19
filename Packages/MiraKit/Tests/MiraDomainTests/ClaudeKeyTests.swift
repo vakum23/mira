@@ -134,6 +134,19 @@ struct ClaudeKeyTests {
         #expect(StubProtocol.sent.count == 2)
     }
 
+    /// Audit, Dec 18: a catalogue search offline looked like "no results". (In this suite
+    /// because it shares the stubbed network.)
+    @Test func anOfflineCatalogueSearchSaysSo() async {
+        StubProtocol.reset([], offline: true)
+        let catalogues = Catalogues(session: StubProtocol.session, tmdbKey: "")
+        let off = await catalogues.lookUp("wrinkle in time", in: .openLibrary, type: .book)
+        #expect(off.failed)
+        #expect(off.matches.isEmpty)
+        StubProtocol.reset([(200, #"{"docs":[]}"#)])
+        let none = await catalogues.lookUp("zzqx nothing", in: .openLibrary, type: .book)
+        #expect(!none.failed, "No results isn't a failure")
+    }
+
     @Test func offlineAndOddRepliesFallBackQuietly() async {
         StubProtocol.reset([], offline: true)
         guard case .onDevice(.offline) = await client().run(Parsed.self, system: "s", text: "t", schema: schema, effort: .low) else {

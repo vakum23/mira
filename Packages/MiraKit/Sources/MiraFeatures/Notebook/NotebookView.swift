@@ -1151,14 +1151,50 @@ struct NotebookBar: View {
     var speak: () -> Void = {}
     var zoomBox: () -> Void = {}
     var zoomBoxOn = false
+    @Environment(MiraSession.self) private var session
+
+    /// Left-handed: the bar mirrors, so undo, Read and More sit by the left hand that holds the
+    /// Pencil, and the page's name goes to the right (Settings › Notebook, or the welcome).
+    private var leftHanded: Bool { Device.isPad && session.preferences.handedness == .left }
 
     var body: some View {
         HStack(spacing: layout == .padL || layout == .mac ? 10 : 4) {
-            pageTitle
-            if Device.isPad {
+            if leftHanded {
+                controls
                 Spacer(minLength: 0)
                 tools
                 Spacer(minLength: 0)
+                pageTitle
+            } else {
+                pageTitle
+                if Device.isPad {
+                    Spacer(minLength: 0)
+                    tools
+                    Spacer(minLength: 0)
+                    controls
+                } else {
+                    Spacer(minLength: 0)
+                    HStack(spacing: 2) {
+                        barButton(.type, label: "Type a line", size: 19, action: type)
+                        if layout == .phone { barButton(.mic, label: "Speak a line", size: 19, action: speak) }
+                        if layout == .mac { marksButton }
+                        parseButton
+                        barButton(.dots, label: "More", size: 20, action: more)
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, layout == .padP || layout == .phone ? 10 : 18)
+        .frame(height: 46)
+        .background(MiraTheme.paper.opacity(0.94))
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(Color(red: 60 / 255, green: 40 / 255, blue: 20 / 255).opacity(0.08)).frame(height: 1)
+        }
+        .zIndex(2)
+    }
+
+    /// The iPad's zoom box, undo, redo, marks, Read and More.
+    private var controls: some View {
                 HStack(spacing: 2) {
                     Button(action: zoomBox) {
                         LineIcon(.zoom, size: 19)
@@ -1176,24 +1212,6 @@ struct NotebookBar: View {
                     parseButton
                     barButton(.dots, label: "More", size: 20, action: more)
                 }
-            } else {
-                Spacer(minLength: 0)
-                HStack(spacing: 2) {
-                    barButton(.type, label: "Type a line", size: 19, action: type)
-                    if layout == .phone { barButton(.mic, label: "Speak a line", size: 19, action: speak) }
-                    if layout == .mac { marksButton }
-                    parseButton
-                    barButton(.dots, label: "More", size: 20, action: more)
-                }
-            }
-        }
-        .padding(.horizontal, layout == .padP || layout == .phone ? 10 : 18)
-        .frame(height: 46)
-        .background(MiraTheme.paper.opacity(0.94))
-        .overlay(alignment: .bottom) {
-            Rectangle().fill(Color(red: 60 / 255, green: 40 / 255, blue: 20 / 255).opacity(0.08)).frame(height: 1)
-        }
-        .zIndex(2)
     }
 
     private var pageTitle: some View {
@@ -1879,18 +1897,6 @@ struct PaperBackground: View {
         }
         .background(MiraTheme.cardWarm)
         .allowsHitTesting(false)
-    }
-}
-
-/// Mira's pencil mark for a line: "→ task · today", or "? Inbox".
-struct PencilMark: View {
-    let text: String
-    static func label(_ mark: String) -> String {
-        let to = mark.components(separatedBy: "\n").first ?? mark
-        return to == "in Inbox" ? "? Inbox" : "→ " + to
-    }
-    var body: some View {
-        Text(text).font(MiraTheme.Fonts.hand(17)).foregroundStyle(MiraTheme.accentInk).lineLimit(1)
     }
 }
 

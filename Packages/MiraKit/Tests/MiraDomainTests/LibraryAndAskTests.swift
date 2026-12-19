@@ -53,9 +53,9 @@ struct LibraryAndAskTests {
         _ = try commands.addNote(title: "b", topic: "Ideas")
         let undo = try commands.renameTopic("Ideas", to: "Sparks")
         #expect(queries.notes().filter { $0.topic == "Sparks" }.count >= 2)
-        #expect(!queries.noteTopics().contains("Ideas"))
+        #expect(!queries.notes().contains { $0.topic == "Ideas" })
         try undo.revert()
-        #expect(queries.noteTopics().contains("Ideas"))
+        #expect(queries.notes().contains { $0.topic == "Ideas" })
     }
 
     @Test func peopleSortByNextBirthday() throws {
@@ -69,7 +69,8 @@ struct LibraryAndAskTests {
     @Test func finishingAnItemRecordsTheDateAndUndoClearsIt() throws {
         let (c, _) = try commands.addCollection(title: "Books", style: .shelf)
         let (item, _) = try commands.addItem("Beloved", creator: "Toni Morrison", to: c, tags: ["To be read"])
-        let undo = commands.toggleTag(item, "Completed")
+        // As the item sheet's tag chips do.
+        let undo = commands.setTags(item, item.tags + ["Completed"])
         #expect(item.isDone)
         #expect(item.finishedAt != nil)
         try undo.revert()
@@ -151,6 +152,13 @@ struct LibraryAndAskTests {
         #expect(!export.items.isEmpty)
         #expect(!export.projects.isEmpty)
         #expect(!export.habits.isEmpty)
+        // Audit, Dec 18: an export is a backup, so trackers, pages and what she wrote on items are in it.
+        #expect(!export.trackers.isEmpty)
+        #expect(export.trackers.contains { !$0.logs.isEmpty })
+        #expect(!export.pages.isEmpty)
+        #expect(export.collections.flatMap(\.items).contains { $0.rating != nil || $0.note != nil || !$0.tags.isEmpty })
+        let json = try? JSONEncoder().encode(export)
+        #expect(json.flatMap { try? JSONDecoder().decode(MiraExport.self, from: $0) } != nil)
     }
 }
 #endif

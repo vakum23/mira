@@ -239,7 +239,21 @@ extension Commands {
     func finishedItem(_ source: String) -> CollectionItem? {
         let line = source.lowercased()
         let items = (try? context.fetch(FetchDescriptor<CollectionItem>(predicate: #Predicate { $0.deletedAt == nil }))) ?? []
-        return items.first { !$0.title.isEmpty && line.contains($0.title.lowercased()) }
+        // Whole words only, and the longest title wins: "finished writing" doesn't finish a
+        // book called "It", and "finished the it crowd" picks "The IT Crowd" (audit, Dec 18).
+        let words = Self.words(line)
+        return items
+            .filter { !$0.title.isEmpty && Self.contains(words, Self.words($0.title.lowercased())) }
+            .max { $0.title.count < $1.title.count }
+    }
+
+    static func words(_ s: String) -> [Substring] {
+        s.split { !$0.isLetter && !$0.isNumber && $0 != "'" && $0 != "’" }
+    }
+
+    static func contains(_ line: [Substring], _ title: [Substring]) -> Bool {
+        guard !title.isEmpty, title.count <= line.count else { return false }
+        return (0...(line.count - title.count)).contains { i in Array(line[i..<(i + title.count)]) == title }
     }
 
     /// Mira's pencil mark beside a filed line: "8:00 PM", "anytime", "note · Ideas".
@@ -482,7 +496,7 @@ extension Commands {
         let items = deleteItems ? (page.lines ?? []).compactMap(\.entry).filter { $0.deletedAt == nil } : []
         for e in items { e.deletedAt = now }
         try? context.save()
-        return Undo(items.isEmpty ? "Page deleted · items kept" : "Page and its items deleted") { [self] in
+        return Undo(items.isEmpty ? "Page in Trash · items kept" : "Page and its items in Trash") { [self] in
             page.deletedAt = nil
             for e in items { e.deletedAt = nil }
             try? self.context.save()

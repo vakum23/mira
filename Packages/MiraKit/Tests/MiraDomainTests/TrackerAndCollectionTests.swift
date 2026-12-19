@@ -155,7 +155,6 @@ struct TrackerAndCollectionTests {
         let goal = try #require(t.goal)
         let left = goal - queries.runningTotal(of: t, through: today)
         #expect(left > 0)
-        #expect(queries.thingProgress(t, through: today).total == goal)
         #expect(commands.logThing(t, amount: left, on: today).askToFinish)
     }
 

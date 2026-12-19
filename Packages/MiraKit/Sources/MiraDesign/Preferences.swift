@@ -74,13 +74,9 @@ public struct Preferences: Codable, Equatable, Sendable {
     public var paperTone: Int?
     /// Settings choices from the prototype that only change how Mira behaves on this device.
     /// Optional so older preferences decode; nil is the prototype's default.
-    public var aiPlace: String?
-    public var privacyCloud: [String]?
     public var pageFlow: String?
     /// The Notebook text tool's font: "sans" (Inter, the default), "serif" or "hand".
     public var typedFont: String?
-    public var autoTimeZone: Bool?
-    public var keepHomeTime: Bool?
     /// The weekly reset: its day (nil is Sunday), whether it's on (nil is on), and which week
     /// (by its first day) it was done or dismissed for. Optional so older preferences decode.
     public var resetDay: Weekday?

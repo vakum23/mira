@@ -17,6 +17,8 @@ public final class Connections {
     /// Apple Health has been connected (asked and answered). Read again when the app comes
     /// back, since access can change in the Health app.
     public private(set) var healthConnected = false
+    /// Connected, but Mira now reads more than she was asked about: Settings offers to ask.
+    public private(set) var healthHasMore = false
 
     /// Her own Claude key, when she adds one (Settings › AI).
     public let claude: ClaudeAccount
@@ -49,7 +51,12 @@ public final class Connections {
     /// Reads whether Health is connected. Call at launch and whenever the app is active again.
     public func refreshHealth() async {
         let now = await health.isConnected()
-        if now != healthConnected { healthConnected = now; revision += 1 }
+        let more = now ? await health.hasNewThingsToAsk() : false
+        if now != healthConnected || more != healthHasMore {
+            healthConnected = now
+            healthHasMore = more
+            revision += 1
+        }
     }
 
     /// Stand-ins for previews and tests.
