@@ -173,6 +173,15 @@ struct RuleParserTests {
         #expect(p.suggestionLabel(today: Self.thursday) == "event · Sat, Dec 19 2 PM")
     }
 
+    // astrid, Dec 19: "Ghana trip in May" got no date while "mexico trip in march" did.
+    @Test func mayAfterInIsTheMonth() {
+        #expect(parse("Ghana trip in May").day == LocalDay(iso: "2027-05-01"))
+        #expect(parse("mexico trip in march").day == LocalDay(iso: "2027-03-01"))
+        #expect(parse("visit until may").day == LocalDay(iso: "2027-05-01"))
+        #expect(parse("it may rain").day == nil)
+        #expect(parse("we may need a plumber").day == nil)
+    }
+
     // Nebula import, Dec 18: a counted number before a date was read as "D mon".
     @Test func countedNumberBeforeADateStaysInTheTitle() {
         let a = parse("write chapter 5 jan 4")

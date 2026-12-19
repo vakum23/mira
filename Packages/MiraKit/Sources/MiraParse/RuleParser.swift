@@ -409,8 +409,10 @@ public enum RuleParser {
     }
 
     private static func lowerHasDayCue(_ lower: String, before index: String.Index) -> Bool {
-        let before = lower[..<index].trimmingCharacters(in: .whitespaces)
-        return ["on", "next", "this", "by"].contains { before.hasSuffix($0) }
+        // The word just before: "trip in may" is the month, "it may rain" is not.
+        let before = lower[..<index].split(whereSeparator: { !$0.isLetter }).last.map(String.init) ?? ""
+        return ["on", "next", "this", "by", "in", "until", "till", "before", "after", "from", "since", "early", "mid", "late"]
+            .contains(before)
     }
 
     static func tokenRanges(_ s: String) -> [Range<String.Index>] {
