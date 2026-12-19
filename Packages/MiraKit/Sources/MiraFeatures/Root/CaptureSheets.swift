@@ -340,7 +340,7 @@ struct PhotoCaptureSheet: View {
                 Image(decorative: image, scale: 1).resizable().scaledToFit().padding(10)
             } else {
                 VStack(alignment: .leading, spacing: 8) {
-                    ForEach(["oakland venue tour sat 11am", "ask zoya re: budget", "book swap night idea!"], id: \.self) { t in
+                    ForEach(["garden centre sat 11am", "ask sam re: budget", "bread recipe idea!"], id: \.self) { t in
                         Text(t).font(MiraTheme.Fonts.hand(19)).foregroundStyle(Color.miraNavy).lineLimit(1)
                     }
                 }

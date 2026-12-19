@@ -257,7 +257,7 @@ struct TrackerFlowSheet: View {
             Text("They sit on Today as you wrote them.").font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.faint)
         case .place:
             FieldLabel("Where")
-            PlainField(placeholder: "Puerto Rico", text: $words)
+            PlainField(placeholder: "Lisbon", text: $words)
             FieldLabel("Until (optional)")
             DayPicker(day: $day, today: session.today, noneLabel: "No day", weekStart: session.weekStart)
         case nil: EmptyView()

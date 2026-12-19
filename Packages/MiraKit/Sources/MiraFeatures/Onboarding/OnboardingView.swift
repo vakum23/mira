@@ -271,7 +271,7 @@ public struct OnboardingView: View {
     // MARK: Prompt
 
     static let hints = ["today", "this week", "this year", "someday"]
-    static let sample = "cat food for nebula today\nvenue shortlist this week\nfinish the of all the stars draft this year\nopen the social club by march\nlearn to dj someday\npuerto rico trip in january"
+    static let sample = "water the plants today\nbook a dentist visit this week\ncall grandma on sunday\nplan a weekend trip by march\nlearn to bake bread this year\ntry pottery someday"
 
     @ViewBuilder
     private var prompt: some View {

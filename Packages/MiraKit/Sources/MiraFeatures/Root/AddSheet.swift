@@ -28,7 +28,7 @@ struct AddAnythingSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             SheetHeader("Add anything") { Text("Write it the way you would say it.") }
-            TextField("text zoya about thursday at 6pm…", text: $text, axis: .vertical)
+            TextField("text sam about thursday at 6pm…", text: $text, axis: .vertical)
                 .lineLimit(2...4)
                 .font(MiraTheme.Fonts.serif(18))
                 .foregroundStyle(MiraTheme.ink)

@@ -61,7 +61,7 @@ struct MiraApp: App {
             // -MiraShowWelcome YES opens on the welcome steps instead, for testing them.
             session.preferences.finishedOnboarding = !UserDefaults.standard.bool(forKey: "MiraShowWelcome")
             // The prototype's sample person.
-            if session.preferences.name == nil { session.preferences.name = "Vera" }
+            if session.preferences.name == nil { session.preferences.name = "Sam" }
             return
         }
         #endif

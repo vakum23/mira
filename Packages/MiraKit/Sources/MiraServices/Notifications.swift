@@ -120,7 +120,7 @@ public final class LocalNudgeScheduler: NSObject, NudgeScheduler, UNUserNotifica
         _ = try? await center.requestAuthorization(options: [.alert, .sound, .provisional])
         let samples: [(String, NudgeKind, String, String)] = [
             ("reminder", .reminder, "Call the venue", "At 2 PM"),
-            ("pacing", .pacing, "Wedding site", "Due in 9 days. Next: venue shortlist"),
+            ("pacing", .pacing, "Garden plan", "Due in 9 days. Next: pick the raised beds"),
             ("resurface", .resurfacing, "Fix the bike light", "Waiting in Anytime for 3 weeks. Still want it?"),
             ("noticed", .noticed, "Mira noticed", "You've slept under 7 hours three nights running. Tonight's free after 8."),
             ("startday", .startDay, "Good morning, Robin", "5 things today. First up: Design review at 10 AM. What's your one line for today?"),

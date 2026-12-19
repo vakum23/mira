@@ -11,7 +11,7 @@ enum Sample {
     static let habitRows: [HabitsSnap.Row] = [
         .init(id: "h1", title: "spanish", done: true, note: "12 days"),
         .init(id: "h2", title: "vitamins", done: true, note: "4 days"),
-        .init(id: "h3", title: "bible", done: false, note: "1 of 3 this week"),
+        .init(id: "h3", title: "stretch", done: false, note: "1 of 3 this week"),
     ]
     static let habits = HabitsSnap(rows: habitRows)
 
@@ -21,12 +21,12 @@ enum Sample {
             .init(id: "e1", title: "lunch", start: 12 * 60, end: 13 * 60, isEvent: true, done: false, note: nil),
             .init(id: "e2", title: "design review", start: 14 * 60, end: 15 * 60, isEvent: true, done: false, note: "deck is in Library"),
             .init(id: "e3", title: "sprint planning", start: 16 * 60, end: 17 * 60, isEvent: true, done: false, note: nil),
-            .init(id: "e4", title: "walk", start: 17 * 60 + 30, end: 18 * 60, isEvent: true, done: false, note: "petco: cat food"),
-            .init(id: "e5", title: "bible study", start: 18 * 60 + 15, end: 19 * 60 + 30, isEvent: true, done: false, note: "leave by 6:05"),
-            .init(id: "e6", title: "draft ch 7", start: 20 * 60, end: 21 * 60, isEvent: true, done: false, note: nil),
+            .init(id: "e4", title: "walk", start: 17 * 60 + 30, end: 18 * 60, isEvent: true, done: false, note: "garden shop: seeds"),
+            .init(id: "e5", title: "yoga", start: 18 * 60 + 15, end: 19 * 60 + 30, isEvent: true, done: false, note: "leave by 6:05"),
+            .init(id: "e6", title: "bake bread", start: 20 * 60, end: 21 * 60, isEvent: true, done: false, note: nil),
         ],
         tasks: [
-            .init(id: "t1", title: "wedding guest dress", start: nil, end: nil, isEvent: false, done: false, note: nil),
+            .init(id: "t1", title: "plant the basil", start: nil, end: nil, isEvent: false, done: false, note: nil),
             .init(id: "t2", title: "call the vet", start: nil, end: nil, isEvent: false, done: false, note: nil),
             .init(id: "t3", title: "renew passport", start: nil, end: nil, isEvent: false, done: false, note: nil),
             .init(id: "t4", title: "return the library books", start: nil, end: nil, isEvent: false, done: false, note: nil),
@@ -72,8 +72,8 @@ enum Sample {
         let d = day.adding(days: i)
         let lines: [(String?, String?)] = [
             ("2 PM design review", "then 3 more events · 3 tasks"), ("9 AM dentist", "then 1 task"),
-            ("10 AM social club", "book swap planning"), (nil, nil), ("pack for BWI", "then 2 tasks"),
-            ("Christmas Eve", "fly to BWI"), ("Christmas Day", nil),
+            ("10 AM garden plan", "pick the raised beds"), (nil, nil), ("pack for the trip", "then 2 tasks"),
+            ("Christmas Eve", "train home"), ("Christmas Day", nil),
         ]
         return WeekSnap.Day(day: d, first: lines[i].0, sub: lines[i].1)
     })
@@ -88,14 +88,14 @@ enum Sample {
                                   planned: d > day && [18, 19, 23, 24, 25, 31].contains(d.day))
         }
         return MonthSnap(today: day, weekStart: .monday, cells: cells,
-                         coming: [.init(title: "Sat 19 · social club", sub: "book swap planning"),
-                                  .init(title: "Thu 24 · Christmas Eve", sub: "fly to BWI"),
+                         coming: [.init(title: "Sat 19 · garden plan", sub: "pick the raised beds"),
+                                  .init(title: "Thu 24 · Christmas Eve", sub: "train home"),
                                   .init(title: "Fri 1 · New Year's Day", sub: "15 days")],
                          pencil: "mostly calm this month, tired on Mondays", hasMoodTracker: true)
     }()
 
-    static let project = ProjectSnap(id: nil, area: "Social club", title: "launch the book swap", done: 4, total: 10, next: "venue shortlist")
-    static let notebook = NotebookSnap(day: day, lines: ["cat food for nebula!!", "walk at 5:30 → 15k", "draft ch 7 after dinner"])
+    static let project = ProjectSnap(id: nil, area: "Home", title: "garden plan", done: 4, total: 10, next: "pick the raised beds")
+    static let notebook = NotebookSnap(day: day, lines: ["water the plants!!", "walk at 5:30 → 15k", "bread dough after dinner"])
     static let inbox = InboxSnap(count: 4, fromPage: 2, other: 2)
 }
 

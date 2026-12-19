@@ -227,7 +227,7 @@ struct TrackerBuilderSheet: View {
         case .words:
             PlainField(placeholder: "The words: one breath at a time", text: Binding(get: { config.words ?? "" }, set: { config.words = $0 }))
         case .place:
-            PlainField(placeholder: "The place: Puerto Rico", text: Binding(get: { config.place ?? "" }, set: { config.place = $0 }))
+            PlainField(placeholder: "The place: Lisbon", text: Binding(get: { config.place ?? "" }, set: { config.place = $0 }))
             FieldLabel("Until (optional)")
             DayPicker(day: $day, today: session.today, noneLabel: "No day")
         }

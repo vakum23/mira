@@ -35,7 +35,9 @@ public struct TodayView: View {
     private var layout: Layout {
         if Device.isMac { return width < 900 ? .padP : .mac }
         if sizeClass == .compact { return .phone }
-        return width >= 880 ? .padL : .padP
+        // Side by side only when the screen is wider than tall: a big iPad (or More Space) in
+        // portrait is wide enough, but portrait keeps the schedule full width (prototype padP).
+        return width >= 880 && (height == 0 || width > height) ? .padL : .padP
     }
 
     public var body: some View {

@@ -461,7 +461,7 @@ struct ThemeSettings: View {
                     .padding(.horizontal, 9).frame(height: 22).background(MiraTheme.accentSoft, in: Capsule())
                 Text("Start").font(MiraTheme.Fonts.inter(12.5).weight(.semibold)).foregroundStyle(.white)
                     .padding(.horizontal, 14).frame(height: 30).background(MiraTheme.accent, in: Capsule())
-                Text("→ petco is on your walk").font(MiraTheme.Fonts.hand(17)).foregroundStyle(MiraTheme.accentInk)
+                Text("→ the hardware store is on your walk").font(MiraTheme.Fonts.hand(17)).foregroundStyle(MiraTheme.accentInk)
                 Spacer()
                 if p.accentHex != nil || p.paperTone != nil {
                     Button("Reset") { confirmReset = true }
@@ -613,7 +613,7 @@ struct TimeSettings: View {
             }
         }
         SettingsCard(title: "Travel") {
-            Text("Times stay as you wrote them, wherever you are. Bible study at 6:15 is at 6:15 in Puerto Rico too.")
+            Text("Times stay as you wrote them, wherever you are. Yoga at 6:15 is at 6:15 in Lisbon too.")
                 .font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub)
         }
     }
@@ -750,7 +750,7 @@ struct NotebookSettings: View {
                             ZStack(alignment: .topLeading) {
                                 RoundedRectangle(cornerRadius: 10).fill(MiraTheme.cardWarm)
                                 PaperSwatchPattern(paper: paper).clipShape(RoundedRectangle(cornerRadius: 10))
-                                Text("wfh, bible study").font(MiraTheme.Fonts.hand(15)).foregroundStyle(Color.miraNavy).padding(.leading, 12).padding(.top, 13)
+                                Text("wfh, yoga").font(MiraTheme.Fonts.hand(15)).foregroundStyle(Color.miraNavy).padding(.leading, 12).padding(.top, 13)
                             }
                             .frame(height: 78)
                             .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(p.paper == paper ? MiraTheme.ink : MiraTheme.line, lineWidth: p.paper == paper ? 2 : 1))
@@ -774,8 +774,8 @@ struct NotebookSettings: View {
         SettingsCard(title: "Mira’s marks", meta: p.showMarks ? "shown" : "hidden") {
             SwitchRow(title: "Show pencil marks", detail: "Notes in the margin after Parse", isOn: session.pref(\.showMarks))
             HStack(spacing: 14) {
-                Text("cat food for nebula!!").font(MiraTheme.Fonts.hand(20)).foregroundStyle(Color.miraNavy)
-                if p.showMarks { PencilNote("← petco is on your walk", size: 17).transition(.opacity) }
+                Text("water the plants!!").font(MiraTheme.Fonts.hand(20)).foregroundStyle(Color.miraNavy)
+                if p.showMarks { PencilNote("← the garden shop is on your walk", size: 17).transition(.opacity) }
             }
             .animation(MiraTheme.Motion.ease, value: p.showMarks)
             .padding(12)
@@ -865,7 +865,7 @@ struct NudgeSettingsPage: View {
                 Orb(size: 22, breathes: false)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("MIRA · NOW").font(MiraTheme.Fonts.inter(9.5).weight(.semibold)).tracking(1.2).foregroundStyle(MiraTheme.faint)
-                    Text("Walk at 5:30 closes your steps. Petco is on the way.").font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.ink)
+                    Text("Walk at 5:30 closes your steps. The garden shop is on the way.").font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.ink)
                 }
             }
             .padding(12)
@@ -1025,8 +1025,8 @@ struct AskSettings: View {
 
     private var example: (String, String) {
         switch session.preferences.proactivity {
-        case .quiet: return ("Reminders only", "Bible study at 6:15.")
-        case .gentle: return ("Reminders, pacing, and Plan my day when today's too full", "Walk at 5:30 closes your steps. Petco is on the way.")
+        case .quiet: return ("Reminders only", "Yoga at 6:15.")
+        case .gentle: return ("Reminders, pacing, and Plan my day when today's too full", "Walk at 5:30 closes your steps. The garden shop is on the way.")
         // Honest: Hands-on does what Helpful does for now.
         case .chatty: return ("Like Helpful for now", "Today has 9 things and room for about 5. Move 4 to Saturday?")
         }
