@@ -259,7 +259,7 @@ struct WidgetReader {
 
     func projectSnap(id: String?) -> ProjectSnap? {
         let all = q.projects().filter { $0.status != .done }
-        guard let p = id.flatMap({ id in q.projects().first { $0.id.uuidString == id } }) ?? all.first(where: \.isFocus) ?? all.first
+        guard let p = id.flatMap({ id in q.projects().first { $0.id.uuidString == id } }) ?? q.focusProjects().first ?? all.first
         else { return nil }
         let prog = q.progress(of: p)
         return ProjectSnap(id: p.id.uuidString, area: p.area?.name, title: p.title, done: prog.done, total: prog.total,

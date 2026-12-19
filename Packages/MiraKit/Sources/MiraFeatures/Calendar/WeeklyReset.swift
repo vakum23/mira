@@ -191,7 +191,7 @@ struct WeeklyResetSheet: View {
             .padding(.vertical, 6)
             .overlay(alignment: .bottom) { Rectangle().fill(MiraTheme.line).frame(height: 1) }
         }
-        let inbox = session.queries.inbox().count
+        let inbox = session.queries.waitingCount(today: session.today)
         if inbox > 0 {
             HStack {
                 Text("\(inbox) waiting in Inbox").font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub)

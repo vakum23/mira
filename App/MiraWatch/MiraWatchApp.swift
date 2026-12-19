@@ -239,7 +239,7 @@ struct NextStepsCard: View {
     @Environment(WatchModel.self) private var model
 
     var body: some View {
-        let steps = model.queries.projects().filter { $0.isFocus }.compactMap { p in model.queries.nextTask(of: p).map { (p, $0) } }
+        let steps = model.queries.focusProjects().compactMap { p in model.queries.nextTask(of: p).map { (p, $0) } }
         if !steps.isEmpty {
             WCard {
                 Kicker(text: "Next steps")

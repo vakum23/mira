@@ -277,7 +277,7 @@ public struct RootView: View {
 
     private var inboxCount: Int {
         let _ = session.revision
-        return session.queries.inbox().count
+        return session.queries.waitingCount(today: session.today)
     }
 
     private var content: some View {

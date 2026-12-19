@@ -11,6 +11,8 @@ import MiraDesign
 struct AddAnythingSheet: View {
     /// The day the sheet was opened from, if it was a day page other than today.
     var day: LocalDay? = nil
+    /// Opened from the Anytime list: a line with no day stays in Anytime (review 05, UI 7).
+    var anytime = false
     @Environment(MiraSession.self) private var session
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
@@ -170,8 +172,7 @@ struct AddAnythingSheet: View {
             case .task, .event:
                 // As the prototype: no day said means today (or the day page it was opened from),
                 // unless it says "anytime" or "someday".
-                let loose = p.source.range(of: #"\b(anytime|someday|sometime)\b"#, options: [.regularExpression, .caseInsensitive]) != nil
-                let onDay = p.day ?? (loose ? nil : (day ?? session.today))
+                let onDay = anytime ? p.day : CaptureDefaults.day(for: p, capturedOn: day ?? session.today)
                 var d = EntryDraft(kind: k == .event ? .event : .task, title: title, body: p.detail ?? "", day: onDay,
                                    startMinute: p.startMinute ?? (k == .event ? 12 * 60 : nil),
                                    durationMinutes: p.durationMinutes ?? (k == .event || p.startMinute != nil ? 60 : nil),
