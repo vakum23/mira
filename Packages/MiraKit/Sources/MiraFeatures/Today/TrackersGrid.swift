@@ -16,9 +16,7 @@ struct TrackersGrid: View {
     @Environment(MiraSession.self) private var session
     @Environment(Connections.self) private var connections: Connections?
     @State private var health: [HealthMetric: Double] = [:]
-    @State private var picking: Tracker?
-    @State private var library = false
-    @State private var amount: Tracker?
+    @Environment(TodayState.self) private var ui
     @State private var counts: [UUID: Int] = [:]
     @State private var width: CGFloat = 0
 
@@ -42,10 +40,9 @@ struct TrackersGrid: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .padding(.top, 10)
-        .sheet(item: $picking) { t in MoodSheet(tracker: t, today: today) }
-        .trackerLibrary(isPresented: $library)
-        .sheet(item: $amount) { t in AmountSheet(tracker: t) { v in if t.mode == .thing { logThing(t, v) } else { log(t, v) } } }
-        .task(id: "\(today.iso)-\(session.revision)-\(connections?.revision ?? 0)") { await readHealth(trackers) }
+        // Health and calendar counts are read again when the day, the connections or the
+        // trackers change, not on every tick or log (review architect 13).
+        .task(id: "\(today.iso)-\(connections?.revision ?? 0)-\(trackers.map(\.id.uuidString).joined())") { await readHealth(trackers) }
     }
 
     struct Cell { let key: String; let tracker: Tracker?; let span: Int }
@@ -123,7 +120,7 @@ struct TrackersGrid: View {
             let fromElsewhere = t.config.from == .health || t.config.from == .calendar
             GoalTile(name: t.name, value: t.config.from == .calendar ? Double(counts[t.id] ?? 0) : value, goal: t.goal,
                      unit: t.unit ?? "", style: t.config.resolvedTile, color: MiraTheme.accent,
-                     tap: fromElsewhere ? nil : { amount = t })
+                     tap: fromElsewhere ? nil : { ui.amount = t })
         } else {
             kindTile(t, value: value)
         }
@@ -133,7 +130,7 @@ struct TrackersGrid: View {
     private func kindTile(_ t: Tracker, value: Double) -> some View {
         switch t.kind {
         case .mood:
-            FaceTile(name: "Mood", color: MiraTheme.Tracker.moodInk, mood: Mood.forLabel(t.latest(on: today)?.label)) { picking = t }
+            FaceTile(name: "Mood", color: MiraTheme.Tracker.moodInk, mood: Mood.forLabel(t.latest(on: today)?.label)) { ui.mood = t }
         case .water:
             let goal = t.goal ?? 8
             TrackerShell {
@@ -167,7 +164,9 @@ struct TrackersGrid: View {
             }
             .overlay { Confetti(trigger: p >= 1 ? 1 : 0) }
             .contentShape(Rectangle())
-            .onTapGesture { if !t.takesManualLogs { library = true } }
+            .onTapGesture { if !t.takesManualLogs { ui.library = true } }
+            .accessibilityAddTraits(.isButton)
+            .accessibilityHint("Opens your trackers")
         case .sleep:
             let goal = t.goal ?? 8
             let sleep = value > 0 ? SleepReading(minutes: value * 60, goalHours: goal) : nil
@@ -186,13 +185,13 @@ struct TrackersGrid: View {
             }
             .contentShape(Rectangle())
             // Typed sleep (no Health) is logged here: hours slept, from the amount sheet.
-            .onTapGesture { if t.takesManualLogs { amount = t } else { library = true } }
+            .onTapGesture { if t.takesManualLogs { ui.amount = t } else { ui.library = true } }
             .accessibilityAddTraits(.isButton)
             .accessibilityHint(t.takesManualLogs ? "Log last night's sleep" : "")
         case .mindful:
             let goal = t.goal ?? 20
             let manual = t.takesManualLogs
-            Button { if manual { log(t, 2) } else { library = true } } label: {
+            Button { if manual { log(t, 2) } else { ui.library = true } } label: {
                 TrackerShell {
                     HStack(spacing: 12) {
                         MindfulOrb(full: value >= goal).frame(width: 54, height: 54)
@@ -227,18 +226,12 @@ struct TrackersGrid: View {
             }
         case .custom:
             CustomTile(tracker: t, today: today, value: value, count: counts[t.id],
-                       pickFace: { picking = t }, askAmount: { amount = t })
+                       pickFace: { ui.mood = t }, askAmount: { ui.amount = t })
         }
     }
 
-    /// "Mark as finished?" asks in the tile itself, from what's logged, so it waits there until
-    /// she answers.
-    private func logThing(_ t: Tracker, _ v: Double) {
-        session.perform { $0.logThing(t, amount: v, on: today).undo }
-    }
-
     private var addTile: some View {
-        Button { library = true } label: {
+        Button { ui.library = true } label: {
             VStack(spacing: 4) {
                 LineIcon(.plus, size: 18).foregroundStyle(MiraTheme.accent)
                 Text("Add a tracker").font(MiraTheme.Fonts.serifItalic(15)).foregroundStyle(MiraTheme.sub)
@@ -360,9 +353,11 @@ struct TileButton: View {
     var body: some View {
         Button { taps += 1; withAnimation(MiraTheme.Motion.spring) { action() } } label: {
             Text(label).font(MiraTheme.Fonts.inter(12).weight(.semibold)).foregroundStyle(.white)
-                .padding(.horizontal, 12).frame(height: 26).background(color, in: Capsule())
+                .padding(.horizontal, 12).padding(.vertical, 4).frame(minHeight: 26).background(color, in: Capsule())
+                .padding(.vertical, 9).contentShape(Rectangle())
         }
         .buttonStyle(PressScale())
+        .padding(.vertical, -9)
         .padding(.top, 3)
         .sensoryFeedback(.impact(weight: .light), trigger: taps)
     }

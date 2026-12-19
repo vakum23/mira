@@ -128,7 +128,7 @@ struct CustomTile: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
             case .goal, .total:
-                let total = (c.start ?? 0) + session.queries.runningTotal(of: tracker, through: today)
+                let total = session.queries.shownValue(of: tracker, on: today)
                 let goal = c.number == .goal ? tracker.goal : nil
                 TrackerShell {
                     VStack(alignment: .leading, spacing: 3) {
@@ -231,8 +231,7 @@ struct FinishAsk: View {
                 _ = session.commands.answerFinish(tracker, finished: false)
                 session.changed()
             }
-            .buttonStyle(.plain)
-            .font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint)
+            .buttonStyle(MiraButtonStyle(kind: .link, small: true))
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Mark \(item?.title ?? tracker.name) as finished?")

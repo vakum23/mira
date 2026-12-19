@@ -15,3 +15,26 @@ public struct SleepReading: Equatable, Sendable {
     /// "score 81 · rested", or "score 70" in between.
     public var line: String { word.map { "score \(score) · \($0)" } ?? "score \(score)" }
 }
+
+/// Time covered by overlapping spans, each counted once: a Watch and a sleep app recording the
+/// same night add up to the night, not twice it.
+public enum Spans {
+    public static func coveredSeconds(_ spans: [(start: Date, end: Date)], within window: ClosedRange<Date>? = nil) -> TimeInterval {
+        let clipped = spans.compactMap { s -> (Date, Date)? in
+            var a = s.start, b = s.end
+            if let w = window { a = max(a, w.lowerBound); b = min(b, w.upperBound) }
+            return b > a ? (a, b) : nil
+        }.sorted { $0.0 < $1.0 }
+        var total: TimeInterval = 0
+        var current: (Date, Date)?
+        for s in clipped {
+            if let c = current, s.0 <= c.1 { current = (c.0, max(c.1, s.1)) }
+            else {
+                if let c = current { total += c.1.timeIntervalSince(c.0) }
+                current = s
+            }
+        }
+        if let c = current { total += c.1.timeIntervalSince(c.0) }
+        return total
+    }
+}

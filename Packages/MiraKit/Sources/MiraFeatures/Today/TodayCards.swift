@@ -76,12 +76,13 @@ private struct HandForm: View {
     let placeholder: String
     let button: String
     let action: (String) -> Void
-    @State private var text = ""
+    @Environment(TodayState.self) private var ui
     @FocusState private var focused: Bool
+    private var text: Binding<String> { ui.line(button) }
 
     var body: some View {
         HStack(spacing: 8) {
-            TextField("", text: $text, prompt: Text(placeholder).foregroundStyle(MiraTheme.Today.handPlaceholder))
+            TextField("", text: text, prompt: Text(placeholder).foregroundStyle(MiraTheme.Today.handPlaceholder))
                 .font(MiraTheme.Fonts.hand(22)).foregroundStyle(MiraTheme.accentInk)
                 .textFieldStyle(.plain)
                 .focused($focused)
@@ -95,8 +96,8 @@ private struct HandForm: View {
     }
 
     private func send() {
-        action(text.trimmingCharacters(in: .whitespacesAndNewlines))
-        text = ""
+        action(text.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines))
+        text.wrappedValue = ""
         focused = false
     }
 }
@@ -150,9 +151,10 @@ private struct StartCard: View {
                 Text("\(Weekday.name(today.weekday)) · \(Labels.time(minute: minute, withPeriod: false))").font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.sub)
                 Spacer()
                 Button { session.perform { $0.dismissStart(today) } } label: {
-                    LineIcon(.close, size: 15).foregroundStyle(MiraTheme.faint).frame(width: 28, height: 28)
+                    LineIcon(.close, size: 15).foregroundStyle(MiraTheme.faint).frame(width: 44, height: 44).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .padding(-8)
                 .accessibilityLabel("Hide for today")
             }
             HStack(spacing: 10) {
@@ -338,11 +340,11 @@ struct ScheduleCard: View {
     var compact = false
     var gutter: CGFloat = 58
     let open: (DayItem) -> Void
+    var move: (DayItem) -> Void = { _ in }
     @Environment(MiraSession.self) private var session
     @Environment(Connections.self) private var connections: Connections?
     @Environment(\.openAdd) private var openAdd
-    @State private var routineOpen: Routine?
-    @State private var eventOpen: CalendarEvent?
+    @Environment(TodayState.self) private var ui
 
     var body: some View {
         let _ = session.revision
@@ -372,9 +374,10 @@ struct ScheduleCard: View {
                     .font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.sub)
                 Spacer()
                 Button { openAdd() } label: {
-                    LineIcon(.plus, size: 15).foregroundStyle(MiraTheme.accent).frame(width: 28, height: 28)
+                    LineIcon(.plus, size: 15).foregroundStyle(MiraTheme.accent).frame(width: 44, height: 44).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .padding(-8)
                 .accessibilityLabel("Add to the schedule")
             }
             if entries.isEmpty {
@@ -390,14 +393,22 @@ struct ScheduleCard: View {
                                    },
                                    open: { e in
                                        if let item = items.first(where: { $0.id == e.id }) { open(item) }
-                                       else if let r = routines.first(where: { "routine-\($0.routine.id)" == e.id }) { routineOpen = r.routine }
+                                       else if let r = routines.first(where: { "routine-\($0.routine.id)" == e.id }) { ui.routine = r.routine }
                                        // A calendar event opens its details (read only; it lives in Calendar).
-                                       else if let ev = events.first(where: { "cal-\($0.id)" == e.id }) { eventOpen = ev }
+                                       else if let ev = events.first(where: { "cal-\($0.id)" == e.id }) { ui.event = ev }
+                                   },
+                                   menu: { e, action in
+                                       guard let item = items.first(where: { $0.id == e.id }) else { return }
+                                       switch action {
+                                       case .edit: open(item)
+                                       case .move: move(item)
+                                       case .tomorrow:
+                                           session.perform { $0.move(item.entry, to: .day(today.adding(days: 1)), scope: item.isOccurrence ? .thisDayOnly : .everyTime, from: item.day) }
+                                       case .letGo: session.perform { $0.letGo(item.entry, on: item.day) }
+                                       }
                                    })
             }
         }
-        .sheet(item: $routineOpen) { r in RoutineSheet(routine: r, day: today) }
-        .sheet(item: $eventOpen) { EventSheet(event: $0, today: today) }
         .miraEntrance(delay: 0.05)
     }
 
@@ -432,6 +443,7 @@ struct RoutineSheet: View {
     let routine: Routine
     let day: LocalDay
     @Environment(MiraSession.self) private var session
+    @State private var editing = false
 
     var body: some View {
         let _ = session.revision
@@ -455,8 +467,15 @@ struct RoutineSheet: View {
                 }
             }
             .padding(.top, 12)
+            // As Vision's routine card: change its steps from here too.
+            HStack {
+                Spacer()
+                Button("Edit") { editing = true }.buttonStyle(MiraButtonStyle(kind: .link, small: true))
+            }
+            .padding(.top, 8)
         }
         .miraSheet(.small)
+        .sheet(isPresented: $editing) { RoutineEditSheet(routine: routine) }
     }
 }
 
@@ -467,10 +486,13 @@ struct TasksCard: View {
     let today: LocalDay
     let open: (DayItem) -> Void
     let move: (DayItem) -> Void
+    /// Opens an Anytime task in the editor (prototype components.js:367).
+    var edit: (Entry) -> Void = { _ in }
     @Environment(MiraSession.self) private var session
     @Environment(\.openAdd) private var openAdd
     @Environment(\.openPlace) private var openPlace
-    @State private var anytimeOpen = false
+    @Environment(TodayState.self) private var ui
+    private var anytimeOpen: Bool { ui.anytimeOpen }
 
     var body: some View {
         let _ = session.revision
@@ -531,7 +553,7 @@ struct TasksCard: View {
     private func anytimeFold(_ anytime: [Entry]) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Button {
-                withAnimation(MiraTheme.Motion.spring) { anytimeOpen.toggle() }
+                withAnimation(MiraTheme.Motion.spring) { ui.anytimeOpen.toggle() }
             } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Text("Anytime · \(anytime.filter { !$0.isDone }.count)").font(MiraTheme.Fonts.serifItalic(18)).foregroundStyle(MiraTheme.ink)
@@ -552,6 +574,10 @@ struct TasksCard: View {
                             .foregroundStyle(entry.isDone ? MiraTheme.pencil : MiraTheme.ink)
                             .strikethrough(entry.isDone, color: MiraTheme.ink.opacity(0.55))
                             .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                            .onTapGesture { edit(entry) }
+                            .accessibilityAddTraits(.isButton)
+                            .accessibilityHint("Opens it")
                         if !entry.isDone {
                             Button("Today") { session.perform { $0.move(entry, to: .day(today)) } }
                                 .buttonStyle(MiraButtonStyle(kind: .link, small: true))
@@ -614,6 +640,12 @@ struct TodayTaskRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
             .onTapGesture(perform: open)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityHint("Opens it")
+            .accessibilityAction(named: "Tomorrow", tomorrow)
+            .accessibilityAction(named: "Move to", move)
+            .accessibilityAction(named: "Let go", letGo)
         }
         .padding(.vertical, 9)
         .overlay(alignment: .bottom) { if !last { Rectangle().fill(MiraTheme.line).frame(height: 1) } }
@@ -851,18 +883,17 @@ extension FromYourPage {
 struct TrackersCard: View {
     let today: LocalDay
     let columns: Int
-    @State private var library = false
+    @Environment(TodayState.self) private var ui
 
     var body: some View {
         Card {
             HStack(alignment: .firstTextBaseline) {
                 Text("Trackers").font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink)
                 Spacer()
-                Button("Edit") { library = true }.buttonStyle(MiraButtonStyle(kind: .link, small: true))
+                Button("Edit") { ui.library = true }.buttonStyle(MiraButtonStyle(kind: .link, small: true))
             }
             TrackersGrid(today: today, columns: columns)
         }
-        .trackerLibrary(isPresented: $library)
         .miraEntrance(delay: 0.14)
     }
 }

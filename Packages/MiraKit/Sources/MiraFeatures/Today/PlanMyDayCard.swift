@@ -21,20 +21,20 @@ struct PlanMyDayCard: View {
         if today == session.today, session.preferences.proactivity != .quiet, dismissedISO != today.iso,
            let plan = plan() {
             Card(warm: true) {
-                HStack(alignment: .firstTextBaseline) {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Text("Plan my day").font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink)
-                    Spacer()
                     Text("\(plan.open) things, room for about \(plan.room)")
-                        .font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub)
+                        .font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.sub)
+                    Spacer()
                 }
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("DO THESE FIRST").font(MiraTheme.Fonts.inter(10).weight(.semibold)).tracking(1.3).foregroundStyle(MiraTheme.faint)
+                    Kicker("Do these first")
                     ForEach(Array(plan.keep.enumerated()), id: \.element.id) { i, t in
                         Text("\(i + 1). \(t.title)").font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink).lineLimit(1)
                     }
                 }
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("COULD MOVE").font(MiraTheme.Fonts.inter(10).weight(.semibold)).tracking(1.3).foregroundStyle(MiraTheme.faint)
+                    Kicker("Could move")
                     ForEach(plan.moves, id: \.id) { m in
                         HStack(spacing: 6) {
                             Text(m.title).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink).lineLimit(1)
@@ -49,7 +49,10 @@ struct PlanMyDayCard: View {
                         session.perform { $0.apply(plan.moves) }
                     }
                     .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
-                    Button("Not now") { withAnimation(MiraTheme.Motion.ease) { dismissedISO = today.iso } }
+                    Button("Not now") {
+                        withAnimation(MiraTheme.Motion.ease) { dismissedISO = today.iso }
+                        session.show(Undo("Plan my day hidden") { dismissedISO = "" })
+                    }
                         .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
                 }
             }

@@ -111,6 +111,25 @@ struct TodayReviewTests {
         #expect(queries.movedOn(from: Self.day).map(\.entry.id) == [dress.id])
     }
 
+    /// Architect 14: a Watch and a sleep app recording the same night count it once.
+    @Test func overlappingSleepCountsOnce() {
+        let t0 = Date(timeIntervalSince1970: 0)
+        let h: (Double) -> Date = { t0.addingTimeInterval($0 * 3600) }
+        #expect(Spans.coveredSeconds([(h(0), h(7)), (h(1), h(7.5)), (h(9), h(10))]) == 8.5 * 3600)
+        #expect(Spans.coveredSeconds([(h(0), h(7))], within: h(2)...h(20)) == 5 * 3600)
+        #expect(Spans.coveredSeconds([]) == 0)
+    }
+
+    /// Architect 12: a running total reads the same on Today and the widget, from its start.
+    @Test func aRunningTotalCountsFromItsStart() throws {
+        var c = TrackerConfig(mode: .number)
+        c.number = .goal; c.start = 1_200
+        let (t, _) = try commands.addTracker(name: "saving for Japan", config: c, unit: "$", goal: 3_000)
+        _ = commands.log(t, on: Self.day.adding(days: -1), value: 0)
+        _ = commands.log(t, on: Self.day, value: 50)
+        #expect(queries.shownValue(of: t, on: Self.day) == 1_250)
+    }
+
     /// Architect 8: an amount habit's quick tap logs the same everywhere.
     @Test func oneQuickStepForAmountHabits() {
         #expect(HabitRhythm.amountPerDay(8).quickStep == 4)

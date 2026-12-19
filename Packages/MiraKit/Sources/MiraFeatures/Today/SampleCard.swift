@@ -5,7 +5,7 @@ import MiraDesign
 
 /// While the welcome's sample things are still around: say they're a sample, and clear them in
 /// one go (astrid, Dec 19). Only what the sample made is cleared; Undo brings it all back.
-/// The × hides the card for good; Settings › Data can still clear them.
+/// The × hides the card, with Undo; Settings › Data can still clear them.
 struct SampleCard: View {
     @Environment(MiraSession.self) private var session
 
@@ -19,10 +19,13 @@ struct SampleCard: View {
                 Spacer(minLength: 8)
                 Button("Clear sample") { SampleCard.clear(session) }
                     .buttonStyle(MiraButtonStyle(kind: .dark, small: true)).fixedSize()
-                Button { withAnimation(MiraTheme.Motion.ease) { session.preferences.sampleCardClosed = true } } label: {
-                    LineIcon(.close, size: 11).foregroundStyle(MiraTheme.faint).frame(width: 28, height: 28)
+                Button {
+                    withAnimation(MiraTheme.Motion.ease) { session.preferences.sampleCardClosed = true }
+                    session.show(Undo("Sample card hidden") { session.preferences.sampleCardClosed = false })
+                } label: {
+                    LineIcon(.close, size: 11).foregroundStyle(MiraTheme.faint).frame(width: 44, height: 44).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).accessibilityLabel("Hide")
+                .buttonStyle(.plain).padding(-8).accessibilityLabel("Hide the sample card")
             }
             .padding(.horizontal, 16).padding(.vertical, 12)
             .frame(maxWidth: .infinity, alignment: .leading)

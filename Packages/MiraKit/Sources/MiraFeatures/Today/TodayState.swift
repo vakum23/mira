@@ -1,0 +1,27 @@
+import SwiftUI
+import MiraCore
+import MiraModel
+import MiraServices
+
+/// What's open and half-typed on Today, held above the layouts. Turning the iPad (or resizing
+/// the Mac window past 900 pt) builds Today's cards again in another arrangement; with the sheets
+/// and the typing kept here, an open sheet stays open and a half-written line stays written.
+@MainActor @Observable
+final class TodayState {
+    var routine: Routine?
+    var event: CalendarEvent?
+    var mood: Tracker?
+    var amount: Tracker?
+    var stopping: Tracker?
+    var findingNext: Tracker?
+    var opened: CollectionItem?
+    var library = false
+    /// The Start the day and Close out lines, as typed so far.
+    var lines: [String: String] = [:]
+    var anytimeOpen = false
+
+    func line(_ key: String) -> Binding<String> {
+        Binding(get: { self.lines[key, default: ""] }, set: { self.lines[key] = $0 })
+    }
+}
+

@@ -706,9 +706,7 @@ struct ThingTile: View {
     let tracker: Tracker
     let today: LocalDay
     @Environment(MiraSession.self) private var session
-    @State private var stopping = false
-    @State private var next = false
-    @State private var opened: CollectionItem?
+    @Environment(TodayState.self) private var ui
 
     var body: some View {
         let thing = session.queries.thing(of: tracker)
@@ -726,7 +724,7 @@ struct ThingTile: View {
                         HStack(alignment: .top, spacing: 12) {
                             // Tap the cover to open the book (or show) in its collection.
                             let item = session.queries.item(of: tracker)
-                            Button { opened = item } label: {
+                            Button { ui.opened = item } label: {
                                 Group {
                                     if let item, item.photo != nil || item.coverRef != nil {
                                         CoverView(item: item, width: 56)
@@ -768,13 +766,13 @@ struct ThingTile: View {
                 } else {
                     GoalTile(name: tracker.name, value: reached, goal: total, unit: unit.unit ?? "", style: style, color: color) {
                         // A film or game logs today once; a book or show asks where she stopped.
-                        if !unit.isYes { stopping = true }
+                        if !unit.isYes { ui.stopping = tracker }
                         else if !session.queries.loggedThing(tracker, on: today) { session.perform { $0.logThing(tracker, amount: 1, on: today).undo } }
-                        else { opened = session.queries.item(of: tracker) }
+                        else { ui.opened = session.queries.item(of: tracker) }
                     }
                 }
             } else {
-                Button { next = true } label: {
+                Button { ui.findingNext = tracker } label: {
                     TrackerShell(stacked: true) {
                         TileKicker(tracker.name.capitalizedFirst, color: color)
                         Text(type == .book ? "What are you reading next?" : "What's next?")
@@ -787,13 +785,6 @@ struct ThingTile: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("tracker \(tracker.name)")
-        .sheet(isPresented: $stopping) { WhereDidYouStopSheet(tracker: tracker, today: today) }
-        .sheet(item: $opened) { ItemSheet(item: $0) }
-        .sheet(isPresented: $next) {
-            ThingFindSheet(title: tracker.name.capitalizedFirst, type: TrackerSuggest.lookupRow(for: type)) { p in
-                try? session.perform { try $0.follow(tracker, p) }
-            }
-        }
     }
 
     private func progressLine(reached: Double, total: Double?, type: ItemType) -> String {
@@ -807,7 +798,7 @@ struct ThingTile: View {
         } else if session.queries.item(of: tracker)?.isDone == true {
             // Finished: it stays on the tile until she picks the next one.
             TileButton(type == .book ? "What are you reading next?" : [.film, .show, .anime].contains(type) ? "What are you watching next?" : "What's next?",
-                       color: color) { next = true }
+                       color: color) { ui.findingNext = tracker }
                 .accessibilityIdentifier("What's next")
         } else if type == .film {
             // Watched it: logged and finished at once, with Undo.
@@ -835,7 +826,7 @@ struct ThingTile: View {
                 .accessibilityIdentifier("Log today")
             }
         } else {
-            TileButton("Log \(unit.unit ?? "pages")", color: color) { stopping = true }
+            TileButton("Log \(unit.unit ?? "pages")", color: color) { ui.stopping = tracker }
                 .accessibilityIdentifier("Log pages")
         }
     }

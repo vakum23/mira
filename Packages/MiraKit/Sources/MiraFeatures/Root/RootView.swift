@@ -204,16 +204,16 @@ public struct RootView: View {
             if place == .notebook {
                 NotebookView()
                     .toastHost(session.toasts)
-            } else if landscape {
+            } else {
+                // One structure in both orientations, so the page (and any sheet or half-typed
+                // line on it) keeps its identity when the iPad turns (review part 1, UI 1).
                 HStack(alignment: .top, spacing: 0) {
-                    WordRail(selection: placeBinding, inboxCount: inboxCount)
+                    if landscape { WordRail(selection: placeBinding, inboxCount: inboxCount) }
                     content
                 }
-            } else {
-                content
-                    .safeAreaInset(edge: .bottom, spacing: 0) {
-                        if !keyboardUp { WordBar(selection: placeBinding, size: 20, centred: true) }
-                    }
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    if !landscape && !keyboardUp { WordBar(selection: placeBinding, size: 20, centred: true) }
+                }
             }
         }
     }

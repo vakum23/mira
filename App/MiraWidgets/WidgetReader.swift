@@ -80,7 +80,8 @@ struct WidgetReader {
 
     func snap(_ t: Tracker) -> TrackerSnap {
         let c = t.config
-        let value = t.total(on: today)
+        // The same number as Today's tile (one query): a running total counts from its start.
+        let value = q.shownValue(of: t, on: today)
         let weekDays = (0..<7).map { today.startOfWeek(weekStart).adding(days: $0) }
         var week: [Double?] = weekDays.map { $0 <= today ? t.total(on: $0) : nil }
         var weekMoods: [String?] = Array(repeating: nil, count: 7)

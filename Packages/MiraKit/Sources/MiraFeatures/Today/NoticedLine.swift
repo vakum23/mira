@@ -19,16 +19,19 @@ struct NoticedLine: View {
             HStack(alignment: .top, spacing: 10) {
                 Orb(size: 16, breathes: false).padding(.top, 2)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Mira noticed").font(MiraTheme.Fonts.inter(11).weight(.semibold))
-                        .foregroundStyle(MiraTheme.accentInk).textCase(.uppercase).tracking(0.6)
+                    Kicker("Mira noticed", color: MiraTheme.accentInk)
                     Text(n.text).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 8)
-                Button { withAnimation(MiraTheme.Motion.ease) { hiddenOn = today.iso } } label: {
-                    LineIcon(.close, size: 11).foregroundStyle(MiraTheme.faint).frame(width: 28, height: 28)
+                // Hide, with Undo (the same rule as every dismiss on Today).
+                Button {
+                    withAnimation(MiraTheme.Motion.ease) { hiddenOn = today.iso }
+                    session.show(Undo("Hidden until tomorrow") { hiddenOn = "" })
+                } label: {
+                    LineIcon(.close, size: 11).foregroundStyle(MiraTheme.faint).frame(width: 44, height: 44).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).accessibilityLabel("Hide until tomorrow")
+                .buttonStyle(.plain).padding(-8).accessibilityLabel("Hide until tomorrow")
             }
             .padding(.horizontal, 16).padding(.vertical, 12)
             .frame(maxWidth: .infinity, alignment: .leading)

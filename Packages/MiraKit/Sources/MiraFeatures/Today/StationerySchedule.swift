@@ -40,6 +40,8 @@ struct StationerySchedule: View {
     var notes: [(minute: Int, text: String)] = []
     var toggle: (SchedEntry) -> Void = { _ in }
     var open: (SchedEntry) -> Void = { _ in }
+    /// The same menu as the Today list for a task or a session: Edit · Tomorrow · Move to… · Let go.
+    var menu: ((SchedEntry, TaskMenuAction) -> Void)? = nil
 
     @State private var unfold = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -279,7 +281,7 @@ struct StationerySchedule: View {
                     if e.glyph == .task { glyph(e) }
                     titleButton(e, lines: 1, fin: fin)
                     Text(Labels.time(minute: e.start, withPeriod: false))
-                        .font(Font.custom("Inter", size: 11, relativeTo: .caption).weight(.medium)).monospacedDigit()
+                        .font(Font.custom("Inter", size: 11, relativeTo: .caption).weight(.semibold)).monospacedDigit()
                         .foregroundStyle(MiraTheme.faint).lineLimit(1).fixedSize()
                     Spacer(minLength: 0)
                     if isNow { minutesLeft(e) }
@@ -303,7 +305,7 @@ struct StationerySchedule: View {
                                 .layoutPriority(-1)
                         }
                         Text(range)
-                            .font(Font.custom("Inter", size: 11, relativeTo: .caption).weight(.medium)).tracking(0.2).monospacedDigit()
+                            .font(Font.custom("Inter", size: 11, relativeTo: .caption).weight(.semibold)).tracking(0.2).monospacedDigit()
                             .foregroundStyle(MiraTheme.faint).lineLimit(1).fixedSize()
                         if isNow { minutesLeft(e) }
                         if let moved = e.movedTo {
@@ -327,13 +329,14 @@ struct StationerySchedule: View {
         .shadow(color: Color(red: 0.35, green: 0.24, blue: 0.08).opacity(isNow ? 0.22 : 0.10), radius: isNow ? 8 : 4, y: isNow ? 5 : 2)
         .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         .onTapGesture { open(e) }
+        .modifier(TaskMenu(entry: e, menu: menu))
         .offset(x: x, y: y(e.start) + 1)
         .accessibilityElement(children: .contain)
     }
 
     private func titleButton(_ e: SchedEntry, lines: Int, fin: Bool) -> some View {
         Button { open(e) } label: {
-            Text(e.title).font(MiraTheme.Fonts.serif(compact ? 14.5 : 15))
+            Text(e.title).font(MiraTheme.Fonts.serif(compact ? 15 : 15.5))
                 .foregroundStyle(e.done ? MiraTheme.sub : MiraTheme.ink)
                 .strikethrough(e.done, color: MiraTheme.ink.opacity(0.55))
                 .lineLimit(lines)
@@ -344,12 +347,14 @@ struct StationerySchedule: View {
         .layoutPriority(2)
     }
 
+    /// The one "N min left" pencil chip (prototype .now-left), on blocks and lines alike.
     private func minutesLeft(_ e: SchedEntry) -> some View {
         let left = max(0, e.end - (now ?? e.start))
         return Text(left < 60 ? "\(left) min left" : "\(Labels.duration(minutes: left)) left")
-            .font(MiraTheme.Fonts.hand(16)).foregroundStyle(MiraTheme.accent)
-            .padding(.horizontal, 5).padding(.bottom, 1)
+            .font(MiraTheme.Fonts.hand(18)).foregroundStyle(MiraTheme.accent)
+            .padding(.horizontal, 6).padding(.top, 1).padding(.bottom, 2)
             .background(MiraTheme.cardWarm, in: RoundedRectangle(cornerRadius: 4))
+            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(MiraTheme.accent.opacity(0.18)))
             .rotationEffect(.degrees(-1.2))
             .lineLimit(1).fixedSize()
     }
@@ -427,7 +432,7 @@ struct StationerySchedule: View {
                     if long, !compact, ln.of < 2 {
                         // "10:00–11:00" never breaks inside a number.
                         Text("\(Labels.time(minute: e.start, withPeriod: false))–\(Labels.time(minute: e.end, withPeriod: false))")
-                            .font(Font.custom("Inter", size: 11, relativeTo: .caption).weight(.medium)).tracking(0.2)
+                            .font(Font.custom("Inter", size: 11, relativeTo: .caption).weight(.semibold)).tracking(0.2)
                             .foregroundStyle(MiraTheme.faint)
                             .lineLimit(1).fixedSize()
                             .layoutPriority(3)
@@ -447,6 +452,7 @@ struct StationerySchedule: View {
         }
         .padding(.top, 3)
         .frame(width: max(40, width), alignment: .leading)
+        .modifier(TaskMenu(entry: e, menu: menu))
         .offset(x: x, y: y(e.start))
         .accessibilityElement(children: .contain)
     }
@@ -456,16 +462,7 @@ struct StationerySchedule: View {
         if let moved = e.movedTo {
             Text("→ \(moved)").font(MiraTheme.Fonts.hand(18)).foregroundStyle(MiraTheme.accentInk)
         }
-        if isNow, let now {
-            let left = e.end - now
-            Text(left < 60 ? "\(left) min left" : "\(Labels.duration(minutes: left)) left")
-                .font(MiraTheme.Fonts.hand(18)).foregroundStyle(MiraTheme.accent)
-                .padding(.horizontal, 6).padding(.top, 1).padding(.bottom, 2)
-                .background(MiraTheme.cardWarm, in: RoundedRectangle(cornerRadius: 4))
-                .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(MiraTheme.accent.opacity(0.18)))
-                .rotationEffect(.degrees(-1.2))
-                .fixedSize()
-        }
+        if isNow { minutesLeft(e) }
         if isNext, let now {
             Text("in \(Labels.duration(minutes: e.start - now))").font(MiraTheme.Fonts.hand(18)).foregroundStyle(MiraTheme.Today.pencilWarm)
                 .fixedSize()
@@ -477,18 +474,23 @@ struct StationerySchedule: View {
         switch e.glyph {
         case .task:
             Button { toggle(e) } label: {
-                TaskBox(done: e.done).frame(width: 17, height: 17).contentShape(Rectangle())
+                TaskBox(done: e.done).frame(width: 17, height: 17)
+                    .padding(13).contentShape(Rectangle())
             }
             .buttonStyle(PressScale())
+            .padding(-13)
             .accessibilityLabel(e.done ? "Mark \(e.title) not done" : "Mark \(e.title) done")
-            .sensoryFeedback(.impact(weight: .light), trigger: e.done)
+            // One rule for ticks, as the Today list's Check: success on done, nothing on undo.
+            .sensoryFeedback(trigger: e.done) { _, done in done ? .success : nil }
         case .loop:
             Button { toggle(e) } label: {
-                LoopGlyph(done: e.done).frame(width: 17, height: 17).contentShape(Rectangle())
+                LoopGlyph(done: e.done).frame(width: 17, height: 17)
+                    .padding(13).contentShape(Rectangle())
             }
             .buttonStyle(PressScale())
+            .padding(-13)
             .accessibilityLabel(e.done ? "Undo \(e.title)" : "Log \(e.title)")
-            .sensoryFeedback(.impact(weight: .light), trigger: e.done)
+            .sensoryFeedback(trigger: e.done) { _, done in done ? .success : nil }
         case .routine:
             KindGlyph(.routine, size: 10).foregroundStyle(MiraTheme.ink).frame(width: 10)
         case .event:
@@ -648,5 +650,29 @@ private struct LoopGlyph: View {
                 .stroke(MiraTheme.ink, style: StrokeStyle(lineWidth: 1.4, lineCap: .round, lineJoin: .round))
         }
         .frame(width: 17, height: 17)
+    }
+}
+
+
+/// What a task's menu does, on the Schedule and in the Today list.
+enum TaskMenuAction { case edit, tomorrow, move, letGo }
+
+/// Long press (right click on the Mac) on a task or session on the Schedule.
+private struct TaskMenu: ViewModifier {
+    let entry: SchedEntry
+    let menu: ((SchedEntry, TaskMenuAction) -> Void)?
+    func body(content: Content) -> some View {
+        if let menu, entry.glyph == .task || entry.glyph == .loop {
+            content.contextMenu {
+                Button("Edit") { menu(entry, .edit) }
+                if !entry.done {
+                    Button("Tomorrow") { menu(entry, .tomorrow) }
+                    Button("Move to…") { menu(entry, .move) }
+                    Button("Let go", role: .destructive) { menu(entry, .letGo) }
+                }
+            }
+        } else {
+            content
+        }
     }
 }

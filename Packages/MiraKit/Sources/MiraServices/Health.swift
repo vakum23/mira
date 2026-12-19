@@ -201,9 +201,11 @@ public final class HealthKitSource: HealthSource {
                   let sum = (result as HKStatistics?)?.sumQuantity() else { return nil }
             return sum.doubleValue(for: .count())
         case .sleepMinutes:
-            // Sleep that ended this morning counts for today: look from 6 PM the day before.
+            // Last night counts for today: from 6 PM the day before to noon, so tonight's sleep
+            // isn't counted for today as well as tomorrow.
             let from = day.adding(days: -1).date(calendar: calendar, minute: 18 * 60)
-            let asleep = HKQuery.predicateForSamples(withStart: from, end: end)
+            let cutoff = day.date(calendar: calendar, minute: 12 * 60)
+            let asleep = HKQuery.predicateForSamples(withStart: from, end: cutoff)
             let descriptor = HKSampleQueryDescriptor(
                 predicates: [.categorySample(type: HKCategoryType(.sleepAnalysis), predicate: asleep)],
                 sortDescriptors: [])
@@ -212,14 +214,15 @@ public final class HealthKitSource: HealthSource {
             let asleepSamples = samples.filter { asleepValues.contains($0.value) }
             // Only "in bed" (an iPhone sleep schedule, no Watch): nothing to say, not "0m".
             guard !asleepSamples.isEmpty else { return nil }
-            let seconds = asleepSamples.reduce(0.0) { $0 + $1.endDate.timeIntervalSince($1.startDate) }
+            // Overlapping samples from several sources count once.
+            let seconds = Spans.coveredSeconds(asleepSamples.map { ($0.startDate, $0.endDate) }, within: from...cutoff)
             return seconds / 60
         case .mindfulMinutes:
             let descriptor = HKSampleQueryDescriptor(
                 predicates: [.categorySample(type: HKCategoryType(.mindfulSession), predicate: range)],
                 sortDescriptors: [])
             guard let samples = try? await descriptor.result(for: store), !samples.isEmpty else { return nil }
-            return samples.reduce(0.0) { $0 + $1.endDate.timeIntervalSince($1.startDate) } / 60
+            return Spans.coveredSeconds(samples.map { ($0.startDate, $0.endDate) }) / 60
         case .exerciseMinutes: return await sum(.appleExerciseTime, .minute(), range)
         case .activeEnergy: return await sum(.activeEnergyBurned, .kilocalorie(), range)
         case .distance: return await sum(.distanceWalkingRunning, .meterUnit(with: .kilo), range)

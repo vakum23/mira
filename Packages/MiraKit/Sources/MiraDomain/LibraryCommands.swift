@@ -32,6 +32,17 @@ extension Queries {
         (tracker.logs ?? []).filter { $0.deletedAt == nil && $0.dayISO <= day.iso }.reduce(0) { $0 + $1.value }
     }
 
+    /// The number a typed number tracker shows, the same on Today, the widget and the Watch:
+    /// a goal or running total counts from where it started ("1,250 of 3,000"); anything else
+    /// is the day's own total.
+    public func shownValue(of tracker: Tracker, on day: LocalDay) -> Double {
+        let c = tracker.config
+        if c.resolvedMode == .number, c.resolvedFrom == .typed, (c.number ?? .total) == .goal || (c.number ?? .total) == .total {
+            return (c.start ?? 0) + runningTotal(of: tracker, through: day)
+        }
+        return tracker.total(on: day)
+    }
+
     /// A collection's items, optionally only those with one tag, newest first.
     public func items(in collection: LibraryCollection, tag: String? = nil) -> [CollectionItem] {
         (collection.items ?? [])

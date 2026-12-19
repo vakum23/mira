@@ -23,16 +23,19 @@ public struct TodayView: View {
     @State private var editing: EditorTarget?
     @State private var moving: MovingItem?
     @State private var sky: SkyReading?
-    @State private var width: CGFloat = 0
-    @State private var height: CGFloat = 0
     @State private var sideHeight: CGFloat = 0
+    /// Sheets and half-typed lines, kept above the layouts so a turn keeps them (review UI 1).
+    @State private var ui = TodayState()
 
     enum PhoneTab: Hashable { case day, todo, habits }
     enum Layout { case mac, padL, padP, phone }
 
     public init() {}
 
-    private var layout: Layout {
+    /// Read from the page's size on every layout pass, never kept: a stored width could stay at
+    /// landscape's after a turn back to portrait once the page keeps its identity (review UI 1).
+    private func layout(_ size: CGSize) -> Layout {
+        let width = size.width, height = size.height
         if Device.isMac { return width < 900 ? .padP : .mac }
         if sizeClass == .compact { return .phone }
         // Side by side only when the screen is wider than tall: a big iPad (or More Space) in
@@ -45,6 +48,9 @@ public struct TodayView: View {
         let today = session.today
         let minute = session.minuteNow()
 
+        GeometryReader { geo in
+        let size = geo.size
+        let layout = layout(size)
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 TodayHeader(today: today, minute: minute, sky: sky, phone: layout == .phone, stacked: layout == .phone || layout == .padP)
@@ -52,8 +58,8 @@ public struct TodayView: View {
                 SampleCard().padding(.bottom, layout == .phone ? 12 : 18)
                 switch layout {
                 case .mac: mac(today: today, minute: minute)
-                case .padL: padL(today: today, minute: minute)
-                case .padP: padP(today: today, minute: minute)
+                case .padL: padL(today: today, minute: minute, size: size)
+                case .padP: padP(today: today, minute: minute, size: size)
                 case .phone: phone(today: today, minute: minute)
                 }
             }
@@ -61,10 +67,29 @@ public struct TodayView: View {
             .padding(.top, layout == .phone ? 8 : 18)
             .padding(.bottom, 28)
         }
-        .onGeometryChange(for: CGSize.self) { $0.size } action: { width = $0.width; height = $0.height }
+        }
         .background(MiraTheme.paper)
         .task(id: connections?.revision ?? 0) { sky = await connections?.sky?.reading() }
+        .environment(ui)
         .sheet(item: $editing) { target in EditorSheet(target: target) }
+        .sheet(item: $ui.routine) { r in RoutineSheet(routine: r, day: today) }
+        .sheet(item: $ui.event) { EventSheet(event: $0, today: today) }
+        .sheet(item: $ui.mood) { t in MoodSheet(tracker: t, today: today) }
+        .sheet(item: $ui.amount) { t in
+            AmountSheet(tracker: t) { v in
+                if t.mode == .thing { session.perform { $0.logThing(t, amount: v, on: today).undo } }
+                else { session.perform { $0.log(t, on: today, value: v) } }
+            }
+        }
+        .sheet(item: $ui.stopping) { t in WhereDidYouStopSheet(tracker: t, today: today) }
+        .sheet(item: $ui.findingNext) { t in
+            let type = session.queries.thing(of: t)?.type ?? t.config.itemType ?? .book
+            ThingFindSheet(title: t.name.capitalizedFirst, type: TrackerSuggest.lookupRow(for: type)) { p in
+                try? session.perform { try $0.follow(t, p) }
+            }
+        }
+        .sheet(item: $ui.opened) { ItemSheet(item: $0) }
+        .trackerLibrary(isPresented: $ui.library)
         .sheet(item: $moving) { m in
             MoveToSheet(title: m.item.title, today: today, current: m.item.day,
                         startMinute: m.item.startMinute, durationMinutes: m.item.durationMinutes) { target in
@@ -78,13 +103,14 @@ public struct TodayView: View {
     private func schedule(_ today: LocalDay, _ minute: Int, hourHeight: CGFloat, margin: CGFloat, fold: Int? = nil,
                           compact: Bool = false, gutter: CGFloat = 58) -> some View {
         ScheduleCard(today: today, minute: minute, sky: sky, hourHeight: hourHeight, marginWidth: margin,
-                     foldBefore: fold, compact: compact, gutter: gutter, open: open)
+                     foldBefore: fold, compact: compact, gutter: gutter, open: open, move: { moving = MovingItem(item: $0) })
     }
 
     private func tasks(_ today: LocalDay) -> some View {
         VStack(spacing: 18) {
             PlanMyDayCard(today: today)
-            TasksCard(today: today, open: open, move: { moving = MovingItem(item: $0) })
+            TasksCard(today: today, open: open, move: { moving = MovingItem(item: $0) },
+                      edit: { editing = EditorTarget(mode: .edit($0, day: nil)) })
         }
     }
 
@@ -122,18 +148,18 @@ public struct TodayView: View {
     /// The iPad schedule's hour: the card runs about three quarters of the screen's height, and
     /// an hour is never shorter than 56 points. It sets its own size and never shrinks to fit
     /// what's beside it (astrid, Dec 19: "make it way longer and a little wider").
-    private var padHour: CGFloat {
+    private func padHour(_ height: CGFloat) -> CGFloat {
         guard height > 0 else { return 56 }
         return Swift.max(56, (height * 0.75 - 110) / 16)
     }
 
     @ViewBuilder
-    private func padL(today: LocalDay, minute: Int) -> some View {
+    private func padL(today: LocalDay, minute: Int, size: CGSize) -> some View {
         // The schedule takes two thirds of the width (astrid: 5/8 to 3/4); Today, Habits and
         // From your page share the column beside it, and From your page fills what's left.
-        let inner = Swift.max(0, width - 56)
+        let inner = Swift.max(0, size.width - 56)
         HStack(alignment: .top, spacing: 18) {
-            schedule(today, minute, hourHeight: padHour, margin: 120, fold: eveningFold(minute))
+            schedule(today, minute, hourHeight: padHour(size.height), margin: 120, fold: eveningFold(minute))
                 .frame(width: (inner * 0.66).rounded())
             VStack(spacing: 18) {
                 RitualCard(today: today, minute: minute)
@@ -149,11 +175,11 @@ public struct TodayView: View {
     }
 
     @ViewBuilder
-    private func padP(today: LocalDay, minute: Int) -> some View {
+    private func padP(today: LocalDay, minute: Int, size: CGSize) -> some View {
         VStack(spacing: 16) {
             RitualCard(today: today, minute: minute)
             NoticedLine(today: today)
-            schedule(today, minute, hourHeight: padHour, margin: 150, fold: eveningFold(minute))
+            schedule(today, minute, hourHeight: padHour(size.height), margin: 150, fold: eveningFold(minute))
         }
         HStack(alignment: .top, spacing: 16) {
             tasks(today).frame(maxWidth: .infinity, alignment: .top)
