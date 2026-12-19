@@ -62,6 +62,7 @@ targets:
           - app.mira.nudges
         NSCalendarsFullAccessUsageDescription: Mira shows your calendar events beside your plans, and can add events you plan in Mira.
         NSHealthShareUsageDescription: Mira reads the Health values you choose to track, such as steps, sleep or mindful minutes, for your trackers and habits.
+        NSHealthUpdateUsageDescription: Mira only reads from Health and never writes to it. iOS asks every Health app for this line.
         NSLocationWhenInUseUsageDescription: Mira uses your rough location for the weather and today's sunset on Today.
         NSMicrophoneUsageDescription: Mira listens only while the mic is on, so you can add things by voice.
         NSSpeechRecognitionUsageDescription: Mira turns what you say into tasks, events and notes, on your device where it can.
