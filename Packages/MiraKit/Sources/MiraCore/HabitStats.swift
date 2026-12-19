@@ -15,6 +15,13 @@ public enum HabitRhythm: Hashable, Codable, Sendable {
         }
     }
 
+    /// What one quick tap logs for an amount habit, the same on Today, Vision and the Watch:
+    /// half the day's goal, at least 1 ("8 glasses" logs 4). Nil for other rhythms.
+    public var quickStep: Double? {
+        if case .amountPerDay(let goal) = self { return max(1, (goal / 2).rounded()) }
+        return nil
+    }
+
     /// Once every day.
     case daily
     /// On chosen days of the week.

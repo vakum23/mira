@@ -115,8 +115,12 @@ struct CustomTile: View {
                 VStack(alignment: .leading, spacing: 3) {
                     TileKicker(tracker.name, color: tint)
                     Text(count.map(String.init) ?? "—").font(MiraTheme.Fonts.serif(40)).foregroundStyle(MiraTheme.ink).monospacedDigit()
-                    Text(count == nil ? "Connect your calendar to count" : "\(c.resolvedPeriod.label)\(tracker.goal.map { " · goal \(Labels.number($0))" } ?? "")")
-                        .font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub).lineLimit(1)
+                    if count == nil {
+                        SourceNote(source: .calendar)
+                    } else {
+                        Text("\(c.resolvedPeriod.label)\(tracker.goal.map { " · goal \(Labels.number($0))" } ?? "")")
+                            .font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub).lineLimit(1)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -159,14 +163,14 @@ struct CustomTile: View {
 
     private var healthTile: some View {
         let metric = HealthMetric(config: c, kind: tracker.kind)
-        let shown = metric == .sleepMinutes ? value / 60 : value
-        let unit = metric == .sleepMinutes ? "hours" : metric?.unit ?? tracker.unit ?? ""
+        let shown = metric?.shown(value) ?? value
+        let unit = metric?.shownUnit ?? tracker.unit ?? ""
         return TrackerShell {
             VStack(alignment: .leading, spacing: 3) {
                 TileKicker(tracker.name, color: tint)
                 BigValue(value > 0 ? Labels.number((shown * 10).rounded() / 10) : "—",
                          small: (tracker.goal.map { " of \(Labels.number($0))" } ?? "") + " \(unit)")
-                Text("From Apple Health").font(MiraTheme.Fonts.inter(11)).foregroundStyle(MiraTheme.faint)
+                SourceNote(source: .health, empty: value == 0)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }

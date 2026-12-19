@@ -70,15 +70,17 @@ struct WristProvider: TimelineProvider {
         let timed = items.filter { $0.startMinute != nil && !$0.isDone && $0.status == .open }.sorted { $0.startMinute! < $1.startMinute! }
         let now = timed.first { $0.startMinute! <= minute && $0.startMinute! + ($0.durationMinutes ?? 60) > minute }
         let next = timed.first { $0.startMinute! > minute }
-        let tasks = items.filter { $0.kind == .task && $0.status != .letGo }
-        let habits = q.habits().filter { !$0.isPaused && $0.rhythm.isScheduled(on: today) }
+        let habits = q.habitsDue(on: today)
+        let weekStart = Preferences.load(SharedStore.setting("MiraAppGroup").flatMap { UserDefaults(suiteName: $0) } ?? .standard).weekStart
         var e = WristEntry(date: date)
         if let now { e.nowTitle = now.title; e.nowLeft = now.startMinute! + (now.durationMinutes ?? 60) - minute }
         if let next { e.nextTitle = next.title; e.nextTime = Labels.time(minute: next.startMinute!) }
-        e.tasksOpen = tasks.filter { !$0.isDone }.count
-        e.tasksTotal = tasks.count
+        // The same task count as Today (one query).
+        let count = q.taskCount(on: today, scope: .all)
+        e.tasksOpen = count.total - count.done
+        e.tasksTotal = count.total
         e.habitsTotal = habits.count
-        e.habitsDone = habits.filter { q.stats(for: $0, today: today).isDoneToday }.count
+        e.habitsDone = habits.filter { q.stats(for: $0, today: today, weekStart: weekStart).isDoneToday }.count
         return e
     }
 }

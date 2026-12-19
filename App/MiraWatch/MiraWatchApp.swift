@@ -35,6 +35,8 @@ final class WatchModel {
     private(set) var revision = 0
     var queries: Queries { Queries(commands.context) }
     var today: LocalDay { commands.today() }
+    /// Her week start, from the shared settings, so weekly rings match Today's.
+    var weekStart: Weekday { Preferences.load(SharedStore.setting("MiraAppGroup").flatMap { UserDefaults(suiteName: $0) } ?? .standard).weekStart }
 
     var minuteNow: Int {
         let c = Calendar.current.dateComponents([.hour, .minute], from: Date())
@@ -266,8 +268,10 @@ struct HabitsCard: View {
 
     var body: some View {
         let today = model.today
-        let habits = model.queries.habits().filter { !$0.isPaused && $0.rhythm.isScheduled(on: today) }
-        let stats = Dictionary(uniqueKeysWithValues: habits.map { ($0.id, model.queries.stats(for: $0, today: today)) })
+        // The same habits and week as Today and the widgets (one query, her week start).
+        let habits = model.queries.habitsDue(on: today)
+        let weekStart = model.weekStart
+        let stats = Dictionary(uniqueKeysWithValues: habits.map { ($0.id, model.queries.stats(for: $0, today: today, weekStart: weekStart)) })
         let done = habits.filter { stats[$0.id]?.isDoneToday == true }.count
         if !habits.isEmpty {
             WCard {
@@ -277,7 +281,7 @@ struct HabitsCard: View {
                         let st = stats[h.id]
                         let value = st?.progress ?? 0
                         let isDone = st?.isDoneToday == true
-                        Button { if h.source == .manual { model.run { $0.log(h, on: today) } } } label: {
+                        Button { if h.source == .manual { model.run { $0.log(h, on: today, value: h.rhythm.quickStep) } } } label: {
                             VStack(spacing: 3) {
                                 ZStack {
                                     Circle().stroke(WatchInk.track, lineWidth: 3.5)

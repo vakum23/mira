@@ -20,20 +20,16 @@ struct RitualCard: View {
         let _ = connections?.revision
         let record = session.queries.dayRecord(on: today)
         let prefs = session.preferences
-        // Mira's events and the calendar's: Close out never comes up in the middle of either.
-        let ends = session.queries.items(on: today)
-            .filter { $0.kind == .event && ($0.durationMinutes ?? 0) < 240 }
-            .compactMap { i in i.startMinute.map { $0 + (i.durationMinutes ?? 30) } }
-            + calendarEvents(connections, today).filter { ($0.durationMinutes ?? 0) < 240 }
-            .compactMap { e in e.startMinute.map { $0 + (e.durationMinutes ?? 30) } }
-        let lastEvent = ends.max() ?? 24 * 60
         let phase = DayPhase(minute: minute)
+        // Past her close-out time and no event still running or to come (one query, tested).
+        let closeDue = session.queries.closeOutDue(on: today, minute: minute, closeFrom: prefs.closeFrom,
+                                                   calendar: calendarEvents(connections, today))
         Group {
             if record?.closedAt != nil {
                 ClosedCard(today: today, record: record)
             } else if prefs.startRitual && phase == .morning && record?.startedAt == nil && record?.dismissedStart != true {
                 StartCard(today: today, minute: minute)
-            } else if prefs.closeRitual && (minute >= prefs.closeFrom || (phase == .evening && minute >= lastEvent)) {
+            } else if prefs.closeRitual && closeDue {
                 CloseCard(today: today)
             } else if minute < 17 * 60 && record?.startedAt != nil {
                 IntentLine(record: record)
@@ -140,10 +136,12 @@ private struct StartCard: View {
     var body: some View {
         let _ = connections?.revision
         let items = session.queries.items(on: today)
-        // Counted as the Schedule counts them: Mira's events and the calendar's.
-        let events = items.filter { $0.kind == .event }.count + calendarEvents(connections, today).count
+        // The one count Today's headers share: the Schedule's events and the to-do list.
+        let counts = session.queries.dayCounts(on: today, calendar: calendarEvents(connections, today))
+        let events = counts.events
         let tasks = items.filter { $0.kind == .task }
         let top = tasks.filter { !$0.isDone }.prefix(3)
+        let sleepGoal = session.queries.trackers().first { $0.kind == .sleep }?.goal ?? 8
         let phone = !Device.isPad && !Device.isMac
         RitualShell(colors: [Color(miraHex: "#FFF6E6"), MiraTheme.card], ring: Color(miraHex: "#F1E2C4"),
                     glow: Color(red: 209 / 255, green: 138 / 255, blue: 38 / 255).opacity(0.25)) {
@@ -159,9 +157,9 @@ private struct StartCard: View {
             }
             HStack(spacing: 10) {
                 if let sleep {
-                    cell("Slept", Labels.duration(minutes: Int(sleep)), "score \(min(100, Int(sleep / 480 * 100))) · \(sleep >= 420 ? "rested" : "short")")
+                    cell("Slept", Labels.duration(minutes: Int(sleep)), SleepReading(minutes: sleep, goalHours: sleepGoal).line)
                 }
-                cell("The day", "\(events) \(events == 1 ? "event" : "events")", "\(tasks.count) \(tasks.count == 1 ? "task" : "tasks")")
+                cell("The day", "\(events) \(events == 1 ? "event" : "events")", "\(counts.tasks) \(counts.tasks == 1 ? "task" : "tasks")")
             }
             .padding(.top, 10).padding(.bottom, 12)
             if !phone && !top.isEmpty {
@@ -214,13 +212,14 @@ private struct CloseCard: View {
         let items = session.queries.items(on: today).filter { $0.kind == .task }
         let done = items.filter(\.isDone)
         let open = items.filter { !$0.isDone }
+        let count = session.queries.taskCount(on: today, scope: .all)
         let habits = session.queries.habitsDue(on: today)
         let habitsDone = habits.filter { session.queries.stats(for: $0, today: today, weekStart: session.weekStart).isDoneToday }.count
         RitualShell(colors: [Color(miraHex: "#F1EEFA"), MiraTheme.card], ring: Color(miraHex: "#E3DDF3"),
                     glow: Color(red: 110 / 255, green: 90 / 255, blue: 180 / 255).opacity(0.2)) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text("Close out").font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink)
-                Text("\(done.count) of \(items.count) done\(habits.isEmpty ? "" : " · \(habitsDone) of \(habits.count) habits")")
+                Text("\(count.done) of \(count.total) done\(habits.isEmpty ? "" : " · \(habitsDone) of \(habits.count) habits")")
                     .font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.sub)
             }
             if !done.isEmpty {
@@ -284,7 +283,7 @@ private struct ClosedCard: View {
             Text(note.isEmpty ? "Sleep well." : "“\(note)”").font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
                 .padding(.vertical, 6)
             HStack(spacing: 8) {
-                Button("Plan tomorrow →") { openPlace(.calendar) }.buttonStyle(MiraButtonStyle(kind: .soft, small: true))
+                Button("Plan tomorrow →") { session.opening = .day(today.adding(days: 1)); openPlace(.calendar) }.buttonStyle(MiraButtonStyle(kind: .soft, small: true))
                 Button("Reopen") { session.performQuietly { $0.reopenDay(today) } }.buttonStyle(MiraButtonStyle(kind: .link, small: true))
             }
         }
@@ -327,11 +326,11 @@ struct ScheduleCard: View {
             guard let note = l.marginNote, let e = l.entry, e.dayISO == today.iso, !e.isDone else { return nil }
             return (e.startMinute ?? minute, note)
         }.sorted { $0.minute < $1.minute }
-        let count = session.queries.taskCount(on: today)
+        let counts = session.queries.dayCounts(on: today, calendar: events)
 
         Card {
-            let nEvents = entries.filter { $0.glyph == .event }.count
-            let nTasks = entries.filter { $0.glyph == .task || $0.glyph == .loop }.count
+            let nEvents = counts.events
+            let nTasks = counts.tasks
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text("Schedule").font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink)
                 Text([nEvents > 0 ? "\(nEvents) \(nEvents == 1 ? "event" : "events")" : nil,
@@ -442,15 +441,16 @@ struct TasksCard: View {
     var body: some View {
         let _ = session.revision
         let tasks = session.queries.items(on: today).filter { $0.kind == .task && $0.startMinute == nil }
-        let doneCount = tasks.filter(\.isDone).count
-        let cleared = !tasks.isEmpty && doneCount == tasks.count
+        let count = session.queries.taskCount(on: today, scope: .untimed)
+        let doneCount = count.done
+        let cleared = count.total > 0 && doneCount == count.total
         let anytime = session.queries.anytime()
 
         Card {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text("Today").font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink)
                 if !tasks.isEmpty {
-                    Text("\(doneCount) of \(tasks.count) done").font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.sub).contentTransition(.numericText())
+                    Text("\(doneCount) of \(count.total) done").font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.sub).contentTransition(.numericText())
                 }
                 Spacer()
                 Button("+ Add") { openAdd() }.buttonStyle(MiraButtonStyle(kind: .link, small: true))
@@ -512,7 +512,8 @@ struct TasksCard: View {
             if anytimeOpen {
                 ForEach(anytime.prefix(6), id: \.id) { entry in
                     HStack(spacing: 12) {
-                        Check(isDone: entry.isDone, size: 18, label: entry.title) { session.performQuietly { $0.toggleDone(entry) } }
+                        // A ticked Anytime task leaves the fold, so it gets its Undo (as in Vision).
+                        Check(isDone: entry.isDone, size: 18, label: entry.title) { session.tick(entry, leaves: true) }
                         Text(entry.title).font(MiraTheme.Fonts.serif(15))
                             .foregroundStyle(entry.isDone ? MiraTheme.pencil : MiraTheme.ink)
                             .strikethrough(entry.isDone, color: MiraTheme.ink.opacity(0.55))
@@ -527,7 +528,7 @@ struct TasksCard: View {
                     .transition(.opacity.combined(with: .offset(y: -4)))
                 }
                 if anytime.count > 6 {
-                    Button("+\(anytime.count - 6) more") { openPlace(.vision) }
+                    Button("+\(anytime.count - 6) more") { session.opening = .anytime; openPlace(.vision) }
                         .buttonStyle(MiraButtonStyle(kind: .link, small: true)).padding(.top, 6)
                 }
             }
@@ -614,7 +615,7 @@ struct HabitsCard: View {
                     Text("\(stats.filter(\.isDoneToday).count) of \(habits.count) today").font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.sub)
                 }
                 Spacer()
-                Button("All") { openPlace(.vision) }.buttonStyle(MiraButtonStyle(kind: .link, small: true))
+                Button("All") { session.opening = .habits; openPlace(.vision) }.buttonStyle(MiraButtonStyle(kind: .link, small: true))
             }
             if habits.isEmpty {
                 Text(session.queries.habits().isEmpty ? "No habits yet." : "Nothing due today.").font(MiraTheme.Fonts.inter(13.5)).foregroundStyle(MiraTheme.sub).padding(.vertical, 6)

@@ -75,9 +75,13 @@ public struct Queries {
         }
     }
 
-    /// Open tasks for `day` and done counts, as Today's header shows them.
-    public func taskCount(on day: LocalDay) -> (done: Int, total: Int) {
-        let tasks = items(on: day).filter { $0.kind == .task }
+    /// Which of the day's tasks a count covers: all of them (Close out, Start the day, the
+    /// Watch), or only those with no time (the Today card; timed ones are on the Schedule).
+    public enum TaskScope: Sendable { case all, untimed }
+
+    /// Done and total tasks for `day`. Every "N of M done" reads this.
+    public func taskCount(on day: LocalDay, scope: TaskScope = .all) -> (done: Int, total: Int) {
+        let tasks = items(on: day).filter { $0.kind == .task && (scope == .all || $0.startMinute == nil) }
         return (tasks.filter(\.isDone).count, tasks.count)
     }
 

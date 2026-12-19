@@ -28,9 +28,18 @@ public struct VisionView: View {
 
     public var body: some View {
         content.onChange(of: session.opening, initial: true) { _, o in
-            guard case .project(let id)? = o else { return }
-            session.opening = nil
-            if let p = session.queries.projects().first(where: { $0.id == id }) { section = .projects; habit = nil; project = p }
+            switch o {
+            case .project(let id)?:
+                session.opening = nil
+                if let p = session.queries.projects().first(where: { $0.id == id }) { section = .projects; habit = nil; project = p }
+            case .habit(let id)?:
+                session.opening = nil
+                section = .habits; project = nil
+                habit = session.queries.habits().first { $0.id == id }
+            case .habits?: session.opening = nil; project = nil; habit = nil; section = .habits
+            case .anytime?: session.opening = nil; project = nil; habit = nil; section = .anytime
+            default: break
+            }
         }
     }
 

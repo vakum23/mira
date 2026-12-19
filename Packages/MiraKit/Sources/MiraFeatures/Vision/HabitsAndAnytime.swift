@@ -236,7 +236,7 @@ struct HabitCard: View {
                             Text("from Apple Health").font(MiraTheme.Fonts.inter(12).weight(.semibold)).foregroundStyle(MiraTheme.ink)
                                 .padding(.horizontal, 10).padding(.vertical, 5).background(MiraTheme.chip, in: Capsule())
                         } else {
-                            let step = max(1, (goal / 2).rounded())
+                            let step = h.rhythm.quickStep ?? max(1, goal)
                             Button {
                                 session.perform { $0.log(h, on: today, value: step) }
                             } label: {

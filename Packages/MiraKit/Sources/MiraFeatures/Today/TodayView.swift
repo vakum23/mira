@@ -234,13 +234,15 @@ struct TodayHeader: View {
             HStack(spacing: 10) {
                 Text("\(Weekday.name(today.weekday)) · \(Labels.monthName(today.month)) \(today.day) · \(Labels.time(minute: minute))".uppercased())
                     .font(MiraTheme.Fonts.kicker).tracking(1.5).foregroundStyle(MiraTheme.sub)
-                Button { openPlace(.calendar) } label: {
+                Button { session.opening = .day(tomorrow); openPlace(.calendar) } label: {
                     Text("\(Weekday.name(tomorrow.weekday).prefix(3)) ›").font(MiraTheme.Fonts.inter(11).weight(.semibold)).tracking(1.1)
                         .foregroundStyle(MiraTheme.accent)
                         .padding(.horizontal, 6).padding(.vertical, 2)
+                        .frame(minHeight: 44).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Tomorrow")
+                .padding(.vertical, -13)
+                .accessibilityLabel("Open tomorrow in Calendar")
             }
             Text(greeting).font(MiraTheme.Fonts.serifItalic(phone ? 28 : 36)).foregroundStyle(MiraTheme.ink)
                 .padding(.vertical, phone ? 6 : 8)
@@ -381,7 +383,7 @@ struct ItemDetailSheet: View {
             VStack(alignment: .leading, spacing: 0) {
                 if let when = whenLine(on) { row("When", Text(when).font(MiraTheme.Fonts.inter(14)).foregroundStyle(MiraTheme.ink)) }
                 if let p = entry.project {
-                    row("Project", Button { dismiss(); openPlace(.vision) } label: {
+                    row("Project", Button { dismiss(); session.opening = .project(p.id); openPlace(.vision) } label: {
                         Text("\(p.title) →").font(MiraTheme.Fonts.inter(14).weight(.semibold)).foregroundStyle(MiraTheme.accentInk)
                     }.buttonStyle(.plain))
                 }

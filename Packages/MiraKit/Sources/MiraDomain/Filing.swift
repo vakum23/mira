@@ -355,9 +355,34 @@ extension Queries {
         (try? context.fetch(FetchDescriptor<Page>(predicate: #Predicate { $0.id == id })))?.first
     }
 
+    /// The day's record. CloudKit can't keep it to one per day: two devices that each start,
+    /// close or tick a routine step before they sync each make one. So every live record for the
+    /// day folds into one, the same one on every device (the lowest id): the earliest start, the
+    /// latest close, every step ticked on either, dismissed if either was. The others are marked
+    /// deleted, and the next save syncs that.
     public func dayRecord(on day: LocalDay) -> DayRecord? {
         let iso = day.iso
-        return (try? context.fetch(FetchDescriptor<DayRecord>(predicate: #Predicate { $0.dayISO == iso })))?.first
+        let all = ((try? context.fetch(FetchDescriptor<DayRecord>(predicate: #Predicate { $0.dayISO == iso && $0.deletedAt == nil }))) ?? [])
+            .sorted { $0.id.uuidString < $1.id.uuidString }
+        guard let keep = all.first else { return nil }
+        for other in all.dropFirst() { Self.fold(other, into: keep) }
+        return keep
+    }
+
+    static func fold(_ other: DayRecord, into keep: DayRecord) {
+        if let s = other.startedAt, keep.startedAt.map({ s < $0 }) ?? true {
+            keep.startedAt = s
+            if !other.intention.isEmpty { keep.intention = other.intention }
+        }
+        if keep.intention.isEmpty { keep.intention = other.intention }
+        if let c = other.closedAt, keep.closedAt.map({ c > $0 }) ?? true {
+            keep.closedAt = c
+            if !other.closeNote.isEmpty { keep.closeNote = other.closeNote }
+        }
+        if keep.closeNote.isEmpty { keep.closeNote = other.closeNote }
+        keep.dismissedStart = keep.dismissedStart || other.dismissedStart
+        keep.doneStepIDs = Array(Set(keep.doneStepIDs).union(other.doneStepIDs)).sorted()
+        other.deletedAt = Date()
     }
 
     public func routines() -> [Routine] {

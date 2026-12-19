@@ -54,7 +54,7 @@ enum Sample {
                                                             cover: nil, isYes: false, loggedToday: false, asksToFinish: false, finished: false)),
                                      value: 0, goal: 320, unit: "pages", step: 10, stepLabel: "+10 pages", showsButton: true,
                                      week: [20, 0, 24, 0, nil, nil, nil], weekMoods: Array(repeating: nil, count: 7), tint: .accent)
-    static let countdown = TrackerSnap(id: "ny", name: "New Year's Day", look: .countdown(big: "15", line: "days until", title: "New Year's Day"),
+    static let countdown = TrackerSnap(id: "ny", name: "New Year's Day", look: .countdown(big: "15", line: "days to go", title: "New Year's Day"),
                                        value: 0, goal: nil, unit: nil, step: 1, stepLabel: "", showsButton: false,
                                        week: Array(repeating: nil, count: 7), weekMoods: Array(repeating: nil, count: 7), tint: .accent)
     static let sleep = TrackerSnap(id: "sleep", name: "Sleep", look: .number, value: 7.5, goal: 8, unit: "hours", step: 0.5,

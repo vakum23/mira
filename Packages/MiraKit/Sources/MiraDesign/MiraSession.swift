@@ -34,6 +34,10 @@ public final class MiraSession {
     /// result). The Library or Vision opens it and clears this.
     public enum Opening: Equatable, Sendable {
         case person(UUID), collection(UUID), project(UUID)
+        /// Calendar on one day ("Plan tomorrow", "Fri ›").
+        case day(LocalDay)
+        /// Vision's Habits or Anytime tab, or one habit's page.
+        case habits, anytime, habit(UUID)
         /// The Library's People or Collections tab, from Search's "Jump to".
         case people, collections
     }

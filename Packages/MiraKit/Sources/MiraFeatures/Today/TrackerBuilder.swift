@@ -318,8 +318,9 @@ struct TrackerBuilderSheet: View {
             if has.isEmpty {
                 Text(connections?.healthConnected == true
                      ? "Health has nothing from the past week yet. Pick one and it fills in as Health records it."
-                     : "Mira can't see anything in Health yet. Connect it in Settings › Connections, or pick one to fill in later.")
+                     : "Mira can't see anything in Health yet. Pick one to fill in later.")
                     .font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub).fixedSize(horizontal: false, vertical: true)
+                SourceNote(source: .health)
             } else {
                 Text("Here's what Mira can read from Health. What do you want to track?")
                     .font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
@@ -328,8 +329,8 @@ struct TrackerBuilderSheet: View {
                 ForEach(has.isEmpty ? HealthMetric.allCases : has, id: \.self) { m in
                     ChipButton(m.label, isOn: config.healthMetric == m.rawValue) {
                         config.healthMetric = m.rawValue
-                        if unit.isEmpty { unit = m.unit }
-                        if goal.isEmpty, let g = m.suggestedGoal { goal = Labels.number(m == .sleepMinutes ? g / 60 : g) }
+                        if unit.isEmpty { unit = m.shownUnit }
+                        if goal.isEmpty, let g = m.suggestedGoalShown { goal = Labels.number(g) }
                         if name.isEmpty { name = m.label.lowercased() }
                     }
                 }

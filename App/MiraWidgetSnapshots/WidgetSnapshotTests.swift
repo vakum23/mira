@@ -26,6 +26,19 @@ final class WidgetSnapshotTests: XCTestCase {
         MiraFonts.register()
     }
 
+    /// Review part 1, architect 3: a countdown whose date has passed says "since", as Today does.
+    func testCountdownAfterItsDateSaysSince() {
+        let today = LocalDay(iso: "2026-12-19")!
+        func words(_ iso: String) -> (String, String)? {
+            if case .countdown(let big, let line, _) = WidgetReader.countdown(LocalDay(iso: iso), since: false, today: today, title: "Trip") { return (big, line) }
+            return nil
+        }
+        XCTAssertEqual(words("2026-12-16")?.0, "3")
+        XCTAssertEqual(words("2026-12-16")?.1, "days since Dec 16")
+        XCTAssertEqual(words("2026-12-22")?.1, "days to go")
+        XCTAssertEqual(words("2026-12-19")?.0, "Today")
+    }
+
     func testToday() throws {
         let e = TodayEntry(date: Sample.now, snap: Sample.today)
         let empty = TodayEntry(date: Sample.now, snap: TodaySnap(day: Sample.day, schedule: [], tasks: [], habits: [], trackers: []))

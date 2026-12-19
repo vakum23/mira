@@ -67,6 +67,12 @@ public struct CalendarView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 header(day: day, today: today)
+                    // "Plan tomorrow" and "Fri ›" on Today open the day itself.
+                    .onChange(of: session.opening, initial: true) { _, o in
+                        guard case .day(let d)? = o else { return }
+                        session.opening = nil
+                        period = .day; anchor = d
+                    }
                 if let connections, !connections.calendar.hasAccess, !connectDismissed {
                     Card {
                         Text("See your calendar events here too.")

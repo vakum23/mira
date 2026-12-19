@@ -278,7 +278,7 @@ public struct OnboardingView: View {
                 HealthRing(label: "Steps", value: healthOn ? health[.steps].map { $0.formatted(.number.precision(.fractionLength(0))) } : nil,
                            color: Color(miraHex: "#E06A9B"), progress: healthOn ? min(1, (health[.steps] ?? 0) / 15000) : 0, delay: 0)
                 HealthRing(label: "Sleep", value: healthOn ? health[.sleepMinutes].map { "\(Int($0) / 60)h \(Int($0) % 60)m" } : nil,
-                           color: Color(miraHex: "#8776C9"), progress: healthOn ? min(1, (health[.sleepMinutes] ?? 0) / 480) : 0, delay: 0.15)
+                           color: Color(miraHex: "#8776C9"), progress: healthOn ? Double(SleepReading(minutes: health[.sleepMinutes] ?? 0).score) / 100 : 0, delay: 0.15)
                 HealthRing(label: "Mindful", value: healthOn ? health[.mindfulMinutes].map { "\(Int($0)) min" } : nil,
                            color: Color(miraHex: "#4C9E90"), progress: healthOn ? min(1, (health[.mindfulMinutes] ?? 0) / 20) : 0, delay: 0.3)
             }

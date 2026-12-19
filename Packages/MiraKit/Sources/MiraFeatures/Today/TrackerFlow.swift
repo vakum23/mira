@@ -387,12 +387,14 @@ struct TrackerFlowSheet: View {
             }
             Text("From Apple Health: the tile shows the live value and has no add button.")
                 .font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.faint)
+            if connections?.healthConnected != true { SourceNote(source: .health) }
         case .calendar:
             PlainField(placeholder: "Events called… (date night)", text: $phrase)
             FlowLayout(spacing: 6) {
                 ForEach(CountPeriod.allCases, id: \.self) { p in ChipButton(p.label.capitalizedFirst, isOn: period == p) { period = p } }
             }
             let p = phrase.trimmingCharacters(in: .whitespaces)
+            if connections?.calendar.hasAccess != true { SourceNote(source: .calendar) }
             if !p.isEmpty, let cal = connections?.calendar, cal.hasAccess {
                 let n = cal.count(phrase: p, period: period, today: session.today, weekStart: session.weekStart)
                 PencilNote("\(n) “\(p)” so far \(period.label)", size: 17)
@@ -448,9 +450,8 @@ struct TrackerFlowSheet: View {
                 try session.perform {
                     // Sleep goals are kept in hours (the tile and the editor read hours), while
                     // Health's suggestion is in minutes: 480 became "goal 480h" (Dec 19).
-                    let isSleep = metric == .sleepMinutes
-                    let suggested = metric?.suggestedGoal.map { isSleep ? $0 / 60 : $0 }
-                    return try $0.addTracker(name: n, config: c, unit: unit.isEmpty ? (isSleep ? "hours" : metric?.unit) : unit,
+                    let suggested = metric?.suggestedGoalShown
+                    return try $0.addTracker(name: n, config: c, unit: unit.isEmpty ? metric?.shownUnit : unit,
                                       goal: number(goal) ?? (kind == .water ? 8 : suggested), kind: kind).1
                 }
             case .words:

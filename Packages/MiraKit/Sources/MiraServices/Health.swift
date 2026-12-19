@@ -60,7 +60,16 @@ public enum HealthMetric: String, Sendable, CaseIterable {
         }
     }
 
-    /// A sensible daily goal to start from.
+    /// The unit a tracker shows and keeps its goal in: sleep in hours, the rest as Health reads.
+    public var shownUnit: String { self == .sleepMinutes ? "hours" : unit }
+
+    /// Health's reading in the shown unit (sleep minutes as hours). No view converts by hand.
+    public func shown(_ raw: Double) -> Double { self == .sleepMinutes ? raw / 60 : raw }
+
+    /// The suggested goal in the shown unit (8 hours of sleep, not 480).
+    public var suggestedGoalShown: Double? { suggestedGoal.map(shown) }
+
+    /// A sensible daily goal to start from, in Health's own unit.
     public var suggestedGoal: Double? {
         switch self {
         case .steps: 10_000

@@ -22,6 +22,13 @@ struct WidgetReader {
         weekStart = prefs.weekStart
     }
 
+    /// A countdown's look, in the same words as Today (DayCount): "3 days to go", "Today",
+    /// then "3 days since Dec 1", never "3 days until" once the date has passed.
+    static func countdown(_ day: LocalDay?, since: Bool, today: LocalDay, title: String) -> TrackerSnap.Look {
+        let words = DayCount.words(day, since: since, today: today)
+        return .countdown(big: words.big, line: words.line, title: title)
+    }
+
     // MARK: Today
 
     func todaySnap(trackerIDs: [String]? = nil, trackerLimit: Int = 4) -> TodaySnap {
@@ -94,9 +101,8 @@ struct WidgetReader {
             button = false
         } else if c.resolvedMode == .number, c.number == .until || c.number == .since {
             let day = c.day ?? t.targetDay
-            let words = DayCount.words(day, since: c.number == .since, today: today)
             button = false
-            look = .countdown(big: words.big, line: c.number == .since ? words.line : (words.big == "Today" ? "today" : (Int(words.big) == 1 ? "day until" : "days until")), title: t.name)
+            look = Self.countdown(day, since: c.number == .since, today: today, title: t.name)
         } else if c.resolvedMode == .thing {
             look = .thing(thing(t))
             if case .thing(let th) = look {

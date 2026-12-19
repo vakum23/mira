@@ -93,28 +93,22 @@ struct TrackersGrid: View {
     private func reading(of t: Tracker) -> Double {
         let logged = t.total(on: today)
         guard t.readsHealth, let metric = HealthMetric(config: t.config, kind: t.kind), let h = health[metric] else { return logged }
-        return metric == .sleepMinutes ? h / 60 : h
+        return metric.shown(h)
     }
 
     /// Whether Mira can read the tracker's source at all.
-    private func sourceOn(_ s: ReadOnlySource) -> Bool {
-        switch s {
-        case .health: return connections?.healthConnected == true
-        case .calendar: return connections?.calendar.hasAccess == true
-        }
-    }
-
     private func log(_ t: Tracker, _ value: Double, label: String? = nil) {
         // Health and calendar values are read, never typed.
         guard t.takesManualLogs else { return }
         let before = reading(of: t)
         let u = session.performQuietly { $0.log(t, on: today, value: value, label: label) }
-        // Reaching the day's water goal says so; the glass filling is feedback enough before that.
+        // Every glass can be taken back: "1 glass · 3 of 8", and the goal says so when reached.
         if t.kind == .water {
             let goal = t.goal ?? 8
-            if before < goal, before + value >= goal {
-                session.show(Undo("\(Int(goal)) glasses. Water done for today.", revert: u.revert))
-            }
+            let now = before + value
+            let message = before < goal && now >= goal ? "\(Int(goal)) glasses. Water done for today."
+                : "\(Labels.number(value)) \(value == 1 ? "glass" : "glasses") · \(Labels.number(now)) of \(Labels.number(goal))"
+            session.show(Undo(message, revert: u.revert))
         } else {
             session.show(u)
         }
@@ -179,7 +173,7 @@ struct TrackersGrid: View {
                     }
                     Spacer()
                     if let from = t.readOnlySource {
-                        SourceNote(source: from, on: sourceOn(from), empty: value == 0)
+                        SourceNote(source: from, empty: value == 0)
                     } else {
                         TileButton("+1,500", color: Color(miraHex: "#E06A9B")) { log(t, 1_500) }
                     }
@@ -190,16 +184,17 @@ struct TrackersGrid: View {
             .onTapGesture { if !t.takesManualLogs { library = true } }
         case .sleep:
             let goal = t.goal ?? 8
-            let score = value > 0 ? min(100, Int((value / goal * 100).rounded())) : nil
+            let sleep = value > 0 ? SleepReading(minutes: value * 60, goalHours: goal) : nil
+            let score = sleep?.score
             TrackerShell {
                 HStack(spacing: 12) {
                     SleepRing(score: score).frame(width: 66, height: 66)
                     VStack(alignment: .leading, spacing: 3) {
                         TileKicker("Sleep", color: Color(miraHex: "#8776C9"))
                         BigValue(value > 0 ? Labels.duration(minutes: Int(value * 60)) : "—", size: 22)
-                        Text("goal \(Labels.duration(minutes: Int(goal * 60)))\(score.map { $0 >= 80 ? " · rested" : $0 < 60 ? " · short" : "" } ?? "")")
+                        Text("goal \(Labels.duration(minutes: Int(goal * 60)))\(sleep?.word.map { " · \($0)" } ?? "")")
                             .font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint).lineLimit(1)
-                        if let from = t.readOnlySource { SourceNote(source: from, on: sourceOn(from), empty: value == 0) }
+                        if let from = t.readOnlySource { SourceNote(source: from, empty: value == 0) }
                     }
                 }
             }
@@ -219,7 +214,7 @@ struct TrackersGrid: View {
                             TileKicker("Mindful", color: Color(miraHex: "#4C9E90"))
                             BigValue("\(Int(value))", small: " of \(Int(goal))m")
                             if let from = t.readOnlySource {
-                                SourceNote(source: from, on: sourceOn(from), empty: value == 0)
+                                SourceNote(source: from, empty: value == 0)
                             } else {
                                 Text(value >= goal ? "done today" : "+2 min").font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint)
                             }
@@ -333,20 +328,39 @@ struct TrackersGrid: View {
 // MARK: - Tile pieces
 
 /// The tile: white card, 18 pt corners, a hairline, 14 pt padding, at least 104 pt tall.
-/// "From Apple Health", or a way to turn it on when Mira can't read it.
+/// The one way a tile or sheet says where a value comes from, in three states: connected
+/// ("From Apple Health"), connected with nothing yet ("Nothing in Apple Health yet today"), and
+/// off, a button that opens Settings › Connections. Once connected there is no Connect button.
 struct SourceNote: View {
     let source: ReadOnlySource
-    let on: Bool
     /// Nothing read yet today: say so plainly.
     var empty = false
+    @Environment(MiraSession.self) private var session
+    @Environment(Connections.self) private var connections: Connections?
     @Environment(\.openPlace) private var openPlace
+
+    private var on: Bool {
+        switch source {
+        case .health: connections?.healthConnected == true
+        case .calendar: connections?.calendar.hasAccess == true
+        }
+    }
+
     var body: some View {
         if on {
             Text(empty ? (source == .health ? "Nothing in Apple Health yet today" : "None yet") : source.note).font(MiraTheme.Fonts.inter(11)).foregroundStyle(MiraTheme.faint).lineLimit(1)
         } else {
-            Button("Turn on in Settings") { openPlace(.settings) }
-                .font(MiraTheme.Fonts.inter(11.5).weight(.semibold)).foregroundStyle(MiraTheme.accentInk)
-                .buttonStyle(.plain)
+            Button {
+                session.settingsPage = "connections"
+                openPlace(.settings)
+            } label: {
+                Text(source == .health ? "Connect Apple Health" : "Connect your calendar")
+                    .font(MiraTheme.Fonts.inter(11.5).weight(.semibold)).foregroundStyle(MiraTheme.accentInk)
+                    .frame(minHeight: 44, alignment: .leading).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(.vertical, -12)
+            .accessibilityHint("Opens Settings, Connections")
         }
     }
 }
