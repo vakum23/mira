@@ -21,6 +21,10 @@ public final class MiraSession {
         }
     }
     public var weekStart: Weekday { preferences.weekStart }
+    /// What went wrong opening the store this launch, if anything, to tell her plainly.
+    public var storeProblem: StoreProblem?
+    /// The sample day is on for good (test builds): it lives in memory, so a badge says so.
+    public var onSampleDay = false
     /// Show Mira's pencil marks and margin notes.
     public var showMarks: Bool {
         get { preferences.showMarks }
@@ -114,7 +118,7 @@ public final class MiraSession {
     }
 
     public func emptyTrash() {
-        show(commands.emptyTrash(), onExpire: { [commands] in commands.commitPendingPurge() })
+        show(commands.emptyAllTrash(), onExpire: { [commands] in commands.commitPendingPurge() })
     }
 
     /// Call after any change made outside `perform`.

@@ -95,6 +95,9 @@ public struct TrackerConfig: Codable, Sendable, Equatable {
     /// For a thing: a goal of so many a day, or a day to finish by.
     public var dailyGoal: Double?
     public var finishByISO: String?
+    /// When the thing it follows now came onto the tracker. Logs from before belong to the
+    /// thing it followed then (Dec 19: a film swapped in showed as already watched).
+    public var itemSince: Date?
     /// For a few words: the words. For a place: its name.
     public var words: String?
     public var place: String?

@@ -53,8 +53,26 @@ extension Queries {
     }
 
     /// What she logged on a day before this one, for "20 pages yesterday".
+    /// The logs for the thing the tracker follows now, not the ones before it.
+    public func itemLogs(_ tracker: Tracker) -> [TrackerLog] {
+        let since = tracker.config.itemSince
+        return (tracker.logs ?? []).filter { log in log.deletedAt == nil && (since.map { log.createdAt >= $0 } ?? true) }
+    }
+
+    /// A one-tap thing (a game played, a film watched) was logged on this day.
+    public func loggedThing(_ tracker: Tracker, on day: LocalDay) -> Bool {
+        itemLogs(tracker).contains { $0.dayISO == day.iso }
+    }
+
+    /// Days with a log in the week of `day`, for "3 sessions this week".
+    public func sessions(_ tracker: Tracker, inWeekOf day: LocalDay, weekStart: Weekday) -> Int {
+        let start = day.startOfWeek(weekStart)
+        let end = start.adding(days: 7)
+        return Set(itemLogs(tracker).map(\.dayISO).filter { $0 >= start.iso && $0 < end.iso }).count
+    }
+
     public func lastDayLogged(_ tracker: Tracker, before day: LocalDay) -> (day: LocalDay, amount: Double)? {
-        let logs = (tracker.logs ?? []).filter { $0.deletedAt == nil && $0.dayISO < day.iso }
+        let logs = itemLogs(tracker).filter { $0.dayISO < day.iso }
         guard let last = logs.map(\.dayISO).max(), let d = LocalDay(iso: last) else { return nil }
         return (d, logs.filter { $0.dayISO == last }.reduce(0) { $0 + $1.value })
     }
@@ -133,6 +151,7 @@ extension Commands {
         tracker.goal = made.goal
         var c = made.config
         c.startAt = (c.startAt ?? 0) - runningTotalBefore(tracker)
+        c.itemSince = Date()
         tracker.config = c
         made.deletedAt = Date()
         try? context.save()

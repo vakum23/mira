@@ -105,8 +105,11 @@ public struct StoreOptions: Sendable {
     public var appGroup: String?
     /// The iCloud container, such as "iCloud.app.mira". nil turns sync off.
     public var cloudKitContainer: String?
+    /// A folder to keep the store in instead of the App Group's or the default. For tests.
+    public var folder: URL?
 
-    public init(inMemory: Bool = false, appGroup: String? = nil, cloudKitContainer: String? = nil) {
+    public init(inMemory: Bool = false, appGroup: String? = nil, cloudKitContainer: String? = nil, folder: URL? = nil) {
+        self.folder = folder
         self.inMemory = inMemory
         self.appGroup = appGroup
         self.cloudKitContainer = cloudKitContainer
@@ -125,6 +128,8 @@ public enum MiraStoreFactory {
         let configuration: ModelConfiguration
         if options.inMemory {
             configuration = ModelConfiguration("Mira", schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
+        } else if let folder = options.folder {
+            configuration = ModelConfiguration("Mira", schema: schema, url: folder.appending(path: "Mira.store"), cloudKitDatabase: cloud)
         } else if let group = options.appGroup,
                   let folder = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group) {
             configuration = ModelConfiguration("Mira", schema: schema,
@@ -134,5 +139,87 @@ public enum MiraStoreFactory {
             configuration = ModelConfiguration("Mira", schema: schema, cloudKitDatabase: cloud)
         }
         return try ModelContainer(for: schema, migrationPlan: MiraMigrationPlan.self, configurations: [configuration])
+    }
+
+    /// The store's file, where it has one.
+    public static func storeURL(_ options: StoreOptions) -> URL? {
+        if options.inMemory { return nil }
+        if let folder = options.folder { return folder.appending(path: "Mira.store") }
+        if let group = options.appGroup,
+           let folder = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group) {
+            return folder.appending(path: "Mira.store")
+        }
+        return ModelConfiguration("Mira").url
+    }
+
+    /// Opens the store, and never crashes the app when it can't: with sync, then without, then
+    /// once more; then the file that won't open is kept as a dated copy beside it (nothing is
+    /// deleted) and a fresh store opens; last, a store in memory. Says what happened, so Mira
+    /// can tell her plainly.
+    public static func openOrRecover(_ options: StoreOptions) -> StoreOpening {
+        if let c = try? makeContainer(options) { return StoreOpening(container: c, problem: nil) }
+        var local = options
+        local.cloudKitContainer = nil
+        let syncProblem: StoreProblem? = options.cloudKitContainer == nil ? nil : .syncOff
+        if let c = try? makeContainer(local) { return StoreOpening(container: c, problem: syncProblem) }
+        if let c = try? makeContainer(local) { return StoreOpening(container: c, problem: syncProblem) }
+        if let url = storeURL(local), let kept = moveAside(url), let c = try? makeContainer(local) {
+            return StoreOpening(container: c, problem: .keptAside(kept))
+        }
+        let memory = (try? makeContainer(.preview)) ?? { fatalError("Mira couldn't make a store in memory") }()
+        return StoreOpening(container: memory, problem: .memoryOnly)
+    }
+
+    /// Renames the store and its journal files to "Mira-kept-<date>.store…". Returns the new store URL.
+    static func moveAside(_ url: URL) -> URL? {
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: url.path) else { return nil }
+        let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
+        let kept = url.deletingLastPathComponent().appending(path: "Mira-kept-\(stamp).store")
+        for suffix in ["", "-shm", "-wal"] {
+            let from = URL(fileURLWithPath: url.path + suffix)
+            guard fm.fileExists(atPath: from.path) else { continue }
+            do { try fm.moveItem(at: from, to: URL(fileURLWithPath: kept.path + suffix)) } catch { if suffix.isEmpty { return nil } }
+        }
+        return kept
+    }
+}
+
+/// What went wrong opening the store, for Mira to say plainly.
+public enum StoreProblem: Equatable, Sendable {
+    /// iCloud wouldn't open; everything is on this device only for now.
+    case syncOff
+    /// The store couldn't be read; it's kept here as a copy and a fresh one opened.
+    case keptAside(URL)
+    /// Nothing could be opened on disk; this session is in memory and won't be kept.
+    case memoryOnly
+}
+
+public struct StoreOpening {
+    public let container: ModelContainer
+    public let problem: StoreProblem?
+    public init(container: ModelContainer, problem: StoreProblem?) {
+        self.container = container
+        self.problem = problem
+    }
+}
+
+/// What the account card says about sync: the truth, from iCloud and how the data opened.
+public enum SyncState: Equatable {
+    case on, noICloud, thisDeviceOnly
+
+    public static func now(_ problem: StoreProblem?, iCloud: Bool = FileManager.default.ubiquityIdentityToken != nil) -> SyncState {
+        if problem != nil { return .thisDeviceOnly }
+        return iCloud ? .on : .noICloud
+    }
+
+    public var isOn: Bool { self == .on }
+
+    public var words: String {
+        switch self {
+        case .on: "Syncs with iCloud · Mac, iPad, iPhone, Watch"
+        case .noICloud: "Not syncing: sign in to iCloud in Settings to sync"
+        case .thisDeviceOnly: "Not syncing: on this device only"
+        }
     }
 }

@@ -40,6 +40,9 @@ public enum PreviewWorld {
         // -MiraLongTitles YES: the same day with long titles, to check nothing is cut off
         // where there's room (screenshots and UI tests).
         defer { if UserDefaults.standard.bool(forKey: "MiraLongTitles") { lengthenTitles(context) } }
+        // -MiraMoreTrackers YES: a film tracker (Endgame, logged today, as astrid had it) and a
+        // game tracker, for the tracker button tests.
+        defer { if UserDefaults.standard.bool(forKey: "MiraMoreTrackers") { addFilmAndGame(context) } }
         // Areas
         let writing = Area(name: "Writing", sortOrder: 0)
         let side = Area(name: "Side projects", sortOrder: 1)
@@ -471,9 +474,26 @@ public enum PreviewWorld {
         for l in (try? context.fetch(FetchDescriptor<CaptureLine>())) ?? [] where l.text == "cat food for nebula!!" {
             l.text = "Eat my chicken for dinner tonight, the one in the freezer"
         }
+        // Side by side with sprint planning, so an overlap lane shows too.
+        let call = Entry(kind: .event, title: "call the venue about the deposit and the date", day: today,
+                         startMinute: 16 * 60 + 15, durationMinutes: 30)
+        context.insert(call)
+        for e in (try? context.fetch(FetchDescriptor<Entry>())) ?? [] where e.title == "bible study" {
+            e.body = "grace community, bring the journal and the study guide"
+        }
         for r in (try? context.fetch(FetchDescriptor<Routine>())) ?? [] where r.title == "night routine" {
             r.title = "night routine with skin care and reading in bed"
         }
+        try? context.save()
+    }
+
+    static func addFilmAndGame(_ context: ModelContext) {
+        let c = commands(context)
+        if let (film, _, _) = try? c.trackThing(ThingPick(title: "Avengers: Endgame", type: .film), name: "Film study") {
+            _ = c.logThing(film, amount: 1, on: today)
+            _ = c.answerFinish(film, finished: false)
+        }
+        _ = try? c.trackThing(ThingPick(title: "Tears of the Kingdom", type: .game), name: "Playing")
         try? context.save()
     }
 }

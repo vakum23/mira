@@ -76,6 +76,11 @@ public struct RootView: View {
     @State private var lastMira: Place = .today
     @State private var onboarding = false
     @State private var adding = false
+    @State private var storeProblemSeen = false
+    private var showsStoreProblem: Bool {
+        guard !storeProblemSeen, let p = session.storeProblem else { return false }
+        return p != .syncOff
+    }
     /// The bottom bar steps aside while the keyboard is up, so it never rides above it.
     @State private var keyboardUp = false
 
@@ -121,7 +126,23 @@ public struct RootView: View {
         .environment(\.openAdd) { adding = true }
         .sensoryFeedback(.selection, trigger: place)
         .preferredColorScheme(session.preferences.colorScheme)
+        .overlay(alignment: .bottomLeading) {
+            // Audit, Dec 18: writing on the sample day vanished when Mira closed, unannounced.
+            if session.onSampleDay {
+                Text("Sample day · not saved")
+                    .font(MiraTheme.Fonts.inter(11.5).weight(.semibold))
+                    .foregroundStyle(MiraTheme.accentInk)
+                    .padding(.horizontal, 10).frame(height: 24)
+                    .background(MiraTheme.accentSoft, in: Capsule())
+                    .padding(.leading, 14).padding(.bottom, 96)
+                    .allowsHitTesting(false)
+                    .accessibilityIdentifier("Sample day badge")
+            }
+        }
         .sheet(isPresented: $adding) { AddAnythingSheet() }
+        .sheet(isPresented: Binding(get: { showsStoreProblem }, set: { if !$0 { storeProblemSeen = true } })) {
+            if let p = session.storeProblem { StoreProblemSheet(problem: p) }
+        }
         .onAppear { onboarding = !session.preferences.finishedOnboarding }
         .onChange(of: session.preferences.finishedOnboarding) { _, done in onboarding = !done }
         #if os(iOS)

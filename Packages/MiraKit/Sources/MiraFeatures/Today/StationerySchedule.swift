@@ -238,9 +238,9 @@ struct StationerySchedule: View {
     private func entry(_ e: SchedEntry, index i: Int, lanes: [String: (lane: Int, of: Int)], width w: CGFloat) -> some View {
         let ln = lanes[e.id] ?? (0, 1)
         let room = i + 1 < visible.count ? y(visible[i + 1].start) - y(e.start) : 99
-        // A line on its own uses the margin too when nothing is written there beside it.
-        let runsOn = ln.of < 2 && marginIsFree(from: y(e.start), height: min(room, 44))
-        let full = w - textX - (runsOn ? 14 : right) - 6
+        // Entries end before Mira's margin, always: nothing crosses the pink line (prototype
+        // U.schedule: the margin is a fixed band at the right edge, entries stop at margin + 14).
+        let full = w - textX - right - 6
         let (x, width): (CGFloat, CGFloat) = {
             if ln.of < 2 { return (textX, full) }
             if compact { return (textX + CGFloat(ln.lane) * 22, full - CGFloat(ln.lane) * 22) }
@@ -254,12 +254,12 @@ struct StationerySchedule: View {
         let fin = isFinished(e)
         // When the title and its subtitle won't share one line and there's a line below,
         // the subtitle goes there whole instead of being cut.
-        let hasBelow = long || room >= 38
+        let hasBelow = long || room >= 34
         let lineFits = CGFloat(e.title.count) * 7.4 + CGFloat((e.sub ?? "").count) * 6.0 + 41 + 26 + 12 <= width
         let subBelow = e.sub != nil && !compact && ln.of < 2 && inline.isEmpty && hasBelow && !lineFits
 
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: ln.of > 1 ? 6 : 9) {
+            HStack(alignment: .firstTextBaseline, spacing: ln.of > 1 ? 6 : 9) {
                 Text(Labels.time(minute: e.start, withPeriod: false))
                     .font(Font.custom("Inter", size: 11, relativeTo: .caption).weight(.semibold)).monospacedDigit()
                     .foregroundStyle(fin ? MiraTheme.faint : MiraTheme.sub)
@@ -269,8 +269,8 @@ struct StationerySchedule: View {
                     Text(e.title).font(MiraTheme.Fonts.serif(compact ? 15 : 15.5))
                         .foregroundStyle(e.done ? MiraTheme.sub : MiraTheme.ink)
                         .strikethrough(e.done, color: MiraTheme.ink.opacity(0.55))
-                        // A second line only when there's room before the next one; side by side, one.
-                        .lineLimit(ln.of < 2 && room >= 44 ? 2 : 1)
+                        // Wraps rather than cuts; only side-by-side lanes keep to one line.
+                        .lineLimit(ln.of < 2 ? 3 : 1)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .buttonStyle(.plain)
@@ -280,8 +280,8 @@ struct StationerySchedule: View {
                 if let first = inline.first, !compact {
                     Text(first).font(MiraTheme.Fonts.hand(17)).foregroundStyle(MiraTheme.accentInk).lineLimit(2)
                 } else if let sub = e.sub, !compact, ln.of < 2, !subBelow {
-                    Text(sub).font(MiraTheme.Fonts.serifItalic(13)).foregroundStyle(MiraTheme.faint).lineLimit(1)
-                        .layoutPriority(1)
+                    Text(sub).font(MiraTheme.Fonts.serifItalic(13)).foregroundStyle(MiraTheme.faint).lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .frame(minHeight: 22)
@@ -389,16 +389,6 @@ struct StationerySchedule: View {
             floor = px + hgt + 8
             return (n.text, px, hgt)
         }
-    }
-
-    /// A line may run on into the margin when nothing is written there beside it: no pencil
-    /// note and not the now tag (the prototype lets titles run on; only side-by-side ones cut).
-    private func marginIsFree(from top: CGFloat, height: CGFloat) -> Bool {
-        guard margin > 0 else { return false }
-        let bottom = top + height
-        if placedNotes().contains(where: { $0.y - 4 < bottom && $0.y + $0.height > top }) { return false }
-        if let n = now { let ny = y(n); if ny - 12 < bottom && ny + 12 > top { return false } }
-        return true
     }
 
     private func marginNotes(width w: CGFloat) -> some View {

@@ -669,8 +669,14 @@ struct HabitsCard: View {
 struct FromYourPage: View {
     let today: LocalDay
     var max = 4
+    /// Takes the height it's given (the rest of its column), showing as many lines as fit
+    /// on paper that runs to the bottom, instead of leaving a gap under it.
+    var fills = false
     @Environment(MiraSession.self) private var session
     @Environment(\.openPlace) private var openPlace
+
+    /// The least a filling card is: its header and three lines.
+    static let least: CGFloat = 44 + 3 * 30 + 14
 
     var body: some View {
         let _ = session.revision
@@ -684,9 +690,11 @@ struct FromYourPage: View {
                 }
                 .frame(height: 24)
                 .padding(.bottom, 4)
+                WholeRows {
                 ForEach(Array(lines.enumerated()), id: \.offset) { _, l in
                     HStack(alignment: .bottom, spacing: 6) {
                         Text(l.text).font(MiraTheme.Fonts.hand(21)).foregroundStyle(Color(miraHex: "#2E3A5A")).lineLimit(1)
+                            .minimumScaleFactor(0.8).truncationMode(.tail)
                             .background(alignment: .bottom) {
                                 GeometryReader { g in
                                     Rectangle().fill(Color(red: 250 / 255, green: 222 / 255, blue: 120 / 255).opacity(0.55))
@@ -697,19 +705,26 @@ struct FromYourPage: View {
                             LineIcon(.check, size: 12).foregroundStyle(MiraTheme.accent)
                         }
                     }
-                    .frame(height: 28, alignment: .bottom)
+                    .frame(maxWidth: .infinity, minHeight: 28, maxHeight: 28, alignment: .bottomLeading)
                     .padding(.bottom, 2)
+                }
                 }
             }
             .padding(EdgeInsets(top: 16, leading: 34, bottom: 14, trailing: 20))
-            .frame(maxWidth: .infinity, alignment: .leading)
+            // Filling, it asks for only its least height, so the cards beside it set the column's
+            // height; then it takes the rest.
+            .frame(maxWidth: .infinity, minHeight: fills ? Self.least : nil, idealHeight: fills ? Self.least : nil,
+                   maxHeight: fills ? .infinity : nil, alignment: .topLeading)
+            .clipped()
             .background {
                 ZStack(alignment: .topLeading) {
                     MiraTheme.cardWarm
-                    VStack(spacing: 0) {
-                        Color.clear.frame(height: 44 + 27)
-                        ForEach(0..<(max + 1), id: \.self) { _ in
-                            VStack(spacing: 0) { Rectangle().fill(Color(miraHex: "#EDE5D6")).frame(height: 1); Color.clear.frame(height: 27) }
+                    // Ruled lines all the way down, 30 pt apart, starting under the header.
+                    Canvas { ctx, size in
+                        var y: CGFloat = 44 + 27
+                        while y < size.height {
+                            ctx.fill(Path(CGRect(x: 0, y: y, width: size.width, height: 1)), with: .color(Color(miraHex: "#EDE5D6")))
+                            y += 30
                         }
                     }
                     Rectangle().fill(MiraTheme.margin).frame(width: 1.5).padding(.leading, 22)
@@ -720,6 +735,28 @@ struct FromYourPage: View {
             .miraEntrance(delay: 0.12)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("From your page")
+        }
+    }
+}
+
+/// Rows top to bottom, showing only those that fit whole in the height given (no half line).
+struct WholeRows: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? subviews.map { $0.sizeThatFits(.unspecified).width }.max() ?? 0
+        let all = subviews.reduce(0) { $0 + $1.sizeThatFits(ProposedViewSize(width: width, height: nil)).height }
+        return CGSize(width: width, height: min(all, proposal.height ?? all))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        for v in subviews {
+            let h = v.sizeThatFits(ProposedViewSize(width: bounds.width, height: nil)).height
+            if y + h > bounds.maxY + 0.5 {
+                v.place(at: CGPoint(x: -10_000, y: -10_000), proposal: .zero)
+                continue
+            }
+            v.place(at: CGPoint(x: bounds.minX, y: y), proposal: ProposedViewSize(width: bounds.width, height: h))
+            y += h
         }
     }
 }

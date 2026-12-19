@@ -105,7 +105,10 @@ final class PadWalkthroughTests: XCTestCase {
         XCTAssertFalse(app.staticTexts["Yours, in the order they sit on Today."].exists, "The trackers list is still open underneath")
         name.tap()
         name.typeText("Trip Countdown")
-        XCTAssertEqual(app.buttons["A number"].firstMatch.value as? String, "Picked", "A countdown should be a number")
+        // The pick follows the name as it's typed; give the last keystroke a moment to land.
+        let number = app.buttons["A number"].firstMatch
+        let picked = expectation(for: NSPredicate(format: "value == 'Picked'"), evaluatedWith: number)
+        XCTAssertEqual(XCTWaiter.wait(for: [picked], timeout: 3), .completed, "A countdown should be a number")
         app.buttons["Next"].tap()
 
         XCTAssertTrue(app.staticTexts["What date?"].waitForExistence(timeout: 5), "No date question for a countdown")
@@ -162,14 +165,74 @@ final class PadWalkthroughTests: XCTestCase {
         shot("swap-2-tile")
     }
 
+    /// Dec 19: on Film study, after swapping Endgame for Age of Ultron, "Done today" did
+    /// nothing: Endgame's log counted for the new film. Every one-tap tile's button works, on
+    /// the first thing and after a swap, and once done it shows as done.
+    func testFilmAndGameButtonsWorkBeforeAndAfterASwap() {
+        app.launchArguments += ["-MiraOpen", "today", "-MiraMoreTrackers", "YES"]
+        app.launch()
+        let film = app.otherElements["tracker Film study"].firstMatch
+        for _ in 0..<10 where !(film.exists && film.isHittable) { scrollDown() }
+        XCTAssertTrue(film.waitForExistence(timeout: 8), "No Film study tile")
+        XCTAssertFalse(film.staticTexts.matching(NSPredicate(format: "label CONTAINS 'so far'")).firstMatch.exists, "A film has no count")
+
+        film.buttons["Watched it"].tap()
+        XCTAssertTrue(film.staticTexts["Watched ✓ · today"].waitForExistence(timeout: 3), "Watched it did nothing")
+        XCTAssertTrue(film.buttons["What's next"].exists, "No next film offered")
+        shot("film-1-watched")
+
+        // A game: played in sessions, once a day.
+        let game = app.otherElements["tracker Playing"].firstMatch
+        // Clear of the tab bar, which sits over the bottom of the page.
+        let bar = app.windows.firstMatch.frame.maxY - 140
+        for _ in 0..<6 where !(game.exists && game.buttons["Log today"].isHittable && game.buttons["Log today"].frame.maxY < bar) { scrollDown() }
+        XCTAssertTrue(game.buttons["Log today"].waitForExistence(timeout: 3), "No Played today button")
+        game.buttons["Log today"].tap()
+        XCTAssertTrue(game.staticTexts["Played today ✓"].waitForExistence(timeout: 3), "Played today did nothing")
+        XCTAssertFalse(game.buttons["Log today"].exists, "A done-today button stays live")
+        shot("game-1-played")
+
+        // Swap to another film in the editor: it starts unwatched and its button works.
+        let trackers = app.staticTexts["Trackers"].firstMatch
+        for _ in 0..<10 where !(trackers.exists && trackers.isHittable) { app.swipeDown() }
+        app.buttons.matching(identifier: "Edit").allElementsBoundByIndex.last { $0.isHittable }?.tap()
+        let pencil = app.buttons.matching(NSPredicate(format: "label ==[c] 'Edit film study'")).firstMatch
+        XCTAssertTrue(pencil.waitForExistence(timeout: 5))
+        pencil.tap()
+        XCTAssertTrue(app.buttons["Change"].waitForExistence(timeout: 5))
+        app.buttons["Change"].tap()
+        let findNew = app.buttons["Find a new one"].firstMatch
+        if findNew.waitForExistence(timeout: 2) { findNew.tap() }
+        let field = app.textFields["Its name"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 3))
+        field.tap()
+        field.typeText("Age of Ultron")
+        app.buttons["Use “Age of Ultron”"].firstMatch.tap()
+        let title = app.staticTexts["Edit tracker"].firstMatch
+        if title.isHittable { title.tap() }   // put the keyboard away
+        let save = app.buttons["Save"].firstMatch
+        for _ in 0..<3 where !save.isHittable { app.swipeUp() }
+        save.tap()
+
+        for _ in 0..<10 where !(film.exists && film.isHittable) { scrollDown() }
+        XCTAssertTrue(film.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Age of Ultron'")).firstMatch.waitForExistence(timeout: 5), "The swap didn't stick")
+        XCTAssertFalse(film.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Endgame'")).firstMatch.exists, "Still shows Endgame")
+        XCTAssertTrue(film.buttons["Watched it"].exists, "The new film shows as already watched")
+        film.buttons["Watched it"].tap()
+        XCTAssertTrue(film.staticTexts["Watched ✓ · today"].waitForExistence(timeout: 3), "Watched it did nothing after the swap")
+        shot("film-2-after-swap")
+
+    }
+
     /// Dec 19: long titles were cut short on the schedule though the margin beside them was
     /// empty, and From your page ran off the right edge in landscape. Both ways round, with
     /// long titles: the card stays inside the screen; screenshots show the titles whole.
     func testLongTitlesFitBothWaysRound() {
         app.launchArguments += ["-MiraLongTitles", "YES", "-MiraOpen", "today"]
         for (name, way) in [("land", UIDeviceOrientation.landscapeLeft), ("port", .portrait)] {
-            XCUIDevice.shared.orientation = way
             app.launch()
+            XCUIDevice.shared.orientation = way
+            Thread.sleep(forTimeInterval: 1.5)
             let mira = app.buttons["Mira"].firstMatch
             if mira.waitForExistence(timeout: 5), !app.buttons["Today"].exists { mira.tap() }
             XCTAssertTrue(app.buttons["Today"].waitForExistence(timeout: 8))
@@ -204,6 +267,24 @@ final class PadWalkthroughTests: XCTestCase {
         XCTAssertTrue(app.buttons["Clay"].firstMatch.waitForExistence(timeout: 5))
     }
 
+    /// Audit, Dec 18: left or right hand changed nothing. Left-handed, the notebook bar mirrors:
+    /// undo, Read and More go to the left, the page's name to the right.
+    func testLeftHandMirrorsTheNotebookBar() {
+        app.launchArguments = ["-MiraPreviewWorld", "YES", "-MiraOpen", "settings", "-MiraSettings", "notebook"]
+        app.launch()
+        let left = app.buttons["Left"].firstMatch
+        XCTAssertTrue(left.waitForExistence(timeout: 10), "No hand choice in Settings › Notebook")
+        left.tap()
+        let done = app.buttons["Close"].firstMatch
+        if done.exists { done.tap() }
+        app.buttons["Notebook"].firstMatch.tap()
+        let more = app.buttons["More"].firstMatch
+        let next = app.buttons["Next page"].firstMatch
+        XCTAssertTrue(more.waitForExistence(timeout: 8) && next.exists, "No notebook bar")
+        XCTAssertLessThan(more.frame.midX, next.frame.midX, "Left-handed, More should sit left of the page's name")
+        shot("pad-notebook-left-handed")
+    }
+
     func testWelcomeAsksForHandwriting() {
         app.launchArguments += ["-MiraShowWelcome", "YES"]
         app.launch()
@@ -212,6 +293,13 @@ final class PadWalkthroughTests: XCTestCase {
         shot("pad-10-welcome")
         // Welcome, calendar and Health can each be passed by.
         for _ in 0..<3 { app.buttons["Not now"].firstMatch.tap() }
+        // Audit, Dec 18: nothing asked for location, so the weather never showed.
+        XCTAssertTrue(app.staticTexts["The weather on Today?"].waitForExistence(timeout: 5), "No weather step")
+        // Off, it offers "Show the weather" or "Not now"; already on (the sample world's sky), "Continue".
+        let on = app.buttons["Continue"].firstMatch
+        XCTAssertTrue(app.buttons["Show the weather"].exists || on.exists, "No way past the weather step")
+        shot("pad-10b-weather")
+        (app.buttons["Not now"].firstMatch.exists ? app.buttons["Not now"].firstMatch : on).tap()
         XCTAssertTrue(app.staticTexts["Which hand holds the Pencil?"].waitForExistence(timeout: 5), "No Pencil step")
         app.buttons["Left hand"].tap()
         XCTAssertTrue(app.buttons["Left hand"].isSelected, "Left hand didn't stay chosen")

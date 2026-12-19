@@ -51,11 +51,6 @@ extension Queries {
                                             logged: reached(tracker, through: day),
                                             isDone: item.isDone, alreadyAsked: tracker.config.askedToFinish == true)
     }
-
-    /// How far along a thing tracker is: what's logged against the item's total.
-    public func thingProgress(_ tracker: Tracker, through day: LocalDay) -> (logged: Double, total: Double?) {
-        (reached(tracker, through: day), item(of: tracker)?.total ?? tracker.config.copy?.total ?? tracker.goal)
-    }
 }
 
 extension Commands {
@@ -164,6 +159,7 @@ extension Commands {
         config.tile = setup.tile == .widget ? nil : setup.tile
         config.dailyGoal = setup.dailyGoal
         config.finishBy = setup.finishBy
+        config.itemSince = Date()
         config.copy = ThingCopy(title: item.title, creator: item.creator, coverRef: item.coverRef, type: item.itemType,
                                 total: item.total, reached: config.startAt)
         let unit = ThingUnit.of(item.itemType)

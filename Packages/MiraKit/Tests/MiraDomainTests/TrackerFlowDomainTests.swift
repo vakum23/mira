@@ -173,5 +173,28 @@ struct TrackerFlowDomainTests {
         #expect(queries.trackers().count == before + 18)
         #expect(Set(queries.trackers().map(\.id)).count == queries.trackers().count)
     }
+
+    @Test func aFilmSwappedInIsNotAlreadyWatched() throws {
+        let (t, endgame, _) = try commands.trackThing(ThingPick(title: "Avengers: Endgame", type: .film), name: "Film study")
+        _ = commands.logThing(t, amount: 1, on: today)
+        #expect(queries.loggedThing(t, on: today))
+        _ = try commands.follow(t, ThingPick(title: "Avengers: Age of Ultron", type: .film))
+        #expect(queries.item(of: t)?.id != endgame.id)
+        #expect(!queries.loggedThing(t, on: today), "Endgame's log counted for Age of Ultron")
+        _ = commands.logThing(t, amount: 1, on: today)
+        _ = commands.finishThing(t, on: today)
+        #expect(queries.loggedThing(t, on: today))
+        #expect(queries.item(of: t)?.isDone == true)
+    }
+
+    @Test func gameSessionsCountDaysThisWeek() throws {
+        let (t, _, _) = try commands.trackThing(ThingPick(title: "Tears of the Kingdom", type: .game), name: "Playing")
+        _ = commands.logThing(t, amount: 1, on: today)
+        _ = commands.logThing(t, amount: 1, on: today)
+        _ = commands.logThing(t, amount: 1, on: today.adding(days: -1))
+        let week = today.startOfWeek(.monday)
+        let expected = today.adding(days: -1) >= week ? 2 : 1
+        #expect(queries.sessions(t, inWeekOf: today, weekStart: .monday) == expected)
+    }
 }
 #endif

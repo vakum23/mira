@@ -55,6 +55,7 @@ struct MiraApp: App {
             self.container = container
             let session = MiraSession(context: container.mainContext, today: { PreviewWorld.today },
                                       minuteNow: { 14 * 60 + 20 })
+            session.onSampleDay = UserDefaults.standard.bool(forKey: "MiraKeepSampleDay")
             self._session = State(initialValue: session)
             self._connections = State(initialValue: PreviewWorld.connections())
             // -MiraShowWelcome YES opens on the welcome steps instead, for testing them.
@@ -67,6 +68,7 @@ struct MiraApp: App {
         let container = Self.makeStore()
         self.container = container
         let session = MiraSession(context: container.mainContext)
+        session.storeProblem = SharedStore.opening.problem
         self._session = State(initialValue: session)
         self._connections = State(initialValue: Self.makeConnections(session))
     }

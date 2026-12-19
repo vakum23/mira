@@ -645,8 +645,10 @@ struct ThingFindSheet: View {
         linkPick = nil
         guard let source, catalogues.canSearch(source) else { return }
         searching = true
-        found = await catalogues.search(q, in: source, type: searchType == .show ? .other : searchType)
+        let r = await catalogues.lookUp(q, in: source, type: searchType == .show ? .other : searchType)
+        found = r.matches
         searching = false
+        if r.failed { session.toasts.show(message: Catalogues.unreachable(source)) }
     }
 
     static func looksLikeLink(_ s: String) -> Bool {
@@ -731,8 +733,10 @@ struct ThingTile: View {
                             VStack(alignment: .leading, spacing: 3) {
                                 TileKicker(tracker.name.capitalizedFirst, color: color)
                                 Text(thing.title).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink).lineLimit(1)
-                                Text(progressLine(reached: reached, total: total, type: type))
-                                    .font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub).lineLimit(1)
+                                let line = progressLine(reached: reached, total: total, type: type)
+                                if !line.isEmpty {
+                                    Text(line).font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub).lineLimit(1)
+                                }
                                 if let total, total > 0 {
                                     GeometryReader { g in
                                         Capsule().fill(color.opacity(0.18))
@@ -775,6 +779,20 @@ struct ThingTile: View {
     }
 
     private func progressLine(reached: Double, total: Double?, type: ItemType) -> String {
+        let item = session.queries.item(of: tracker)
+        // A film is watched or not; a game is played in sessions. Neither has a "so far" count.
+        if type == .film {
+            guard item?.isDone == true else { return "" }
+            // The day she logged it, not the device clock.
+            let day = session.queries.itemLogs(tracker).map(\.dayISO).max().flatMap(LocalDay.init(iso:))
+            let when = day.map { $0 == today ? "today" : Labels.day($0, today: today) } ?? "today"
+            return "Watched ✓ · \(when)"
+        }
+        if ThingUnit.of(type).isYes {
+            let n = session.queries.sessions(tracker, inWeekOf: today, weekStart: session.weekStart)
+            // Today's done state shows on the button row; this line is the week.
+            return n == 0 ? "" : "\(n) \(type == .game ? (n == 1 ? "session" : "sessions") : (n == 1 ? "day" : "days")) this week"
+        }
         let r = Int(reached)
         guard let total, total > 0 else { return type == .book ? "p. \(r)" : "\(r) so far" }
         if type == .book || type == .manga {
@@ -789,13 +807,34 @@ struct ThingTile: View {
         if asking {
             FinishAsk(tracker: tracker, color: color)
         } else if session.queries.item(of: tracker)?.isDone == true {
-            // Finished: the book stays on the tile until she picks the next one.
-            TileButton(type == .book ? "What are you reading next?" : "What's next?", color: color) { next = true }
+            // Finished: it stays on the tile until she picks the next one.
+            TileButton(type == .book ? "What are you reading next?" : [.film, .show, .anime].contains(type) ? "What are you watching next?" : "What's next?",
+                       color: color) { next = true }
                 .accessibilityIdentifier("What's next")
+        } else if type == .film {
+            // Watched it: logged and finished at once, with Undo.
+            TileButton("Watched it", color: color) {
+                session.perform { c in
+                    Undo.combined("Watched", [c.logThing(tracker, amount: 1, on: today).undo, c.finishThing(tracker, on: today)])
+                }
+            }
+            .accessibilityIdentifier("Watched it")
         } else if unit.isYes {
-            let todayDone = (tracker.logs ?? []).contains { $0.deletedAt == nil && $0.dayISO == today.iso }
-            TileButton(todayDone ? "Done today" : unit.prompt.capitalizedFirst, color: color) {
-                if !todayDone { session.perform { $0.logThing(tracker, amount: 1, on: today).undo } }
+            // Once a day: done today shows as done, not as a button that does nothing.
+            if session.queries.loggedThing(tracker, on: today) {
+                HStack(spacing: 10) {
+                    Text("\(type == .game ? "Played" : "Done") today ✓").font(MiraTheme.Fonts.inter(12.5).weight(.semibold)).foregroundStyle(color)
+                    if type == .game {
+                        Button("I finished it") { session.perform { $0.finishThing(tracker, on: today) } }
+                            .buttonStyle(MiraButtonStyle(kind: .link, small: true))
+                    }
+                }
+                .frame(minHeight: 28)
+            } else {
+                TileButton(type == .game ? "Played today" : "Done today", color: color) {
+                    session.perform { $0.logThing(tracker, amount: 1, on: today).undo }
+                }
+                .accessibilityIdentifier("Log today")
             }
         } else {
             TileButton("Log \(unit.unit ?? "pages")", color: color) { stopping = true }

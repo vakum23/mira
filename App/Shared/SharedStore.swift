@@ -16,14 +16,22 @@ enum SharedStore {
         StoreOptions(appGroup: setting("MiraAppGroup"), cloudKitContainer: setting("MiraCloudKitContainer"))
     }
 
+    /// How the store opened. Only the app itself keeps an unreadable store aside and starts
+    /// fresh; a widget or intent never moves the file out from under the app, and opens in
+    /// memory instead. Never a crash (audit item 2, Dec 18).
     @MainActor
-    static let container: ModelContainer = {
-        if let c = try? MiraStoreFactory.makeContainer(options) { return c }
+    static let opening: StoreOpening = {
+        let isExtension = Bundle.main.bundlePath.hasSuffix(".appex")
+        if !isExtension { return MiraStoreFactory.openOrRecover(options) }
+        if let c = try? MiraStoreFactory.makeContainer(options) { return StoreOpening(container: c, problem: nil) }
         var local = options
         local.cloudKitContainer = nil
-        if let c = try? MiraStoreFactory.makeContainer(local) { return c }
-        fatalError("Mira couldn't open its store")
+        if let c = try? MiraStoreFactory.makeContainer(local) { return StoreOpening(container: c, problem: .syncOff) }
+        return MiraStoreFactory.openOrRecover(StoreOptions.preview)
     }()
+
+    @MainActor
+    static var container: ModelContainer { opening.container }
 
     @MainActor
     static var commands: Commands { Commands(context: container.mainContext) }

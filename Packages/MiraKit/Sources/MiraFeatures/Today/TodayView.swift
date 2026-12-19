@@ -117,16 +117,21 @@ public struct TodayView: View {
         HStack(alignment: .top, spacing: 18) {
             schedule(today, minute, hourHeight: fitted(min: 44, cap: 60), margin: 120, fold: eveningFold(minute))
                 .frame(maxWidth: 540)
+            // The schedule fits the cards beside it; From your page then takes whatever height
+            // is left, so the column ends flush with the schedule (prototype today.js).
             VStack(spacing: 18) {
-                RitualCard(today: today, minute: minute)
-                NoticedLine(today: today)
-                tasks(today)
-                HabitsCard(today: today)
-                FromYourPage(today: today, max: 4)
+                VStack(spacing: 18) {
+                    RitualCard(today: today, minute: minute)
+                    NoticedLine(today: today)
+                    tasks(today)
+                    HabitsCard(today: today)
+                }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { sideHeight = $0 + 18 + FromYourPage.least }
+                FromYourPage(today: today, max: 14, fills: true)
             }
-            .frame(maxWidth: .infinity)
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { sideHeight = $0 }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
+        .fixedSize(horizontal: false, vertical: true)
         TrackersCard(today: today, columns: 3).padding(.top, 18)
     }
 
@@ -138,13 +143,14 @@ public struct TodayView: View {
             schedule(today, minute, hourHeight: 46, margin: 150, fold: eveningFold(minute))
         }
         HStack(alignment: .top, spacing: 16) {
-            tasks(today).frame(maxWidth: .infinity)
+            tasks(today).frame(maxWidth: .infinity, alignment: .top)
             VStack(spacing: 16) {
                 HabitsCard(today: today)
-                FromYourPage(today: today, max: 3)
+                FromYourPage(today: today, max: 14, fills: true)
             }
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
+        .fixedSize(horizontal: false, vertical: true)
         .padding(.top, 18)
         TrackersCard(today: today, columns: 3).padding(.top, 18)
     }
