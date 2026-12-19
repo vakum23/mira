@@ -76,6 +76,33 @@ struct LibraryReviewTests {
         #expect(((try? context.fetch(FetchDescriptor<CollectionItem>(predicate: #Predicate { $0.id == otherID }))) ?? []).isEmpty)
     }
 
+    // MARK: One whole-word rule for a person's name
+
+    @Test func aNameIsMatchedAsAWholeWord() {
+        #expect(NameMatch.mentions("call Al about the van", name: "Al"))
+        #expect(!NameMatch.mentions("Buy salt", name: "Al"))
+        #expect(!NameMatch.mentions("also this", name: "al"))
+        #expect(NameMatch.mentions("lunch with @zoya", name: "Zoya"))
+        #expect(NameMatch.mentions("Dinner with Mary Ann!", name: "mary ann"))
+        #expect(!NameMatch.mentions("Mary Anne's cake", name: "Mary Ann"))
+        #expect(NameMatch.mentioned(in: "call Al and Sam", among: ["Al", "Sam", "Sal"]) == ["Al", "Sam"])
+    }
+
+    @Test func theBirthdayGiftIdeaNamesHerAsAWord() throws {
+        let (al, _) = try commands.addPerson(name: "Quokal")
+        _ = try commands.add(EntryDraft(title: "buy salt quokals", isAnytime: true))
+        #expect(queries.giftIdea(for: al) == nil)
+        let (gift, _) = try commands.add(EntryDraft(title: "scarf for Quokal", isAnytime: true))
+        #expect(queries.giftIdea(for: al)?.id == gift.id)
+    }
+
+    @Test func twoPeopleWithOneNameAreTaggedOnce() throws {
+        let (first, _) = try commands.addPerson(name: "Quosam")
+        _ = try commands.addPerson(name: "Quosam")
+        let found = queries.people(named: ["quosam", "Nobody"])
+        #expect(found.map(\.id) == [first.id])
+    }
+
     // MARK: Photos are kept small
 
     /// A big PNG, as a camera or a link's picture gives.
