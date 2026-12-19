@@ -218,7 +218,10 @@ final class PadWalkthroughTests: XCTestCase {
         field.typeText("Maame")
         app.buttons["Use “Maame”"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Maame"].waitForExistence(timeout: 3), "Maame isn't the pick")
-        app.staticTexts["Edit tracker"].firstMatch.tap()   // put the keyboard away
+        // Put the keyboard away: tap the title, or the keyboard's own hide key when the
+        // (taller since the month arrows grew) editor has scrolled the title out of view.
+        let title = app.staticTexts["Edit tracker"].firstMatch
+        if title.isHittable { title.tap() } else { app.keyboards.buttons["Hide keyboard"].firstMatch.tap() }
         let save = app.buttons["Save"].firstMatch
         for _ in 0..<3 where !save.isHittable { app.swipeUp() }
         save.tap()
