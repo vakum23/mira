@@ -27,9 +27,8 @@ struct HabitsList: View {
         let _ = session.revision
         let today = session.today
         let habits = session.queries.habits()
-        let live = habits.filter { !$0.isPaused }
         let stats = Dictionary(uniqueKeysWithValues: habits.map { ($0.id, session.queries.stats(for: $0, today: today, weekStart: session.weekStart)) })
-        let due = live.filter { $0.rhythm.isScheduled(on: today) || { if case .timesPerWeek = $0.rhythm { return true } else { return false } }($0) }
+        let due = session.queries.habitsDue(on: today)
         let doneToday = due.filter { stats[$0.id]?.isDoneToday == true }.count
         let cols = sizeClass == .compact ? 1 : 2
         VStack(alignment: .leading, spacing: 16) {
@@ -219,8 +218,6 @@ struct HabitCard: View {
                             .frame(maxWidth: .infinity)
                     }
                 }
-            } else if stats.isDoneToday && !h.rhythm.isAmount, case .timesPerWeek = h.rhythm {
-                logPill("Log one", h, today: today)
             } else if stats.isDoneToday && !h.rhythm.isAmount {
                 HStack {
                     if let at = (h.logs ?? []).filter({ $0.dayISO == today.iso && $0.deletedAt == nil }).map(\.createdAt).max() {
@@ -240,7 +237,7 @@ struct HabitCard: View {
                         } else {
                             let step = max(1, (goal / 2).rounded())
                             Button {
-                                session.perform { $0.log(h, on: today, value: stats.todayValue + step) }
+                                session.perform { $0.log(h, on: today, value: step) }
                             } label: {
                                 Text("+\(Int(step).formatted()) \(h.unit ?? "")".trimmingCharacters(in: .whitespaces))
                                     .font(MiraTheme.Fonts.inter(12).weight(.semibold)).foregroundStyle(MiraTheme.ink)
@@ -543,7 +540,7 @@ struct HabitPage: View {
                         Button {
                             session.performQuietly { s in
                                 habit.rhythm.isAmount
-                                    ? s.log(habit, on: today, value: stats.todayValue + max(1, (habit.rhythm.dailyGoal / 2).rounded()))
+                                    ? s.log(habit, on: today, value: max(1, (habit.rhythm.dailyGoal / 2).rounded()))
                                     : s.log(habit, on: today)
                             }
                         } label: {

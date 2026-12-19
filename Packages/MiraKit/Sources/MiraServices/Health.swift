@@ -200,8 +200,10 @@ public final class HealthKitSource: HealthSource {
                 sortDescriptors: [])
             guard let samples = try? await descriptor.result(for: store), !samples.isEmpty else { return nil }
             let asleepValues = HKCategoryValueSleepAnalysis.allAsleepValues.map(\.rawValue)
-            let seconds = samples.filter { asleepValues.contains($0.value) }
-                .reduce(0.0) { $0 + $1.endDate.timeIntervalSince($1.startDate) }
+            let asleepSamples = samples.filter { asleepValues.contains($0.value) }
+            // Only "in bed" (an iPhone sleep schedule, no Watch): nothing to say, not "0m".
+            guard !asleepSamples.isEmpty else { return nil }
+            let seconds = asleepSamples.reduce(0.0) { $0 + $1.endDate.timeIntervalSince($1.startDate) }
             return seconds / 60
         case .mindfulMinutes:
             let descriptor = HKSampleQueryDescriptor(

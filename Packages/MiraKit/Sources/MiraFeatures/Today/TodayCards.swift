@@ -13,14 +13,20 @@ struct RitualCard: View {
     let today: LocalDay
     let minute: Int
     @Environment(MiraSession.self) private var session
+    @Environment(Connections.self) private var connections: Connections?
 
     var body: some View {
         let _ = session.revision
+        let _ = connections?.revision
         let record = session.queries.dayRecord(on: today)
         let prefs = session.preferences
-        let lastEvent = session.queries.items(on: today)
+        // Mira's events and the calendar's: Close out never comes up in the middle of either.
+        let ends = session.queries.items(on: today)
             .filter { $0.kind == .event && ($0.durationMinutes ?? 0) < 240 }
-            .compactMap { i in i.startMinute.map { $0 + (i.durationMinutes ?? 30) } }.max() ?? 24 * 60
+            .compactMap { i in i.startMinute.map { $0 + (i.durationMinutes ?? 30) } }
+            + calendarEvents(connections, today).filter { ($0.durationMinutes ?? 0) < 240 }
+            .compactMap { e in e.startMinute.map { $0 + (e.durationMinutes ?? 30) } }
+        let lastEvent = ends.max() ?? 24 * 60
         let phase = DayPhase(minute: minute)
         Group {
             if record?.closedAt != nil {
@@ -29,7 +35,7 @@ struct RitualCard: View {
                 StartCard(today: today, minute: minute)
             } else if prefs.closeRitual && (minute >= prefs.closeFrom || (phase == .evening && minute >= lastEvent)) {
                 CloseCard(today: today)
-            } else if minute < 17 * 60 && (record?.startedAt != nil || record?.dismissedStart == true) {
+            } else if minute < 17 * 60 && record?.startedAt != nil {
                 IntentLine(record: record)
             }
         }
@@ -49,9 +55,11 @@ struct IntentLine: View {
                     Text("Started \(Labels.time(minute: Calendar.current.component(.hour, from: started) * 60 + Calendar.current.component(.minute, from: started), withPeriod: false))").font(MiraTheme.Fonts.inter(12.5).weight(.semibold)).foregroundStyle(MiraTheme.accentInk)
                 }
             }
-            let intention = record?.intention ?? ""
-            Text(intention.isEmpty ? "no intention today" : "“\(intention)”")
-                .font(MiraTheme.Fonts.hand(22)).foregroundStyle(MiraTheme.accentInk).lineSpacing(-2)
+            // Nothing for an empty field: no "no intention today".
+            if let intention = record?.intention, !intention.isEmpty {
+                Text("“\(intention)”")
+                    .font(MiraTheme.Fonts.hand(22)).foregroundStyle(MiraTheme.accentInk).lineSpacing(-2)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(EdgeInsets(top: 13, leading: 18, bottom: 12, trailing: 18))
@@ -108,6 +116,11 @@ private struct RitualShell<Content: View>: View {
     }
 }
 
+/// The connected calendar's timed events on `day`, as the Schedule shows them.
+@MainActor func calendarEvents(_ connections: Connections?, _ day: LocalDay) -> [CalendarEvent] {
+    (connections?.calendar.events(from: day, through: day) ?? []).filter { !$0.isAllDay && $0.day == day }
+}
+
 /// Start the day: how you slept, the day's size, the top three, then one line for today.
 private struct StartCard: View {
     let today: LocalDay
@@ -118,8 +131,10 @@ private struct StartCard: View {
     @State private var breathe = false
 
     var body: some View {
+        let _ = connections?.revision
         let items = session.queries.items(on: today)
-        let events = items.filter { $0.kind == .event }.count
+        // Counted as the Schedule counts them: Mira's events and the calendar's.
+        let events = items.filter { $0.kind == .event }.count + calendarEvents(connections, today).count
         let tasks = items.filter { $0.kind == .task }
         let top = tasks.filter { !$0.isDone }.prefix(3)
         let phone = !Device.isPad && !Device.isMac
@@ -192,7 +207,7 @@ private struct CloseCard: View {
         let items = session.queries.items(on: today).filter { $0.kind == .task }
         let done = items.filter(\.isDone)
         let open = items.filter { !$0.isDone }
-        let habits = session.queries.habits().filter { !$0.isPaused }
+        let habits = session.queries.habitsDue(on: today)
         let habitsDone = habits.filter { session.queries.stats(for: $0, today: today, weekStart: session.weekStart).isDoneToday }.count
         RitualShell(colors: [Color(miraHex: "#F1EEFA"), MiraTheme.card], ring: Color(miraHex: "#E3DDF3"),
                     glow: Color(red: 110 / 255, green: 90 / 255, blue: 180 / 255).opacity(0.2)) {
@@ -287,13 +302,14 @@ struct ScheduleCard: View {
     @Environment(Connections.self) private var connections: Connections?
     @Environment(\.openAdd) private var openAdd
     @State private var routineOpen: Routine?
+    @State private var eventOpen: CalendarEvent?
 
     var body: some View {
         let _ = session.revision
         let _ = connections?.revision
         let items = session.queries.items(on: today)
         let routines = session.queries.routineProgress(on: today)
-        let events = (connections?.calendar.events(from: today, through: today) ?? []).filter { !$0.isAllDay && $0.day == today }
+        let events = calendarEvents(connections, today)
         let entries = entries(items: items, routines: routines, events: events)
         let prefs = session.preferences
         let asleep = prefs.awake.asleepSpans
@@ -335,10 +351,13 @@ struct ScheduleCard: View {
                                    open: { e in
                                        if let item = items.first(where: { $0.id == e.id }) { open(item) }
                                        else if let r = routines.first(where: { "routine-\($0.routine.id)" == e.id }) { routineOpen = r.routine }
+                                       // A calendar event opens its details (read only; it lives in Calendar).
+                                       else if let ev = events.first(where: { "cal-\($0.id)" == e.id }) { eventOpen = ev }
                                    })
             }
         }
         .sheet(item: $routineOpen) { r in RoutineSheet(routine: r, day: today) }
+        .sheet(item: $eventOpen) { EventSheet(event: $0, today: today) }
         .miraEntrance(delay: 0.05)
     }
 
@@ -525,13 +544,10 @@ struct TodayTaskRow: View {
     let letGo: () -> Void
     @Environment(MiraSession.self) private var session
 
-    private var chip: (String, ChipKind)? {
-        guard !item.isDone else { return nil }
-        if let created = Optional(LocalDay(item.entry.createdAt)), created < today, item.entry.dayISO == today.iso, !item.isOccurrence {
-            return ("from yesterday", .neutral)
-        }
-        return nil
-    }
+    /// "from yesterday" was guessed from when the task was written, so a task planned for
+    /// today a week ago wore it too (Dec 19). It comes back with a real carried-over mark,
+    /// set by Close out and "Tomorrow", in the next schema version.
+    private var chip: (String, ChipKind)? { nil }
 
     var body: some View {
         let note = item.entry.sourceLine?.marginNote
@@ -579,7 +595,7 @@ struct HabitsCard: View {
 
     var body: some View {
         let _ = session.revision
-        let habits = session.queries.habits().filter { !$0.isPaused }
+        let habits = session.queries.habitsDue(on: today)
         let stats = habits.map { session.queries.stats(for: $0, today: today, weekStart: session.weekStart) }
         Card {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -591,7 +607,7 @@ struct HabitsCard: View {
                 Button("All") { openPlace(.vision) }.buttonStyle(MiraButtonStyle(kind: .link, small: true))
             }
             if habits.isEmpty {
-                Text("No habits yet.").font(MiraTheme.Fonts.inter(13.5)).foregroundStyle(MiraTheme.sub).padding(.vertical, 6)
+                Text(session.queries.habits().isEmpty ? "No habits yet." : "Nothing due today.").font(MiraTheme.Fonts.inter(13.5)).foregroundStyle(MiraTheme.sub).padding(.vertical, 6)
             }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14, alignment: .leading), count: columns),
                       alignment: .leading, spacing: columns == 1 ? 0 : 6) {
@@ -807,7 +823,8 @@ struct FlowRow: Layout {
         let w = proposal.width ?? .infinity
         var x: CGFloat = 0, y: CGFloat = 0, row: CGFloat = 0, widest: CGFloat = 0
         for s in subviews {
-            let size = s.sizeThatFits(.unspecified)
+            // A chip is never wider than the row: a long one ends in "…" instead of being cut.
+            let size = Self.fit(s, w)
             if x > 0 && x + size.width > w { y += row + spacing; x = 0; row = 0 }
             x += size.width + spacing
             widest = Swift.max(widest, x - spacing)
@@ -818,11 +835,16 @@ struct FlowRow: Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         var x = bounds.minX, y = bounds.minY, row: CGFloat = 0
         for s in subviews {
-            let size = s.sizeThatFits(.unspecified)
+            let size = Self.fit(s, bounds.width)
             if x > bounds.minX && x + size.width > bounds.maxX { y += row + spacing; x = bounds.minX; row = 0 }
             s.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
             x += size.width + spacing
             row = Swift.max(row, size.height)
         }
+    }
+    private static func fit(_ s: LayoutSubview, _ width: CGFloat) -> CGSize {
+        let ideal = s.sizeThatFits(.unspecified)
+        guard width.isFinite, ideal.width > width else { return ideal }
+        return s.sizeThatFits(ProposedViewSize(width: width, height: ideal.height))
     }
 }

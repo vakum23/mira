@@ -446,8 +446,12 @@ struct TrackerFlowSheet: View {
                 }()
                 if kind == .countdown { c.mode = .number }
                 try session.perform {
-                    try $0.addTracker(name: n, config: c, unit: unit.isEmpty ? metric?.unit : unit,
-                                      goal: number(goal) ?? (kind == .water ? 8 : metric?.suggestedGoal), kind: kind).1
+                    // Sleep goals are kept in hours (the tile and the editor read hours), while
+                    // Health's suggestion is in minutes: 480 became "goal 480h" (Dec 19).
+                    let isSleep = metric == .sleepMinutes
+                    let suggested = metric?.suggestedGoal.map { isSleep ? $0 / 60 : $0 }
+                    return try $0.addTracker(name: n, config: c, unit: unit.isEmpty ? (isSleep ? "hours" : metric?.unit) : unit,
+                                      goal: number(goal) ?? (kind == .water ? 8 : suggested), kind: kind).1
                 }
             case .words:
                 var c = TrackerConfig(mode: .words)

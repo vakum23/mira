@@ -101,7 +101,7 @@ struct EventSheet: View {
                 Circle().fill(Color(hex: event.colorHex)).frame(width: 10, height: 10)
                 Text(event.calendarTitle).font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub)
             }
-            Text(event.title).font(MiraTheme.Fonts.title).foregroundStyle(MiraTheme.ink)
+            Text(event.title).font(MiraTheme.Fonts.title).foregroundStyle(MiraTheme.ink).lineLimit(3)
             Text(when).font(MiraTheme.Fonts.body).foregroundStyle(MiraTheme.sub)
             Text("Edit this in the Calendar app.")
                 .font(MiraTheme.Fonts.hand)
@@ -114,7 +114,7 @@ struct EventSheet: View {
         .padding(24)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(MiraTheme.paper)
-        .presentationDetents([.height(260)])
+        .presentationDetents([.height(320)])
     }
 
     private var when: String {

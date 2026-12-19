@@ -70,13 +70,15 @@ struct TrackersGrid: View {
 
     private func readHealth(_ trackers: [Tracker]) async {
         await connections?.refreshHealth()
-        guard let source = connections?.health, source.isAvailable else { return }
-        var out: [HealthMetric: Double] = [:]
-        for t in trackers where t.readsHealth {
-            guard let metric = HealthMetric(config: t.config, kind: t.kind) else { continue }
-            if let v = await source.value(metric, on: today) { out[metric] = v }
+        // Health first where there is Health (never on a Mac); calendar counts either way.
+        if let source = connections?.health, source.isAvailable {
+            var out: [HealthMetric: Double] = [:]
+            for t in trackers where t.readsHealth {
+                guard let metric = HealthMetric(config: t.config, kind: t.kind) else { continue }
+                if let v = await source.value(metric, on: today) { out[metric] = v }
+            }
+            health = out
         }
-        health = out
         // Calendar counts ("date nights this month") are read here too, never stored.
         var n: [UUID: Int] = [:]
         if let cal = connections?.calendar, cal.hasAccess {
@@ -202,7 +204,10 @@ struct TrackersGrid: View {
                 }
             }
             .contentShape(Rectangle())
-            .onTapGesture { library = true }
+            // Typed sleep (no Health) is logged here: hours slept, from the amount sheet.
+            .onTapGesture { if t.takesManualLogs { amount = t } else { library = true } }
+            .accessibilityAddTraits(.isButton)
+            .accessibilityHint(t.takesManualLogs ? "Log last night's sleep" : "")
         case .mindful:
             let goal = t.goal ?? 20
             let manual = t.takesManualLogs
@@ -227,12 +232,14 @@ struct TrackersGrid: View {
         case .reading, .watching:
             mediaTile(t, today: value)
         case .countdown:
-            let days = t.targetDay.map { today.days(until: $0) } ?? 0
+            let words = DayCount.words(t.targetDay, since: false, today: today)
             TrackerShell {
                 VStack(alignment: .leading, spacing: 3) {
-                    TileKicker("Countdown", color: MiraTheme.accent)
-                    Text("\(max(0, days))").font(MiraTheme.Fonts.serif(44)).foregroundStyle(MiraTheme.ink).monospacedDigit()
-                    Text("\(days == 1 ? "day" : "days") until \(t.name)").font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub).lineLimit(1)
+                    // The name is the kicker ("Trip countdown"); the line under the number
+                    // never repeats it.
+                    TileKicker(t.name, color: MiraTheme.accent)
+                    Text(words.big).font(MiraTheme.Fonts.serif(44)).foregroundStyle(MiraTheme.ink).monospacedDigit()
+                    Text(words.line).font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub).lineLimit(1)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }

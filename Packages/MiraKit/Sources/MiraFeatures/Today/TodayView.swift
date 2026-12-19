@@ -170,7 +170,7 @@ public struct TodayView: View {
                 NoticedLine(today: today)
                 schedule(today, minute, hourHeight: 52, margin: 0, fold: max(7, minute / 60 - 1), compact: true, gutter: 44)
             case .todo:
-                if phase != .evening, record?.startedAt != nil || record?.dismissedStart == true {
+                if phase != .evening, record?.startedAt != nil {
                     IntentLine(record: record)
                 }
                 tasks(today)

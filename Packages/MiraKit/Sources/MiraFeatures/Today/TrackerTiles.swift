@@ -125,13 +125,12 @@ struct CustomTile: View {
         case .typed:
             switch c.number ?? .total {
             case .since, .until:
-                let d = c.day ?? tracker.targetDay
-                let days = d.map { c.number == .since ? $0.days(until: today) : today.days(until: $0) } ?? 0
+                let words = DayCount.words(c.day ?? tracker.targetDay, since: c.number == .since, today: today)
                 TrackerShell {
                     VStack(alignment: .leading, spacing: 3) {
                         TileKicker(tracker.name, color: tint)
-                        Text("\(max(0, days))").font(MiraTheme.Fonts.serif(40)).foregroundStyle(MiraTheme.ink).monospacedDigit()
-                        Text("\(days == 1 ? "day" : "days") \(c.number == .since ? "since" : "to go")")
+                        Text(words.big).font(MiraTheme.Fonts.serif(40)).foregroundStyle(MiraTheme.ink).monospacedDigit()
+                        Text(words.line)
                             .font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)

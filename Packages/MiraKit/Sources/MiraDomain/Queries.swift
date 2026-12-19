@@ -194,6 +194,17 @@ public struct Queries {
         return includeArchived ? all : all.filter { $0.archivedAt == nil }
     }
 
+    /// The live habits due on `day`: daily ones, ones set for this weekday, and "N times a
+    /// week" ones (any day counts toward those). Today's card, Close out and Vision all count
+    /// from this, so they say the same number.
+    public func habitsDue(on day: LocalDay) -> [Habit] {
+        habits().filter { h in
+            guard !h.isPaused else { return false }
+            if case .timesPerWeek = h.rhythm { return true }
+            return h.rhythm.isScheduled(on: day)
+        }
+    }
+
     /// Days a habit was met, month by month, newest first: this month counts up to today.
     /// `days` counts only the days it was due (all days for a daily or weekly-count habit).
     public func monthsMet(of habit: Habit, today: LocalDay, count: Int = 4) -> [HabitMonth] {

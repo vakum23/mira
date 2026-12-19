@@ -256,7 +256,13 @@ struct StationerySchedule: View {
         // the subtitle goes there whole instead of being cut.
         let hasBelow = long || room >= 34
         let lineFits = CGFloat(e.title.count) * 7.4 + CGFloat((e.sub ?? "").count) * 6.0 + 41 + 26 + 12 <= width
+        // Titles may wrap, but only into the room before the next entry (about 20 pt a line);
+        // the subtitle stays one line, cut with "…" at the column edge, and goes below only
+        // when there's a whole line free under the title (Dec 19: the 5:30 walk's two-line
+        // subtitle ran into the 6:15 row).
+        let titleLines = ln.of < 2 ? min(3, max(1, Int((room - 4) / 20))) : 1
         let subBelow = e.sub != nil && !compact && ln.of < 2 && inline.isEmpty && hasBelow && !lineFits
+            && room >= CGFloat(min(titleLines, lineFits ? 1 : 2)) * 20 + 18
 
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: ln.of > 1 ? 6 : 9) {
@@ -270,8 +276,7 @@ struct StationerySchedule: View {
                         .foregroundStyle(e.done ? MiraTheme.sub : MiraTheme.ink)
                         .strikethrough(e.done, color: MiraTheme.ink.opacity(0.55))
                         // Wraps rather than cuts; only side-by-side lanes keep to one line.
-                        .lineLimit(ln.of < 2 ? 3 : 1)
-                        .fixedSize(horizontal: false, vertical: true)
+                        .lineLimit(titleLines)
                 }
                 .buttonStyle(.plain)
                 // The title keeps its words; the note and subtitle give way first.
@@ -280,8 +285,7 @@ struct StationerySchedule: View {
                 if let first = inline.first, !compact {
                     Text(first).font(MiraTheme.Fonts.hand(17)).foregroundStyle(MiraTheme.accentInk).lineLimit(2)
                 } else if let sub = e.sub, !compact, ln.of < 2, !subBelow {
-                    Text(sub).font(MiraTheme.Fonts.serifItalic(13)).foregroundStyle(MiraTheme.faint).lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
+                    Text(sub).font(MiraTheme.Fonts.serifItalic(13)).foregroundStyle(MiraTheme.faint).lineLimit(1)
                 }
             }
             .frame(minHeight: 22)
@@ -292,7 +296,6 @@ struct StationerySchedule: View {
                         .shadow(color: Color(red: 90 / 255, green: 60 / 255, blue: 20 / 255).opacity(0.35), radius: 6, y: 4)
                 }
             }
-            .fixedSize(horizontal: isNow, vertical: false)
             if hasBelow {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     if subBelow, let sub = e.sub {

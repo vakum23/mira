@@ -93,9 +93,17 @@ final class PadWalkthroughTests: XCTestCase {
         app.launch()
         let edit = app.buttons["Edit"].firstMatch
         let trackers = app.staticTexts["Trackers"].firstMatch
-        for _ in 0..<8 where !(trackers.exists && trackers.isHittable) { scrollDown() }
+        // Scroll until the trackers' Edit sits clear of the tab bar, not just on screen.
+        let bottom = app.windows.firstMatch.frame.maxY - 140
+        func trackersEdit() -> XCUIElement? {
+            guard trackers.exists else { return nil }
+            return app.buttons.matching(identifier: "Edit").allElementsBoundByIndex
+                .first { abs($0.frame.midY - trackers.frame.midY) < 30 }
+        }
+        for _ in 0..<10 where !((trackersEdit()?.frame.maxY ?? .infinity) < bottom) { scrollDown() }
         XCTAssertTrue(edit.waitForExistence(timeout: 10))
-        app.buttons.matching(identifier: "Edit").allElementsBoundByIndex.last { $0.isHittable }?.tap()
+        XCTAssertNotNil(trackersEdit(), "No Edit beside Trackers")
+        trackersEdit()?.tap()
         let newTracker = app.buttons["New tracker"].firstMatch
         XCTAssertTrue(newTracker.waitForExistence(timeout: 5), "No trackers list")
         newTracker.tap()
