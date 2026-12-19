@@ -24,6 +24,8 @@ public struct NebulaBackup: Codable, Sendable {
     public struct Note: Codable, Sendable {
         public var id: String?; public var title: String?; public var templateType: String?; public var journalDay: String?
         public var bodyRTF: Data?; public var drawingData: Data?; public var createdAt: Date?; public var area: String?
+        /// The page's text: what was typed in text boxes and what was read from the ink.
+        public var blocksJSON: NebulaBlocks?
     }
     public struct Reference: Codable, Sendable { public var id: String?; public var title: String?; public var url: String?; public var notes: String? }
     public struct Person: Codable, Sendable { public var id: String?; public var name: String?; public var relationship: String?; public var notes: String?; public var birthday: Date?; public var checkInCadenceDays: Int? }
@@ -67,6 +69,11 @@ public struct NebulaBackup: Codable, Sendable {
 
     public enum ReadError: Error, Equatable { case notNebula }
 
+    /// A list that holds things becomes a collection: its source, or nil to stay a list.
+    public static func collectionMatch(_ l: List) -> SourceMatch? {
+        SourceMatcher.thingsMatch(l.title ?? "")
+    }
+
     /// Reads a backup file: the full store under `nebulaBackup`, or the store on its own.
     public static func read(_ data: Data) throws -> NebulaBackup {
         let decoder = JSONDecoder()
@@ -88,6 +95,50 @@ public struct NebulaBackup: Codable, Sendable {
     }
 }
 
+
+/// A note's `blocksJSON`: `{"isPage":true,"recognizedText":"…","textBoxes":[{"text":"…"}]}`,
+/// sometimes `[]` or empty. Read leniently: a JSON string, base64 of one, or the object itself;
+/// anything else is no text, never a failed backup.
+public struct NebulaBlocks: Codable, Sendable, Equatable {
+    public struct TextBox: Codable, Sendable, Equatable { public var text: String? }
+    public var isPage: Bool?
+    public var recognizedText: String?
+    public var textBoxes: [TextBox]?
+
+    public init(isPage: Bool? = nil, recognizedText: String? = nil, textBoxes: [TextBox]? = nil) {
+        self.isPage = isPage; self.recognizedText = recognizedText; self.textBoxes = textBoxes
+    }
+
+    private struct Raw: Codable { var isPage: Bool?; var recognizedText: String?; var textBoxes: [TextBox]? }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.singleValueContainer()
+        if let raw = try? c.decode(Raw.self) { self.init(isPage: raw.isPage, recognizedText: raw.recognizedText, textBoxes: raw.textBoxes); return }
+        if let s = try? c.decode(String.self) {
+            let trimmed = s.trimmingCharacters(in: .whitespacesAndNewlines)
+            for data in [Data(trimmed.utf8), Data(base64Encoded: trimmed)].compactMap({ $0 }) {
+                if let raw = try? JSONDecoder().decode(Raw.self, from: data) {
+                    self.init(isPage: raw.isPage, recognizedText: raw.recognizedText, textBoxes: raw.textBoxes); return
+                }
+            }
+        }
+        self.init()
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.singleValueContainer()
+        try c.encode(Raw(isPage: isPage, recognizedText: recognizedText, textBoxes: textBoxes))
+    }
+
+    /// The text boxes' words, one box a line.
+    public var boxText: String {
+        (textBoxes ?? []).compactMap { $0.text?.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.joined(separator: "\n")
+    }
+    /// The words read from the handwriting, one line each.
+    public var inkLines: [String] {
+        (recognizedText ?? "").split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    }
+}
 
 /// Nebula's repeat strings, as Mira repeat rules.
 public enum NebulaRecurrence {
@@ -147,8 +198,10 @@ public enum NebulaRecurrence {
 
 /// The groups the review shows, in its order.
 public enum NebulaGroup: String, CaseIterable, Sendable, Hashable {
-    case areas, projects, openTasks, events, habits, routines, people, lists, trackers, notes
+    case areas, projects, openTasks, events, habits, routines, people, lists, collections, trackers, notes
     case doneTasks, chats
+    /// One-off events already over: a switch of their own beside Events, off to start.
+    case pastEvents
 
     public var label: String {
         switch self {
@@ -160,6 +213,8 @@ public enum NebulaGroup: String, CaseIterable, Sendable, Hashable {
         case .routines: "Routines"
         case .people: "People"
         case .lists: "Lists"
+        case .collections: "Collections"
+        case .pastEvents: "Past events"
         case .trackers: "Trackers"
         case .notes: "Notes"
         case .doneTasks: "Done tasks"
@@ -177,7 +232,9 @@ public enum NebulaGroup: String, CaseIterable, Sendable, Hashable {
         case .habits: "Habits, with their history"
         case .routines: "Routines, steps linked to habits"
         case .people: "Library › People"
-        case .lists: "Library › Lists and Reading"
+        case .lists: "Library › Lists"
+        case .collections: "Library › Collections, with covers where there are some"
+        case .pastEvents: "Calendar, as they were"
         case .trackers: "Today › Trackers, with their logs"
         case .notes: "Notebook pages and Library notes"
         case .doneTasks: "History, marked done"
@@ -186,7 +243,7 @@ public enum NebulaGroup: String, CaseIterable, Sendable, Hashable {
     }
 
     /// Done tasks and old chats stay out unless she turns them on.
-    public var onByDefault: Bool { self != .doneTasks && self != .chats }
+    public var onByDefault: Bool { self != .doneTasks && self != .chats && self != .pastEvents }
 }
 
 extension NebulaBackup {
@@ -202,6 +259,11 @@ extension NebulaBackup {
         return LocalDay(e.endDate ?? start) >= today
     }
 
+    /// True for a one-off event that's over: left out unless she switches past events on.
+    public static func isPast(_ e: Event, today: LocalDay) -> Bool {
+        e.startDate != nil && !isAhead(e, today: today)
+    }
+
     /// What each group would bring in, before anything already imported is taken out.
     public func counts(today: LocalDay) -> [NebulaGroup: Int] {
         let open = (tasks ?? []).filter { $0.isDone != true || !($0.recurrenceRule ?? "").isEmpty }
@@ -209,15 +271,18 @@ extension NebulaBackup {
         let trackerNames = Set((cards ?? []).filter { !Self.isInboxCard($0) }
             .map { ($0.name ?? $0.title ?? "").trimmingCharacters(in: .whitespaces).lowercased() }.filter { !$0.isEmpty })
         let typedNotes = (notes ?? []).count + (references ?? []).count
+        let thingLists = (lists ?? []).filter { Self.collectionMatch($0) != nil }.count
         return [
             .areas: (areas ?? []).count,
             .projects: (goals ?? []).count,
             .openTasks: open.count,
             .events: (events ?? []).filter { Self.isAhead($0, today: today) }.count,
+            .pastEvents: (events ?? []).filter { Self.isPast($0, today: today) }.count,
             .habits: (habits ?? []).count,
             .routines: (routines ?? []).count,
             .people: (people ?? []).count,
-            .lists: (lists ?? []).count + (books ?? []).count,
+            .lists: (lists ?? []).count - thingLists,
+            .collections: thingLists + (books ?? []).count,
             .trackers: trackerNames.count,
             .notes: typedNotes,
             .doneTasks: done.count,

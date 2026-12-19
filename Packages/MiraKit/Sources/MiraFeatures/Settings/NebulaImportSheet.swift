@@ -81,7 +81,8 @@ struct NebulaImportSheet: View {
     // MARK: Review
 
     private var mainGroups: [NebulaGroup] { NebulaGroup.allCases.filter(\.onByDefault) }
-    private var extraGroups: [NebulaGroup] { NebulaGroup.allCases.filter { !$0.onByDefault } }
+    /// Past events sit under Events, so they're not in the "left out" group.
+    private var extraGroups: [NebulaGroup] { NebulaGroup.allCases.filter { !$0.onByDefault && $0 != .pastEvents } }
     private var leftovers: [String] { on.contains(.trackers) ? importer?.inboxLeftovers ?? [] : [] }
     private var chosen: Int { on.reduce(0) { $0 + (counts[$1] ?? 0) } + leftovers.count }
 
@@ -117,13 +118,21 @@ struct NebulaImportSheet: View {
         }
     }
 
+    @ViewBuilder
     private func row(_ g: NebulaGroup) -> some View {
         let n = counts[g] ?? 0
-        return SwitchRow(title: "\(g.label) · \(n)", detail: g.destination, isOn: Binding(
+        SwitchRow(title: "\(g.label) · \(n)", detail: g.destination, isOn: Binding(
             get: { on.contains(g) && n > 0 },
             set: { v in if v { on.insert(g) } else { on.remove(g) } }))
             .disabled(n == 0)
             .opacity(n == 0 ? 0.5 : 1)
+        // Events that are over: their own switch under Events, off to start.
+        if g == .events, let past = counts[.pastEvents], past > 0 {
+            SwitchRow(title: past == 1 ? "+1 past event" : "+\(past) past events", detail: "Brought in as they were",
+                      isOn: Binding(get: { on.contains(.pastEvents) },
+                                    set: { v in if v { on.insert(.pastEvents) } else { on.remove(.pastEvents) } }))
+                .padding(.leading, 16)
+        }
     }
 
     private var importButton: some View {

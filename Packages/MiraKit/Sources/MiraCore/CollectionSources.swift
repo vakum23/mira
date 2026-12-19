@@ -135,6 +135,21 @@ public enum SourceMatcher {
         }
     }
 
+    /// For a list whose name says it holds things ("Films to see", "Board games"): its source,
+    /// or a photo list for things with no catalogue. Nil when the name names no kind of thing,
+    /// and for plain lists such as groceries, packing or errands, which stay lists.
+    public static func thingsMatch(_ name: String) -> SourceMatch? {
+        let n = " " + name.lowercased().replacingOccurrences(of: "&", with: " and ")
+            .map { $0.isLetter || $0.isNumber ? $0 : " " }.reduce(into: "") { $0.append($1) } + " "
+        let plain = ["grocery", "groceries", "shopping", "to do", "todo", "packing", "pack", "errand", "chore",
+                     "checklist", "check list", "supplies", "meal plan", "meal prep"]
+        if plain.contains(where: { contains(n, $0) }) { return nil }
+        for row in table {
+            for w in row.words where contains(n, w) { return row.match ?? SourceMatch(.photoList, .other) }
+        }
+        return nil
+    }
+
     /// The source, falling back to a photo list.
     public static func source(for name: String) -> SourceMatch {
         match(name) ?? SourceMatch(.photoList, .other)

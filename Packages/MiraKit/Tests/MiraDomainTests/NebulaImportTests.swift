@@ -27,19 +27,28 @@ struct NebulaImportTests {
       {"id":"T1","title":"buy brushes","isDone":false,"scheduledAt":\(t("2026-12-18", 10, 30)),"durationMinutes":30,"priority":"","recurrenceRule":"","notes":"","order":0,"createdAt":0,"excludedDates":[],"completedDates":[],"goal":"G1","milestone":"M1"},
       {"id":"T2","title":"water plants","isDone":false,"scheduledAt":\(t("2026-12-15")),"durationMinutes":0,"priority":"","recurrenceRule":"custom:1:week:74","notes":"","order":1,"createdAt":0,"excludedDates":[],"completedDates":[\(t("2026-12-15"))],"area":"A1"},
       {"id":"T3","title":"call the plumber","isDone":false,"durationMinutes":0,"priority":"","recurrenceRule":"","notes":"","order":2,"createdAt":0,"excludedDates":[],"completedDates":[]},
+      {"id":"T5","title":"tidy the desk","isDone":false,"durationMinutes":0,"priority":"","recurrenceRule":"weekly","notes":"","order":4,"createdAt":0,"excludedDates":[],"completedDates":[]},
       {"id":"T4","title":"old errand","isDone":true,"completedAt":\(t("2026-11-02")),"durationMinutes":0,"priority":"","recurrenceRule":"","notes":"","order":3,"createdAt":0,"excludedDates":[],"completedDates":[]}],
      "events":[
       {"id":"E1","title":"Mum's birthday","type":"important_date","recurrenceRule":"yearly","source":"","notes":"","startDate":\(t("2027-02-03")),"isAllDay":true,"isEditable":true,"excludedDates":[],"createdAt":0},
       {"id":"E2","title":"Dentist","type":"event","recurrenceRule":"","source":"","notes":"","startDate":\(t("2027-01-05", 9)),"endDate":\(t("2027-01-05", 10)),"isAllDay":false,"isEditable":true,"excludedDates":[],"createdAt":0},
       {"id":"E3","title":"Last year's party","type":"event","recurrenceRule":"","source":"","notes":"","startDate":\(t("2025-12-20", 19)),"isAllDay":false,"isEditable":true,"excludedDates":[],"createdAt":0}],
-     "habits":[{"id":"H1","title":"Stretch","recurrenceRule":"daily","notes":"","streakCount":2,"completedDates":[\(t("2026-12-15")),\(t("2026-12-16"))],"createdAt":\(t("2026-12-01"))}],
+     "habits":[{"id":"H1","title":"Stretch","recurrenceRule":"daily","notes":"","streakCount":2,"completedDates":[\(t("2026-12-15")),\(t("2026-12-16"))],"createdAt":\(t("2026-12-01"))},
+               {"id":"H2","title":"Long walk","recurrenceRule":"weekly","notes":"","streakCount":0,"completedDates":[],"createdAt":\(t("2026-12-02"))}],
      "routines":[{"id":"R1","title":"Morning","recurrenceRule":"daily","scheduledTime":\(t("2026-12-01", 7, 15)),"createdAt":0}],
      "routineSteps":[{"id":"S1","order":0,"completedDates":[],"createdAt":0,"routine":"R1","habit":"H1"}],
-     "lists":[{"id":"L1","title":"Films to see","icon":"","createdAt":0,"updatedAt":0}],
+     "lists":[{"id":"L1","title":"Films to see","icon":"","createdAt":0,"updatedAt":0},
+              {"id":"L2","title":"Books to read","icon":"","createdAt":0,"updatedAt":0},
+              {"id":"L3","title":"Grocery list","icon":"","createdAt":0,"updatedAt":0}],
      "listItems":[{"id":"I1","title":"Paterson","linkURL":"","linkTitle":"","noteText":"","isDone":false,"order":0,"createdAt":0,"list":"L1"},
-                  {"id":"I2","title":"Perfect Days","linkURL":"","linkTitle":"","noteText":"","isDone":true,"order":1,"createdAt":0,"list":"L1"}],
+                  {"id":"I2","title":"Perfect Days","linkURL":"","linkTitle":"","noteText":"","isDone":true,"order":1,"createdAt":0,"list":"L1"},
+                  {"id":"I3","title":"The Overstory","linkURL":"","linkTitle":"","noteText":"from the library","isDone":false,"order":0,"createdAt":0,"list":"L2"},
+                  {"id":"I4","title":"oat milk","linkURL":"","linkTitle":"","noteText":"","isDone":false,"order":0,"createdAt":0,"list":"L3"},
+                  {"id":"I5","title":"lemons","linkURL":"","linkTitle":"","noteText":"","isDone":true,"order":1,"createdAt":0,"list":"L3"}],
      "notes":[{"id":"N1","title":"Ideas","icon":"","blocksJSON":"","templateType":"","journalDay":"","lastParsedTextHash":"","bodyRTF":"\(Data("plain words here".utf8).base64EncodedString())","drawingData":"","lastParsedStrokeCount":0,"createdAt":0,"updatedAt":0},
-              {"id":"N2","title":"","icon":"","blocksJSON":"","templateType":"journal","journalDay":"2026-12-10","lastParsedTextHash":"","bodyRTF":"","drawingData":"\(Data([1,2,3]).base64EncodedString())","lastParsedStrokeCount":3,"createdAt":0,"updatedAt":0}],
+              {"id":"N2","title":"","icon":"","blocksJSON":"{\\"isPage\\":true,\\"recognizedText\\":\\"buy twine\\\\nsow peas\\",\\"textBoxes\\":[{\\"text\\":\\"window box\\"}]}","templateType":"journal","journalDay":"2026-12-10","lastParsedTextHash":"","bodyRTF":"","drawingData":"\(Data([1,2,3]).base64EncodedString())","lastParsedStrokeCount":3,"createdAt":0,"updatedAt":0},
+              {"id":"N3","title":"Garden notes","icon":"","blocksJSON":"{\\"isPage\\":true,\\"recognizedText\\":\\"\\",\\"textBoxes\\":[{\\"text\\":\\"seed list for spring\\"},{\\"text\\":\\"compost in march\\"}]}","templateType":"","journalDay":"","lastParsedTextHash":"","bodyRTF":"","drawingData":"","lastParsedStrokeCount":0,"createdAt":0,"updatedAt":0},
+              {"id":"N4","title":"Empty blocks","icon":"","blocksJSON":[],"templateType":"","journalDay":"","lastParsedTextHash":"","bodyRTF":"\(Data("still here".utf8).base64EncodedString())","drawingData":"","lastParsedStrokeCount":0,"createdAt":0,"updatedAt":0}],
      "references":[],
      "people":[{"id":"P1","name":"Zoya","relationship":"friend","notes":"supper club","birthday":\(t("1994-05-09")),"checkInCadenceDays":14,"createdAt":0}],
      "memories":[],
@@ -65,12 +74,14 @@ struct NebulaImportTests {
     @Test func countsPerGroup() throws {
         let b = try backup()
         let c = b.counts(today: Self.today)
-        #expect(c[.areas] == 2 && c[.projects] == 1 && c[.openTasks] == 3 && c[.doneTasks] == 1)
+        #expect(c[.areas] == 2 && c[.projects] == 1 && c[.openTasks] == 4 && c[.doneTasks] == 1)
         #expect(c[.events] == 2, "last year's one-off party stays behind")
-        #expect(c[.habits] == 1 && c[.routines] == 1 && c[.people] == 1)
-        #expect(c[.lists] == 2, "one list and one book")
+        #expect(c[.pastEvents] == 1, "it has its own switch")
+        #expect(c[.habits] == 2 && c[.routines] == 1 && c[.people] == 1)
+        #expect(c[.lists] == 1, "the grocery list stays a list")
+        #expect(c[.collections] == 3, "films and books lists, and one book")
         #expect(c[.trackers] == 3, "two Reading cards are one tracker; Spotify goes to Inbox")
-        #expect(c[.notes] == 2 && c[.chats] == 1)
+        #expect(c[.notes] == 4 && c[.chats] == 1)
         #expect(b.inboxLeftovers == ["Listening: Blue"])
     }
 
@@ -105,7 +116,8 @@ struct NebulaImportTests {
         #expect(habit.routine?.steps.first?.habitID == habit.id && habit.routine?.timeMinute == 7 * 60 + 15)
         let zoya = try #require(try ctx.fetch(FetchDescriptor<Person>()).first { $0.name == "Zoya" })
         #expect(zoya.birthday == MonthDay(month: 5, day: 9, year: 1994) && zoya.about.contains("Check in every 14 days."))
-        #expect(q.masterLists().first { $0.title == "Films to see" }?.lines == ["Paterson", "✓ Perfect Days"])
+        #expect(q.masterLists().first { $0.title == "Grocery list" }?.lines == ["oat milk", "✓ lemons"])
+        #expect(!q.masterLists().contains { $0.title == "Films to see" }, "a list of films is a collection")
         let reading = q.trackers().filter { $0.name == "Reading" }
         #expect(reading.count == 1 && reading.first?.logs?.count == 1 && reading.first?.config.copy?.title == "Middlemarch")
         #expect(q.trackers().first { $0.name == "Mood" }?.config.check == .faces)
@@ -159,6 +171,83 @@ struct NebulaImportTests {
         let importer = NebulaImporter(backup: try backup(), commands: c, today: Self.today, map: [:])
         _ = importer.run([.areas])
         #expect(Queries(ctx).areas().count == n + 1, "only Home is new")
+    }
+
+    // MARK: Fixes from the check against a real backup (Dec 19)
+
+    func imported(_ groups: Set<NebulaGroup> = Set(NebulaGroup.allCases.filter(\.onByDefault))) throws -> (ModelContext, NebulaImporter, ModelContainer) {
+        let container = try empty()
+        let ctx = container.mainContext
+        let importer = NebulaImporter(backup: try backup(), commands: PreviewWorld.commands(ctx), today: Self.today, map: [:])
+        _ = importer.run(groups)
+        return (ctx, importer, container)
+    }
+
+    @Test func blocksJSONTextIsRead() throws {
+        let b = try backup()
+        let n3 = try #require(b.notes?.first { $0.id == "N3" })
+        #expect(n3.blocksJSON?.boxText == "seed list for spring\ncompost in march")
+        #expect(b.notes?.first { $0.id == "N4" }?.blocksJSON == NebulaBlocks(), "an empty [] is no text, not a failed note")
+        // The object itself, not a string, reads the same.
+        let obj = try JSONDecoder().decode(NebulaBlocks.self, from: Data(#"{"isPage":true,"recognizedText":"hi","textBoxes":[]}"#.utf8))
+        #expect(obj.inkLines == ["hi"])
+
+        let (ctx, _, c) = try imported()
+        _ = c
+        let entries = try ctx.fetch(FetchDescriptor<Entry>())
+        #expect(entries.contains { $0.title == "Garden notes" && $0.body == "seed list for spring\ncompost in march" },
+                "an empty RTF body takes the text boxes")
+        #expect(entries.contains { $0.title == "Empty blocks" && $0.body == "still here" })
+        let page = try #require(try ctx.fetch(FetchDescriptor<Page>()).first { $0.dayISO == "2026-12-10" })
+        #expect(page.typedText == "window box")
+        #expect((page.lines ?? []).sorted { $0.order < $1.order }.map(\.text) == ["buy twine", "sow peas"])
+    }
+
+    @Test func aPlainWeeklyHabitIsOnceAWeek() throws {
+        let (ctx, _, c) = try imported()
+        _ = c
+        let walk = try #require(try ctx.fetch(FetchDescriptor<Habit>()).first { $0.title == "Long walk" })
+        #expect(walk.rhythm == .timesPerWeek(1))
+        #expect(try ctx.fetch(FetchDescriptor<Habit>()).first { $0.title == "Stretch" }?.rhythm == .daily)
+    }
+
+    @Test func anUndatedRepeatingTaskStartsToday() throws {
+        let (ctx, _, c) = try imported()
+        _ = c
+        let desk = try #require(try ctx.fetch(FetchDescriptor<Entry>()).first { $0.title == "tidy the desk" })
+        #expect(desk.repeatRule != nil && desk.repeatRule?.repeats == true, "it keeps its repeat")
+        #expect(desk.day?.iso == Self.today.iso && !desk.isAnytime)
+    }
+
+    @Test func listsOfThingsBecomeCollectionsAndGroceriesStayAList() throws {
+        let (ctx, importer, c) = try imported()
+        _ = c
+        let cols = try ctx.fetch(FetchDescriptor<LibraryCollection>()).filter { $0.deletedAt == nil }
+        let films = try #require(cols.first { $0.title == "Films to see" })
+        #expect(films.source == .tmdb && films.itemType == .film)
+        let filmItems = (films.items ?? []).sorted { $0.title < $1.title }
+        #expect(filmItems.map(\.title) == ["Paterson", "Perfect Days"])
+        #expect(filmItems.last?.status == films.statuses.last, "done items are finished")
+        let books = try #require(cols.first { $0.title == "Books to read" })
+        #expect(books.source == .openLibrary && (books.items ?? []).map(\.title) == ["The Overstory"])
+        #expect(books.items?.first?.note == "from the library")
+        #expect(Queries(ctx).masterLists().contains { $0.title == "Grocery list" })
+        #expect(!cols.contains { $0.title == "Grocery list" })
+        #expect(importer.summary.filed[.collections] == 3 && importer.summary.filed[.lists] == 1)
+        #expect(SourceMatcher.thingsMatch("Board games") == SourceMatch(.photoList, .other), "things with no catalogue: a photo list")
+        #expect(SourceMatcher.thingsMatch("Packing list") == nil && SourceMatcher.thingsMatch("Anime to watch")?.source == .aniList)
+    }
+
+    @Test func pastEventsComeOnlyWhenSwitchedOn() throws {
+        #expect(!NebulaGroup.pastEvents.onByDefault)
+        let (ctx, _, c) = try imported()
+        _ = c
+        #expect(!(try ctx.fetch(FetchDescriptor<Entry>())).contains { $0.title == "Last year's party" })
+        let (ctx2, importer2, c2) = try imported(Set(NebulaGroup.allCases.filter(\.onByDefault)).union([.pastEvents]))
+        _ = c2
+        let party = try #require(try ctx2.fetch(FetchDescriptor<Entry>()).first { $0.title == "Last year's party" })
+        #expect(party.kind == .event && party.day?.iso == "2025-12-20" && party.startMinute == 19 * 60)
+        #expect(importer2.summary.filed[.pastEvents] == 1 && importer2.summary.filed[.events] == 2)
     }
 }
 #endif

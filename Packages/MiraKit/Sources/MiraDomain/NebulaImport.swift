@@ -42,10 +42,12 @@ public final class NebulaImporter {
         less(.openTasks, (backup.tasks ?? []).filter { $0.isDone != true || !($0.recurrenceRule ?? "").isEmpty }.map(\.id))
         less(.doneTasks, (backup.tasks ?? []).filter { $0.isDone == true && ($0.recurrenceRule ?? "").isEmpty }.map(\.id))
         less(.events, (backup.events ?? []).filter { NebulaBackup.isAhead($0, today: today) }.map(\.id))
+        less(.pastEvents, (backup.events ?? []).filter { NebulaBackup.isPast($0, today: today) }.map(\.id))
         less(.habits, (backup.habits ?? []).map(\.id))
         less(.routines, (backup.routines ?? []).map(\.id))
         less(.people, (backup.people ?? []).map(\.id))
-        less(.lists, (backup.lists ?? []).map(\.id) + (backup.books ?? []).map(\.id))
+        less(.lists, (backup.lists ?? []).filter { NebulaBackup.collectionMatch($0) == nil }.map(\.id))
+        less(.collections, (backup.lists ?? []).filter { NebulaBackup.collectionMatch($0) != nil }.map(\.id) + (backup.books ?? []).map(\.id))
         less(.notes, (backup.notes ?? []).map(\.id) + (backup.references ?? []).map(\.id))
         less(.chats, (backup.conversations ?? []).map(\.id))
         let trackerCardsIn = (backup.cards ?? []).filter { !NebulaBackup.isInboxCard($0) && alreadyIn($0.id) }
@@ -104,15 +106,22 @@ public final class NebulaImporter {
         if groups.contains(.events) {
             for e in (backup.events ?? []) where NebulaBackup.isAhead(e, today: today) { add(.events) { [self] in event(e) } }
         }
+        if groups.contains(.pastEvents) {
+            for e in (backup.events ?? []) where NebulaBackup.isPast(e, today: today) { add(.pastEvents) { [self] in event(e, group: .pastEvents) } }
+        }
         if groups.contains(.habits) || groups.contains(.routines) {
             for h in backup.habits ?? [] { add(groups.contains(.habits) ? .habits : nil) { [self] in habit(h, make: groups.contains(.habits)) } }
         }
         if groups.contains(.routines) { for r in backup.routines ?? [] { add(.routines) { [self] in routine(r) } } }
         if groups.contains(.people) { for p in backup.people ?? [] { add(.people) { [self] in person(p) } } }
-        if groups.contains(.lists) {
-            for l in backup.lists ?? [] { add(.lists) { [self] in list(l) } }
-            for b in backup.books ?? [] { add(.lists) { [self] in book(b) } }
+        for l in backup.lists ?? [] {
+            if let match = NebulaBackup.collectionMatch(l) {
+                if groups.contains(.collections) { add(.collections) { [self] in collection(l, match) } }
+            } else if groups.contains(.lists) {
+                add(.lists) { [self] in list(l) }
+            }
         }
+        if groups.contains(.collections) { for b in backup.books ?? [] { add(.collections) { [self] in book(b) } } }
         // Cards: one Mira tracker per name; Spotify and the like wait in Inbox.
         if groups.contains(.trackers) {
             var seen = Set<String>()
@@ -170,6 +179,7 @@ public final class NebulaImporter {
             || has(MasterList.self, #Predicate { $0.id == uuid && $0.deletedAt == nil })
             || has(Tracker.self, #Predicate { $0.id == uuid && $0.deletedAt == nil })
             || has(CollectionItem.self, #Predicate { $0.id == uuid && $0.deletedAt == nil })
+            || has(LibraryCollection.self, #Predicate { $0.id == uuid && $0.deletedAt == nil })
             || has(Page.self, #Predicate { $0.id == uuid && $0.deletedAt == nil })
     }
 
@@ -269,7 +279,9 @@ public final class NebulaImporter {
             e.doneAt = t.completedAt ?? when
         }
         insert(e, from: id, id: e.id, group: done ? .doneTasks : .openTasks)
-        if let start = d, let rule = NebulaRecurrence.rules(t.recurrenceRule, start: start).first {
+        // A repeating task with no day keeps its repeat and starts today.
+        let repeats = !(t.recurrenceRule ?? "").trimmingCharacters(in: .whitespaces).isEmpty
+        if let start = d ?? (repeats && !done ? today : nil), let rule = NebulaRecurrence.rules(t.recurrenceRule, start: start).first {
             e.dayISO = rule.start.iso
             e.repeatRule = rule.rule
             e.isAnytime = false
@@ -291,7 +303,7 @@ public final class NebulaImporter {
         }
     }
 
-    private func event(_ ev: NebulaBackup.Event) {
+    private func event(_ ev: NebulaBackup.Event, group: NebulaGroup = .events) {
         guard let id = ev.id, !alreadyIn(id), let startDate = ev.startDate else { return }
         let title = clean(ev.title)
         guard !title.isEmpty else { return }
@@ -311,7 +323,7 @@ public final class NebulaImporter {
             }
             e.area = ev.area.flatMap { areaByNebula[$0] }
             // Only the first one counts and carries the Nebula id; "1st and 15th" makes two.
-            insert(e, from: i == 0 ? id : nil, id: e.id, group: i == 0 ? .events : nil)
+            insert(e, from: i == 0 ? id : nil, id: e.id, group: i == 0 ? group : nil)
             if r.rule.repeats { occurrences(e, done: [], skipped: ev.excludedDates ?? []) }
         }
     }
@@ -324,7 +336,9 @@ public final class NebulaImporter {
         guard !title.isEmpty else { return }
         let start = day(h.createdAt) ?? today
         let rule = NebulaRecurrence.rules(h.recurrenceRule, start: start).first?.rule
-        let habit = Habit(title: title, rhythm: HabitRhythm(repeat: rule, start: start))
+        // Plain "weekly" names no day: once a week, any day, not the weekday it was made on.
+        let rhythm: HabitRhythm = Self.key(h.recurrenceRule) == "weekly" ? .timesPerWeek(1) : HabitRhythm(repeat: rule, start: start)
+        let habit = Habit(title: title, rhythm: rhythm)
         habit.startedOnISO = start.iso
         if let created = h.createdAt { habit.createdAt = created }
         insert(habit, from: id, id: habit.id, group: .habits)
@@ -396,6 +410,42 @@ public final class NebulaImporter {
         insert(list, from: id, id: list.id, group: .lists)
     }
 
+    private var collectionByKey: [String: LibraryCollection] = [:]
+
+    /// A list of things as a collection: books, anime, films and shows with their catalogue,
+    /// anything else a photo list. One she already has by that name gets the items it lacks.
+    private func collection(_ l: NebulaBackup.List, _ match: SourceMatch) {
+        guard let id = l.id, !alreadyIn(id) else { return }
+        let title = clean(l.title)
+        guard !title.isEmpty else { return }
+        let key = Self.key(title)
+        let shelf: LibraryCollection
+        if let s = collectionByKey[key] ?? Queries(context).collections().first(where: { Self.key($0.title) == key }) {
+            shelf = s
+        } else if let (s, _) = try? commands.addCollection(title: title, source: match.source, type: match.type) {
+            created.append(s)
+            shelf = s
+        } else { return }
+        collectionByKey[key] = shelf
+        map[id] = shelf.id.uuidString
+        summary.filed[.collections, default: 0] += 1
+        let have = Set((shelf.items ?? []).filter { $0.deletedAt == nil }.map { Self.key($0.title) })
+        let items = (backup.listItems ?? []).filter { $0.list == id }.sorted { ($0.order ?? 0) < ($1.order ?? 0) }
+        let statuses = shelf.statuses
+        for i in items {
+            let name = clean(i.title)
+            guard !name.isEmpty, !have.contains(Self.key(name)) else { continue }
+            let item = CollectionItem(title: name, creator: nil,
+                                      status: i.isDone == true ? (statuses.last ?? "") : (statuses.first ?? ""), collection: shelf)
+            item.itemTypeRaw = match.type.rawValue
+            item.note = clean(i.noteText)
+            item.link = clean(i.linkURL).isEmpty ? nil : clean(i.linkURL)
+            if i.isDone == true { item.finishedAt = Date() }
+            context.insert(item)
+            created.append(item)
+        }
+    }
+
     private var readingShelf: LibraryCollection?
 
     private func book(_ b: NebulaBackup.Book) {
@@ -405,7 +455,10 @@ public final class NebulaImporter {
         let shelf: LibraryCollection
         if let s = readingShelf {
             shelf = s
-        } else if let s = Queries(context).collections().first(where: { $0.itemType == .book || Self.key($0.title) == "reading" || Self.key($0.title) == "books" }) {
+        } else if let s = Queries(context).collections().first(where: { c in
+            // Her Nebula books go on her reading shelf, not into a "Books to read" list just made.
+            !collectionByKey.values.contains { $0 === c }
+                && (c.itemType == .book || Self.key(c.title) == "reading" || Self.key(c.title) == "books") }) {
             shelf = s
         } else {
             let s = LibraryCollection(title: "Reading", style: .shelf)
@@ -425,7 +478,7 @@ public final class NebulaImporter {
         item.coverRef = clean(b.coverURL).isEmpty ? nil : clean(b.coverURL)
         item.itemTypeRaw = ItemType.book.rawValue
         if let pages = b.pageCount, pages > 0 { item.total = Double(pages) }
-        insert(item, from: id, id: item.id, group: .lists)
+        insert(item, from: id, id: item.id, group: .collections)
     }
 
     private var trackerByName: [String: Tracker] = [:]
@@ -542,15 +595,26 @@ public final class NebulaImporter {
     private func note(_ n: NebulaBackup.Note) {
         guard let id = n.id, !alreadyIn(id) else { return }
         let title = clean(n.title)
-        let text = Self.plainText(rtf: n.bodyRTF)
+        let blocks = n.blocksJSON ?? NebulaBlocks()
+        var text = Self.plainText(rtf: n.bodyRTF)
+        // No rich text: the words are in its text boxes (or, failing those, read from the ink).
+        if text.isEmpty { text = blocks.boxText.isEmpty ? blocks.inkLines.joined(separator: "\n") : blocks.boxText }
         if let drawing = n.drawingData, !drawing.isEmpty {
             // Handwritten: a notebook page on its day, as she wrote it.
             let d = n.journalDay.flatMap { LocalDay(iso: String($0.prefix(10))) } ?? day(n.createdAt) ?? today
             let page = Page(day: d)
             page.drawing = drawing
             page.paper = "lined"
+            // Its words come too, so they show and can be searched: typed boxes as the page's
+            // text, the handwriting Nebula read as its lines.
+            if !blocks.boxText.isEmpty { page.typedText = blocks.boxText }
             if let created = n.createdAt { page.createdAt = created; page.updatedAt = created }
             insert(page, from: id, id: page.id, group: .notes)
+            for (i, words) in blocks.inkLines.enumerated() {
+                let line = CaptureLine(text: words, order: i, page: page)
+                context.insert(line)
+                created.append(line)
+            }
             return
         }
         guard !title.isEmpty || !text.isEmpty else { return }
