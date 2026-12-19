@@ -19,6 +19,9 @@ public final class Connections {
     public private(set) var healthConnected = false
     /// Connected, but Mira now reads more than she was asked about: Settings offers to ask.
     public private(set) var healthHasMore = false
+    /// Health has given Mira a value (steps, sleep or mindful, today or yesterday). Asked is
+    /// not allowed: HealthKit never says a read was declined, so this is the honest "connected".
+    public private(set) var healthReading = false
 
     /// Her own Claude key, when she adds one (Settings › AI).
     public let claude: ClaudeAccount
@@ -76,13 +79,23 @@ public final class Connections {
         revision += 1
     }
 
+    static func reads(_ health: HealthSource) async -> Bool {
+        let today = LocalDay.today()
+        for day in [today, today.adding(days: -1)] {
+            for m in [HealthMetric.steps, .sleepMinutes, .mindfulMinutes] where await health.value(m, on: day) != nil { return true }
+        }
+        return false
+    }
+
     /// Reads whether Health is connected. Call at launch and whenever the app is active again.
     public func refreshHealth() async {
         let now = await health.isConnected()
         let more = now ? await health.hasNewThingsToAsk() : false
-        if now != healthConnected || more != healthHasMore {
+        let reading = now ? await Self.reads(health) : false
+        if now != healthConnected || more != healthHasMore || reading != healthReading {
             healthConnected = now
             healthHasMore = more
+            healthReading = reading
             revision += 1
         }
     }

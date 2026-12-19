@@ -50,7 +50,9 @@ public struct OnboardingView: View {
     enum Bucket: String, CaseIterable { case today = "Today", week = "This week", year = "This year", someday = "Someday" }
 
     private var steps: [Step] {
-        var s: [Step] = [.welcome, .name, .calendar, .health]
+        var s: [Step] = [.welcome, .name, .calendar]
+        // No Health step where there is no Health (the Mac): no button that does nothing.
+        if connections?.health.isAvailable == true { s.append(.health) }
         if connections?.sky != nil { s.append(.weather) }
         if Device.isPad { s.append(.pencil) }
         // No "Coming from somewhere?" step (astrid, Dec 19): importing lives in Settings › Data.
@@ -520,9 +522,9 @@ public struct OnboardingView: View {
     private func connectHealth() async {
         await connections?.connectHealth()
         health = await healthValues()
-        // On only when Health really answered yes (not on a Mac, not after a no).
+        // On only when Health gave a value: HealthKit never says she declined, so asked isn't yes.
         withAnimation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 1.2)) {
-            healthOn = connections?.healthConnected == true
+            healthOn = connections?.healthConnected == true && !health.isEmpty
             healthAsked = true
         }
     }

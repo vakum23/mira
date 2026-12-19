@@ -246,8 +246,15 @@ public struct SettingsView: View {
         case .notifications:
             return "Quiet \(Labels.time(minute: nudges.quietStart))–\(Labels.time(minute: nudges.quietEnd)) · at most \(nudges.dailyMaximum) a day"
         case .connections:
-            let cals = connections?.calendar.hasAccess == true ? "Calendars on" : "Calendars off"
-            return "\(cals) · covers from Open Library"
+            // As the prototype: "N calendars · Health on/off", counted by a query (designer 7, UI 6).
+            guard let connections else { return "Calendars off · covers from Open Library" }
+            var cals = "Calendars off"
+            if connections.calendar.hasAccess {
+                let n = session.queries.shownCalendarCount(among: connections.calendar.calendars().map(\.id))
+                cals = n == 0 ? "No calendars shown" : n == 1 ? "1 calendar" : "\(n) calendars"
+            }
+            guard connections.health.isAvailable else { return cals }
+            return cals + (connections.healthConnected && connections.healthReading ? " · Health on" : " · Health off")
         case .time:
             return "\(TimeZone.current.localizedName(for: .generic, locale: .current) ?? TimeZone.current.identifier), automatic"
         case .data:
@@ -937,7 +944,10 @@ struct ConnectionSettings: View {
         let _ = session.revision
         let _ = connections?.revision
         let hidden = session.queries.hiddenCalendarIDs()
-        SettingsCard(title: "Calendars") {
+        let shownCount = connections.map { c in
+            c.calendar.hasAccess ? session.queries.shownCalendarCount(among: c.calendar.calendars().map(\.id)) : 0
+        } ?? 0
+        SettingsCard(title: "Calendars", meta: connections?.calendar.hasAccess == true ? "\(shownCount) shown" : "") {
             if let connections, connections.calendar.hasAccess {
                 let _ = hidden
                 CalendarSwitchList()
@@ -947,11 +957,24 @@ struct ConnectionSettings: View {
                 ConnectCalendarButton()
             }
         }
-        let health = connections?.healthConnected == true
-        SettingsCard(title: "Apple Health", meta: health ? "connected" : "off") {
+        let asked = connections?.healthConnected == true
+        // Connected only once Health has given a value: it never says if she declined (architect 9).
+        let health = asked && connections?.healthReading == true
+        if connections?.health.isAvailable == false {
+            // The Mac has no Health: no button that does nothing (architect 4).
+            SettingsCard(title: "Apple Health", meta: "on iPhone") {
+                Text("Health comes from your iPhone. Trackers that use it fill in there.")
+                    .font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub)
+            }
+        } else {
+        SettingsCard(title: "Apple Health", meta: health ? "connected" : asked ? "asked" : "off") {
             Text("Steps, sleep and mindful minutes for your trackers. Read only, never stored.")
                 .font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub)
-            if health {
+            if asked && !health {
+                Text("Mira reads what Health shares. Nothing has come through yet; check the Health app › Sharing › Apps › Mira.")
+                    .font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.faint)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if health {
                 // The prototype's `.sy-health`: what Mira reads, ticked.
                 HStack(spacing: 6) {
                     ForEach(["steps", "sleep", "mindful"], id: \.self) { Chip($0, kind: .on, icon: .check) }
@@ -969,6 +992,7 @@ struct ConnectionSettings: View {
             }
         }
         .task { await connections?.refreshHealth() }
+        }
         if let sky = connections?.sky {
             SettingsCard(title: "Weather", meta: sky.canRead ? "on" : "off") {
                 Text("The weather and sunset on Today, from your rough location. Your location stays on this device.")
@@ -977,7 +1001,9 @@ struct ConnectionSettings: View {
                     Text("To turn it off, open Settings › Privacy › Location Services › Mira.")
                         .font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.faint)
                 } else if sky.wasRefused {
-                    OffInSettings(text: "Location is off for Mira. Turn it on in Settings › Mira › Location.")
+                    OffInSettings(text: "Location is off for Mira. Turn it on in Settings › Mira › Location.",
+                                  mac: "Location is off for Mira. Turn it on in System Settings › Privacy & Security › Location Services.",
+                                  pane: "Privacy_LocationServices")
                 } else {
                     Button("Show the weather") { Task { await connections?.connectSky() } }
                         .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
