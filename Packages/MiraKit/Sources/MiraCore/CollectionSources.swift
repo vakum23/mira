@@ -86,6 +86,47 @@ public enum CollectionSource: String, Codable, Sendable, CaseIterable {
     }
 }
 
+/// An item's title as written and as looked up. astrid keeps emoji on her titles
+/// ("🎓 A Novel — Its Author"): they stay on what's shown, but a catalogue search and matching
+/// use the words alone, and "Title — Author" splits into title and creator.
+public enum ThingTitle {
+    /// The title without its leading emoji and the spaces after them.
+    public static func lookup(_ title: String) -> String {
+        var s = Substring(title.trimmingCharacters(in: .whitespacesAndNewlines))
+        while let c = s.first, isEmoji(c) || c.isWhitespace { s = s.dropFirst() }
+        return String(s)
+    }
+
+    static func isEmoji(_ c: Character) -> Bool {
+        guard let first = c.unicodeScalars.first else { return false }
+        if c.unicodeScalars.contains(where: { $0.properties.isEmojiPresentation }) { return true }
+        // Text-style emoji (☀︎, ♥) are emoji above plain ASCII; digits and # are not.
+        return first.properties.isEmoji && first.value > 0x7F
+    }
+
+    /// Item types whose things have a creator: an author, director, artist or maker.
+    public static func hasCreator(_ type: ItemType) -> Bool {
+        switch type {
+        case .book, .audiobook, .manga, .music, .art, .podcast, .film, .game, .other: true
+        case .show, .anime, .recipe: false
+        }
+    }
+
+    /// "Title — Author" (or " – ", " - ") as title and creator, for things that have creators.
+    /// The shown title keeps any emoji it had.
+    public static func split(_ title: String, type: ItemType) -> (title: String, creator: String?) {
+        let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard hasCreator(type) else { return (t, nil) }
+        for sep in [" — ", " – ", " - "] {
+            guard let r = t.range(of: sep) else { continue }
+            let head = t[..<r.lowerBound].trimmingCharacters(in: .whitespaces)
+            let tail = t[r.upperBound...].trimmingCharacters(in: .whitespaces)
+            if !lookup(head).isEmpty, !tail.isEmpty { return (head, tail) }
+        }
+        return (t, nil)
+    }
+}
+
 /// A source matched to what she typed, and the item type it brings.
 public struct SourceMatch: Equatable, Sendable {
     public var source: CollectionSource
@@ -105,8 +146,11 @@ public enum SourceMatcher {
         (["manga", "manhwa", "webtoon"], SourceMatch(.aniList, .manga)),
         (["podcast"], SourceMatch(.iTunes, .podcast)),
         (["book", "novel", "reading", "read", "tbr", "library", "comic", "poetry", "memoir"], SourceMatch(.openLibrary, .book)),
-        (["film", "movie", "cinema", "letterboxd"], SourceMatch(.tmdb, .film)),
-        (["show", "tv", "series", "watchlist", "watch list", "watching", "drama", "sitcom", "documentar"], SourceMatch(.tmdb, .show)),
+        (["film", "movie", "cinema", "cinephile", "film club", "letterboxd"], SourceMatch(.tmdb, .film)),
+        (["show", "tv", "series", "watching", "drama", "sitcom", "documentar"], SourceMatch(.tmdb, .show)),
+        // A watch list that says nothing more is films; "anime watch list" and "TV watchlist"
+        // match their more specific word above first.
+        (["watchlist", "watch list"], SourceMatch(.tmdb, .film)),
         (["video game", "game", "gaming", "playstation", "xbox", "nintendo", "switch", "steam"], SourceMatch(.wikipediaGames, .game)),
         (["album", "music", "song", "vinyl", "record", "playlist"], SourceMatch(.appleMusic, .music)),
         (["art", "painting", "museum", "gallery", "artwork"], SourceMatch(.artInstitute, .art)),

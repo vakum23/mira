@@ -147,6 +147,17 @@ struct ClaudeKeyTests {
         #expect(!none.failed, "No results isn't a failure")
     }
 
+    /// Dec 19: "🧿🎭 Fake Anime Title" searched with its emoji found nothing; the catalogue
+    /// gets the words alone.
+    @Test func aCatalogueSearchLeavesTheEmojiOut() async throws {
+        StubProtocol.reset([(200, #"{"docs":[]}"#)])
+        let catalogues = Catalogues(session: StubProtocol.session, tmdbKey: "")
+        _ = await catalogues.lookUp("🎓 A Made-Up Novel", in: .openLibrary, type: .book)
+        let url = try #require(StubProtocol.sent.last?.url?.absoluteString)
+        #expect(url.contains("A%20Made-Up%20Novel") || url.contains("A+Made-Up+Novel"), "\(url)")
+        #expect(!url.contains("%F0"), "the emoji went to the catalogue: \(url)")
+    }
+
     @Test func offlineAndOddRepliesFallBackQuietly() async {
         StubProtocol.reset([], offline: true)
         guard case .onDevice(.offline) = await client().run(Parsed.self, system: "s", text: "t", schema: schema, effort: .low) else {

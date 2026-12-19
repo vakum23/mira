@@ -429,13 +429,14 @@ public final class NebulaImporter {
         collectionByKey[key] = shelf
         map[id] = shelf.id.uuidString
         summary.filed[.collections, default: 0] += 1
-        let have = Set((shelf.items ?? []).filter { $0.deletedAt == nil }.map { Self.key($0.title) })
+        // Matched on the words alone: "🎓 A Novel" is the same thing as "A Novel".
+        let have = Set((shelf.items ?? []).filter { $0.deletedAt == nil }.map { Self.key(ThingTitle.lookup($0.title)) })
         let items = (backup.listItems ?? []).filter { $0.list == id }.sorted { ($0.order ?? 0) < ($1.order ?? 0) }
         let statuses = shelf.statuses
         for i in items {
-            let name = clean(i.title)
-            guard !name.isEmpty, !have.contains(Self.key(name)) else { continue }
-            let item = CollectionItem(title: name, creator: nil,
+            let (name, creator) = ThingTitle.split(clean(i.title), type: match.type)
+            guard !name.isEmpty, !have.contains(Self.key(ThingTitle.lookup(name))) else { continue }
+            let item = CollectionItem(title: name, creator: creator,
                                       status: i.isDone == true ? (statuses.last ?? "") : (statuses.first ?? ""), collection: shelf)
             item.itemTypeRaw = match.type.rawValue
             item.note = clean(i.noteText)

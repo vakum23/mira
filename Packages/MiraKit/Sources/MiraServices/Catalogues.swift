@@ -62,7 +62,8 @@ public struct Catalogues: Sendable {
     /// A search that also says when the catalogue couldn't be reached, so "offline" doesn't
     /// look like "no results" (audit, Dec 18).
     public func lookUp(_ text: String, in source: CollectionSource, type: ItemType) async -> (matches: [CatalogueMatch], failed: Bool) {
-        let q = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Emoji at the front ("🧿 a title") are hers, not the catalogue's.
+        let q = ThingTitle.lookup(text)
         guard q.count >= 2, canSearch(source) else { return ([], false) }
         do {
             switch source {

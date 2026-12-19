@@ -39,10 +39,16 @@ struct NebulaImportTests {
      "routineSteps":[{"id":"S1","order":0,"completedDates":[],"createdAt":0,"routine":"R1","habit":"H1"}],
      "lists":[{"id":"L1","title":"Films to see","icon":"","createdAt":0,"updatedAt":0},
               {"id":"L2","title":"Books to read","icon":"","createdAt":0,"updatedAt":0},
-              {"id":"L3","title":"Grocery list","icon":"","createdAt":0,"updatedAt":0}],
+              {"id":"L3","title":"Grocery list","icon":"","createdAt":0,"updatedAt":0},
+              {"id":"L4","title":"cinephile","icon":"","createdAt":0,"updatedAt":0},
+              {"id":"L5","title":"Anime watch list","icon":"","createdAt":0,"updatedAt":0},
+              {"id":"L6","title":"passport heavy, wallet light","icon":"","createdAt":0,"updatedAt":0}],
      "listItems":[{"id":"I1","title":"Paterson","linkURL":"","linkTitle":"","noteText":"","isDone":false,"order":0,"createdAt":0,"list":"L1"},
                   {"id":"I2","title":"Perfect Days","linkURL":"","linkTitle":"","noteText":"","isDone":true,"order":1,"createdAt":0,"list":"L1"},
                   {"id":"I3","title":"The Overstory","linkURL":"","linkTitle":"","noteText":"from the library","isDone":false,"order":0,"createdAt":0,"list":"L2"},
+                  {"id":"I6","title":"🎓 A Made-Up Novel — Some Author","linkURL":"","linkTitle":"","noteText":"","isDone":false,"order":1,"createdAt":0,"list":"L2"},
+                  {"id":"I7","title":"🧿🎭 Fake Anime Title","linkURL":"","linkTitle":"","noteText":"","isDone":false,"order":0,"createdAt":0,"list":"L5"},
+                  {"id":"I8","title":"Lisbonne","linkURL":"","linkTitle":"","noteText":"","isDone":false,"order":0,"createdAt":0,"list":"L6"},
                   {"id":"I4","title":"oat milk","linkURL":"","linkTitle":"","noteText":"","isDone":false,"order":0,"createdAt":0,"list":"L3"},
                   {"id":"I5","title":"lemons","linkURL":"","linkTitle":"","noteText":"","isDone":true,"order":1,"createdAt":0,"list":"L3"}],
      "notes":[{"id":"N1","title":"Ideas","icon":"","blocksJSON":"","templateType":"","journalDay":"","lastParsedTextHash":"","bodyRTF":"\(Data("plain words here".utf8).base64EncodedString())","drawingData":"","lastParsedStrokeCount":0,"createdAt":0,"updatedAt":0},
@@ -78,8 +84,8 @@ struct NebulaImportTests {
         #expect(c[.events] == 2, "last year's one-off party stays behind")
         #expect(c[.pastEvents] == 1, "it has its own switch")
         #expect(c[.habits] == 2 && c[.routines] == 1 && c[.people] == 1)
-        #expect(c[.lists] == 1, "the grocery list stays a list")
-        #expect(c[.collections] == 3, "films and books lists, and one book")
+        #expect(c[.lists] == 2, "the grocery list and the places list stay lists")
+        #expect(c[.collections] == 5, "films, books, cinephile and anime lists, and one book")
         #expect(c[.trackers] == 3, "two Reading cards are one tracker; Spotify goes to Inbox")
         #expect(c[.notes] == 4 && c[.chats] == 1)
         #expect(b.inboxLeftovers == ["Listening: Blue"])
@@ -229,12 +235,32 @@ struct NebulaImportTests {
         #expect(filmItems.map(\.title) == ["Paterson", "Perfect Days"])
         #expect(filmItems.last?.status == films.statuses.last, "done items are finished")
         let books = try #require(cols.first { $0.title == "Books to read" })
-        #expect(books.source == .openLibrary && (books.items ?? []).map(\.title) == ["The Overstory"])
+        #expect(books.source == .openLibrary)
+        #expect(Set((books.items ?? []).map(\.title)) == ["The Overstory", "🎓 A Made-Up Novel"], "the emoji stays on the title")
+        #expect(books.items?.first { $0.title.hasPrefix("🎓") }?.creator == "Some Author")
+        #expect((books.items ?? []).first { $0.title == "The Overstory" }?.creator == nil)
         #expect(books.items?.first?.note == "from the library")
         #expect(Queries(ctx).masterLists().contains { $0.title == "Grocery list" })
         #expect(!cols.contains { $0.title == "Grocery list" })
-        #expect(importer.summary.filed[.collections] == 3 && importer.summary.filed[.lists] == 1)
+        #expect(importer.summary.filed[.collections] == 5 && importer.summary.filed[.lists] == 2)
+        // An empty list named only "cinephile" is a film collection; the anime watch list is anime.
+        #expect(cols.first { $0.title == "cinephile" }?.itemType == .film)
+        let anime = try #require(cols.first { $0.title == "Anime watch list" })
+        #expect(anime.source == .aniList && anime.items?.first?.title == "🧿🎭 Fake Anime Title" && anime.items?.first?.creator == nil)
+        // Mira has no kind of collection for places, so a list of places stays a list.
+        #expect(Queries(ctx).masterLists().contains { $0.title == "passport heavy, wallet light" })
         #expect(SourceMatcher.thingsMatch("Board games") == SourceMatch(.photoList, .other), "things with no catalogue: a photo list")
+        for name in ["cinephile", "Movies", "Films", "Film club", "Watchlist", "Watch list", "my watch list"] {
+            #expect(SourceMatcher.thingsMatch(name) == SourceMatch(.tmdb, .film), "\(name)")
+        }
+        #expect(SourceMatcher.thingsMatch("Anime watch list")?.type == .anime && SourceMatcher.thingsMatch("TV watchlist")?.type == .show)
+        #expect(SourceMatcher.match("Watchlist")?.type == .film, "the app's own collection matcher agrees")
+        #expect(ThingTitle.lookup("🧿🎭 Fake Anime Title") == "Fake Anime Title")
+        #expect(ThingTitle.split("🎓 A Made-Up Novel — Some Author", type: .book) == ("🎓 A Made-Up Novel", "Some Author"))
+        #expect(ThingTitle.split("A Title - Someone", type: .book).creator == "Someone")
+        #expect(ThingTitle.split("A Title – Someone", type: .book).creator == "Someone")
+        #expect(ThingTitle.split("Show - Season 2", type: .show).creator == nil, "shows have no creator to split off")
+        #expect(ThingTitle.lookup("1984") == "1984" && ThingTitle.lookup("#1 Fan") == "#1 Fan")
         #expect(SourceMatcher.thingsMatch("Packing list") == nil && SourceMatcher.thingsMatch("Anime to watch")?.source == .aniList)
     }
 
