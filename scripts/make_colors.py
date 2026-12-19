@@ -80,6 +80,13 @@ TOKENS = {
     "checkRing": ("#CFC6B8", "#5A524A"),
     "checkDone": ("#3A332C", "#E9E1D4"),
     "checkTick": ("#FFFFFF", "#1E1B19"),
+    # The notebook: in dark mode the page stays a lit sheet (prototype library.css, dark theme).
+    "notebookSheet": ("#FFFDF8", "#F3EBDD"),
+    "notebookRule": ("#EBE2D3", "#E2D7C4"),
+    "notebookDot": ("#D3C8B7", "#D3C8B7"),
+    "notebookGrid": ("#EFE7DA", "#E8DECE"),
+    "notebookIcon": ("#5A5148", "#CFC6B8"),
+    "notebookDotRing": ("#E2DACE", "#77706A"),
 }
 
 def comp(hexv):

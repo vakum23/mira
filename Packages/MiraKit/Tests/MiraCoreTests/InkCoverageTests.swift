@@ -24,4 +24,18 @@ struct InkCoverageTests {
         let same = Array(repeating: LineBounds(x: 100, y: 205, width: 60, height: 30), count: 10)
         #expect(!InkCoverage.stillWritten(line, strokes: same))
     }
+
+    /// Notebook review (architect 1): the same strokes give the same fingerprint, new writing
+    /// in the same place a different one.
+    @Test func theSameStrokesHaveTheSameFingerprint() {
+        let words = [LineBounds(x: 100, y: 205, width: 120, height: 30), LineBounds(x: 240, y: 200, width: 200, height: 36)]
+        let other = [LineBounds(x: 104, y: 202, width: 300, height: 34)]
+        let a = InkCoverage.fingerprint(line, strokes: words)
+        #expect(a != nil)
+        #expect(a == InkCoverage.fingerprint(line, strokes: words.reversed()))
+        #expect(a != InkCoverage.fingerprint(line, strokes: other))
+        #expect(InkCoverage.fingerprint(line, strokes: []) == nil)
+        // Strokes on other lines don't count.
+        #expect(a == InkCoverage.fingerprint(line, strokes: words + [LineBounds(x: 100, y: 400, width: 50, height: 30)]))
+    }
 }

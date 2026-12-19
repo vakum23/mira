@@ -10,11 +10,15 @@ public struct LineToFile: Sendable {
     public var bounds: LineBounds?
     /// How sure handwriting recognition was. 1 for typed text.
     public var legibility: Double
+    /// For a typed line, which of the page's typed lines it is (0 is the first). Two typed lines
+    /// with the same words are two lines, so each is filed once.
+    public var typedIndex: Int?
 
-    public init(parsed: ParsedLine, bounds: LineBounds? = nil, legibility: Double = 1) {
+    public init(parsed: ParsedLine, bounds: LineBounds? = nil, legibility: Double = 1, typedIndex: Int? = nil) {
         self.parsed = parsed
         self.bounds = bounds
         self.legibility = legibility
+        self.typedIndex = typedIndex
     }
 }
 
@@ -43,7 +47,7 @@ extension Commands {
         var summary = FileSummary(filed: 0, inInbox: 0, skipped: 0)
         let before = page.parsedAt
         // Erased lines don't count: the same words written again are read again.
-        let existing = Set(page.shownLines.map { $0.text.lowercased() })
+        var filedAlready = FiledLines(page)
         var order = (page.lines ?? []).map(\.order).max() ?? -1
         let queries = Queries(context)
         let projects = queries.projects()
@@ -56,7 +60,7 @@ extension Commands {
 
         for item in lines {
             var p = item.parsed
-            guard !existing.contains(p.source.lowercased()) else {
+            guard !filedAlready.claim(item, on: page) else {
                 summary.skipped += 1
                 continue
             }
@@ -397,10 +401,12 @@ extension Page {
 }
 
 extension Commands {
-    /// The notebook page for `day`, made on first use.
-    public func page(for day: LocalDay) -> Page {
+    /// The notebook page for `day`, made on first use on `paper` (her default paper, so the page
+    /// doesn't change under her pen from the lined paper she saw to dots).
+    public func page(for day: LocalDay, paper: String = "lined") -> Page {
         if let p = Queries(context).page(on: day) { return p }
         let p = Page(day: day)
+        p.paper = Page.paperID(paper)
         context.insert(p)
         try? context.save()
         return p
@@ -410,12 +416,14 @@ extension Commands {
     ///
     /// With `strokes` (each stroke's bounds), lines Mira read whose ink is gone are marked
     /// erased, so their words stop showing anywhere ("From your page", search, thumbnails);
-    /// ink that comes back with Undo brings them back. Filed items stay.
-    public func setDrawing(_ data: Data, on page: Page, strokes: [LineBounds]? = nil) {
+    /// ink that comes back with Undo brings them back. Filed items stay. `previous` is the
+    /// strokes before this change: with it, a line comes back only when those same strokes do,
+    /// not when something new is written where it was.
+    public func setDrawing(_ data: Data, on page: Page, strokes: [LineBounds]? = nil, previous: [LineBounds]? = nil) {
         guard page.drawing != data else { return }
         page.drawing = data
         page.updatedAt = Date()
-        if let strokes { markErased(on: page, strokes: strokes) }
+        if let strokes { markErased(on: page, strokes: strokes, previous: previous) }
         try? context.save()
     }
 
@@ -448,12 +456,24 @@ extension Commands {
     }
 
     /// Marks each handwritten line erased or written again, from the strokes on its page.
-    public func markErased(on page: Page, strokes: [LineBounds], at now: Date = Date()) {
+    ///
+    /// An erased line stays erased when new writing goes where it was: it comes back only when
+    /// the strokes that covered it come back (canvas Undo), matched by `InkCoverage.fingerprint`.
+    /// Lines erased before Mira kept that (or with no `previous` strokes) come back on any ink.
+    public func markErased(on page: Page, strokes: [LineBounds], previous: [LineBounds]? = nil, at now: Date = Date()) {
         for line in page.lines ?? [] {
             guard var b = line.bounds else { continue }
             let written = InkCoverage.stillWritten(b, strokes: strokes)
-            if written && b.erasedAt != nil { b.erasedAt = nil; line.bounds = b }
-            else if !written && b.erasedAt == nil { b.erasedAt = now; line.bounds = b }
+            if written && b.erasedAt != nil {
+                if let was = b.erasedInk, was != InkCoverage.fingerprint(b, strokes: strokes) { continue }
+                b.erasedAt = nil
+                b.erasedInk = nil
+                line.bounds = b
+            } else if !written && b.erasedAt == nil {
+                b.erasedAt = now
+                b.erasedInk = previous.flatMap { InkCoverage.fingerprint(b, strokes: $0) }
+                line.bounds = b
+            }
         }
     }
 
@@ -482,23 +502,45 @@ extension Commands {
         }
     }
 
-    /// Takes back what Parse made of one line: the item goes, and the line waits to be parsed again.
+    /// Takes back what Parse made of one line: the item goes, and the line waits to be parsed
+    /// again. The line's record is deleted, not left behind with no page; Undo makes it again
+    /// and links the item back to it.
     public func unfile(_ line: CaptureLine) -> Undo {
         let entry = line.entry
-        let mark = line.mark
         let page = line.page
+        let kept = (text: line.text, order: line.order, confidence: line.confidence, mark: line.mark, bounds: line.boundsData)
         let parsedAt = page?.parsedAt
+        let updatedAt = page?.updatedAt
         let now = Date()
         entry?.deletedAt = now
-        line.mark = ""
-        line.page = nil
+        entry?.sourceLine = nil
+        context.delete(line)
         page?.updatedAt = now
         try? context.save()
         return Undo("Undone. Your ink stays.") { [self] in
+            let back = CaptureLine(text: kept.text, order: kept.order, confidence: kept.confidence, page: page)
+            back.mark = kept.mark
+            back.boundsData = kept.bounds
+            self.context.insert(back)
             entry?.deletedAt = nil
-            line.mark = mark
-            line.page = page
+            entry?.sourceLine = back
             page?.parsedAt = parsedAt
+            if let updatedAt { page?.updatedAt = updatedAt }
+            try? self.context.save()
+        }
+    }
+
+    /// Sends a filed line's item back to the Inbox, to sort later (the line's pop-over).
+    public func sendToInbox(_ line: CaptureLine) throws -> Undo {
+        guard let entry = line.entry else { throw DomainError.emptyTitle }
+        let mark = line.mark
+        let state = entry.state
+        entry.state = .inbox
+        line.mark = "in Inbox"
+        try? context.save()
+        return Undo("Sent to Inbox") { [self] in
+            entry.state = state
+            line.mark = mark
             try? self.context.save()
         }
     }
@@ -509,12 +551,14 @@ extension Commands {
         let mark = line.mark
         var d = EntryDraft(entry)
         d.kind = kind
+        // Picked from the Inbox mark: filing it as something files it.
+        if d.state == .inbox { d.state = .filed }
         if kind == .event && d.startMinute == nil { d.startMinute = 12 * 60; d.durationMinutes = 60 }
         if kind == .note { d.isAnytime = false }
         let undo = try save(entry, draft: d)
         let label = kind == .event ? "event" : kind == .note ? "note" : "task"
         var parts = mark.components(separatedBy: "\n")
-        let rest = (parts.first ?? "").components(separatedBy: " · ").dropFirst()
+        let rest = mark.hasPrefix("in Inbox") ? [] : (parts.first ?? "").components(separatedBy: " · ").dropFirst()
         parts[0] = ([label] + rest).joined(separator: " · ")
         line.mark = parts.joined(separator: "\n")
         try? context.save()
@@ -526,14 +570,27 @@ extension Commands {
     }
 
     /// Adds a typed line to the page, for iPhone, Mac and anyone without a Pencil.
-    public func appendLine(_ text: String, to page: Page) -> Undo {
+    ///
+    /// With `headingIfFirst`, the first line typed on an empty page (no heading, lines or ink)
+    /// becomes its heading, as in the prototype. Undo takes away this line only, whatever was
+    /// added after it.
+    public func appendLine(_ text: String, to page: Page, headingIfFirst: Bool = false) -> Undo {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return Undo("Nothing added") {} }
+        let empty = page.heading == nil && page.textLines.isEmpty && (page.drawing ?? Data()).isEmpty && (page.lines ?? []).isEmpty
+        let heading = headingIfFirst && empty
+        let stored = heading ? "# " + t : t
         let before = page.typedText
-        page.typedText = [before, t].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: "\n")
+        let updated = page.updatedAt
+        page.typedText = [before, stored].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: "\n")
         page.updatedAt = Date()
         try? context.save()
-        return Undo("Line added") { [self] in
-            page.typedText = before
+        return Undo(heading ? "Heading added" : "Line added") { [self] in
+            var raw = (page.typedText ?? "").components(separatedBy: "\n")
+            if let i = raw.lastIndex(of: stored) { raw.remove(at: i) }
+            let rest = raw.joined(separator: "\n")
+            page.typedText = rest.isEmpty ? (before == nil ? nil : "") : rest
+            if page.typedText == before { page.updatedAt = updated }
             try? self.context.save()
         }
     }
@@ -591,6 +648,17 @@ extension Page {
     /// The page's capture line for a text line, once Parse has read it.
     public func capture(for text: String) -> CaptureLine? {
         (lines ?? []).first { $0.text == text && $0.bounds == nil }
+    }
+
+    /// The capture for the text line at `index`: two lines with the same words each have their
+    /// own (the second "call mom" matches the second capture of it, not the first).
+    public func capture(forTextLine index: Int) -> CaptureLine? {
+        let all = textLines
+        guard all.indices.contains(index) else { return nil }
+        let key = FiledLines.key(all[index].text)
+        let nth = all[..<index].filter { FiledLines.key($0.text) == key }.count
+        let captures = shownLines.filter { $0.bounds == nil && FiledLines.key($0.text) == key }
+        return captures.indices.contains(nth) ? captures[nth] : nil
     }
 }
 
