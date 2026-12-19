@@ -1059,6 +1059,14 @@ struct DataSettings: View {
                 Button("Make the file", action: makeExport).buttonStyle(MiraButtonStyle(kind: .dark, small: true))
             }
         }
+        if session.queries.sampleLeft(session.preferences.sampleIDs) > 0 {
+            SettingsCard(title: "Sample") {
+                Text("The things the welcome's sample made. Clearing takes away only those.")
+                    .font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub)
+                Button("Clear sample things") { SampleCard.clear(session) }
+                    .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
+            }
+        }
         SettingsCard(title: "Import from Nebula") {
             Text("Your Nebula backup, filed straight into its places: areas, projects, tasks, habits, people, trackers and notes. You'll see it all before anything changes.")
                 .font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub)

@@ -49,6 +49,7 @@ public struct TodayView: View {
             VStack(alignment: .leading, spacing: 0) {
                 TodayHeader(today: today, minute: minute, sky: sky, phone: layout == .phone, stacked: layout == .phone || layout == .padP)
                     .padding(.bottom, layout == .phone ? 12 : 22)
+                SampleCard().padding(.bottom, layout == .phone ? 12 : 18)
                 switch layout {
                 case .mac: mac(today: today, minute: minute)
                 case .padL: padL(today: today, minute: minute)

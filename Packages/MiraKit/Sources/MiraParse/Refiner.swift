@@ -9,6 +9,14 @@ public protocol LineRefiner: Sendable {
     /// True when this refiner can run on this device right now.
     var isAvailable: Bool { get }
     func refine(_ line: ParsedLine, context: ParseContext) async -> ParsedLine
+    /// The date or time words a line implies but the rules couldn't read, rewritten in words the
+    /// rules do read ("in may", "next saturday", "at 3 pm"), or "" for none. Never a resolved date:
+    /// Mira resolves it herself against today, so years and weekdays stay right.
+    func guessWhen(_ line: String, context: ParseContext) async -> String
+}
+
+extension LineRefiner {
+    public func guessWhen(_ line: String, context: ParseContext) async -> String { "" }
 }
 
 /// The fallback on devices without Apple Intelligence: rules only. Unsure lines go to Inbox.
@@ -37,7 +45,35 @@ public struct ParsePipeline: Sendable {
             if p.needsModel && refiner.isAvailable {
                 p = await refiner.refine(p, context: context)
             }
+            // A date the line implies but the rules missed: ask the model only when there's a
+            // cue, so most lines never wait on it (astrid, Dec 19: "are these not AI parsed?").
+            if p.day == nil, p.startMinute == nil, p.repeatRule == nil, p.kind != .habit, p.kind != .mood,
+               refiner.isAvailable, DateCues.has(text) {
+                let words = await refiner.guessWhen(text, context: context)
+                p = Self.fillWhen(p, from: words, context: context)
+            }
             out.append(p)
+        }
+        return out
+    }
+
+    /// Fills the day and time from the model's words, read by the same rules as everything else.
+    /// The rules always win: only an empty day and time are filled, never a repeat, and only with
+    /// today or later.
+    static func fillWhen(_ line: ParsedLine, from words: String, context: ParseContext) -> ParsedLine {
+        let trimmed = words.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, line.day == nil, line.startMinute == nil, line.repeatRule == nil else { return line }
+        let guess = RuleParser.parse(trimmed, context: context)
+        guard guess.repeatRule == nil else { return line }
+        var out = line
+        if let d = guess.day, d >= context.pageDay {
+            out.day = d
+            out.isAnytime = false
+        }
+        if let m = guess.startMinute, (0..<(24 * 60)).contains(m), out.day != nil || guess.day == nil {
+            out.startMinute = m
+            if out.day == nil { out.day = context.pageDay; out.isAnytime = false }
+            if let len = guess.durationMinutes { out.durationMinutes = len }
         }
         return out
     }

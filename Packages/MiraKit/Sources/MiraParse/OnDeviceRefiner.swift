@@ -22,6 +22,14 @@ struct LineGuess {
     var certainty: Int
 }
 
+/// When a line happens, in words the rules read. Mira resolves the date herself.
+@available(iOS 26, macOS 26, *)
+@Generable
+struct DateGuess {
+    @Guide(description: "The date or time words the line implies, such as \"in may\", \"next saturday\", \"on dec 24\", \"at 3 pm\", or an empty string when it implies none.")
+    var when: String
+}
+
 /// Apple's on-device model through the Foundation Models framework. Nothing leaves the device.
 @available(iOS 26, macOS 26, *)
 public struct OnDeviceRefiner: LineRefiner {
@@ -74,6 +82,22 @@ public struct OnDeviceRefiner: LineRefiner {
         out.confidence = max(line.confidence, min(modelConfidence, cap))
         out.needsModel = false
         return out
+    }
+
+    public func guessWhen(_ line: String, context: ParseContext) async -> String {
+        let instructions = """
+        You read lines from a personal planner notebook and say when each one happens. Answer with the \
+        date or time words only, in plain short English such as "in may", "next saturday", "on dec 24", \
+        "at 3 pm", "tomorrow at 9 am" or "christmas". Never answer with numbers for a year. Answer with \
+        an empty string when the line names no date or time.
+        """
+        do {
+            let session = LanguageModelSession(instructions: instructions)
+            let response = try await session.respond(to: "Line: \(line)", generating: DateGuess.self)
+            return response.content.when
+        } catch {
+            return ""
+        }
     }
 
     static func sharesWord(_ line: String, _ project: String) -> Bool {

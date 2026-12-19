@@ -256,10 +256,16 @@ public struct OnboardingView: View {
         case .prompt:
             heading("What do you want to get done?")
             prompt.padding(.top, 8)
-            Button(Device.isPad ? "Write a sample for me" : "Use a sample") {
-                withAnimation(MiraTheme.Motion.ease) { sample = true; typed = Self.sample }
+            if sample {
+                // astrid, Dec 19: the sample is an idea of what to write; clear it and write your own.
+                Button("Clear and write my own") { clearPrompt() }
+                    .buttonStyle(MiraButtonStyle(kind: .link)).fixedSize()
+            } else {
+                Button(Device.isPad ? "Write a sample for me" : "Use a sample") {
+                    withAnimation(MiraTheme.Motion.ease) { sample = true; typed = Self.sample }
+                }
+                .buttonStyle(MiraButtonStyle(kind: .link)).fixedSize()
             }
-            .buttonStyle(MiraButtonStyle(kind: .link)).fixedSize()
             if unreadable {
                 PencilNote(Device.isPad ? "I couldn't read that. Try writing a little larger." : "Write a few words and I'll sort them.", size: 18)
             }
@@ -351,6 +357,7 @@ public struct OnboardingView: View {
                                 HStack(spacing: 8) {
                                     KindGlyph(pair.0 == .year ? .event : .task, size: 10).foregroundStyle(MiraTheme.sub)
                                     Text(t).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
+                                    if fromSample { SampleTag() }
                                 }
                                 .rise(delay: 0.35 + Double(gi * 2 + i) * 0.12)
                             }
@@ -358,6 +365,11 @@ public struct OnboardingView: View {
                     }
                 }
                 .padding(.top, 6)
+                if fromSample {
+                    Button("Use my own words instead") { useOwnWords() }
+                        .buttonStyle(MiraButtonStyle(kind: .link)).fixedSize()
+                        .padding(.top, 4)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             VStack(alignment: .leading, spacing: 12) {
@@ -478,6 +490,7 @@ public struct OnboardingView: View {
         // step is kept in one Undo, so going Back and reading new words takes back the page
         // and its words too, not just what was filed (QA, Dec 19: a stray page was left).
         var steps: [Undo] = []
+        let liveBefore = sample ? session.commands.liveIDs() : []
         var page = session.commands.page(for: today)
         if !(page.lines ?? []).isEmpty || !(page.typedText ?? "").isEmpty || page.drawing != nil {
             let (fresh, made) = session.commands.newPage(on: today, paper: session.preferences.paper.rawValue)
@@ -501,6 +514,9 @@ public struct OnboardingView: View {
         session.changed()
         session.show(parsed)
         lastRead = (input, Undo.combined(parsed.message, steps + [parsed]))
+        // What the sample made, so it can be cleared later without touching anything of hers.
+        session.preferences.sampleIDs = sample ? Array(session.commands.liveIDs().subtracting(liveBefore)) : nil
+        session.preferences.sampleCardClosed = nil
         let lines = (page.lines ?? []).filter { !before.contains($0.id) }.sorted { $0.order < $1.order }
         guard !lines.isEmpty else { unreadable = true; return }
         found = lines.map { line in
@@ -550,6 +566,31 @@ public struct OnboardingView: View {
     }
 
     private func next() { if step < steps.count - 1 { step += 1 } }
+
+    /// "Here's what I found" came from the sample, not her words.
+    private var fromSample: Bool { lastRead?.input == "sample" }
+
+    /// Back to the blank page or field, with its faint hints.
+    private func clearPrompt() {
+        withAnimation(MiraTheme.Motion.ease) {
+            sample = false
+            typed = ""
+            unreadable = false
+        }
+        #if canImport(PencilKit) && os(iOS)
+        canvas.drawing = PKDrawing()
+        #endif
+    }
+
+    /// Takes back everything the sample filed (and its page), then the blank prompt again.
+    private func useOwnWords() {
+        if let last = lastRead { try? last.undo.revert(); session.changed() }
+        lastRead = nil
+        found = []
+        session.preferences.sampleIDs = nil
+        clearPrompt()
+        if let i = steps.firstIndex(of: .prompt) { step = i }
+    }
 
     private func done() {
         Task { _ = await connections?.nudges?.scheduler.requestAccess() }
@@ -759,5 +800,16 @@ private struct FirstPlanner: View {
         .background(MiraTheme.cardWarm, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .shadow(color: Color(red: 60 / 255, green: 40 / 255, blue: 20 / 255).opacity(0.25), radius: 20, y: 14)
+    }
+}
+
+/// A small "sample" mark beside what the welcome's sample made.
+struct SampleTag: View {
+    var body: some View {
+        Text("sample")
+            .font(MiraTheme.Fonts.inter(10.5).weight(.semibold))
+            .foregroundStyle(MiraTheme.sub)
+            .padding(.horizontal, 6).padding(.vertical, 1.5)
+            .overlay(Capsule().strokeBorder(MiraTheme.line))
     }
 }

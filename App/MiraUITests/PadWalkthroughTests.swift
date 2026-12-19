@@ -402,6 +402,60 @@ final class PadWalkthroughTests: XCTestCase {
         shot("pad-15-answer")
     }
 
+    /// astrid, Dec 19: the sample is an idea of what to write, made up and about no one. It can
+    /// be cleared on the prompt, taken back on "I found", and cleared from Today afterwards,
+    /// taking only what the sample made.
+    func testTheWelcomeSampleClearsAway() {
+        app.launchArguments += ["-MiraShowWelcome", "YES"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["Hello, I’m Mira."].waitForExistence(timeout: 10), "No welcome")
+        app.buttons["Not now"].firstMatch.tap()
+        for _ in 0..<6 where !app.staticTexts["What do you want to get done?"].exists {
+            let notNow = app.buttons["Not now"].firstMatch
+            let cont = app.buttons["Continue"].firstMatch
+            _ = notNow.waitForExistence(timeout: 3)
+            if app.buttons["Right hand"].exists { app.buttons["Right hand"].tap() }
+            (notNow.exists ? notNow : cont).tap()
+            _ = app.staticTexts["What do you want to get done?"].waitForExistence(timeout: 2)
+        }
+        XCTAssertTrue(app.staticTexts["What do you want to get done?"].waitForExistence(timeout: 5))
+        let writeSample = app.buttons["Write a sample for me"]
+        writeSample.tap()
+        XCTAssertTrue(app.buttons["Clear and write my own"].waitForExistence(timeout: 5), "No way to clear the sample")
+        shot("sample-1-written")
+        app.buttons["Clear and write my own"].tap()
+        XCTAssertTrue(writeSample.waitForExistence(timeout: 3), "Clearing didn't bring the blank page back")
+        shot("sample-2-cleared")
+
+        writeSample.tap()
+        app.buttons["Show me"].tap()
+        let answered = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'I found'")).firstMatch
+        XCTAssertTrue(answered.waitForExistence(timeout: 20), "No answer to the sample")
+        XCTAssertTrue(app.staticTexts["sample"].firstMatch.exists, "The sample's things aren't marked")
+        XCTAssertTrue(app.staticTexts["water the plants"].exists, "The sample isn't the new made-up one")
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'nebula'")).firstMatch.exists)
+        shot("sample-3-found")
+        app.buttons["Use my own words instead"].tap()
+        XCTAssertTrue(writeSample.waitForExistence(timeout: 5), "Didn't go back to the blank prompt")
+
+        writeSample.tap()
+        app.buttons["Show me"].tap()
+        XCTAssertTrue(answered.waitForExistence(timeout: 20))
+        app.buttons["Open Today"].tap()
+        // The iPad opens on the notebook; the card is on Mira's Today.
+        let mira = app.buttons["Mira"].firstMatch
+        if mira.waitForExistence(timeout: 5) { mira.tap() }
+        let card = app.staticTexts["These are sample things so you can see how Mira works."]
+        XCTAssertTrue(card.waitForExistence(timeout: 8), "No sample card on Today")
+        shot("sample-4-today-card")
+        app.buttons["Clear sample"].tap()
+        XCTAssertTrue(card.waitForNonExistence(timeout: 5), "The sample card stayed after clearing")
+        XCTAssertFalse(app.staticTexts["water the plants"].exists, "A sample task is still on Today")
+        // The sample world's own things are untouched.
+        XCTAssertTrue(app.staticTexts["Schedule"].firstMatch.exists)
+        shot("sample-5-cleared-today")
+    }
+
     /// Dec 18: with drag and drop on its tag chips, Edit collection never opened. Opens it and
     /// checks the tags are there to edit.
     func testEditCollectionOpensWithItsTags() {

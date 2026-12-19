@@ -51,6 +51,11 @@ public struct Preferences: Codable, Equatable, Sendable {
         set { useClaudeKey = newValue ? true : nil }
     }
     public var finishedOnboarding = false
+    /// What the welcome's sample made, by id, so "Clear sample" takes away only those and
+    /// never anything of hers. Optional so older preferences decode; nil when there's none.
+    public var sampleIDs: [UUID]?
+    /// She closed the sample card on Today without clearing. Optional so older preferences decode.
+    public var sampleCardClosed: Bool?
     /// The name Mira greets you by and shows on the monogram, from Sign in with Apple or Settings.
     /// Optional so older saved preferences still decode.
     public var name: String?
