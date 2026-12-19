@@ -46,7 +46,7 @@ struct IntentLine: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
-                LineIcon(.sun, size: 15).foregroundStyle(Color(miraHex: "#E6A23C"))
+                LineIcon(.sun, size: 15).foregroundStyle(MiraTheme.Today.sun)
                 if let started = record?.startedAt {
                     Text("Started \(Labels.time(minute: Calendar.current.component(.hour, from: started) * 60 + Calendar.current.component(.minute, from: started), withPeriod: false))").font(MiraTheme.Fonts.inter(12.5).weight(.semibold)).foregroundStyle(MiraTheme.accentInk)
                 }
@@ -59,9 +59,9 @@ struct IntentLine: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(EdgeInsets(top: 13, leading: 18, bottom: 12, trailing: 18))
-        .background(LinearGradient(colors: [Color(miraHex: "#FBF0DC"), Color(miraHex: "#FFF9EF")], startPoint: .leading, endPoint: .trailing),
+        .background(LinearGradient(colors: [MiraTheme.Today.warmA, MiraTheme.Today.warmB], startPoint: .leading, endPoint: .trailing),
                     in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color(miraHex: "#F1E2C4")))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(MiraTheme.Today.warmRing))
         .accessibilityElement(children: .combine)
     }
 }
@@ -81,7 +81,7 @@ private struct HandForm: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            TextField("", text: $text, prompt: Text(placeholder).foregroundStyle(Color(miraHex: "#C7BBA8")))
+            TextField("", text: $text, prompt: Text(placeholder).foregroundStyle(MiraTheme.Today.handPlaceholder))
                 .font(MiraTheme.Fonts.hand(22)).foregroundStyle(MiraTheme.accentInk)
                 .textFieldStyle(.plain)
                 .focused($focused)
@@ -143,7 +143,7 @@ private struct StartCard: View {
         let top = tasks.filter { !$0.isDone }.prefix(3)
         let sleepGoal = session.queries.trackers().first { $0.kind == .sleep }?.goal ?? 8
         let phone = !Device.isPad && !Device.isMac
-        RitualShell(colors: [Color(miraHex: "#FFF6E6"), MiraTheme.card], ring: Color(miraHex: "#F1E2C4"),
+        RitualShell(colors: [MiraTheme.Today.ritualStart, MiraTheme.card], ring: MiraTheme.Today.warmRing,
                     glow: Color(red: 209 / 255, green: 138 / 255, blue: 38 / 255).opacity(0.25)) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text("Start the day").font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink)
@@ -174,6 +174,15 @@ private struct StartCard: View {
                 }
                 .padding(.bottom, 10)
             }
+            // What came over from yesterday (iPad and Mac, as the prototype's rit-carried).
+            let carried = tasks.filter { !$0.isDone && session.queries.carriedFrom($0.entry) == today.adding(days: -1) }
+            if !phone && !carried.isEmpty {
+                HStack(spacing: 8) {
+                    Chip("from yesterday", kind: .neutral, icon: .undo)
+                    Text(carried.map(\.title).joined(separator: ", ")).font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub).lineLimit(1)
+                }
+                .padding(.bottom, 10)
+            }
             HandForm(placeholder: "one line for today…", button: "Start") { line in
                 session.perform { $0.startDay(today, intention: line) }
             }
@@ -198,8 +207,8 @@ private struct StartCard: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(EdgeInsets(top: 10, leading: 12, bottom: 10, trailing: 12))
-        .background(.white.opacity(0.75), in: RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Color(red: 60 / 255, green: 40 / 255, blue: 20 / 255).opacity(0.05)))
+        .background(MiraTheme.Today.ritualCell, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(MiraTheme.Today.ritualCellLine))
     }
 }
 
@@ -207,6 +216,8 @@ private struct StartCard: View {
 private struct CloseCard: View {
     let today: LocalDay
     @Environment(MiraSession.self) private var session
+    @Environment(Connections.self) private var connections: Connections?
+    @Environment(\.openPlace) private var openPlace
 
     var body: some View {
         let items = session.queries.items(on: today).filter { $0.kind == .task }
@@ -215,8 +226,8 @@ private struct CloseCard: View {
         let count = session.queries.taskCount(on: today, scope: .all)
         let habits = session.queries.habitsDue(on: today)
         let habitsDone = habits.filter { session.queries.stats(for: $0, today: today, weekStart: session.weekStart).isDoneToday }.count
-        RitualShell(colors: [Color(miraHex: "#F1EEFA"), MiraTheme.card], ring: Color(miraHex: "#E3DDF3"),
-                    glow: Color(red: 110 / 255, green: 90 / 255, blue: 180 / 255).opacity(0.2)) {
+        // A plain warm card, as the prototype's final .ritual-close.
+        RitualShell(colors: [MiraTheme.cardWarm, MiraTheme.cardWarm], ring: .clear, glow: .clear) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text("Close out").font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink)
                 Text("\(count.done) of \(count.total) done\(habits.isEmpty ? "" : " · \(habitsDone) of \(habits.count) habits")")
@@ -231,7 +242,7 @@ private struct CloseCard: View {
                         }
                         .font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
                         .padding(.horizontal, 9).padding(.vertical, 3)
-                        .background(.white.opacity(0.8), in: Capsule())
+                        .background(MiraTheme.Today.ritualCell, in: Capsule())
                         .overlay(Capsule().strokeBorder(MiraTheme.line))
                     }
                 }
@@ -258,10 +269,29 @@ private struct CloseCard: View {
             }
             .padding(.top, done.isEmpty ? 10 : 0)
             .padding(.bottom, 12)
+            VStack(alignment: .leading, spacing: 4) {
+                let unread = session.queries.pages().filter { $0.dayISO == today.iso && $0.hasUnparsedChanges }.count
+                if unread > 0 {
+                    HStack(spacing: 6) {
+                        LineIcon(.pencil, size: 13).foregroundStyle(MiraTheme.sub)
+                        Text(unread == 1 ? "1 new page" : "\(unread) new pages").font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
+                        Button("File it") { openPlace(.notebook) }.buttonStyle(MiraButtonStyle(kind: .link, small: true))
+                    }
+                }
+                HStack(spacing: 6) {
+                    LineIcon(.chevR, size: 13).foregroundStyle(MiraTheme.sub)
+                    Text(session.queries.tomorrowLine(after: today, calendar: calendarEvents(connections, today.adding(days: 1))))
+                        .font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub).lineLimit(1)
+                    Button("Plan tomorrow") { session.opening = .day(today.adding(days: 1)); openPlace(.calendar) }
+                        .buttonStyle(MiraButtonStyle(kind: .link, small: true))
+                }
+            }
+            .padding(.bottom, 12)
             HandForm(placeholder: "one line about today…", button: "Close the day") { line in
                 session.perform { $0.closeDay(today, note: line) }
             }
         }
+        .miraCardShadow()
         .sensoryFeedback(.success, trigger: session.queries.dayRecord(on: today)?.closedAt)
     }
 }
@@ -280,8 +310,12 @@ private struct ClosedCard: View {
                 Text("Day closed").font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink)
             }
             let note = record?.closeNote ?? ""
-            Text(note.isEmpty ? "Sleep well." : "“\(note)”").font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
-                .padding(.vertical, 6)
+            Text(note.isEmpty ? "Sleep well." : "“\(note)”").font(MiraTheme.Fonts.hand(20)).foregroundStyle(MiraTheme.accentInk)
+                .padding(.vertical, 4)
+            let moved = session.queries.movedOn(from: today)
+            if !moved.isEmpty {
+                PencilNote("\(moved.count) moved to \(today.adding(days: 1).weekday.short): \(moved.map(\.title).joined(separator: ", "))", size: 18)
+            }
             HStack(spacing: 8) {
                 Button("Plan tomorrow →") { session.opening = .day(today.adding(days: 1)); openPlace(.calendar) }.buttonStyle(MiraButtonStyle(kind: .soft, small: true))
                 Button("Reopen") { session.performQuietly { $0.reopenDay(today) } }.buttonStyle(MiraButtonStyle(kind: .link, small: true))
@@ -624,9 +658,13 @@ struct HabitsCard: View {
                       alignment: .leading, spacing: columns == 1 ? 0 : 6) {
                 ForEach(Array(zip(habits, stats)), id: \.0.id) { h, st in
                     Button {
-                        guard h.source == .manual, !h.rhythm.isAmount else { return }
-                        logged += 1
-                        session.performQuietly { $0.log(h, on: today) }
+                        // A habit Mira reads (Health) opens its page; an amount habit logs its
+                        // quick step (as Vision and the Watch do); the rest tick.
+                        guard h.source == .manual else { session.opening = .habit(h.id); openPlace(.vision); return }
+                        if !st.isDoneToday { logged += 1 }
+                        // A tick is quiet (the ring is the feedback); an amount adds up, so it offers Undo.
+                        if let step = h.rhythm.quickStep { session.perform { $0.log(h, on: today, value: step) } }
+                        else { session.performQuietly { $0.log(h, on: today) } }
                     } label: {
                         HStack(spacing: 10) {
                             ring(st, auto: h.source != .manual).frame(width: columns == 1 ? 32 : 38, height: columns == 1 ? 32 : 38)
@@ -648,19 +686,23 @@ struct HabitsCard: View {
                     }
                     .buttonStyle(PressScale())
                     .accessibilityLabel("\(h.title), \(sub(h, st))")
+                    .accessibilityHint(h.source != .manual ? "Opens the habit" : h.rhythm.quickStep.map { "Logs \(Labels.number($0))\(h.unit.map { " \($0)" } ?? "")" } ?? "Logs it for today")
                     .accessibilityAddTraits(st.isDoneToday ? .isSelected : [])
                 }
             }
             .padding(.top, 6)
         }
-        .sensoryFeedback(.impact(weight: .light), trigger: logged)
+        .sensoryFeedback(.success, trigger: logged)
         .miraEntrance(delay: 0.1)
     }
 
     private func sub(_ h: Habit, _ st: HabitStats) -> String {
         switch h.rhythm {
         case .amountPerDay(let goal):
-            return "\(Int(st.todayValue).formatted()) of \(Int(goal).formatted())"
+            let unit = h.unit.map { " \($0)" } ?? ""
+            let left = goal - st.todayValue
+            // "10 of 20 pages", or "5,760 to go" for big goals such as steps.
+            return goal >= 1000 && left > 0 ? "\(Int(left).formatted())\(unit) to go" : "\(Int(st.todayValue).formatted()) of \(Int(goal).formatted())\(unit)"
         case .timesPerWeek(let n):
             return "\(st.countThisWeek) of \(n) this week"
         default:
@@ -671,16 +713,16 @@ struct HabitsCard: View {
 
     private func ring(_ st: HabitStats, auto: Bool) -> some View {
         ZStack {
-            Circle().stroke(Color(miraHex: "#ECE5DA"), lineWidth: 3.4).padding(4 * 38 / 38)
+            Circle().stroke(MiraTheme.Today.habitTrack, lineWidth: 3.4).padding(4 * 38 / 38)
             Circle().trim(from: 0, to: st.progress)
-                .stroke(Color(miraHex: "#5A5148"), style: StrokeStyle(lineWidth: 3.4, lineCap: .round))
+                .stroke(MiraTheme.Today.habitFill, style: StrokeStyle(lineWidth: 3.4, lineCap: .round))
                 .rotationEffect(.degrees(-90)).padding(4)
                 .opacity(st.progress > 0 ? 1 : 0)
                 .animation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.8), value: st.progress)
             if st.isDoneToday {
-                Circle().fill(Color(miraHex: "#3A332C")).padding(7)
+                Circle().fill(MiraTheme.Today.habitDisc).padding(7)
                     .transition(.scale.combined(with: .opacity))
-                TickShape().trim(from: 0, to: 1).stroke(.white, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round)).padding(12)
+                TickShape().trim(from: 0, to: 1).stroke(MiraTheme.Today.habitTick, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round)).padding(12)
             } else if auto {
                 SVGPath("M15 24l2-4 3 2 3-6", viewBox: CGRect(x: 0, y: 0, width: 38, height: 38))
                     .stroke(MiraTheme.faint, style: StrokeStyle(lineWidth: 1.6, lineCap: .round, lineJoin: .round))
@@ -720,11 +762,11 @@ struct FromYourPage: View {
                 WholeRows {
                 ForEach(Array(lines.enumerated()), id: \.offset) { _, l in
                     HStack(alignment: .bottom, spacing: 6) {
-                        Text(l.text).font(MiraTheme.Fonts.hand(21)).foregroundStyle(Color(miraHex: "#2E3A5A")).lineLimit(1)
+                        Text(l.text).font(MiraTheme.Fonts.hand(21)).foregroundStyle(MiraTheme.Today.pageInk).lineLimit(1)
                             .minimumScaleFactor(0.8).truncationMode(.tail)
                             .background(alignment: .bottom) {
                                 GeometryReader { g in
-                                    Rectangle().fill(Color(red: 250 / 255, green: 222 / 255, blue: 120 / 255).opacity(0.55))
+                                    Rectangle().fill(MiraTheme.Today.highlight.opacity(0.55))
                                         .frame(height: g.size.height * 0.33).offset(y: g.size.height * 0.55)
                                 }
                             }
@@ -750,7 +792,7 @@ struct FromYourPage: View {
                     Canvas { ctx, size in
                         var y: CGFloat = 44 + 27
                         while y < size.height {
-                            ctx.fill(Path(CGRect(x: 0, y: y, width: size.width, height: 1)), with: .color(Color(miraHex: "#EDE5D6")))
+                            ctx.fill(Path(CGRect(x: 0, y: y, width: size.width, height: 1)), with: .color(MiraTheme.Today.pageRule))
                             y += 30
                         }
                     }

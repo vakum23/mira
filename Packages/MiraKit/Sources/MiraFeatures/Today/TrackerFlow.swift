@@ -259,7 +259,7 @@ struct TrackerFlowSheet: View {
             FieldLabel("Where")
             PlainField(placeholder: "Lisbon", text: $words)
             FieldLabel("Until (optional)")
-            DayPicker(day: $day, today: session.today, noneLabel: "No day", weekStart: session.weekStart)
+            DayPicker(day: $day, today: session.today, noneLabel: "None", weekStart: session.weekStart)
         case nil: EmptyView()
         }
     }
@@ -708,12 +708,13 @@ struct ThingTile: View {
     @Environment(MiraSession.self) private var session
     @State private var stopping = false
     @State private var next = false
+    @State private var opened: CollectionItem?
 
     var body: some View {
         let thing = session.queries.thing(of: tracker)
         let type = thing?.type ?? tracker.config.itemType ?? .book
         let unit = ThingUnit.of(type)
-        let color = Color(miraHex: type == .book || type == .manga ? "#4FA87E" : type == .game ? "#5E7FD0" : "#C2577A")
+        let color = MiraTheme.Tracker.of(type)
         let reached = session.queries.reached(tracker, through: today)
         let total = thing?.total
         let asking = session.queries.asksToFinish(tracker, through: today)
@@ -723,21 +724,29 @@ struct ThingTile: View {
                 if style == .widget {
                     TrackerShell {
                         HStack(alignment: .top, spacing: 12) {
-                            Group {
-                                if let item = session.queries.item(of: tracker), item.photo != nil || item.coverRef != nil {
-                                    CoverView(item: item, width: 56)
-                                } else {
-                                    ZStack {
-                                        CoverArt(title: thing.title, width: 56, height: 82)
-                                        if thing.coverRef != nil { RemoteCover(ref: thing.coverRef, title: thing.title, width: 56).frame(height: 82).clipped() }
+                            // Tap the cover to open the book (or show) in its collection.
+                            let item = session.queries.item(of: tracker)
+                            Button { opened = item } label: {
+                                Group {
+                                    if let item, item.photo != nil || item.coverRef != nil {
+                                        CoverView(item: item, width: 56)
+                                    } else {
+                                        ZStack {
+                                            CoverArt(title: thing.title, width: 56, height: 82)
+                                            if thing.coverRef != nil { RemoteCover(ref: thing.coverRef, title: thing.title, width: 56).frame(height: 82).clipped() }
+                                        }
                                     }
                                 }
+                                .frame(width: 56, height: 82)
+                                .clipShape(RoundedRectangle(cornerRadius: 4))
                             }
-                            .frame(width: 56, height: 82)
-                            .clipShape(RoundedRectangle(cornerRadius: 4))
+                            .buttonStyle(PressScale())
+                            .disabled(item == nil)
+                            .accessibilityLabel("Open \(thing.title)")
+                            .accessibilityIdentifier("Open cover")
                             VStack(alignment: .leading, spacing: 3) {
                                 TileKicker(tracker.name.capitalizedFirst, color: color)
-                                Text(thing.title).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                                Text(thing.title).font(MiraTheme.Fonts.serifItalic(16)).foregroundStyle(MiraTheme.ink).lineLimit(1)
                                 let line = progressLine(reached: reached, total: total, type: type)
                                 if !line.isEmpty {
                                     Text(line).font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub).lineLimit(1)
@@ -758,7 +767,10 @@ struct ThingTile: View {
                     }
                 } else {
                     GoalTile(name: tracker.name, value: reached, goal: total, unit: unit.unit ?? "", style: style, color: color) {
+                        // A film or game logs today once; a book or show asks where she stopped.
                         if !unit.isYes { stopping = true }
+                        else if !session.queries.loggedThing(tracker, on: today) { session.perform { $0.logThing(tracker, amount: 1, on: today).undo } }
+                        else { opened = session.queries.item(of: tracker) }
                     }
                 }
             } else {
@@ -776,6 +788,7 @@ struct ThingTile: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("tracker \(tracker.name)")
         .sheet(isPresented: $stopping) { WhereDidYouStopSheet(tracker: tracker, today: today) }
+        .sheet(item: $opened) { ItemSheet(item: $0) }
         .sheet(isPresented: $next) {
             ThingFindSheet(title: tracker.name.capitalizedFirst, type: TrackerSuggest.lookupRow(for: type)) { p in
                 try? session.perform { try $0.follow(tracker, p) }
@@ -1017,50 +1030,57 @@ struct PlaceTile: View {
 
 // MARK: - Tile and goal, later from the tile (edit)
 
-/// A thing's tile and goal, in the edit sheet: the goal can wait until after she's added it.
+/// A thing's tile and goal as the edit sheet holds them until Save.
+struct ThingSetupDraft: Equatable {
+    var tile: TileStyle = .widget
+    /// 0: so many a day, 1: finish by a date, 2: no goal.
+    var goalKind = 2
+    var perDay = ""
+    var finishBy: LocalDay?
+
+    init() {}
+    init(_ c: TrackerConfig) {
+        tile = c.resolvedTile
+        goalKind = c.dailyGoal != nil ? 0 : c.finishBy != nil ? 1 : 2
+        perDay = c.dailyGoal.map(Labels.number) ?? ""
+        finishBy = c.finishBy
+    }
+
+    /// An empty "a day" field keeps 20, the placeholder she saw.
+    var dailyGoal: Double? { goalKind == 0 ? Double(perDay) ?? 20 : nil }
+    var finishByDay: LocalDay? { goalKind == 1 ? finishBy : nil }
+}
+
+/// A thing's tile and goal, in the edit sheet. Nothing is written until the sheet's Save.
 struct ThingSetupFields: View {
-    let tracker: Tracker
+    @Binding var setup: ThingSetupDraft
+    /// "pages", "episodes"; nil for a film or a game, which has no daily goal.
+    let unit: String?
     @Environment(MiraSession.self) private var session
-    @State private var tile: TileStyle = .widget
-    @State private var goalKind = 2
-    @State private var perDay = ""
-    @State private var finishBy: LocalDay?
-    @State private var loaded = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             FieldLabel("Tile")
             FlowLayout(spacing: 6) {
-                ForEach(TileStyle.allCases, id: \.self) { s in ChipButton(s.label(for: .thing), isOn: tile == s) { tile = s; save() } }
+                ForEach(TileStyle.allCases, id: \.self) { s in ChipButton(s.label(for: .thing), isOn: setup.tile == s) { setup.tile = s } }
             }
-            FieldLabel("Goal")
-            FlowLayout(spacing: 6) {
-                ChipButton("So many a day", isOn: goalKind == 0) { goalKind = 0; save() }
-                ChipButton("Finish by a date", isOn: goalKind == 1) { goalKind = 1; save() }
-                ChipButton("No goal", isOn: goalKind == 2) { goalKind = 2; save() }
+            if let unit {
+                FieldLabel("Goal")
+                FlowLayout(spacing: 6) {
+                    // The same words as the new-tracker flow: "20 pages a day".
+                    ChipButton("\(setup.perDay.isEmpty ? "20" : setup.perDay) \(unit) a day", isOn: setup.goalKind == 0) { setup.goalKind = 0 }
+                    ChipButton("Finish by a date", isOn: setup.goalKind == 1) { setup.goalKind = 1 }
+                    ChipButton("No goal", isOn: setup.goalKind == 2) { setup.goalKind = 2 }
+                }
+                if setup.goalKind == 0 {
+                    HStack(spacing: 6) {
+                        NumberField(placeholder: "20", text: $setup.perDay)
+                        Text("\(unit) a day").font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub)
+                    }
+                } else if setup.goalKind == 1 {
+                    DayPicker(day: $setup.finishBy, today: session.today, noneLabel: nil, weekStart: session.weekStart)
+                }
             }
-            if goalKind == 0 {
-                NumberField(placeholder: "20", text: $perDay).onChange(of: perDay) { save() }
-            } else if goalKind == 1 {
-                DayPicker(day: $finishBy, today: session.today, noneLabel: nil, weekStart: session.weekStart)
-                    .onChange(of: finishBy) { save() }
-            }
-        }
-        .onAppear {
-            guard !loaded else { return }
-            loaded = true
-            let c = tracker.config
-            tile = c.resolvedTile
-            goalKind = c.dailyGoal != nil ? 0 : c.finishBy != nil ? 1 : 2
-            perDay = c.dailyGoal.map(Labels.number) ?? ""
-            finishBy = c.finishBy
-        }
-    }
-
-    private func save() {
-        guard loaded else { return }
-        _ = session.performQuietly {
-            $0.setUp(tracker, tile: tile, dailyGoal: goalKind == 0 ? Double(perDay) ?? 20 : nil, finishBy: goalKind == 1 ? finishBy : nil)
         }
     }
 }

@@ -451,6 +451,23 @@ public final class Commands {
         }
     }
 
+    /// A daily check's answer: one a day. The answer already chosen changes nothing (nil);
+    /// a different one replaces today's, with one Undo that brings the old one back.
+    public func answer(_ tracker: Tracker, on day: LocalDay, value: Double, label: String? = nil) -> Undo? {
+        let today = (tracker.logs ?? []).filter { $0.dayISO == day.iso && $0.deletedAt == nil }
+        if let last = tracker.latest(on: day), last.value == value, last.label == label { return nil }
+        let now = Date()
+        for l in today { l.deletedAt = now }
+        let log = TrackerLog(day: day, value: value, label: label, tracker: tracker)
+        context.insert(log)
+        save()
+        return Undo(today.isEmpty ? "Logged" : "Changed") { [self] in
+            self.context.delete(log)
+            for l in today { l.deletedAt = nil }
+            self.save()
+        }
+    }
+
     // MARK: Helpers
 
     /// The override record for one day of a repeating entry, made on first use.

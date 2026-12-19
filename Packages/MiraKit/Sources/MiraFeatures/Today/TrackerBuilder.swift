@@ -138,10 +138,10 @@ enum TrackerDescribe {
 
 // MARK: - New and edit tracker
 
-/// A new tracker (Nebula's new card, in Mira's look): name it, pick what kind (a daily check,
-/// a number, or a thing), then how it's answered or where its number comes from.
+/// Edit a tracker: its name, what kind (a daily check, a number, or a thing), then how it's
+/// answered or where its number comes from. New trackers go through TrackerFlowSheet.
 struct TrackerBuilderSheet: View {
-    let tracker: Tracker?
+    let tracker: Tracker
     @Environment(MiraSession.self) private var session
     @Environment(Connections.self) private var connections: Connections?
     @Environment(\.dismiss) private var dismiss
@@ -154,14 +154,16 @@ struct TrackerBuilderSheet: View {
     @State private var healthHas: [HealthMetric]?
     @State private var failed: String?
     @State private var started = false
+    /// A thing's tile and goal, kept here until Save (Cancel changes nothing).
+    @State private var setup = ThingSetupDraft()
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Text(tracker == nil ? "New tracker" : "Edit tracker").font(MiraTheme.Fonts.sheetTitle).foregroundStyle(MiraTheme.ink)
+                Text("Edit tracker").font(MiraTheme.Fonts.sheetTitle).foregroundStyle(MiraTheme.ink)
                 PlainField(placeholder: "Name it: energy, date nights, saving for Japan…", text: $name, failed: failed == "name")
                     .onChange(of: name) { _, n in guessKind(n) }
-                if tracker == nil || tracker?.kind == .custom || tracker?.mode == .thing {
+                if tracker.kind == .custom || tracker.mode == .thing {
                     FieldLabel("What kind?")
                     VStack(spacing: 8) {
                         kindRow(.check, "A daily check", "Faces, 1 to 5, yes or no, a count, or Apple Health")
@@ -176,7 +178,7 @@ struct TrackerBuilderSheet: View {
                     Text(failed).font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.danger)
                 }
                 HStack(spacing: 10) {
-                    Button(tracker == nil ? "Add to Today" : "Save", action: save).buttonStyle(MiraButtonStyle(kind: .dark))
+                    Button("Save", action: save).buttonStyle(MiraButtonStyle(kind: .dark))
                         .disabled(config.mode == nil)
                     Button("Cancel") { dismiss() }.buttonStyle(MiraButtonStyle(kind: .ghost))
                     Spacer()
@@ -222,14 +224,14 @@ struct TrackerBuilderSheet: View {
         case .check: checkOptions
         case .number: numberOptions
         case .thing:
-            ThingChooser(pick: $thing, type: tracker?.config.itemType ?? config.itemType)
-            if let t = tracker { ThingSetupFields(tracker: t) }
+            ThingChooser(pick: $thing, type: tracker.config.itemType ?? config.itemType)
+            ThingSetupFields(setup: $setup, unit: ThingUnit.of(thing?.type ?? tracker.config.itemType ?? .book).unit)
         case .words:
             PlainField(placeholder: "The words: one breath at a time", text: Binding(get: { config.words ?? "" }, set: { config.words = $0 }))
         case .place:
             PlainField(placeholder: "The place: Lisbon", text: Binding(get: { config.place ?? "" }, set: { config.place = $0 }))
             FieldLabel("Until (optional)")
-            DayPicker(day: $day, today: session.today, noneLabel: "No day")
+            DayPicker(day: $day, today: session.today, noneLabel: "None", weekStart: session.weekStart)
         }
     }
 
@@ -267,9 +269,9 @@ struct TrackerBuilderSheet: View {
     private var numberOptions: some View {
         FieldLabel("Comes from")
         FlowLayout(spacing: 6) {
-            ChipButton("I type it in", isOn: config.resolvedFrom == .typed) { config.from = .typed }
+            ChipButton("I add it", isOn: config.resolvedFrom == .typed) { config.from = .typed }
             ChipButton("Apple Health", isOn: config.from == .health) { config.from = .health }
-            ChipButton("My calendar", isOn: config.from == .calendar) { config.from = .calendar }
+            ChipButton("Count in my calendar", isOn: config.from == .calendar) { config.from = .calendar }
         }
         switch config.resolvedFrom {
         case .typed:
@@ -290,7 +292,7 @@ struct TrackerBuilderSheet: View {
                 PlainField(placeholder: "Unit (books, km, $)", text: $unit)
             case .since, .until:
                 FieldLabel(config.number == .since ? "Since" : "Until")
-                DayPicker(day: $day, today: session.today, noneLabel: nil)
+                DayPicker(day: $day, today: session.today, noneLabel: nil, weekStart: session.weekStart)
             }
         case .health:
             healthList
@@ -351,7 +353,8 @@ struct TrackerBuilderSheet: View {
     private func load() {
         guard !started else { return }
         started = true
-        guard let t = tracker else { return }
+        let t = tracker
+        setup = ThingSetupDraft(t.config)
         name = t.name
         config = t.config
         unit = t.unit ?? ""
@@ -364,7 +367,7 @@ struct TrackerBuilderSheet: View {
 
     /// "Steps", "sleep", "reading": the name suggests the kind, until she picks one.
     private func guessKind(_ n: String) {
-        guard tracker == nil, config.mode == nil else { return }
+        guard config.mode == nil else { return }
         let l = n.lowercased()
         if let m = HealthMetric.allCases.first(where: { l.contains($0.label.lowercased()) }) {
             config.mode = .check; config.check = .health; config.healthMetric = m.rawValue
@@ -388,25 +391,24 @@ struct TrackerBuilderSheet: View {
         do {
             if c.resolvedMode == .thing {
                 guard let thing else { failed = "Pick what you're tracking"; return }
-                if let tracker {
-                    // A new book (or show) replaces the one on the tile: its title, cover and
-                    // length, from page 0, filed in its collection (Dec 19: Maame didn't stick).
-                    let current = session.queries.item(of: tracker)
-                    let swapped = thing.itemID.map { $0 != tracker.itemID } ?? (thing.title != (current?.title ?? tracker.config.copy?.title))
-                    if swapped { try session.perform { try $0.follow(tracker, thing) } }
+                // A new book (or show) replaces the one on the tile: its title, cover and
+                // length, from page 0, filed in its collection (Dec 19: Maame didn't stick).
+                // The swap, the name and the tile and goal save together, with one Undo.
+                let current = session.queries.item(of: tracker)
+                let swapped = thing.itemID.map { $0 != tracker.itemID } ?? (thing.title != (current?.title ?? tracker.config.copy?.title))
+                let setup = setup
+                try session.perform { c in
+                    var parts: [Undo] = []
+                    if swapped { parts.append(try c.follow(tracker, thing)) }
                     if !n.isEmpty, n != tracker.name {
-                        try session.perform { try $0.update(tracker, name: n, config: tracker.config, unit: tracker.unit, goal: tracker.goal) }
+                        parts.append(try c.update(tracker, name: n, config: tracker.config, unit: tracker.unit, goal: tracker.goal))
                     }
-                } else {
-                    try session.perform { try $0.trackThing(thing, name: n).2 }
+                    parts.append(c.setUp(tracker, tile: setup.tile, dailyGoal: setup.dailyGoal, finishBy: setup.finishByDay))
+                    return Undo.combined("Saved", parts)
                 }
             } else {
                 guard !n.isEmpty else { failed = "name"; return }
-                if let tracker {
-                    try session.perform { try $0.update(tracker, name: n, config: c, unit: u, goal: g) }
-                } else {
-                    try session.perform { try $0.addTracker(name: n, config: c, unit: u, goal: g).1 }
-                }
+                try session.perform { try $0.update(tracker, name: n, config: c, unit: u, goal: g) }
             }
             dismiss()
         } catch {
@@ -549,10 +551,12 @@ struct ThingChooser: View {
 struct NumberField: View {
     let placeholder: String
     @Binding var text: String
+    /// Red border and a shake, as every field that refuses empty input.
+    var failed = false
     var body: some View {
         PlainField(placeholder: placeholder, text: Binding(get: { text }, set: { new in
             text = String(new.filter { $0.isNumber || $0 == "." || $0 == "," })
-        }))
+        }), failed: failed)
         #if os(iOS)
         .keyboardType(.decimalPad)
         #endif

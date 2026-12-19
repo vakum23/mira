@@ -38,26 +38,14 @@ struct CustomTile: View {
         let latest = tracker.latest(on: today)
         switch c.check ?? .yesNo {
         case .faces:
-            let mood = Mood.forLabel(latest?.label)
-            Button(action: pickFace) {
-                TrackerShell {
-                    HStack(spacing: 12) {
-                        MoodFace(mood ?? Mood.named("calm")!, size: 52).opacity(mood == nil ? 0.45 : 1)
-                        VStack(alignment: .leading, spacing: 3) {
-                            TileKicker(tracker.name, color: tint)
-                            Text(mood?.label ?? "How is it?").font(MiraTheme.Fonts.serif(mood == nil ? 17 : 21)).foregroundStyle(MiraTheme.ink).lineLimit(1)
-                        }
-                    }
-                }
-            }
-            .buttonStyle(PressScale())
+            FaceTile(name: tracker.name, color: tint, mood: Mood.forLabel(latest?.label), action: pickFace)
         case .scale:
             TrackerShell(stacked: true) {
                 TileKicker(tracker.name, color: tint)
                 HStack(spacing: 6) {
                     ForEach(1...5, id: \.self) { n in
                         let on = latest.map { Int($0.value) == n } ?? false
-                        Button { log(Double(n)) } label: {
+                        Button { answer(Double(n)) } label: {
                             Text("\(n)").font(MiraTheme.Fonts.serif(17)).foregroundStyle(on ? .white : MiraTheme.ink)
                                 .frame(width: 32, height: 32)
                                 .background(on ? tint : MiraTheme.paper2, in: Circle())
@@ -79,7 +67,7 @@ struct CustomTile: View {
                 HStack(spacing: 8) {
                     ForEach([(1.0, "Yes"), (0.0, "No")], id: \.0) { v, label in
                         let on = latest?.value == v
-                        Button { log(v) } label: {
+                        Button { answer(v) } label: {
                             Text(label).font(MiraTheme.Fonts.inter(13).weight(.semibold)).foregroundStyle(on ? .white : MiraTheme.ink)
                                 .padding(.horizontal, 16).frame(height: 32)
                                 .background(on ? tint : MiraTheme.paper2, in: Capsule())
@@ -176,6 +164,11 @@ struct CustomTile: View {
         }
     }
 
+    /// One answer a day: the chosen one again does nothing; another replaces it.
+    private func answer(_ v: Double) {
+        if let u = session.commands.answer(tracker, on: today, value: v) { session.show(u); session.changed() }
+    }
+
     private func log(_ v: Double) {
         session.perform { $0.log(tracker, on: today, value: v) }
     }
@@ -187,29 +180,36 @@ struct AmountSheet: View {
     let add: (Double) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
+    @State private var failed = false
     @FocusState private var focused: Bool
     var body: some View {
         let unit = tracker.unit ?? ThingUnit.of(tracker.config.itemType ?? .other).unit
         VStack(alignment: .leading, spacing: 14) {
-            Text(tracker.name.capitalizedFirst).font(MiraTheme.Fonts.sheetTitle).foregroundStyle(MiraTheme.ink)
-            HStack(spacing: 10) {
-                NumberField(placeholder: "How much", text: $text)
-                    .focused($focused)
-                    .onAppear { focused = true }
-                if let unit { Text(unit).font(MiraTheme.Fonts.inter(14)).foregroundStyle(MiraTheme.sub) }
+            // The tracker sheets' one bar: Cancel | title | Save (tracker flow step 7).
+            HStack {
+                Button("Cancel") { dismiss() }.buttonStyle(MiraButtonStyle(kind: .link, small: true))
+                Spacer()
+                Text(tracker.name.capitalizedFirst).font(MiraTheme.Fonts.serifItalic(19)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                Spacer()
+                Button("Save", action: save).buttonStyle(MiraButtonStyle(kind: .dark, small: true)).keyboardShortcut(.defaultAction)
             }
             HStack(spacing: 10) {
-                Button("Add") {
-                    if let v = Double(text.replacingOccurrences(of: ",", with: ".")), v != 0 { add(v) }
-                    dismiss()
-                }
-                .buttonStyle(MiraButtonStyle(kind: .dark)).keyboardShortcut(.defaultAction)
-                Button("Cancel") { dismiss() }.buttonStyle(MiraButtonStyle(kind: .ghost))
+                NumberField(placeholder: "How much", text: $text, failed: failed)
+                    .focused($focused)
+                    .onAppear { focused = true }
+                    .onChange(of: text) { failed = false }
+                if let unit { Text(unit).font(MiraTheme.Fonts.inter(14)).foregroundStyle(MiraTheme.sub) }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(alignment: .topTrailing) { SheetClose() }
         .miraSheet(.small)
+    }
+
+    /// Empty or 0 is refused with the shake, never saved as if it worked.
+    private func save() {
+        guard let v = Double(text.replacingOccurrences(of: ",", with: ".")), v != 0 else { failed = true; return }
+        add(v)
+        dismiss()
     }
 }
 

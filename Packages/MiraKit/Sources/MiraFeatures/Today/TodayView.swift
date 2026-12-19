@@ -281,7 +281,7 @@ struct SkyChip: View {
         let night = sky.sunset.map { minute >= $0 } ?? false || sky.sunrise.map { minute < $0 } ?? false
         let icon: MiraIcon = night ? .moon : sky.symbol == .fog || sky.symbol == .cloud || sky.symbol == .rain || sky.symbol == .snow ? .fog : .sun
         HStack(spacing: short ? 8 : 10) {
-            LineIcon(icon, size: 18).foregroundStyle(night ? Color(miraHex: "#6F64A8") : Color(miraHex: "#E6A23C"))
+            LineIcon(icon, size: 18).foregroundStyle(night ? MiraTheme.Today.skyNightIcon : MiraTheme.Today.sun)
             if let t = sky.temperature {
                 Text("\(t)°").font(MiraTheme.Fonts.serif(short ? 17 : 19)).foregroundStyle(MiraTheme.ink)
             }
@@ -289,7 +289,7 @@ struct SkyChip: View {
                 Text(night && sky.symbol == .sun ? "Clear evening" : d)
             }
             if light != nil {
-                Rectangle().fill(Color(red: 60 / 255, green: 40 / 255, blue: 20 / 255).opacity(0.12)).frame(width: 1, height: 18)
+                Rectangle().fill(MiraTheme.line).frame(width: 1, height: 18)
                 light
             }
         }
@@ -299,11 +299,11 @@ struct SkyChip: View {
         .padding(.horizontal, short ? 12 : 18)
         .frame(height: short ? 38 : 44)
         .background(
-            LinearGradient(colors: night ? [Color(red: 60 / 255, green: 58 / 255, blue: 110 / 255).opacity(0.16), Color(red: 92 / 255, green: 77 / 255, blue: 115 / 255).opacity(0.12)]
-                                         : [Color(miraHex: "#EAF1FA"), Color(miraHex: "#FBF6EC"), Color(miraHex: "#FFF1DA")],
+            LinearGradient(colors: night ? [MiraTheme.Today.skyNightA, MiraTheme.Today.skyNightB]
+                                         : [MiraTheme.Today.skyA, MiraTheme.Today.skyB, MiraTheme.Today.skyC],
                            startPoint: UnitPoint(x: 0, y: 0.4), endPoint: UnitPoint(x: 1, y: 0.6)),
             in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color(red: 60 / 255, green: 40 / 255, blue: 20 / 255).opacity(0.04)))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(MiraTheme.line.opacity(0.6)))
         .shadow(color: Color(red: 90 / 255, green: 60 / 255, blue: 20 / 255).opacity(0.2), radius: 13, y: 10)
         .accessibilityElement(children: .combine)
     }
@@ -394,7 +394,7 @@ struct ItemDetailSheet: View {
                     row("Notes", Text(entry.body).font(MiraTheme.Fonts.inter(14)).foregroundStyle(MiraTheme.ink).lineLimit(4))
                 }
                 if let line = entry.sourceLine?.shownText {
-                    row("Written", Text(line).font(MiraTheme.Fonts.hand(19)).foregroundStyle(Color.miraNavy))
+                    row("Written", Text(line).font(MiraTheme.Fonts.hand(19)).foregroundStyle(MiraTheme.Today.pageInk))
                 }
             }
             FlowLayout(spacing: 8) {

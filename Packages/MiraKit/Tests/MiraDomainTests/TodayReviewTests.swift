@@ -87,6 +87,30 @@ struct TodayReviewTests {
         #expect(HealthMetric.sleepMinutes.suggestedGoalShown == 8 && HealthMetric.steps.shown(900) == 900)
     }
 
+    /// UI 9: one answer a day. The same answer again changes nothing; another replaces it.
+    @Test func aDailyCheckTakesOneAnswerADay() throws {
+        let t = Tracker(kind: .custom, name: "energy", style: .faces)
+        context.insert(t)
+        #expect(commands.answer(t, on: Self.day, value: 1) != nil)
+        #expect(commands.answer(t, on: Self.day, value: 1) == nil)
+        let change = try #require(commands.answer(t, on: Self.day, value: 0))
+        let live: () -> Int = { (t.logs ?? []).filter { $0.deletedAt == nil }.count }
+        #expect(live() == 1)
+        #expect(t.latest(on: Self.day)?.value == 0)
+        try change.revert()
+        #expect(live() == 1)
+        #expect(t.latest(on: Self.day)?.value == 1)
+    }
+
+    /// Designer 4 and 5: Close out says what tomorrow starts with; Day closed says what moved.
+    @Test func closeOutNamesTomorrowAndWhatMoved() throws {
+        let (dress, _) = try commands.add(EntryDraft(kind: .task, title: "dress", day: Self.day))
+        _ = try commands.add(EntryDraft(kind: .event, title: "standup", day: Self.day.adding(days: 1), startMinute: 9 * 60 + 30, durationMinutes: 15))
+        #expect(queries.tomorrowLine(after: Self.day, calendar: []).hasPrefix("Tomorrow starts with standup at 9:30"))
+        _ = commands.closeDay(Self.day, note: "")
+        #expect(queries.movedOn(from: Self.day).map(\.entry.id) == [dress.id])
+    }
+
     /// Architect 8: an amount habit's quick tap logs the same everywhere.
     @Test func oneQuickStepForAmountHabits() {
         #expect(HabitRhythm.amountPerDay(8).quickStep == 4)

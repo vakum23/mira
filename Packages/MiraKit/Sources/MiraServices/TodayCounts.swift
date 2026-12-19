@@ -37,6 +37,20 @@ extension Queries {
         (scheduleEvents(on: day, calendar: calendar).count, taskCount(on: day).total)
     }
 
+    /// What Close out moved on to the next day, for the Day closed card ("3 moved to Fri: …").
+    public func movedOn(from day: LocalDay) -> [DayItem] {
+        items(on: day.adding(days: 1)).filter { $0.kind == .task && carriedFrom($0.entry) == day }
+    }
+
+    /// Close out's "Tomorrow starts with …": the first thing with a time on the next day.
+    public func tomorrowLine(after day: LocalDay, calendar: [CalendarEvent]) -> String {
+        let next = day.adding(days: 1)
+        let timed = items(on: next).compactMap { i in i.startMinute.map { (i.title, $0) } }
+            + calendar.filter { $0.day == next && !$0.isAllDay }.compactMap { e in e.startMinute.map { (e.title, $0) } }
+        guard let first = timed.min(by: { $0.1 < $1.1 }) else { return "Nothing planned for tomorrow yet" }
+        return "Tomorrow starts with \(first.0) at \(Labels.time(minute: first.1))"
+    }
+
     /// Close out comes up once it's past `closeFrom` and no event is still running or to come
     /// (sweep item 9: never in the middle of an event).
     public func closeOutDue(on day: LocalDay, minute: Int, closeFrom: Int, calendar: [CalendarEvent]) -> Bool {

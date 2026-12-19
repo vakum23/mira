@@ -133,30 +133,16 @@ struct TrackersGrid: View {
     private func kindTile(_ t: Tracker, value: Double) -> some View {
         switch t.kind {
         case .mood:
-            let mood = Mood.forLabel(t.latest(on: today)?.label)
-            Button { picking = t } label: {
-                TrackerShell {
-                    HStack(spacing: 12) {
-                        MoodFace(mood ?? Mood.named("calm")!, size: 58).opacity(mood == nil ? 0.45 : 1)
-                            .pop(on: mood != nil)
-                        VStack(alignment: .leading, spacing: 3) {
-                            TileKicker("Mood", color: Color(miraHex: "#C98A3A"))
-                            Text(mood?.label ?? "How are you?").font(MiraTheme.Fonts.serif(mood == nil ? 17 : 22)).foregroundStyle(MiraTheme.ink).lineLimit(1)
-                        }
-                    }
-                }
-            }
-            .buttonStyle(PressScale())
-            .accessibilityLabel(mood.map { "Mood, \($0.label). Change" } ?? "Log your mood")
+            FaceTile(name: "Mood", color: MiraTheme.Tracker.moodInk, mood: Mood.forLabel(t.latest(on: today)?.label)) { picking = t }
         case .water:
             let goal = t.goal ?? 8
             TrackerShell {
                 HStack(spacing: 12) {
                     WaterGlass(level: min(1, value / goal)).frame(width: 72 * 120 / 170, height: 72)
                     VStack(alignment: .leading, spacing: 3) {
-                        TileKicker("Water", color: Color(miraHex: "#5E97E0"))
+                        TileKicker("Water", color: MiraTheme.Tracker.water)
                         BigValue("\(Int(value))", small: " of \(Int(goal))")
-                        TileButton("+ Glass", color: Color(miraHex: "#5E97E0")) { log(t, 1) }
+                        TileButton("+ Glass", color: MiraTheme.Tracker.water) { log(t, 1) }
                     }
                 }
             }
@@ -164,7 +150,7 @@ struct TrackersGrid: View {
             let goal = t.goal ?? 15_000
             let p = min(1, value / goal)
             TrackerShell(stacked: true) {
-                TileKicker("Steps", color: Color(miraHex: "#E06A9B"))
+                TileKicker("Steps", color: MiraTheme.Tracker.steps)
                 StepsPath(progress: p).frame(height: 58)
                 HStack(alignment: .center) {
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -175,7 +161,7 @@ struct TrackersGrid: View {
                     if let from = t.readOnlySource {
                         SourceNote(source: from, empty: value == 0)
                     } else {
-                        TileButton("+1,500", color: Color(miraHex: "#E06A9B")) { log(t, 1_500) }
+                        TileButton("+1,500", color: MiraTheme.Tracker.steps) { log(t, 1_500) }
                     }
                 }
             }
@@ -190,7 +176,7 @@ struct TrackersGrid: View {
                 HStack(spacing: 12) {
                     SleepRing(score: score).frame(width: 66, height: 66)
                     VStack(alignment: .leading, spacing: 3) {
-                        TileKicker("Sleep", color: Color(miraHex: "#8776C9"))
+                        TileKicker("Sleep", color: MiraTheme.Tracker.sleep)
                         BigValue(value > 0 ? Labels.duration(minutes: Int(value * 60)) : "—", size: 22)
                         Text("goal \(Labels.duration(minutes: Int(goal * 60)))\(sleep?.word.map { " · \($0)" } ?? "")")
                             .font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint).lineLimit(1)
@@ -211,7 +197,7 @@ struct TrackersGrid: View {
                     HStack(spacing: 12) {
                         MindfulOrb(full: value >= goal).frame(width: 54, height: 54)
                         VStack(alignment: .leading, spacing: 3) {
-                            TileKicker("Mindful", color: Color(miraHex: "#4C9E90"))
+                            TileKicker("Mindful", color: MiraTheme.Tracker.mindful)
                             BigValue("\(Int(value))", small: " of \(Int(goal))m")
                             if let from = t.readOnlySource {
                                 SourceNote(source: from, empty: value == 0)
@@ -225,7 +211,8 @@ struct TrackersGrid: View {
             .buttonStyle(PressScale())
             .accessibilityLabel(manual ? "Mindful, \(Int(value)) of \(Int(goal)) minutes. Add two minutes" : "Mindful, \(Int(value)) of \(Int(goal)) minutes, from Apple Health")
         case .reading, .watching:
-            mediaTile(t, today: value)
+            // One book or show tile everywhere: the approved ThingTile (review part 1, designer 6).
+            ThingTile(tracker: t, today: today)
         case .countdown:
             let words = DayCount.words(t.targetDay, since: false, today: today)
             TrackerShell {
@@ -244,66 +231,6 @@ struct TrackersGrid: View {
         }
     }
 
-    /// A thing being tracked: its cover, how far along, and today's log in its own unit (pages,
-    /// episodes, chapters, or one tap for a film or a game). At the end, Mira asks once.
-    @ViewBuilder
-    private func mediaTile(_ t: Tracker, today todayValue: Double) -> some View {
-        let item = session.queries.item(of: t)
-        let type = item?.itemType ?? t.config.itemType ?? (t.kind == .reading ? .book : t.kind == .watching ? .show : .other)
-        let unit = ThingUnit.of(type)
-        let color = Color(miraHex: type == .book || type == .manga ? "#4FA87E" : type == .game ? "#5E7FD0" : "#C2577A")
-        let done = session.queries.runningTotal(of: t, through: today)
-        let total = item?.total ?? t.goal
-        let finished = item?.isDone == true
-        let asking = session.queries.asksToFinish(t, through: today)
-        TrackerShell {
-            HStack(alignment: .top, spacing: 12) {
-                ZStack {
-                    CoverArt(title: item?.title ?? t.name, width: 56, height: 82)
-                    if let item, item.coverRef != nil || item.photo != nil { CoverView(item: item, width: 56).frame(height: 82).clipped() }
-                }
-                .frame(width: 56, height: 82)
-                VStack(alignment: .leading, spacing: 3) {
-                    TileKicker(unit.isYes ? (type == .film ? "Watching" : type == .game ? "Playing" : t.name) : type == .book || type == .manga ? "Reading" : "Watching", color: color)
-                    Text(item?.title ?? t.name.capitalizedFirst).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink).lineLimit(1)
-                    if unit.isYes {
-                        let days = (t.logs ?? []).filter { $0.deletedAt == nil }.count
-                        Text(finished ? "Finished" : todayValue > 0 ? "\(unit.prompt.capitalizedFirst) ✓" : days > 0 ? "\(days) \(days == 1 ? "day" : "days") so far" : "Not yet")
-                            .font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub).lineLimit(1)
-                        if asking { FinishAsk(tracker: t, color: color) } else {
-                            TileButton(todayValue > 0 ? "Done today" : unit.prompt.capitalizedFirst, color: color) {
-                                if todayValue == 0 { logThing(t, 1) }
-                            }
-                        }
-                    } else {
-                        let u = unit.unit ?? ""
-                        Text(total.map { "\(Int(min(done, $0))) of \(Int($0)) \(u)" } ?? "\(Int(done)) \(u)")
-                            .font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub).lineLimit(1)
-                        if let total, total > 0 {
-                            GeometryReader { g in
-                                Capsule().fill(color.opacity(0.18))
-                                    .overlay(alignment: .leading) { Capsule().fill(color).frame(width: g.size.width * min(1, done / total)) }
-                            }
-                            .frame(height: 5)
-                            .padding(.vertical, 3)
-                            .animation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.9), value: done)
-                        }
-                        if asking { FinishAsk(tracker: t, color: color) } else { HStack(spacing: 8) {
-                            let step: Double = type == .book ? 10 : 1
-                            TileButton(type == .book ? "+10 pages" : "+1 \(u.hasSuffix("s") ? String(u.dropLast()) : u)", color: color) { logThing(t, step) }
-                            Button { amount = t } label: {
-                                Text(todayValue > 0 ? "\(Int(todayValue)) today" : "More…").font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint)
-                            }
-                            .buttonStyle(.plain)
-                            .padding(.top, 3)
-                        } }
-                    }
-                }
-                Spacer(minLength: 0)
-            }
-        }
-    }
-
     /// "Mark as finished?" asks in the tile itself, from what's logged, so it waits there until
     /// she answers.
     private func logThing(_ t: Tracker, _ v: Double) {
@@ -313,7 +240,7 @@ struct TrackersGrid: View {
     private var addTile: some View {
         Button { library = true } label: {
             VStack(spacing: 4) {
-                Text("+").font(.system(size: 22)).foregroundStyle(MiraTheme.accent)
+                LineIcon(.plus, size: 18).foregroundStyle(MiraTheme.accent)
                 Text("Add a tracker").font(MiraTheme.Fonts.serifItalic(15)).foregroundStyle(MiraTheme.sub)
             }
             .frame(maxWidth: .infinity, minHeight: 104)
@@ -326,6 +253,31 @@ struct TrackersGrid: View {
 }
 
 // MARK: - Tile pieces
+
+/// The one "how do you feel" tile, for the built-in mood and any faces check: the face at 58,
+/// the word in Fraunces italic 22, and "How are you?" until answered.
+struct FaceTile: View {
+    let name: String
+    let color: Color
+    let mood: Mood?
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            TrackerShell {
+                HStack(spacing: 12) {
+                    MoodFace(mood ?? Mood.named("calm")!, size: 58).opacity(mood == nil ? 0.45 : 1)
+                        .pop(on: mood != nil)
+                    VStack(alignment: .leading, spacing: 3) {
+                        TileKicker(name, color: color)
+                        Text(mood?.label ?? "How are you?").font(MiraTheme.Fonts.serifItalic(mood == nil ? 17 : 22)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                    }
+                }
+            }
+        }
+        .buttonStyle(PressScale())
+        .accessibilityLabel(mood.map { "\(name), \($0.label). Change" } ?? "\(name). How are you?")
+    }
+}
 
 /// The tile: white card, 18 pt corners, a hairline, 14 pt padding, at least 104 pt tall.
 /// The one way a tile or sheet says where a value comes from, in three states: connected
@@ -426,22 +378,22 @@ struct WaterGlass: View {
         GeometryReader { g in
             let s = g.size.height / 170
             ZStack(alignment: .topLeading) {
-                SVGPath(Self.glass, viewBox: box).fill(Color(red: 244 / 255, green: 248 / 255, blue: 254 / 255).opacity(0.9))
+                SVGPath(Self.glass, viewBox: box).fill(MiraTheme.Tracker.glass)
                 TimelineView(.animation(paused: reduceMotion || MiraTheme.Motion.still)) { tl in
                     let t = tl.date.timeIntervalSinceReferenceDate
                     let top = (14 + (1 - level) * 146) * s
                     ZStack(alignment: .topLeading) {
                         Wave(amp: 6, phase: -(t.truncatingRemainder(dividingBy: 3.6) / 3.6) * 60)
-                            .fill(Color(miraHex: "#B9D7F7").opacity(0.55)).offset(y: top - 2 * s)
+                            .fill(MiraTheme.Tracker.waterSoft.opacity(0.55)).offset(y: top - 2 * s)
                         Wave(amp: 7, phase: (t.truncatingRemainder(dividingBy: 2.4) / 2.4) * 60)
-                            .fill(Color(miraHex: "#7DB0EA")).offset(y: top)
+                            .fill(MiraTheme.Tracker.waterFill).offset(y: top)
                         Bubble(t: t, index: 0, scale: s, top: top)
                         Bubble(t: t, index: 1, scale: s, top: top)
                     }
                     .animation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 1), value: level)
                 }
                 .mask(SVGPath(Self.glass, viewBox: box))
-                SVGPath(Self.glass, viewBox: box).stroke(Color(miraHex: "#9DB8DC"), lineWidth: 2.4 * s)
+                SVGPath(Self.glass, viewBox: box).stroke(MiraTheme.Tracker.glassLine, lineWidth: 2.4 * s)
                 SVGPath("M28 24 L36 140", viewBox: box).stroke(.white.opacity(0.7), style: StrokeStyle(lineWidth: 4 * s, lineCap: .round))
             }
         }
@@ -505,16 +457,16 @@ struct StepsPath: View {
             let p = max(0.001, min(1, progress))
             let at = full.trimmedPath(from: 0, to: p).currentPoint ?? CGPoint(x: 26 * sx, y: 166 * sy)
             ZStack(alignment: .topLeading) {
-                road.stroke(Color(miraHex: "#F3D7E2"), style: StrokeStyle(lineWidth: 11 * sy, lineCap: .round))
-                road.trim(from: 0, to: progress).stroke(Color(miraHex: "#E06A9B"), style: StrokeStyle(lineWidth: 5 * sy, lineCap: .round))
+                road.stroke(MiraTheme.Tracker.stepsSoft, style: StrokeStyle(lineWidth: 11 * sy, lineCap: .round))
+                road.trim(from: 0, to: progress).stroke(MiraTheme.Tracker.steps, style: StrokeStyle(lineWidth: 5 * sy, lineCap: .round))
                     .animation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 1.2), value: progress)
-                SVGPath("M380 40 V6", viewBox: box).stroke(Color(miraHex: "#B8476F"), style: StrokeStyle(lineWidth: 3 * sy, lineCap: .round))
-                SVGPath("M380 6 L404 14 L380 22Z", viewBox: box).fill(Color(miraHex: progress >= 1 ? "#E06A9B" : "#F7D3E0"))
+                SVGPath("M380 40 V6", viewBox: box).stroke(MiraTheme.Tracker.stepsDeep, style: StrokeStyle(lineWidth: 3 * sy, lineCap: .round))
+                SVGPath("M380 6 L404 14 L380 22Z", viewBox: box).fill((progress >= 1 ? MiraTheme.Tracker.steps : MiraTheme.Tracker.stepsFlag))
                 ZStack {
                     Circle().fill(.white).frame(width: 38 * sy, height: 38 * sy)
-                        .shadow(color: Color(miraHex: "#E06A9B").opacity(0.45), radius: 4, y: 3)
-                    Ellipse().fill(Color(miraHex: "#E06A9B")).frame(width: 7.2 * sy, height: 10.8 * sy).offset(x: -4.5 * sy, y: -5 * sy)
-                    Ellipse().fill(Color(miraHex: "#E06A9B")).frame(width: 7.2 * sy, height: 10.8 * sy).offset(x: 4.5 * sy, y: 4 * sy)
+                        .shadow(color: MiraTheme.Tracker.steps.opacity(0.45), radius: 4, y: 3)
+                    Ellipse().fill(MiraTheme.Tracker.steps).frame(width: 7.2 * sy, height: 10.8 * sy).offset(x: -4.5 * sy, y: -5 * sy)
+                    Ellipse().fill(MiraTheme.Tracker.steps).frame(width: 7.2 * sy, height: 10.8 * sy).offset(x: 4.5 * sy, y: 4 * sy)
                 }
                 .offset(y: bob ? -2 : 0)
                 .position(at)
@@ -537,19 +489,19 @@ struct SleepRing: View {
         GeometryReader { g in
             let s = g.size.width / 170
             ZStack {
-                Circle().stroke(Color(miraHex: "#E2DBF6"), lineWidth: 11 * s).padding(13 * s)
+                Circle().stroke(MiraTheme.Tracker.sleepSoft, lineWidth: 11 * s).padding(13 * s)
                 Circle().trim(from: 0, to: Double(score ?? 0) / 100)
-                    .stroke(Color(miraHex: "#8776C9"), style: StrokeStyle(lineWidth: 11 * s, lineCap: .round))
+                    .stroke(MiraTheme.Tracker.sleep, style: StrokeStyle(lineWidth: 11 * s, lineCap: .round))
                     .rotationEffect(.degrees(-90)).padding(13 * s)
                 ForEach([(38.0, 34.0, 2.6, 0.0), (134, 38, 2, 0.8), (142, 130, 2.6, 1.6)], id: \.0) { x, y, r, d in
-                    Circle().fill(Color(miraHex: "#8776C9")).frame(width: r * 2 * s, height: r * 2 * s)
+                    Circle().fill(MiraTheme.Tracker.sleep).frame(width: r * 2 * s, height: r * 2 * s)
                         .opacity(twinkle ? 1 : 0.25)
                         .animation(MiraTheme.Motion.still ? nil : .easeInOut(duration: 1.3).repeatForever(autoreverses: true).delay(d), value: twinkle)
                         .position(x: x * s, y: y * s)
                 }
                 VStack(spacing: 0) {
-                    Text(score.map(String.init) ?? "—").font(MiraTheme.Fonts.serif(19)).foregroundStyle(Color(miraHex: "#2E2A4A"))
-                    Text("sleep score").font(MiraTheme.Fonts.inter(8.5)).foregroundStyle(Color(miraHex: "#6B6488"))
+                    Text(score.map(String.init) ?? "—").font(MiraTheme.Fonts.serif(19)).foregroundStyle(MiraTheme.Tracker.sleepNum)
+                    Text("sleep score").font(MiraTheme.Fonts.inter(8.5)).foregroundStyle(MiraTheme.Tracker.sleepLabel)
                 }
             }
         }
@@ -566,10 +518,10 @@ struct MindfulOrb: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
         Circle()
-            .fill(RadialGradient(stops: [.init(color: .white, location: 0), .init(color: Color(miraHex: "#9ED3DB"), location: 0.6),
-                                         .init(color: Color(miraHex: "#9ED3DB").opacity(0.2), location: 1)],
+            .fill(RadialGradient(stops: [.init(color: .white, location: 0), .init(color: MiraTheme.Tracker.mindfulGlow, location: 0.6),
+                                         .init(color: MiraTheme.Tracker.mindfulGlow.opacity(0.2), location: 1)],
                                  center: UnitPoint(x: 0.4, y: 0.35), startRadius: 0, endRadius: 30))
-            .overlay { if full { Circle().strokeBorder(Color(miraHex: "#4C9E90").opacity(0.25), lineWidth: 4).padding(-4) } }
+            .overlay { if full { Circle().strokeBorder(MiraTheme.Tracker.mindful.opacity(0.25), lineWidth: 4).padding(-4) } }
             .scaleEffect(breathe ? 1.07 : 1)
             .onAppear {
                 guard !reduceMotion, !MiraTheme.Motion.still else { return }
@@ -593,8 +545,11 @@ struct MoodSheet: View {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 5), spacing: 8) {
                 ForEach(Mood.all) { m in
                     Button {
-                        let u = session.performQuietly { $0.log(tracker, on: today, value: m.score, label: m.id) }
-                        session.show(Undo("Mood logged · \(m.label)", revert: u.revert))
+                        // One face a day: the same face again changes nothing; another replaces it.
+                        if let u = session.commands.answer(tracker, on: today, value: m.score, label: m.id) {
+                            session.changed()
+                            session.show(Undo("Mood logged · \(m.label)", revert: u.revert))
+                        }
                         dismiss()
                     } label: {
                         VStack(spacing: 4) {

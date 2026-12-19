@@ -1,5 +1,6 @@
 import SwiftUI
 import CoreText
+import MiraCore
 
 /// Mira's design tokens: "Studio, refined" from the prototype.
 ///
@@ -56,6 +57,39 @@ public enum MiraTheme {
         public static let sleepSoft = color("trackerSleepSoft")
         public static let mindful = color("trackerMindful")
         public static let mood = color("trackerMood")
+        public static let moodInk = color("trackerMoodInk")
+        public static let waterFill = color("trackerWaterFill")
+        public static let glass = color("trackerGlass")
+        public static let glassLine = color("trackerGlassLine")
+        public static let stepsDeep = color("trackerStepsDeep")
+        public static let stepsFlag = color("trackerStepsFlag")
+        public static let sleepNum = color("trackerSleepNum")
+        public static let sleepLabel = color("trackerSleepLabel")
+        public static let mindfulGlow = color("trackerMindfulGlow")
+        public static let reading = color("trackerReading")
+        public static let game = color("trackerGame")
+        public static let watching = color("trackerWatching")
+        public static let watchingSoft = color("trackerWatchingSoft")
+
+        /// A thing's colour by its type: green for books, blue for games, pink for the rest.
+        public static func of(_ type: ItemType) -> Color {
+            type == .book || type == .manga ? reading : type == .game ? game : watching
+        }
+    }
+
+    /// Today's own pieces, light and dark (the prototype's components.css dark theme).
+    public enum Today {
+        public static let skyA = color("skyA"), skyB = color("skyB"), skyC = color("skyC")
+        public static let skyNightA = color("skyNightA"), skyNightB = color("skyNightB"), skyNightIcon = color("skyNightIcon")
+        public static let sun = color("sun")
+        /// The intention strip and Start the day: a warm wash with its ring.
+        public static let warmA = color("warmA"), warmB = color("warmB"), warmRing = color("warmRing")
+        public static let ritualStart = color("ritualStart"), ritualCell = color("ritualCell"), ritualCellLine = color("ritualCellLine")
+        public static let handPlaceholder = color("handPlaceholder")
+        public static let habitTrack = color("habitTrack"), habitFill = color("habitFill"), habitDisc = color("habitDisc"), habitTick = color("habitTick")
+        /// "From your page": handwriting ink, the ruled lines and the highlighter.
+        public static let pageInk = color("pageInk"), pageRule = color("pageRule"), highlight = color("highlight")
+        public static let schedLabel = color("schedLabel"), pencilWarm = color("pencilWarm"), bracket = color("bracket")
     }
 
     static func color(_ name: String) -> Color { MiraPalette.token(name) }

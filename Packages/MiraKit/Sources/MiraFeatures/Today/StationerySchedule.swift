@@ -162,7 +162,7 @@ struct StationerySchedule: View {
     @ViewBuilder
     private func asleepMarks(width w: CGFloat) -> some View {
         let lo = firstHour * 60, hi = to * 60
-        let ink = Color(miraHex: "#A88F6A")
+        let ink = MiraTheme.Today.schedLabel
         ForEach(Array(asleep.enumerated()), id: \.offset) { _, span in
             let a = max(span.lowerBound, lo), b = min(span.upperBound, hi)
             if b > a {
@@ -467,7 +467,7 @@ struct StationerySchedule: View {
                 .fixedSize()
         }
         if isNext, let now {
-            Text("in \(Labels.duration(minutes: e.start - now))").font(MiraTheme.Fonts.hand(18)).foregroundStyle(Color(miraHex: "#9C8A72"))
+            Text("in \(Labels.duration(minutes: e.start - now))").font(MiraTheme.Fonts.hand(18)).foregroundStyle(MiraTheme.Today.pencilWarm)
                 .fixedSize()
         }
     }
@@ -610,7 +610,7 @@ private struct Bracket: View {
         GeometryReader { g in
             let h = g.size.height
             ZStack(alignment: .topLeading) {
-                Rectangle().fill(Color(miraHex: "#CFC7BB")).frame(width: 1.2, height: max(0, h - 6)).offset(x: 3, y: 3)
+                Rectangle().fill(MiraTheme.Today.bracket).frame(width: 1.2, height: max(0, h - 6)).offset(x: 3, y: 3)
                 Rectangle().fill(finished ? MiraTheme.pencil : MiraTheme.ink).frame(width: 1.6, height: max(0, (h - 6) * fill)).offset(x: 3, y: 3)
                 Rectangle().fill(finished ? MiraTheme.pencil : MiraTheme.ink).frame(width: 8, height: 1.2).offset(y: 2)
                 Rectangle().fill(MiraTheme.pencil).frame(width: 8, height: 1.2).offset(y: h - 3).opacity(finished ? 1 : 0)
