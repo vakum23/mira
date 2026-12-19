@@ -35,7 +35,7 @@ public struct OnboardingView: View {
     @State private var name = ""
     @FocusState private var nameFocused: Bool
     #if canImport(PencilKit) && os(iOS)
-    @State private var canvas = PKCanvasView()
+    @State private var canvas = PageCanvasView()
     #endif
     @Environment(\.horizontalSizeClass) private var sizeClass
     let finish: () -> Void

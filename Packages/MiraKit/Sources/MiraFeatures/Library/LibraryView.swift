@@ -314,18 +314,13 @@ struct NotebookOverview: View {
                     Circle().fill(MiraTheme.accent).frame(width: 6, height: 6)
                     Text("not parsed ·").font(MiraTheme.Fonts.hand(15)).foregroundStyle(MiraTheme.accentInk)
                     Button(parsing == p.id ? "Parsing…" : "Parse") {
-                        guard parsing == nil, let d = day else { return }
+                        guard parsing == nil else { return }
                         parsing = p.id
                         Task {
-                            let lines = await PageParser.read(p, day: d, session: session)
+                            // The same Parse as the Notebook's bar.
+                            let batch = await session.readForReview(p)
                             parsing = nil
-                            if lines.isEmpty {
-                                _ = session.commands.markRead(p)
-                                session.changed()
-                                session.toasts.show(message: "Nothing new to read on this page")
-                            } else {
-                                review = ReviewBatch(page: p, lines: lines, context: PageParser.parseContext(day: d, session: session))
-                            }
+                            review = batch
                         }
                     }
                     .font(MiraTheme.Fonts.serif(15).weight(.semibold)).underline().foregroundStyle(MiraTheme.ink).buttonStyle(.plain)
@@ -340,21 +335,23 @@ struct NotebookOverview: View {
 struct PageThumbnail: View {
     let page: Page
     var highlight = ""
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         let lines = page.textLines.map(\.text) + page.shownLines.filter { $0.bounds != nil }.sorted { $0.order < $1.order }.map(\.text)
         let q = highlight.trimmingCharacters(in: .whitespaces).lowercased()
         GeometryReader { g in
             let lh = max(12, g.size.height / 14.5)
+            // A lit sheet in dark mode too, as the page itself.
             ZStack(alignment: .topLeading) {
-                MiraTheme.cardWarm
-                if page.paper == "lined" {
+                NotebookPaper.sheet(scheme)
+                if page.paperID == "lined" {
                     Canvas { ctx, size in
                         var y = lh * 1.25
-                        while y < size.height { ctx.fill(Path(CGRect(x: 0, y: y, width: size.width, height: 0.8)), with: .color(Color(miraHex: "#E6DCCB"))); y += lh }
+                        while y < size.height { ctx.fill(Path(CGRect(x: 0, y: y, width: size.width, height: 0.8)), with: .color(MiraTheme.Notebook.rule)); y += lh }
                     }
                 } else {
-                    PaperPattern(paper: page.paper, lineHeight: lh * 1.2)
+                    PaperPattern(paper: page.paperID, lineHeight: lh * 1.2)
                 }
                 VStack(alignment: .leading, spacing: 0) {
                     if let h = page.heading {
@@ -370,6 +367,7 @@ struct PageThumbnail: View {
                 }
                 .padding(.horizontal, g.size.width * 0.08)
                 .padding(.top, lh * 0.25)
+                .environment(\.colorScheme, .light)
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: 4))
