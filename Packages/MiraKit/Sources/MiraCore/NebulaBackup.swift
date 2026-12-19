@@ -1,0 +1,235 @@
+import Foundation
+
+/// A Nebula backup (Settings › Backup, `version: 1`), read leniently: every field is optional,
+/// so a backup from an older or newer Nebula still opens. Times are Unix seconds.
+/// The full store sits under `nebulaBackup`; the top level also holds a short summary.
+public struct NebulaBackup: Codable, Sendable {
+    public struct Area: Codable, Sendable { public var id: String?; public var name: String?; public var northStar: String?; public var colorHex: String?; public var order: Int? }
+    public struct Goal: Codable, Sendable { public var id: String?; public var title: String?; public var status: String?; public var notes: String?; public var targetDate: Date?; public var order: Int?; public var pinned: Bool?; public var createdAt: Date?; public var area: String? }
+    public struct Milestone: Codable, Sendable { public var id: String?; public var title: String?; public var notes: String?; public var isDone: Bool?; public var order: Int?; public var dueDate: Date?; public var goal: String? }
+    public struct Task: Codable, Sendable {
+        public var id: String?; public var title: String?; public var isDone: Bool?; public var completedAt: Date?; public var scheduledAt: Date?; public var dueDate: Date?
+        public var durationMinutes: Int?; public var priority: String?; public var recurrenceRule: String?; public var notes: String?; public var order: Int?
+        public var createdAt: Date?; public var excludedDates: [Date]?; public var completedDates: [Date]?; public var area: String?; public var goal: String?; public var milestone: String?
+    }
+    public struct Habit: Codable, Sendable { public var id: String?; public var title: String?; public var recurrenceRule: String?; public var notes: String?; public var completedDates: [Date]?; public var createdAt: Date?; public var area: String? }
+    public struct Routine: Codable, Sendable { public var id: String?; public var title: String?; public var recurrenceRule: String?; public var scheduledTime: Date?; public var area: String? }
+    public struct Step: Codable, Sendable { public var id: String?; public var order: Int?; public var routine: String?; public var habit: String? }
+    public struct Event: Codable, Sendable {
+        public var id: String?; public var title: String?; public var type: String?; public var recurrenceRule: String?; public var notes: String?
+        public var startDate: Date?; public var endDate: Date?; public var recurrenceEndDate: Date?; public var isAllDay: Bool?; public var excludedDates: [Date]?; public var area: String?
+    }
+    public struct List: Codable, Sendable { public var id: String?; public var title: String?; public var area: String? }
+    public struct ListItem: Codable, Sendable { public var id: String?; public var title: String?; public var linkURL: String?; public var noteText: String?; public var isDone: Bool?; public var order: Int?; public var list: String? }
+    public struct Note: Codable, Sendable {
+        public var id: String?; public var title: String?; public var templateType: String?; public var journalDay: String?
+        public var bodyRTF: Data?; public var drawingData: Data?; public var createdAt: Date?; public var area: String?
+    }
+    public struct Reference: Codable, Sendable { public var id: String?; public var title: String?; public var url: String?; public var notes: String? }
+    public struct Person: Codable, Sendable { public var id: String?; public var name: String?; public var relationship: String?; public var notes: String?; public var birthday: Date?; public var checkInCadenceDays: Int? }
+    public struct Conversation: Codable, Sendable { public var id: String?; public var title: String?; public var createdAt: Date? }
+    public struct Message: Codable, Sendable { public var id: String?; public var role: String?; public var content: String?; public var createdAt: Date?; public var conversation: String? }
+    public struct Card: Codable, Sendable {
+        public var id: String?; public var presetKey: String?; public var name: String?; public var kindRaw: String?; public var sourceRaw: String?; public var configJSON: String?
+        public var order: Int?; public var title: String?; public var subtitle: String?; public var note: String?; public var imageURL: String?; public var dateValue: Date?; public var startedAt: Date?
+    }
+    public struct CardEntry: Codable, Sendable {
+        public var id: String?; public var typeRaw: String?; public var date: Date?; public var number: Double?
+        public var text: String?; public var title: String?; public var subtitle: String?; public var note: String?; public var card: String?
+    }
+    public struct Book: Codable, Sendable { public var id: String?; public var title: String?; public var author: String?; public var statusRaw: String?; public var coverURL: String?; public var pageCount: Int? }
+    /// What a card's settings say (Nebula's `CardConfig`).
+    public struct CardConfig: Codable, Sendable {
+        public var scaleLow: String?; public var scaleHigh: String?; public var unit: String?; public var goal: Double?; public var goalDate: Date?
+        public var startValue: Double?; public var healthMetric: String?; public var calendarMatch: String?
+        public init() {}
+    }
+
+    public var version: Int?
+    public var areas: [Area]?
+    public var goals: [Goal]?
+    public var milestones: [Milestone]?
+    public var tasks: [Task]?
+    public var habits: [Habit]?
+    public var routines: [Routine]?
+    public var routineSteps: [Step]?
+    public var events: [Event]?
+    public var lists: [List]?
+    public var listItems: [ListItem]?
+    public var notes: [Note]?
+    public var references: [Reference]?
+    public var people: [Person]?
+    public var conversations: [Conversation]?
+    public var messages: [Message]?
+    public var cards: [Card]?
+    public var cardEntries: [CardEntry]?
+    public var books: [Book]?
+
+    public enum ReadError: Error, Equatable { case notNebula }
+
+    /// Reads a backup file: the full store under `nebulaBackup`, or the store on its own.
+    public static func read(_ data: Data) throws -> NebulaBackup {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .secondsSince1970
+        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw ReadError.notNebula }
+        let store = (root["nebulaBackup"] as? [String: Any]) ?? root
+        guard store["tasks"] != nil || store["areas"] != nil || store["goals"] != nil || store["notes"] != nil else { throw ReadError.notNebula }
+        let body = try JSONSerialization.data(withJSONObject: store)
+        do { return try decoder.decode(NebulaBackup.self, from: body) } catch { throw ReadError.notNebula }
+    }
+
+    public static func config(_ card: Card) -> CardConfig {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .secondsSince1970
+        guard let json = card.configJSON, let c = try? decoder.decode(CardConfig.self, from: Data(json.utf8)) else {
+            return CardConfig()
+        }
+        return c
+    }
+}
+
+
+/// Nebula's repeat strings, as Mira repeat rules.
+public enum NebulaRecurrence {
+    /// `""` none, `daily`, `weekly`, `monthly`, `yearly`, `monthdays:1,15`,
+    /// `custom:<every>:<week|month>:<mask>` with Mon=1, Tue=2, Wed=4 … Sun=64.
+    /// One rule per start day: "the 1st and 15th" becomes two monthly rules, so the result
+    /// pairs each rule with the day of the month it starts on (nil keeps the item's own day).
+    public static func rules(_ raw: String?, start: LocalDay) -> [(rule: RepeatRule, start: LocalDay)] {
+        let s = (raw ?? "").trimmingCharacters(in: .whitespaces).lowercased()
+        switch s {
+        case "": return []
+        case "daily": return [(.daily, start)]
+        case "weekly": return [(.weekly([start.weekday]), start)]
+        case "weekdays": return [(.weekdays, start)]
+        case "monthly": return [(.monthly, start)]
+        case "yearly": return [(RepeatRule(freq: .custom, every: 12, unit: .month), start)]
+        default: break
+        }
+        if s.hasPrefix("monthdays:") {
+            let days = s.dropFirst("monthdays:".count).split(separator: ",").compactMap { Int($0.trimmingCharacters(in: .whitespaces)) }
+                .filter { (1...31).contains($0) }
+            return Array(Set(days)).sorted().map { d in (.monthly, nextDay(of: d, onOrAfter: start)) }
+        }
+        if s.hasPrefix("custom:") {
+            let parts = s.split(separator: ":").map(String.init)
+            guard parts.count >= 3 else { return [] }
+            let every = max(1, Int(parts[1]) ?? 1)
+            let mask = parts.count > 3 ? Int(parts[3]) ?? 0 : 0
+            let days = weekdays(mask)
+            switch parts[2] {
+            case "month": return [(RepeatRule(freq: .custom, every: every, unit: .month), start)]
+            case "day": return [(every == 1 ? .daily : RepeatRule(freq: .custom, every: every, unit: .day), start)]
+            default:
+                if every == 1, days.count == 7 { return [(.daily, start)] }
+                if every == 1 { return [(.weekly(days.isEmpty ? [start.weekday] : days), start)] }
+                return [(RepeatRule(freq: .custom, every: every, unit: .week, days: days), start)]
+            }
+        }
+        return []
+    }
+
+    /// Mon=1, Tue=2, Wed=4, Thu=8, Fri=16, Sat=32, Sun=64.
+    public static func weekdays(_ mask: Int) -> [Weekday] {
+        Weekday.allCases.filter { mask & (1 << $0.rawValue) != 0 }
+    }
+
+    static func nextDay(of dayOfMonth: Int, onOrAfter start: LocalDay) -> LocalDay {
+        var month = start.adding(days: 1 - start.day)
+        for _ in 0..<13 {
+            let last = LocalDay.daysIn(month: month.month, year: month.year)
+            if dayOfMonth <= last, let d = LocalDay(year: month.year, month: month.month, day: dayOfMonth), d >= start { return d }
+            month = month.addingClamped(months: 1)
+        }
+        return start
+    }
+}
+
+/// The groups the review shows, in its order.
+public enum NebulaGroup: String, CaseIterable, Sendable, Hashable {
+    case areas, projects, openTasks, events, habits, routines, people, lists, trackers, notes
+    case doneTasks, chats
+
+    public var label: String {
+        switch self {
+        case .areas: "Areas"
+        case .projects: "Goals as projects"
+        case .openTasks: "Open tasks"
+        case .events: "Events"
+        case .habits: "Habits"
+        case .routines: "Routines"
+        case .people: "People"
+        case .lists: "Lists"
+        case .trackers: "Trackers"
+        case .notes: "Notes"
+        case .doneTasks: "Done tasks"
+        case .chats: "Old chats"
+        }
+    }
+
+    /// Where the group lands in Mira, for the review and the summary.
+    public var destination: String {
+        switch self {
+        case .areas: "Vision › Areas"
+        case .projects: "Vision › Projects, with milestones"
+        case .openTasks: "Their projects, areas and days"
+        case .events: "Calendar"
+        case .habits: "Habits, with their history"
+        case .routines: "Routines, steps linked to habits"
+        case .people: "Library › People"
+        case .lists: "Library › Lists and Reading"
+        case .trackers: "Today › Trackers, with their logs"
+        case .notes: "Notebook pages and Library notes"
+        case .doneTasks: "History, marked done"
+        case .chats: "Library notes"
+        }
+    }
+
+    /// Done tasks and old chats stay out unless she turns them on.
+    public var onByDefault: Bool { self != .doneTasks && self != .chats }
+}
+
+extension NebulaBackup {
+    /// True for a card Mira has no home for yet (it waits in Inbox).
+    public static func isInboxCard(_ c: Card) -> Bool {
+        ["spotify", "listens", "applemusic"].contains((c.sourceRaw ?? "").lowercased())
+    }
+
+    /// True for an event worth bringing over: one ahead of `today`, or one that repeats.
+    public static func isAhead(_ e: Event, today: LocalDay) -> Bool {
+        if !(e.recurrenceRule ?? "").isEmpty { return true }
+        guard let start = e.startDate else { return false }
+        return LocalDay(e.endDate ?? start) >= today
+    }
+
+    /// What each group would bring in, before anything already imported is taken out.
+    public func counts(today: LocalDay) -> [NebulaGroup: Int] {
+        let open = (tasks ?? []).filter { $0.isDone != true || !($0.recurrenceRule ?? "").isEmpty }
+        let done = (tasks ?? []).filter { $0.isDone == true && ($0.recurrenceRule ?? "").isEmpty }
+        let trackerNames = Set((cards ?? []).filter { !Self.isInboxCard($0) }
+            .map { ($0.name ?? $0.title ?? "").trimmingCharacters(in: .whitespaces).lowercased() }.filter { !$0.isEmpty })
+        let typedNotes = (notes ?? []).count + (references ?? []).count
+        return [
+            .areas: (areas ?? []).count,
+            .projects: (goals ?? []).count,
+            .openTasks: open.count,
+            .events: (events ?? []).filter { Self.isAhead($0, today: today) }.count,
+            .habits: (habits ?? []).count,
+            .routines: (routines ?? []).count,
+            .people: (people ?? []).count,
+            .lists: (lists ?? []).count + (books ?? []).count,
+            .trackers: trackerNames.count,
+            .notes: typedNotes,
+            .doneTasks: done.count,
+            .chats: (conversations ?? []).count,
+        ]
+    }
+
+    /// What waits in Inbox: things Mira has no home for yet.
+    public var inboxLeftovers: [String] {
+        (cards ?? []).filter(Self.isInboxCard).map { c in
+            let what = (c.title ?? "").isEmpty ? (c.name ?? "Listening") : "\(c.name ?? "Listening"): \(c.title ?? "")"
+            return what
+        }
+    }
+}

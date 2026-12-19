@@ -1042,6 +1042,10 @@ struct DataSettings: View {
     @State private var showDelete = false
     @State private var confirmEmpty = false
     @State private var showAllTrash = false
+    @State private var choosingNebula = false
+    @State private var nebulaFile: NebulaFile?
+
+    struct NebulaFile: Identifiable { let url: URL; var id: URL { url } }
 
     var body: some View {
         let _ = session.revision
@@ -1055,7 +1059,24 @@ struct DataSettings: View {
                 Button("Make the file", action: makeExport).buttonStyle(MiraButtonStyle(kind: .dark, small: true))
             }
         }
-        SettingsCard(title: "Import") {
+        SettingsCard(title: "Import from Nebula") {
+            Text("Your Nebula backup, filed straight into its places: areas, projects, tasks, habits, people, trackers and notes. You'll see it all before anything changes.")
+                .font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub)
+            Button("Choose file") { choosingNebula = true }.buttonStyle(MiraButtonStyle(kind: .dark, small: true))
+        }
+        .fileImporter(isPresented: $choosingNebula, allowedContentTypes: [.json]) { result in
+            if case .success(let url) = result { nebulaFile = NebulaFile(url: url) }
+        }
+        .sheet(item: $nebulaFile) { file in NebulaImportSheet(url: file.url) }
+        #if DEBUG
+        // UI tests: -MiraNebulaFile <path> opens the import on that file (no Files picker).
+        .task {
+            if let path = UserDefaults.standard.string(forKey: "MiraNebulaFile"), nebulaFile == nil {
+                nebulaFile = NebulaFile(url: URL(fileURLWithPath: path))
+            }
+        }
+        #endif
+        SettingsCard(title: "Import a list") {
             Text("A text or CSV file, one thing per line. Lines wait in Inbox for you to sort.")
                 .font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub)
             Button("Choose a file") { importing = true }.buttonStyle(MiraButtonStyle(kind: .dark, small: true))
