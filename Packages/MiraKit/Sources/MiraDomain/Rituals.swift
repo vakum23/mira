@@ -49,6 +49,19 @@ extension Commands {
         }
     }
 
+    /// Open tasks on `day` move to the next day; the day stays open (the Close out nudge's button).
+    public func moveOpen(from day: LocalDay) -> Undo {
+        let tomorrow = day.adding(days: 1)
+        let open = Queries(context).items(on: day).filter { $0.kind == .task && $0.status == .open }
+        let moves = open.map { item in
+            move(item.entry, to: .day(tomorrow), scope: item.isOccurrence ? .thisDayOnly : .everyTime, from: item.day)
+        }
+        let n = open.count
+        return Undo(n == 1 ? "1 moved to tomorrow" : "\(n) moved to tomorrow") {
+            for m in moves.reversed() { try m.revert() }
+        }
+    }
+
     /// Close out the night: open tasks move to tomorrow, and the note is saved. One Undo.
     public func closeDay(_ day: LocalDay, note: String) -> Undo {
         let r = record(for: day)

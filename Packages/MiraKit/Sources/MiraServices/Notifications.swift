@@ -13,6 +13,8 @@ public enum NudgeAction: String, Sendable {
     /// Resurfacing: put the item on today.
     case today = "mira.today"
     case letGo = "mira.letgo"
+    /// Close out the day: open tasks move to tomorrow, the day stays open.
+    case moveOpen = "mira.moveopen"
     case open = "mira.open"
 }
 
@@ -54,6 +56,7 @@ public final class LocalNudgeScheduler: NSObject, NudgeScheduler, UNUserNotifica
     static let taskCategory = "mira.task"
     static let resurfaceCategory = "mira.resurface"
     static let plainCategory = "mira.plain"
+    static let closeOutCategory = "mira.closeout"
 
     public override init() {
         super.init()
@@ -63,10 +66,12 @@ public final class LocalNudgeScheduler: NSObject, NudgeScheduler, UNUserNotifica
         let tomorrow = UNNotificationAction(identifier: NudgeAction.tomorrow.rawValue, title: "Tomorrow")
         let today = UNNotificationAction(identifier: NudgeAction.today.rawValue, title: "Today")
         let letGo = UNNotificationAction(identifier: NudgeAction.letGo.rawValue, title: "Let go", options: .destructive)
+        let moveOpen = UNNotificationAction(identifier: NudgeAction.moveOpen.rawValue, title: "Move open to tomorrow")
         center.setNotificationCategories([
             UNNotificationCategory(identifier: Self.taskCategory, actions: [done, later, tomorrow], intentIdentifiers: []),
             UNNotificationCategory(identifier: Self.resurfaceCategory, actions: [today, letGo], intentIdentifiers: []),
             UNNotificationCategory(identifier: Self.plainCategory, actions: [], intentIdentifiers: []),
+            UNNotificationCategory(identifier: Self.closeOutCategory, actions: [moveOpen], intentIdentifiers: []),
         ])
     }
 
@@ -96,7 +101,8 @@ public final class LocalNudgeScheduler: NSObject, NudgeScheduler, UNUserNotifica
             content.categoryIdentifier = switch n.kind {
             case .reminder: n.offersActions ? Self.taskCategory : Self.plainCategory
             case .resurfacing: Self.resurfaceCategory
-            case .pacing, .noticed: Self.plainCategory
+            case .closeOut: n.offersActions ? Self.closeOutCategory : Self.plainCategory
+            case .pacing, .noticed, .startDay: Self.plainCategory
             }
             content.userInfo = ["subject": n.subjectID, "kind": n.kind.rawValue, "day": n.day.iso]
             var when = DateComponents()
@@ -151,6 +157,8 @@ extension NudgeKind {
         case .pacing: return "pacing."
         case .resurfacing: return "resurface."
         case .noticed: return "noticed."
+        case .startDay: return "startday."
+        case .closeOut: return "closeout."
         }
     }
 }

@@ -10,6 +10,10 @@ public enum NudgeKind: String, Codable, Sendable, CaseIterable {
     case resurfacing
     /// "Mira noticed": the day's one line, as a notification too.
     case noticed
+    /// "Good morning": the day's size and its first thing, at the start of the awake hours.
+    case startDay
+    /// "Close out the day": what got done and what can move to tomorrow, in the evening.
+    case closeOut
 }
 
 /// The user's nudge settings.
@@ -34,6 +38,22 @@ public struct NudgeSettings: Codable, Equatable, Sendable {
     /// Settings › AI › Proactivity "Quiet": reminders only, whatever else is switched on.
     /// Optional so older settings decode.
     public var remindersOnly: Bool?
+    /// "Start your day" and "Close out the day" have their own switches and times, kept apart
+    /// from `enabled` so settings saved before they existed turn them on. Optional so older
+    /// settings decode; nil start time is the start of the awake hours, nil close time 9 PM.
+    public var startDayOff: Bool?
+    public var startDayMinute: Int?
+    public var closeOutOff: Bool?
+    public var closeOutMinute: Int?
+    public var startDayOn: Bool {
+        get { startDayOff != true }
+        set { startDayOff = newValue ? nil : true }
+    }
+    public var closeOutOn: Bool {
+        get { closeOutOff != true }
+        set { closeOutOff = newValue ? nil : true }
+    }
+    public static let standardCloseOutMinute = 21 * 60
     /// The kinds that actually go out.
     public var activeKinds: Set<NudgeKind> { remindersOnly == true ? enabled.intersection([.reminder]) : enabled }
 
@@ -129,6 +149,33 @@ public struct ResurfaceCandidate: Sendable, Equatable {
     }
 }
 
+/// A day as "Start your day" and "Close out the day" need it.
+public struct DayRitual: Sendable, Equatable {
+    public var day: LocalDay
+    public var started: Bool
+    public var closed: Bool
+    /// Tasks and events on the day.
+    public var things: Int
+    /// The first open timed thing.
+    public var firstTitle: String?
+    public var firstMinute: Int?
+    /// Tasks done and in all.
+    public var done: Int
+    public var total: Int
+
+    public init(day: LocalDay, started: Bool = false, closed: Bool = false, things: Int = 0,
+                firstTitle: String? = nil, firstMinute: Int? = nil, done: Int = 0, total: Int = 0) {
+        self.day = day
+        self.started = started
+        self.closed = closed
+        self.things = things
+        self.firstTitle = firstTitle
+        self.firstMinute = firstMinute
+        self.done = done
+        self.total = total
+    }
+}
+
 /// One notification to schedule. `id` is stable, so planning again replaces rather than duplicates.
 public struct PlannedNudge: Sendable, Equatable, Identifiable {
     public var id: String
@@ -154,7 +201,9 @@ public enum NudgePlanner {
 
     public static func plan(today: LocalDay, minuteNow: Int, settings: NudgeSettings,
                             timed: [TimedItem], projects: [PacedProject], anytime: [ResurfaceCandidate],
-                            noticed: Noticing? = nil, alreadyShownToday: Int = 0) -> [PlannedNudge] {
+                            noticed: Noticing? = nil, alreadyShownToday: Int = 0,
+                            rituals: [DayRitual] = [], name: String? = nil, awakeStart: Int = 7 * 60,
+                            startRitual: Bool = true, closeRitual: Bool = true) -> [PlannedNudge] {
         var out: [PlannedNudge] = []
 
         func isFuture(_ day: LocalDay, _ minute: Int) -> Bool {
@@ -228,8 +277,46 @@ public enum NudgePlanner {
             used[n.day] = count + 1
             kept.append(n)
         }
+        // Start your day and Close out the day: outside the daily maximum, never in quiet hours
+        // (skipped there, not moved), and not when Proactivity is Quiet.
+        if settings.remindersOnly != true {
+            for r in rituals where today.days(until: r.day) >= 0 && today.days(until: r.day) < horizonDays && !r.closed {
+                let startAt = settings.startDayMinute ?? awakeStart
+                if startRitual, settings.startDayOn, !r.started, isFuture(r.day, startAt), !settings.isQuiet(startAt) {
+                    kept.append(PlannedNudge(id: "startday.\(r.day.iso)", kind: .startDay, day: r.day, minute: startAt,
+                                             title: startTitle(name), body: startBody(r), subjectID: r.day.iso, offersActions: false))
+                }
+                let closeAt = settings.closeOutMinute ?? NudgeSettings.standardCloseOutMinute
+                if closeRitual, settings.closeOutOn, isFuture(r.day, closeAt), !settings.isQuiet(closeAt) {
+                    let open = max(0, r.total - r.done)
+                    kept.append(PlannedNudge(id: "closeout.\(r.day.iso)", kind: .closeOut, day: r.day, minute: closeAt,
+                                             title: "Close out the day", body: closeBody(r), subjectID: r.day.iso,
+                                             offersActions: open > 0))
+                }
+            }
+        }
         kept.sort { ($0.day, $0.minute) < ($1.day, $1.minute) }
         return Array(kept.prefix(pendingLimit))
+    }
+
+    static func startTitle(_ name: String?) -> String {
+        let n = (name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return n.isEmpty ? "Good morning" : "Good morning, \(n)"
+    }
+
+    static func startBody(_ r: DayRitual) -> String {
+        let ask = "What's your one line for today?"
+        guard r.things > 0 else { return "Nothing planned yet. \(ask)" }
+        var body = "\(r.things) \(r.things == 1 ? "thing" : "things") today."
+        if let title = r.firstTitle, let m = r.firstMinute { body += " First up: \(title) at \(Labels.time(minute: m))." }
+        return body + " " + ask
+    }
+
+    static func closeBody(_ r: DayRitual) -> String {
+        let open = max(0, r.total - r.done)
+        if r.total == 0 { return "A minute to look back on today." }
+        if open == 0 { return "All done. Nice." }
+        return "\(r.done) of \(r.total) done. \(open) still open can move to tomorrow."
     }
 
     /// Today at `minute` if that is still ahead and not quiet, otherwise tomorrow; moved to the

@@ -70,6 +70,11 @@ struct IntentLine: View {
     }
 }
 
+extension Notification.Name {
+    /// Posted when a Start your day or Close out nudge opens the app.
+    public static let miraFocusRitual = Notification.Name("mira.focusRitual")
+}
+
 /// A one-line field written in hand above a pencil rule, with the dark button beside it.
 private struct HandForm: View {
     let placeholder: String
@@ -89,6 +94,8 @@ private struct HandForm: View {
                 .onSubmit(send)
             Button(button, action: send).buttonStyle(MiraButtonStyle(kind: .dark))
         }
+        // Tapping the "Good morning" or "Close out the day" notification lands here, ready to write.
+        .onReceive(NotificationCenter.default.publisher(for: .miraFocusRitual)) { _ in focused = true }
     }
 
     private func send() {

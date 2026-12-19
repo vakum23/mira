@@ -70,5 +70,22 @@ struct ProjectFinishedTests {
         try undo.revert()
         #expect(q.areas().count == before)
     }
+
+    /// The Close out nudge's "Move open to tomorrow": open tasks move, done ones stay, the day
+    /// stays open, and one Undo brings them back.
+    @Test func moveOpenToTomorrowFromTheNudge() throws {
+        let container = PreviewWorld.makeContainer()
+        let c = PreviewWorld.commands(container.mainContext)
+        let q = Queries(container.mainContext)
+        let day = LocalDay(iso: "2027-03-02")!
+        let (a, _) = try c.add(EntryDraft(kind: .task, title: "water plants", day: day))
+        let (b, _) = try c.add(EntryDraft(kind: .task, title: "call gran", day: day))
+        _ = c.toggleDone(b, on: nil)
+        let undo = c.moveOpen(from: day)
+        #expect(a.day == day.adding(days: 1) && b.day == day)
+        #expect(q.dayRecord(on: day)?.closedAt == nil)
+        try undo.revert()
+        #expect(a.day == day)
+    }
 }
 #endif

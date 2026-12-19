@@ -79,6 +79,14 @@ struct MiraApp: App {
         let nudges = NudgeCoordinator(commands: session.commands, scheduler: scheduler, minuteNow: session.minuteNow)
         scheduler.onAction = { action, subject, kind, _ in
             if let undo = nudges.handle(action, subjectID: subject, kind: kind) { session.show(undo) }
+            // "Good morning" and "Close out the day" open Today with the card's line ready to write.
+            if action == .open, kind == .startDay || kind == .closeOut {
+                Place.open(.today)
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(600))
+                    NotificationCenter.default.post(name: .miraFocusRitual, object: nil)
+                }
+            }
         }
         return Connections(calendar: EventKitCalendarSource(), health: HealthKitSource(), nudges: nudges, sky: WeatherSkySource())
     }

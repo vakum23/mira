@@ -34,6 +34,21 @@ extension Queries {
         return NudgeInputs(timed: timed, projects: projects, anytime: anytime)
     }
 
+    /// Today and tomorrow, for "Start your day" and "Close out the day".
+    public func ritualInputs(today: LocalDay) -> [DayRitual] {
+        (0..<NudgePlanner.horizonDays).map { offset in
+            let day = today.adding(days: offset)
+            let record = dayRecord(on: day)
+            let things = items(on: day).filter { $0.kind != .note && $0.status != .letGo }
+            let tasks = things.filter { $0.kind == .task }
+            let first = things.filter { !$0.isDone && $0.startMinute != nil }.min { ($0.startMinute ?? 0) < ($1.startMinute ?? 0) }
+            return DayRitual(day: day, started: record?.startedAt != nil || record?.dismissedStart == true,
+                             closed: record?.closedAt != nil, things: things.count,
+                             firstTitle: first?.title, firstMinute: first?.startMinute,
+                             done: tasks.filter(\.isDone).count, total: tasks.count)
+        }
+    }
+
     /// The entry a nudge is about, if it still exists.
     public func entry(id: String) -> Entry? {
         guard let uuid = UUID(uuidString: id) else { return nil }

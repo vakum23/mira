@@ -873,6 +873,24 @@ struct NudgeSettingsPage: View {
             .background(MiraTheme.paper2, in: RoundedRectangle(cornerRadius: 14))
             .accessibilityLabel("A nudge looks like this")
         }
+        SettingsCard(title: "Start and close") {
+            SwitchRow(title: "Start your day", detail: "How the day looks, and a line for it", isOn: $settings.startDayOn)
+            if settings.startDayOn {
+                settingRow("At") {
+                    MiraTimePicker(minute: Binding(get: { settings.startDayMinute ?? NudgePreferences.ritualPreferences().awakeStart },
+                                                   set: { settings.startDayMinute = $0 }), noneLabel: nil, style: .compact)
+                }
+            }
+            SwitchRow(title: "Close out the day", detail: "What got done, and what can move to tomorrow", isOn: $settings.closeOutOn)
+            if settings.closeOutOn {
+                settingRow("At") {
+                    MiraTimePicker(minute: Binding(get: { settings.closeOutMinute ?? NudgeSettings.standardCloseOutMinute },
+                                                   set: { settings.closeOutMinute = $0 }), noneLabel: nil, style: .compact)
+                }
+            }
+            Text("Never in quiet hours, and not counted in the daily maximum.")
+                .font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
+        }
         SettingsCard(title: "Mira noticed") {
             Text("One line on Today, on days something stands out. Every number in it comes from what you logged.")
                 .font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub)
