@@ -222,7 +222,7 @@ struct TrackerBuilderSheet: View {
         case .check: checkOptions
         case .number: numberOptions
         case .thing:
-            ThingChooser(pick: $thing)
+            ThingChooser(pick: $thing, type: tracker?.config.itemType ?? config.itemType)
             if let t = tracker { ThingSetupFields(tracker: t) }
         case .words:
             PlainField(placeholder: "The words: one breath at a time", text: Binding(get: { config.words ?? "" }, set: { config.words = $0 }))
@@ -385,7 +385,14 @@ struct TrackerBuilderSheet: View {
             if c.resolvedMode == .thing {
                 guard let thing else { failed = "Pick what you're tracking"; return }
                 if let tracker {
-                    try session.perform { try $0.update(tracker, name: n.isEmpty ? thing.title : n, config: tracker.config, unit: tracker.unit, goal: tracker.goal) }
+                    // A new book (or show) replaces the one on the tile: its title, cover and
+                    // length, from page 0, filed in its collection (Dec 19: Maame didn't stick).
+                    let current = session.queries.item(of: tracker)
+                    let swapped = thing.itemID.map { $0 != tracker.itemID } ?? (thing.title != (current?.title ?? tracker.config.copy?.title))
+                    if swapped { try session.perform { try $0.follow(tracker, thing) } }
+                    if !n.isEmpty, n != tracker.name {
+                        try session.perform { try $0.update(tracker, name: n, config: tracker.config, unit: tracker.unit, goal: tracker.goal) }
+                    }
                 } else {
                     try session.perform { try $0.trackThing(thing, name: n).2 }
                 }
@@ -412,7 +419,16 @@ struct ThingChooser: View {
     @Binding var pick: ThingPick?
     @Environment(MiraSession.self) private var session
     @State private var fromLibrary = true
-    @State private var type: ItemType = .book
+    @State private var type: ItemType
+    /// The tracker's own kind of thing: only those are offered from her collections.
+    private let only: ItemType?
+
+    init(pick: Binding<ThingPick?>, type: ItemType? = nil) {
+        self._pick = pick
+        self.only = type == .other ? nil : type
+        self._type = State(initialValue: type ?? .book)
+    }
+
     @State private var query = ""
     @State private var found: [CatalogueMatch] = []
     @State private var searching = false
@@ -421,8 +437,7 @@ struct ThingChooser: View {
     private static let types: [ItemType] = [.book, .show, .film, .anime, .manga, .podcast, .game, .other]
 
     var body: some View {
-        let items = session.queries.collections().flatMap { session.queries.items(in: $0) }
-            .filter { !$0.isDone }
+        let items = session.queries.trackable(only)
         VStack(alignment: .leading, spacing: 10) {
             if let pick {
                 HStack(spacing: 10) {
@@ -438,8 +453,9 @@ struct ThingChooser: View {
                 .background(MiraTheme.accentSoft.opacity(0.6), in: RoundedRectangle(cornerRadius: 12))
             } else {
                 if !items.isEmpty {
-                    Text("Track something from your collection?").font(MiraTheme.Fonts.serif(17)).foregroundStyle(MiraTheme.ink)
-                    MiraSegment([.init(true, "Yes"), .init(false, "Something new")], selection: $fromLibrary, small: true).fixedSize()
+                    Text(only.map { "One of your \($0 == .film || $0 == .show ? "shows and films" : $0.plural)?" } ?? "Something you already have?")
+                        .font(MiraTheme.Fonts.serif(17)).foregroundStyle(MiraTheme.ink)
+                    MiraSegment([.init(true, "Mine"), .init(false, "Find a new one")], selection: $fromLibrary, small: true).fixedSize()
                 }
                 if fromLibrary && !items.isEmpty {
                     ScrollView {

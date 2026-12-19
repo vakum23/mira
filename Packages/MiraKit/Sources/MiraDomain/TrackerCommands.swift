@@ -31,9 +31,11 @@ extension Queries {
     /// brings it (so an anime finds "Anime & manga").
     public func collection(for type: ItemType) -> LibraryCollection? {
         let all = collections()
+        // The same catalogue isn't enough: TMDB fills both Shows and Films, so a film never
+        // lands in a collection that says it holds something else (Dec 19: Endgame in Shows).
         return all.first { $0.itemType == type }
             ?? all.first { c in SourceMatcher.match(c.title)?.type == type }
-            ?? all.first { $0.source != .photoList && $0.source == SourceMatcher.match(type.plural)?.source }
+            ?? all.first { $0.source != .photoList && $0.itemType == .other && $0.source == SourceMatcher.match(type.plural)?.source }
     }
 
     /// The item a thing tracker follows.

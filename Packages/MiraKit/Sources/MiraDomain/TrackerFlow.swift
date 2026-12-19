@@ -21,6 +21,17 @@ public struct ThingSetup: Sendable {
 }
 
 extension Queries {
+    /// "One of your books?": her things of the tracker's kind that aren't finished, for picking
+    /// what a tracker follows. Shows and films go together; nil or `.other` offers everything.
+    public func trackable(_ only: ItemType?) -> [CollectionItem] {
+        let fits: (ItemType) -> Bool = { t in
+            guard let only, only != .other else { return true }
+            if only == .show || only == .film { return t == .show || t == .film }
+            return t == only
+        }
+        return collections().flatMap { items(in: $0) }.filter { !$0.isDone && fits($0.itemType) }
+    }
+
     /// Where she's got to in a thing: where she started plus what she's logged since.
     public func reached(_ tracker: Tracker, through day: LocalDay) -> Double {
         (tracker.config.startAt ?? 0) + runningTotal(of: tracker, through: day)
@@ -115,10 +126,11 @@ extension Commands {
     /// A tracker that lets go of its thing starts on the next one ("What are you reading next?").
     /// Its history stays; where she is starts again from the new thing.
     public func follow(_ tracker: Tracker, _ pick: ThingPick, setup: ThingSetup = ThingSetup()) throws -> Undo {
-        let beforeID = tracker.itemID, beforeConfig = tracker.configData, beforeName = tracker.name
+        let beforeID = tracker.itemID, beforeConfig = tracker.configData, beforeName = tracker.name, beforeGoal = tracker.goal
         let (made, item, u) = try trackThing(pick, name: tracker.name, setup: setup)
         // trackThing made a second tracker; keep hers and take over its settings.
         tracker.itemID = item.id
+        tracker.goal = made.goal
         var c = made.config
         c.startAt = (c.startAt ?? 0) - runningTotalBefore(tracker)
         tracker.config = c
@@ -129,8 +141,33 @@ extension Commands {
             tracker.itemID = beforeID
             tracker.configData = beforeConfig
             tracker.name = beforeName
+            tracker.goal = beforeGoal
             try? context.save()
         }
+    }
+
+    /// Films that were filed into Shows (both come from TMDB) move to Films, made quietly if
+    /// there's none, each with a "Mira did" line she can take back. Returns how many moved.
+    @discardableResult
+    public func refileFilms() -> Int {
+        let q = Queries(context)
+        var moved = 0
+        for shows in q.collections() where shows.itemType == .show || shows.itemType == .anime {
+            for item in q.items(in: shows) where item.itemTypeRaw == ItemType.film.rawValue {
+                let films: LibraryCollection
+                if let f = q.collections().first(where: { $0.itemType == .film }) {
+                    films = f
+                } else if let (f, _) = try? addCollection(title: "Films", source: shows.source, type: .film) {
+                    films = f
+                } else { continue }
+                item.collection = films
+                let a = record(.moved, what: "Moved “\(item.title)” to Films", why: "It's a film, not a show", target: item.id)
+                a.tagsBefore = [shows.id.uuidString]
+                moved += 1
+            }
+        }
+        if moved > 0 { try? context.save() }
+        return moved
     }
 
     /// Everything logged so far, so a new thing starts from where she says, not from the old total.

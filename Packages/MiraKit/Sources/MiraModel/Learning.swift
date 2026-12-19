@@ -46,6 +46,9 @@ public final class MiraAction {
         case tagged
         /// Added a thing to a collection from the lines under its heading.
         case added
+        /// Moved a thing to the collection that matches it (a film out of Shows). Its
+        /// `tagsBefore` holds the id of the collection it was in.
+        case moved
     }
 
     public var id: UUID = UUID()

@@ -113,5 +113,65 @@ struct TrackerFlowDomainTests {
         _ = commands.remove(item, alsoTrackers: false, today: today)
         #expect(queries.thing(of: reading)?.title == item.title)
     }
+
+    // Dec 19, from her test on the iPad.
+
+    @Test func swappingTheBookAfterFinishingSticks() throws {
+        let (t, old) = try book()
+        _ = commands.finishThing(t, on: today)
+        let u = try commands.follow(t, ThingPick(title: "Maame", creator: "Jessica George", type: .book, total: 320))
+        let now = try #require(queries.item(of: t))
+        #expect(now.title == "Maame" && now.id != old.id)
+        #expect(now.collection?.title == "Books")
+        if let start = now.collection?.startTag { #expect(now.tags.contains(start)) }
+        #expect(queries.thing(of: t)?.title == "Maame")
+        #expect(queries.reached(t, through: today) == 0)
+        #expect(t.goal == 320)
+        #expect(queries.trackers().filter { $0.name == "Reading" }.count == 1)
+        try u.revert()
+        #expect(queries.item(of: t)?.id == old.id)
+        #expect(t.goal == 256)
+    }
+
+    @Test func aReadingTrackerOffersOnlyUnfinishedBooks() throws {
+        let books = queries.trackable(.book)
+        #expect(!books.isEmpty)
+        #expect(books.allSatisfy { $0.itemType == .book && !$0.isDone })
+        #expect(queries.trackable(.show).allSatisfy { $0.itemType == .show || $0.itemType == .film })
+        #expect(queries.trackable(nil).count >= books.count)
+    }
+
+    @Test func aFilmIsNeverFiledIntoShows() throws {
+        let shows = try #require(queries.collection(for: .show))
+        let (_, endgame, _) = try commands.trackThing(ThingPick(title: "Avengers: Endgame", type: .film, sourceID: "tmdb:movie:299534"), name: "Film study")
+        #expect(endgame.collection?.id != shows.id)
+        #expect(endgame.collection?.itemType == .film)
+    }
+
+    @Test func filmsAlreadyInShowsMoveOutAndCanBeTakenBack() throws {
+        let shows = try #require(queries.collection(for: .show))
+        let (film, _) = try commands.addItem("Avengers: Endgame", to: shows)
+        film.itemType = .film
+        #expect(commands.refileFilms() == 1)
+        #expect(film.collection?.itemType == .film)
+        #expect(film.collection?.title == "Films")
+        let did = try #require(queries.miraDid().first { $0.kind == .moved })
+        #expect(did.what == "Moved “Avengers: Endgame” to Films")
+        #expect(commands.refileFilms() == 0)
+        _ = commands.takeBack(did)
+        #expect(film.collection?.id == shows.id)
+    }
+
+    @Test func twoOfEveryKindLiveSideBySide() throws {
+        let before = queries.trackers().count
+        for kind in [TrackerKind.mood, .water, .steps, .sleep, .mindful, .countdown, .reading, .watching, .custom] {
+            let (a, _) = commands.addTracker(kind, name: "First \(kind.rawValue)")
+            let (b, _) = commands.addTracker(kind, name: "Second \(kind.rawValue)")
+            #expect(a.id != b.id)
+            #expect(queries.trackers().contains { $0.id == a.id } && queries.trackers().contains { $0.id == b.id })
+        }
+        #expect(queries.trackers().count == before + 18)
+        #expect(Set(queries.trackers().map(\.id)).count == queries.trackers().count)
+    }
 }
 #endif

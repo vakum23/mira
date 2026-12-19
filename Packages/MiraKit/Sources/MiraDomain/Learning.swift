@@ -139,6 +139,14 @@ extension Commands {
                 item.deletedAt = now
                 revert = { item.deletedAt = nil }
             }
+        case .moved:
+            if let item = fetchOne(CollectionItem.self, id),
+               let was = action.tagsBefore?.first.flatMap(UUID.init(uuidString:)),
+               let before = Queries(context).collections().first(where: { $0.id == was }) {
+                let now = item.collection
+                item.collection = before
+                revert = { item.collection = now }
+            }
         case .tagged:
             if let item = fetchOne(CollectionItem.self, id) {
                 let after = (item.tags, item.startedAt, item.finishedAt)

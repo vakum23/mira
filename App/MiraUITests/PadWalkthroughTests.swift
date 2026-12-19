@@ -125,6 +125,43 @@ final class PadWalkthroughTests: XCTestCase {
         shot("countdown-2-tile")
     }
 
+    /// Dec 19: on the Reading tracker's editor, "Track something from your collection" offered
+    /// a show, and a new book picked there didn't replace the old one on the tile.
+    func testSwappingTheBookOnTheReadingTracker() {
+        app.launchArguments += ["-MiraOpen", "today"]
+        app.launch()
+        let trackers = app.staticTexts["Trackers"].firstMatch
+        for _ in 0..<8 where !(trackers.exists && trackers.isHittable) { scrollDown() }
+        XCTAssertTrue(trackers.waitForExistence(timeout: 10))
+        app.buttons.matching(identifier: "Edit").allElementsBoundByIndex.last { $0.isHittable }?.tap()
+        let pencil = app.buttons.matching(NSPredicate(format: "label ==[c] 'Edit reading'")).firstMatch
+        XCTAssertTrue(pencil.waitForExistence(timeout: 5), "No Edit Reading in the list")
+        pencil.tap()
+
+        XCTAssertTrue(app.buttons["Change"].waitForExistence(timeout: 5), "No current book in the editor")
+        app.buttons["Change"].tap()
+        XCTAssertTrue(app.staticTexts["One of your books?"].waitForExistence(timeout: 3), "Should ask about her books, plainly")
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Harbor Lights'")).firstMatch.exists, "A show offered on a reading tracker")
+        shot("swap-1-her-books")
+        app.buttons["Find a new one"].firstMatch.tap()
+        let field = app.textFields["Its name"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 3))
+        field.tap()
+        field.typeText("Maame")
+        app.buttons["Use “Maame”"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Maame"].waitForExistence(timeout: 3), "Maame isn't the pick")
+        app.staticTexts["Edit tracker"].firstMatch.tap()   // put the keyboard away
+        let save = app.buttons["Save"].firstMatch
+        for _ in 0..<3 where !save.isHittable { app.swipeUp() }
+        save.tap()
+
+        let tile = app.otherElements.matching(NSPredicate(format: "identifier ==[c] 'tracker reading'")).firstMatch
+        for _ in 0..<6 where !(tile.exists && tile.isHittable) { scrollDown() }
+        XCTAssertTrue(tile.staticTexts["Maame"].waitForExistence(timeout: 5), "The tile still shows the old book")
+        XCTAssertFalse(tile.staticTexts["The Salt Orchard"].exists)
+        shot("swap-2-tile")
+    }
+
     /// Dec 19: long titles were cut short on the schedule though the margin beside them was
     /// empty, and From your page ran off the right edge in landscape. Both ways round, with
     /// long titles: the card stays inside the screen; screenshots show the titles whole.

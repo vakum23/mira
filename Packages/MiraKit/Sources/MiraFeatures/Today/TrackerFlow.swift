@@ -741,7 +741,7 @@ struct ThingTile: View {
                                     .frame(height: 5).padding(.vertical, 3)
                                     .animation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.9), value: reached)
                                 }
-                                actions(asking: asking, unit: unit, color: color)
+                                actions(asking: asking, unit: unit, color: color, type: type)
                                 lastTime(unit: unit)
                             }
                             Spacer(minLength: 0)
@@ -785,9 +785,13 @@ struct ThingTile: View {
     }
 
     @ViewBuilder
-    private func actions(asking: Bool, unit: ThingUnit, color: Color) -> some View {
+    private func actions(asking: Bool, unit: ThingUnit, color: Color, type: ItemType) -> some View {
         if asking {
             FinishAsk(tracker: tracker, color: color)
+        } else if session.queries.item(of: tracker)?.isDone == true {
+            // Finished: the book stays on the tile until she picks the next one.
+            TileButton(type == .book ? "What are you reading next?" : "What's next?", color: color) { next = true }
+                .accessibilityIdentifier("What's next")
         } else if unit.isYes {
             let todayDone = (tracker.logs ?? []).contains { $0.deletedAt == nil && $0.dayISO == today.iso }
             TileButton(todayDone ? "Done today" : unit.prompt.capitalizedFirst, color: color) {

@@ -110,6 +110,8 @@ public struct RootView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardUp = false }
         #endif
         .environment(\.openPlace) { go($0) }
+        // Films filed into Shows before filing went by the real type move to Films.
+        .task { if session.commands.refileFilms() > 0 { session.changed() } }
         #if canImport(PencilKit) && os(iOS)
         // Lines erased before Mira marked erasing stop showing on Today and in search.
         .task {
