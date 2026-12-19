@@ -375,15 +375,6 @@ public final class Commands {
         }
     }
 
-    public func delete(_ project: Project) -> Undo {
-        project.deletedAt = Date()
-        save()
-        return Undo("Project deleted · in Trash") { [self] in
-            project.deletedAt = nil
-            self.save()
-        }
-    }
-
     public func addMilestone(_ title: String, to project: Project, day: LocalDay? = nil) throws -> (Milestone, Undo) {
         let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { throw DomainError.emptyTitle }

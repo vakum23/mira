@@ -9,6 +9,7 @@ import MiraModel
 @MainActor
 public enum Trashed: @MainActor Identifiable {
     case entry(Entry), page(Page), project(Project), collection(LibraryCollection), person(Person), list(MasterList)
+    case routine(Routine), milestone(Milestone)
 
     public var id: PersistentIdentifier { model.persistentModelID }
 
@@ -20,6 +21,8 @@ public enum Trashed: @MainActor Identifiable {
         case .collection(let m): m
         case .person(let m): m
         case .list(let m): m
+        case .routine(let m): m
+        case .milestone(let m): m
         }
     }
 
@@ -31,6 +34,8 @@ public enum Trashed: @MainActor Identifiable {
         case .collection(let c): c.title
         case .person(let p): p.name
         case .list(let l): l.title
+        case .routine(let r): r.title
+        case .milestone(let m): m.project.map { "\(m.title) · \($0.title)" } ?? m.title
         }
     }
 
@@ -44,6 +49,8 @@ public enum Trashed: @MainActor Identifiable {
         case .collection: "collection"
         case .person: "person"
         case .list: "list"
+        case .routine: "routine"
+        case .milestone: "milestone"
         }
     }
 
@@ -55,6 +62,8 @@ public enum Trashed: @MainActor Identifiable {
         case .collection(let c): c.deletedAt
         case .person(let p): p.deletedAt
         case .list(let l): l.deletedAt
+        case .routine(let r): r.deletedAt
+        case .milestone(let m): m.deletedAt
         }
         return d ?? .distantPast
     }
@@ -67,6 +76,8 @@ public enum Trashed: @MainActor Identifiable {
         case .collection(let c): c.deletedAt = d
         case .person(let p): p.deletedAt = d
         case .list(let l): l.deletedAt = d
+        case .routine(let r): r.deletedAt = d
+        case .milestone(let m): m.deletedAt = d
         }
     }
 }
@@ -87,6 +98,9 @@ extension Queries {
         out += fetch(LibraryCollection.self, #Predicate { $0.deletedAt != nil }).map { .collection($0) }
         out += fetch(Person.self, #Predicate { $0.deletedAt != nil }).map { .person($0) }
         out += fetch(MasterList.self, #Predicate { $0.deletedAt != nil }).map { .list($0) }
+        out += fetch(Routine.self, #Predicate { $0.deletedAt != nil }).map { .routine($0) }
+        // A milestone whose project is in Trash too comes back with the project, so only loose ones show.
+        out += fetch(Milestone.self, #Predicate { $0.deletedAt != nil }).filter { $0.project?.deletedAt == nil }.map { .milestone($0) }
         return out.filter { !Purging.ids.contains($0.id) }.sorted { $0.deletedAt > $1.deletedAt }
     }
 }
@@ -99,6 +113,10 @@ extension Commands {
         var alongside: [Entry] = []
         if case .page(let p) = thing {
             alongside = (p.lines ?? []).compactMap(\.entry).filter { $0.deletedAt == when }
+        }
+        // A project deleted with its tasks brings them back too.
+        if case .project(let p) = thing {
+            alongside = (p.entries ?? []).filter { $0.deletedAt == when }
         }
         thing.setDeleted(nil)
         for e in alongside { e.deletedAt = nil }

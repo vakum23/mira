@@ -70,7 +70,7 @@ struct AuditFixTests {
         let before = q.trashAll().count
 
         _ = c.delete(page, deleteItems: true)
-        _ = c.delete(project)
+        _ = c.delete(project, tasks: .keep)
         _ = c.delete(shelf)
         _ = c.delete(person)
         _ = c.delete(list)

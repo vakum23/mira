@@ -47,6 +47,11 @@ public enum MiraTheme {
     public static let checkRing = color("checkRing")
     public static let checkDone = color("checkDone")
     public static let checkTick = color("checkTick")
+    /// Her handwriting off the notebook page, and the default ink: navy, pale blue in dark mode
+    /// (prototype `.sy-ink`).
+    public static let handInk = color("handInk")
+    /// The dashed border of a suggested chip: Mira's guess.
+    public static let suggestedLine = color("suggestedLine")
 
     public enum Tracker {
         public static let water = color("trackerWater")
@@ -90,6 +95,14 @@ public enum MiraTheme {
         /// "From your page": handwriting ink, the ruled lines and the highlighter.
         public static let pageInk = color("pageInk"), pageRule = color("pageRule"), highlight = color("highlight")
         public static let schedLabel = color("schedLabel"), pencilWarm = color("pencilWarm"), bracket = color("bracket")
+    }
+
+    /// Vision's rings, bars and warm washes, light and dark (vision.css dark theme).
+    public enum Vision {
+        public static let track = color("visionTrack"), fill = color("visionFill"), barTrack = color("visionBarTrack")
+        /// The warm top of a card that's due soon, a met habit, the lit next step and a routine.
+        public static let soon = color("visionSoon"), met = color("visionMet"), nextLit = color("visionNextLit"), routine = color("visionRoutine")
+        public static let nextRule = color("visionNextRule"), streak = color("visionStreak")
     }
 
     static func color(_ name: String) -> Color { MiraPalette.token(name) }

@@ -239,7 +239,7 @@ struct NebulaImportTests {
         #expect(Set((books.items ?? []).map(\.title)) == ["The Overstory", "🎓 A Made-Up Novel"], "the emoji stays on the title")
         #expect(books.items?.first { $0.title.hasPrefix("🎓") }?.creator == "Some Author")
         #expect((books.items ?? []).first { $0.title == "The Overstory" }?.creator == nil)
-        #expect(books.items?.first?.note == "from the library")
+        #expect((books.items ?? []).first { $0.title == "The Overstory" }?.note == "from the library", "relationship order is not kept")
         #expect(Queries(ctx).masterLists().contains { $0.title == "Grocery list" })
         #expect(!cols.contains { $0.title == "Grocery list" })
         #expect(importer.summary.filed[.collections] == 5 && importer.summary.filed[.lists] == 2)

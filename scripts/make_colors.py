@@ -80,6 +80,19 @@ TOKENS = {
     "checkRing": ("#CFC6B8", "#5A524A"),
     "checkDone": ("#3A332C", "#E9E1D4"),
     "checkTick": ("#FFFFFF", "#1E1B19"),
+    # Her handwriting off the notebook page (Inbox, the parse review, capture): navy, pale in dark.
+    "handInk": ("#2E3A5A", "#B9C7EA"),
+    "suggestedLine": ("#CDBFAA", "#5A524A"),
+    # Vision (vision.css and its dark theme): rings and bars, and the warm "lit" washes.
+    "visionTrack": ("#ECE5DA", "#3A3430"),
+    "visionFill": ("#4A423A", "#E8DFD2"),
+    "visionBarTrack": ("#EDE6DA", "#3A3430"),
+    "visionSoon": ("#FFF8EA", "#2A2623"),
+    "visionMet": ("#FFFBF3", "#2A2623"),
+    "visionNextLit": ("#FFF6E6", "#2A2623"),
+    "visionRoutine": ("#FFFAF0", "#2A2623"),
+    "visionNextRule": ("#EADFC9", "#3A3430"),
+    "visionStreak": ("#D9A24E", "#E9A84A"),
 }
 
 def comp(hexv):

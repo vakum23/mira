@@ -50,7 +50,23 @@ extension Commands {
         let lines = steps.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
         routine.title = t
         routine.timeMinute = timeMinute
-        routine.steps = lines.map { line in old.first { $0.title == line } ?? RoutineStep(title: line) }
+        // A step keeps its identity (today's tick, its habit) when its words are unchanged, or when
+        // it's reworded in place: the step at the same position that no other line claimed.
+        var used = Set<UUID>()
+        var steps: [RoutineStep] = lines.map { line in
+            guard let same = old.first(where: { $0.title == line && !used.contains($0.id) }) else { return RoutineStep(title: line) }
+            used.insert(same.id)
+            return same
+        }
+        for i in steps.indices where !old.contains(where: { $0.id == steps[i].id }) {
+            if i < old.count, !used.contains(old[i].id), !lines.contains(old[i].title) {
+                var kept = old[i]
+                kept.title = steps[i].title
+                steps[i] = kept
+                used.insert(kept.id)
+            }
+        }
+        routine.steps = steps
         commitVision()
         return Undo("Routine saved") { [self] in
             routine.title = before.0
@@ -64,7 +80,7 @@ extension Commands {
     public func delete(_ routine: Routine) -> Undo {
         routine.deletedAt = Date()
         commitVision()
-        return Undo("Routine deleted") { [self] in
+        return Undo("Routine deleted · in Trash") { [self] in
             routine.deletedAt = nil
             commitVision()
         }
@@ -139,15 +155,13 @@ extension Commands {
         }
     }
 
-    /// Deletes a milestone. Its tasks stay in the project, without a milestone.
+    /// Deletes a milestone to Trash. Its tasks stay in the project as loose steps, still linked
+    /// to it, so restoring the milestone from Trash puts them back under it.
     public func delete(_ milestone: Milestone) -> Undo {
-        let tasks = milestone.entries ?? []
         milestone.deletedAt = Date()
-        for t in tasks { t.milestone = nil }
         commitVision()
-        return Undo("Milestone deleted") { [self] in
+        return Undo("Milestone deleted · in Trash") { [self] in
             milestone.deletedAt = nil
-            for t in tasks { t.milestone = milestone }
             commitVision()
         }
     }

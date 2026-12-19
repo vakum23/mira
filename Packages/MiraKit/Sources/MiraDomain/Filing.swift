@@ -50,6 +50,9 @@ extension Commands {
         let people = (try? context.fetch(FetchDescriptor<Person>(predicate: #Predicate { $0.deletedAt == nil }))) ?? []
         let today = page.day ?? self.today()
         let collections = queries.collections()
+        // Each list is fetched once for the whole page, not once per line (architect 14).
+        let trackers = queries.trackers()
+        let habits = queries.habits()
         // The whole page is read at once: a line that is just a project's or a collection's name
         // is a heading, and the lines under it go there until the next heading.
         var heading: (name: String, project: Project?, collection: LibraryCollection?)?
@@ -108,34 +111,49 @@ extension Commands {
             }
 
             let rule = applyRule(to: &p, projects: projects)
+            if let rule { reverts.append { rule.uses -= 1 } }
             let underHeading = heading?.project != nil && p.project == nil
             if underHeading { p.project = heading?.name }
 
             switch p.kind {
             case .mood:
-                if let tracker = queries.trackers().first(where: { $0.kind == .mood }) {
+                // Only counted as filed when something was written; with no mood tracker it waits
+                // in Inbox (review 04, architect 6).
+                if let tracker = trackers.first(where: { $0.kind == .mood }) {
                     let log = TrackerLog(day: p.day ?? today, value: MoodScale.value(for: p.mood ?? ""), label: p.mood, tracker: tracker)
                     context.insert(log)
                     created.append(log)
                     created.append(record(.logged, what: "Logged your mood as \(p.mood ?? "")",
                                           why: "You wrote how you feel", target: log.id))
+                    capture.mark = "mood · \(p.mood ?? "")"
+                    summary.filed += 1
+                } else {
+                    created.append(inboxEntry(p, capture: capture, today: today))
+                    capture.mark = "in Inbox"
+                    summary.inInbox += 1
                 }
-                capture.mark = "mood · \(p.mood ?? "")"
-                summary.filed += 1
 
             case .habit:
-                if let habit = queries.habits().first(where: { $0.title == p.habit }) {
-                    let log = HabitLog(day: p.day ?? today, value: 1, habit: habit)
-                    context.insert(log)
-                    created.append(log)
-                    created.append(record(.logged, what: "Checked off \(habit.title)",
-                                          why: "It names your habit", target: log.id))
-                    let streak = queries.stats(for: habit, today: p.day ?? today).streak
+                if let habit = habits.first(where: { $0.title == p.habit }) {
+                    let day = p.day ?? today
+                    // Already logged that day (a widget tap, the same words on another page): no
+                    // second log, as Commands.log and LogHabitIntent guard.
+                    let logged = (habit.logs ?? []).contains { $0.dayISO == day.iso && $0.deletedAt == nil }
+                    if !logged || habit.rhythm.isAmount {
+                        let log = HabitLog(day: day, value: 1, habit: habit)
+                        context.insert(log)
+                        created.append(log)
+                        created.append(record(.logged, what: "Checked off \(habit.title)",
+                                              why: "It names your habit", target: log.id))
+                    }
+                    let streak = queries.stats(for: habit, today: day).streak
                     capture.mark = "habit · day \(streak)"
+                    summary.filed += 1
                 } else {
-                    capture.mark = "habit"
+                    created.append(inboxEntry(p, capture: capture, today: today))
+                    capture.mark = "in Inbox"
+                    summary.inInbox += 1
                 }
-                summary.filed += 1
 
             case _ where p.source.lowercased().hasPrefix("finished ") && finishedItem(p.source) != nil:
                 // "finished ember year!!": mark it finished in its collection.
@@ -174,13 +192,16 @@ extension Commands {
                 summary.filed += 1
 
             case .task where p.repeatRule != nil && p.startMinute == nil && p.confidence >= gate:
-                // "stretch every morning": a new habit.
-                let habit = Habit(title: p.title.isEmpty ? p.source : p.title, rhythm: .daily)
-                context.insert(habit)
-                created.append(habit)
-                created.append(record(.habit, what: "Made a habit: \(habit.title)", why: "You wrote how often", target: habit.id))
-                capture.mark = "habit · every day\nnew habit"
-                summary.filed += 1
+                // "call mom every sunday": a new habit with the rhythm the words give, made the
+                // way Add makes one (review 04, architect 2).
+                let title = p.title.isEmpty ? p.source : p.title
+                let rhythm = HabitRhythm(repeat: p.repeatRule, start: p.day ?? today)
+                if let (habit, made) = try? addHabit(title: title, rhythm: rhythm) {
+                    reverts.append { try? made.revert() }
+                    created.append(record(.habit, what: "Made a habit: \(habit.title)", why: "You wrote how often", target: habit.id))
+                    capture.mark = "habit · \(rhythm.label(unit: nil))\nnew habit"
+                    summary.filed += 1
+                }
 
             case .task, .event, .note:
                 let confident = p.confidence >= gate
@@ -625,49 +646,112 @@ extension CaptureLine {
 // MARK: - Spoken and photographed capture
 
 extension Commands {
+    /// A line Mira isn't sure of, waiting in Inbox with everything she read kept (title, day, time,
+    /// project, people), so Accept files exactly what the guess chip says, wherever it came from.
+    func inboxEntry(_ p: ParsedLine, capture: CaptureLine?, today: LocalDay) -> Entry {
+        let kind: EntryKind = p.kind == .event ? .event : p.kind == .note ? .note : .task
+        let e = Entry(kind: kind, title: (p.title.isEmpty ? p.source : p.title).trimmingCharacters(in: .whitespacesAndNewlines),
+                      day: kind == .note ? nil : p.day, startMinute: p.startMinute,
+                      durationMinutes: p.durationMinutes ?? (p.startMinute == nil ? nil : 60),
+                      isAnytime: kind != .note && p.day == nil && p.isAnytime, state: .inbox)
+        e.body = p.detail ?? ""
+        e.repeatRule = p.repeatRule
+        e.topic = p.topic
+        e.project = Queries(context).projects().first { $0.title == p.project }
+        let people = (try? context.fetch(FetchDescriptor<Person>(predicate: #Predicate { $0.deletedAt == nil }))) ?? []
+        e.people = people.filter { p.people.contains($0.name) }
+        e.suggestion = p.suggestionLabel(today: today)
+        e.sourceLine = capture
+        e.sortOrder = Date().timeIntervalSinceReferenceDate
+        context.insert(e)
+        return e
+    }
+
     /// Files what was said aloud or read off a photo of paper, with one Undo for all of it.
     ///
-    /// Each line becomes a task, event or note when Mira is sure (no day said means today, as in
-    /// Add anything); anything she isn't sure of waits in Inbox with her guess.
-    public func fileCaptured(_ parsed: [ParsedLine], gate: Double = 0.7) -> (FileSummary, Undo) {
+    /// Each line is read the way the notebook reads it: a habit named is checked off, a mood is
+    /// logged, "every sunday" with no time makes a habit, and tasks, events and notes are filed.
+    /// No day said means the day it was captured for (today, or the day Add was opened on),
+    /// unless it says "anytime" or "someday", as in Add anything. Anything Mira isn't sure of
+    /// waits in Inbox with her guess and everything she read, so Accept files what the guess says.
+    public func fileCaptured(_ parsed: [ParsedLine], capturedOn: LocalDay? = nil, gate: Double = 0.7) -> (FileSummary, Undo) {
         var created: [any PersistentModel] = []
+        var reverts: [() -> Void] = []
         var summary = FileSummary(filed: 0, inInbox: 0, skipped: 0)
         let today = self.today()
-        let projects = Queries(context).projects()
+        let onDay = capturedOn ?? today
+        let queries = Queries(context)
+        let projects = queries.projects()
+        let habits = queries.habits()
+        let trackers = queries.trackers()
         let people = (try? context.fetch(FetchDescriptor<Person>(predicate: #Predicate { $0.deletedAt == nil }))) ?? []
         for var p in parsed {
             let rule = applyRule(to: &p, projects: projects)
+            if let rule { reverts.append { rule.uses -= 1 } }
             let title = (p.title.isEmpty ? p.source : p.title).trimmingCharacters(in: .whitespacesAndNewlines)
             guard !title.isEmpty else { summary.skipped += 1; continue }
+            if p.kind == .task || p.kind == .event { p.day = CaptureDefaults.day(for: p, capturedOn: onDay) }
+
+            if p.kind == .habit, let habit = habits.first(where: { $0.title == p.habit }) {
+                let day = p.day ?? onDay
+                let logged = (habit.logs ?? []).contains { $0.dayISO == day.iso && $0.deletedAt == nil }
+                if !logged || habit.rhythm.isAmount {
+                    let log = HabitLog(day: day, value: 1, habit: habit)
+                    context.insert(log)
+                    created.append(log)
+                    created.append(record(.logged, what: "Checked off \(habit.title)", why: "It names your habit", target: log.id))
+                }
+                summary.filed += 1
+                continue
+            }
+            if p.kind == .mood, let tracker = trackers.first(where: { $0.kind == .mood }) {
+                let log = TrackerLog(day: p.day ?? onDay, value: MoodScale.value(for: p.mood ?? ""), label: p.mood, tracker: tracker)
+                context.insert(log)
+                created.append(log)
+                created.append(record(.logged, what: "Logged your mood as \(p.mood ?? "")", why: "You wrote how you feel", target: log.id))
+                summary.filed += 1
+                continue
+            }
+
             let fileable = p.kind == .task || p.kind == .event || p.kind == .note
             let confident = fileable && p.confidence >= gate
-            let kind: EntryKind = p.kind == .event ? .event : p.kind == .note ? .note : .task
-            let day: LocalDay? = kind == .note ? nil : (p.day ?? today)
-            let e = Entry(kind: kind, title: confident ? title : p.source, day: confident ? day : nil,
-                          startMinute: confident ? p.startMinute : nil,
-                          durationMinutes: confident ? (p.durationMinutes ?? (p.startMinute == nil ? nil : 60)) : nil,
-                          isAnytime: false, state: confident ? .filed : .inbox)
-            if confident {
-                e.body = p.detail ?? ""
-                e.repeatRule = p.repeatRule
-                e.topic = p.topic
-                e.project = projects.first { $0.title == p.project }
-                e.people = people.filter { p.people.contains($0.name) }
-            } else {
-                e.suggestion = p.suggestionLabel(today: today)
+            guard confident else {
+                created.append(inboxEntry(p, capture: nil, today: today))
+                summary.inInbox += 1
+                continue
             }
+            if p.kind == .task, p.repeatRule != nil, p.startMinute == nil {
+                let rhythm = HabitRhythm(repeat: p.repeatRule, start: p.day ?? onDay)
+                if let (habit, made) = try? addHabit(title: title, rhythm: rhythm) {
+                    reverts.append { try? made.revert() }
+                    created.append(record(.habit, what: "Made a habit: \(habit.title)", why: "You said how often", target: habit.id))
+                    summary.filed += 1
+                }
+                continue
+            }
+            let kind: EntryKind = p.kind == .event ? .event : p.kind == .note ? .note : .task
+            let day: LocalDay? = kind == .note ? nil : p.day ?? (kind == .event ? onDay : nil)
+            let start = p.startMinute ?? (kind == .event ? CaptureDefaults.eventStartMinute : nil)
+            let e = Entry(kind: kind, title: title, day: day, startMinute: start,
+                          durationMinutes: p.durationMinutes ?? (start == nil ? nil : CaptureDefaults.eventDuration),
+                          isAnytime: kind != .note && day == nil, state: .filed)
+            e.body = p.detail ?? ""
+            e.repeatRule = p.repeatRule
+            e.topic = p.topic
+            e.project = projects.first { $0.title == p.project }
+            e.people = people.filter { p.people.contains($0.name) }
+            e.sortOrder = Date().timeIntervalSinceReferenceDate
             context.insert(e)
             created.append(e)
-            if confident {
-                summary.filed += 1
-                let what = kind == .note ? "a note" : kind == .event ? "a plan" : "a task"
-                created.append(record(.filed, what: "Filed “\(e.title)” as \(what)",
-                                      why: Self.why(for: p, rule: rule, heading: nil, today: today), target: e.id))
-            } else { summary.inInbox += 1 }
+            summary.filed += 1
+            let what = kind == .note ? "a note" : kind == .event ? "a plan" : "a task"
+            created.append(record(.filed, what: "Filed “\(e.title)” as \(what)",
+                                  why: Self.why(for: p, rule: rule, heading: nil, today: today), target: e.id))
         }
         try? context.save()
         let undo = Undo(summary.label) { [self] in
             for e in created.reversed() { self.context.delete(e) }
+            for r in reverts.reversed() { r() }
             try? self.context.save()
         }
         return (summary, undo)
