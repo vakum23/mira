@@ -137,7 +137,7 @@ public struct Chip: View {
         .background(background, in: Capsule())
         .overlay {
             if kind == .suggested {
-                Capsule().strokeBorder(Color(red: 0xCD / 255, green: 0xBF / 255, blue: 0xAA / 255), style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
+                Capsule().strokeBorder(MiraTheme.suggestedLine, style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
             }
         }
     }

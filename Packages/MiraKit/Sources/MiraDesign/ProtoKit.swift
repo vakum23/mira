@@ -498,8 +498,8 @@ extension Color {
         self.init(red: Double((v >> 16) & 0xFF) / 255, green: Double((v >> 8) & 0xFF) / 255, blue: Double(v & 0xFF) / 255)
     }
 
-    /// Her handwriting's navy, #2E3A5A.
-    public static let miraNavy = Color(miraHex: "#2E3A5A")
+    /// Her handwriting's ink: navy #2E3A5A, pale blue in dark mode. The same as `MiraTheme.handInk`.
+    public static var miraNavy: Color { MiraTheme.handInk }
 }
 
 /// A soft breathing dot: the "not parsed yet" mark beside a line.

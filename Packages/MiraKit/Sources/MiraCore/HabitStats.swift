@@ -38,7 +38,7 @@ public enum HabitRhythm: Hashable, Codable, Sendable {
         case .onDays(let days):
             if days.count == 7 { return "every day" }
             if Set(days) == Set(Weekday.allCases.filter(\.isWeekday)) { return "weekdays" }
-            return days.sorted().map(\.short).joined(separator: ", ")
+            return days.sorted().map(\.short).joined(separator: " · ")
         case .timesPerWeek(let n): return n == 1 ? "once a week" : "\(n) times a week"
         case .amountPerDay(let a):
             let f = NumberFormatter()
@@ -69,6 +69,14 @@ public struct HabitStats: Equatable, Sendable {
 
     public enum StreakUnit: String, Sendable { case day, week }
 
+    /// This week's goal: N for "N times a week", or the days it's due this week.
+    public var weekTarget: Int = 0
+    /// Days this week the goal was met (for "N times a week", days with any log).
+    public var weekMet: Int = 0
+    /// What's left this week: of the N for "N times a week" (QA, Dec 19), otherwise the due
+    /// days still to come, counting today when it's due and not yet met.
+    public var weekLeft: Int = 0
+
     /// - Parameters:
     ///   - logs: value per day. A missing day counts as 0.
     ///   - weekStart: the first day of the week from Settings.
@@ -95,7 +103,8 @@ public struct HabitStats: Equatable, Sendable {
                 progress: min(1, Double(count) / Double(max(1, target))),
                 isDoneToday: value(today) > 0,
                 streak: streak, streakUnit: .week, countThisWeek: count,
-                week: weekDays.map { $0 <= today ? value($0) : 0 })
+                week: weekDays.map { $0 <= today ? value($0) : 0 },
+                weekTarget: target, weekMet: count, weekLeft: max(0, target - count))
         default:
             let goal = rhythm.dailyGoal
             let scheduled: (LocalDay) -> Bool = { rhythm.isScheduled(on: $0) }
@@ -111,13 +120,17 @@ public struct HabitStats: Equatable, Sendable {
                 }
                 d = d.adding(days: -1)
             }
+            let due = weekDays.filter(scheduled)
+            let metCount = due.filter { $0 <= today && met($0) }.count
+            let left = due.filter { $0 > today }.count + (scheduled(today) && !met(today) ? 1 : 0)
             return HabitStats(
                 todayValue: value(today),
                 progress: min(1, value(today) / max(goal, 0.0001)),
                 isDoneToday: met(today),
                 streak: streak, streakUnit: .day,
                 countThisWeek: weekDays.filter { $0 <= today && met($0) }.count,
-                week: weekDays.map { scheduled($0) ? ($0 <= today ? value($0) : 0) : nil })
+                week: weekDays.map { scheduled($0) ? ($0 <= today ? value($0) : 0) : nil },
+                weekTarget: due.count, weekMet: metCount, weekLeft: left)
         }
     }
 }

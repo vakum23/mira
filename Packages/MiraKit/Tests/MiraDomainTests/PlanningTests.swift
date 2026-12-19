@@ -113,7 +113,10 @@ struct PlanningTests {
         _ = try commands.addTask("Buy timber", to: p, milestone: m)
         let undo = commands.delete(m)
         #expect(queries.tasks(of: p).count == 1)
-        #expect(queries.tasks(of: p).first?.milestone == nil)
+        // The task keeps its link to the deleted milestone (so restoring it from Trash brings the
+        // group back), but nothing shows it under a milestone (review 05, architect 7).
+        #expect(queries.tasks(of: p).first?.liveMilestone == nil)
+        #expect(queries.nextTask(of: p)?.title == "Buy timber")
         try undo.revert()
         #expect(queries.tasks(of: p).first?.milestone?.id == m.id)
     }

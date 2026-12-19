@@ -140,14 +140,12 @@ public struct Queries {
             .sorted { $0.sortOrder < $1.sortOrder }
     }
 
-    /// A project's first open task in milestone order: the one "Next" ticks off.
+    /// A project's first open task in milestone order: the one "Next" ticks off. Every "next
+    /// step" (In focus, the project page, Everything else, nudges, the Watch, Ask) reads this.
     public func nextTask(of project: Project) -> Entry? {
-        let order = Dictionary(uniqueKeysWithValues: project.orderedMilestones.enumerated().map { ($1.id, $0) })
-        return tasks(of: project)
-            // Not from a milestone marked reached: its open tasks are hidden there (QA, Dec 19).
-            .filter { $0.status == .open && $0.milestone?.isDone != true }
-            .sorted { (($0.milestone.flatMap { order[$0.id] }) ?? .max, $0.sortOrder) < (($1.milestone.flatMap { order[$0.id] }) ?? .max, $1.sortOrder) }
-            .first
+        orderedTasks(of: project)
+            // Not from a reached milestone: its open tasks are folded away there (QA, Dec 19).
+            .first { $0.status == .open && !($0.liveMilestone.map { isReached($0) } ?? false) }
     }
 
     public func projects(status: ProjectStatus? = nil) -> [Project] {
@@ -168,10 +166,14 @@ public struct Queries {
     }
 
     public func progress(of project: Project) -> ProjectProgress {
-        ProjectProgress.compute(tasks(of: project).map { e in
-            ProgressTask(title: e.title, isDone: e.isDone, milestoneOrder: e.milestone?.order,
-                         order: Int(e.sortOrder), isLetGo: e.status == .letGo, milestoneReached: e.milestone?.isDone == true)
+        var p = ProjectProgress.compute(tasks(of: project).map { e in
+            ProgressTask(title: e.title, isDone: e.isDone, milestoneOrder: e.liveMilestone?.order,
+                         order: Int(e.sortOrder), isLetGo: e.status == .letGo,
+                         milestoneReached: e.liveMilestone.map { isReached($0) } ?? false)
         })
+        // One next step everywhere: the same task nextTask names (review 05, architect 4).
+        p.nextStep = nextTask(of: project)?.title
+        return p
     }
 
     /// Project deadlines and dated milestones from `range`, soonest first.
@@ -181,7 +183,7 @@ public struct Queries {
             if let d = p.deadline, range.contains(d) {
                 out.append(Deadline(day: d, title: p.title, kind: p.deadlineKind ?? .soft, project: p, milestone: nil))
             }
-            for m in p.orderedMilestones where !m.isDone {
+            for m in p.orderedMilestones where !isReached(m) {
                 if let d = m.day, range.contains(d) {
                     out.append(Deadline(day: d, title: m.title, kind: .soft, project: p, milestone: m))
                 }

@@ -71,26 +71,6 @@ public enum InboxWhen: String, CaseIterable, Sendable {
 }
 
 extension Commands {
-    /// Files an Inbox line the way she set it in the change drawer: as a task, event or note,
-    /// when, and in which project. One Undo puts it back in the Inbox as it was.
-    public func fileAs(_ entry: Entry, kind: EntryKind, when: InboxWhen?, project: Project?, weekStart: Weekday) throws -> Undo {
-        var d = EntryDraft(entry)
-        d.kind = kind
-        if let when {
-            d.day = when.day(today: today(), weekStart: weekStart)
-            d.isAnytime = when == .anytime && kind != .note
-            if d.day == nil { d.startMinute = nil; d.durationMinutes = nil }
-        }
-        if kind == .event && d.day == nil { d.day = today() }
-        if kind == .note { d.isAnytime = false }
-        d.project = project ?? d.project
-        let edit = try save(entry, draft: d)
-        let filed = file(entry)
-        return Undo.combined(filed.message, [edit, filed])
-    }
-}
-
-extension Commands {
     /// A copy of an item, not done, filed beside it: "Duplicated".
     public func duplicate(_ entry: Entry) throws -> (Entry, Undo) {
         var d = EntryDraft(entry)

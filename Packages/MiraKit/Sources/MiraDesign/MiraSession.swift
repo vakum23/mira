@@ -127,6 +127,22 @@ public final class MiraSession {
     }
 
     /// Shows a toast for an Undo made elsewhere (a parse, say), and keeps views in step.
+    /// One rule for logging a habit (review 05, UI 4 and architect 13), the same on every card and
+    /// page: a check (or "Log one") is quiet, the ring is the feedback and tapping again takes it
+    /// back; an amount ("+10 pages") shows its Undo, since a second tap adds more, it doesn't undo.
+    public func logHabit(_ habit: Habit, on day: LocalDay, amount: Double? = nil) {
+        if let amount {
+            perform { $0.log(habit, on: day, value: amount) }
+        } else {
+            performQuietly { $0.log(habit, on: day) }
+        }
+    }
+
+    /// Takes back the day's log of a check habit, quietly: "Undo today".
+    public func clearHabit(_ habit: Habit, on day: LocalDay) {
+        performQuietly { $0.clearLog(habit, on: day) }
+    }
+
     public func show(_ undo: Undo, onExpire: (() -> Void)? = nil) {
         changed()
         toasts.show(tracked(undo), onExpire: onExpire)

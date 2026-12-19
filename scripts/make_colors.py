@@ -87,6 +87,19 @@ TOKENS = {
     "notebookGrid": ("#EFE7DA", "#E8DECE"),
     "notebookIcon": ("#5A5148", "#CFC6B8"),
     "notebookDotRing": ("#E2DACE", "#77706A"),
+    # Her handwriting off the notebook page (Inbox, the parse review, capture): navy, pale in dark.
+    "handInk": ("#2E3A5A", "#B9C7EA"),
+    "suggestedLine": ("#CDBFAA", "#5A524A"),
+    # Vision (vision.css and its dark theme): rings and bars, and the warm "lit" washes.
+    "visionTrack": ("#ECE5DA", "#3A3430"),
+    "visionFill": ("#4A423A", "#E8DFD2"),
+    "visionBarTrack": ("#EDE6DA", "#3A3430"),
+    "visionSoon": ("#FFF8EA", "#2A2623"),
+    "visionMet": ("#FFFBF3", "#2A2623"),
+    "visionNextLit": ("#FFF6E6", "#2A2623"),
+    "visionRoutine": ("#FFFAF0", "#2A2623"),
+    "visionNextRule": ("#EADFC9", "#3A3430"),
+    "visionStreak": ("#D9A24E", "#E9A84A"),
 }
 
 def comp(hexv):

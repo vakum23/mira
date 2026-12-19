@@ -329,6 +329,9 @@ public struct ItemEditor: View {
                 case .habit: try session.perform { try $0.turnIntoHabit(entry, title: title) }
                 case .project: try session.perform { try $0.turnIntoProject(entry, title: title) }
                 }
+            } else if let entry, entry.state == .inbox {
+                // Saved from an Inbox card: it's filed where the editor says (review 04, UI 1).
+                try session.perform { try $0.saveAndFile(entry, draft: draft) }
             } else if let entry {
                 try session.perform { try $0.save(entry, draft: draft, scope: scope, day: openedDay) }
             } else {

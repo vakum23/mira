@@ -239,7 +239,7 @@ struct NextStepsCard: View {
     @Environment(WatchModel.self) private var model
 
     var body: some View {
-        let steps = model.queries.projects().filter { $0.isFocus }.compactMap { p in model.queries.nextTask(of: p).map { (p, $0) } }
+        let steps = model.queries.focusProjects().compactMap { p in model.queries.nextTask(of: p).map { (p, $0) } }
         if !steps.isEmpty {
             WCard {
                 Kicker(text: "Next steps")
@@ -329,7 +329,7 @@ struct CaptureCard: View {
                 } onSubmit: { text in
                     let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
                     guard !t.isEmpty else { return }
-                    model.run { try $0.add(EntryDraft(title: t, state: .inbox)).1 }
+                    model.run { try $0.keepInInbox(t).1 }
                     saved = true
                 }
                 .buttonStyle(.plain)

@@ -57,3 +57,13 @@ public enum DeadlinePace {
         }
     }
 }
+
+extension DeadlinePace {
+    /// The count after a hard deadline on Vision: "104 days", "1 day", or once it has passed,
+    /// "3 days late", the same words Ask and the nudges use.
+    public static func count(due: LocalDay, today: LocalDay) -> String {
+        let n = today.days(until: due)
+        if n < 0 { return n == -1 ? "1 day late" : "\(-n) days late" }
+        return n == 1 ? "1 day" : "\(n) days"
+    }
+}

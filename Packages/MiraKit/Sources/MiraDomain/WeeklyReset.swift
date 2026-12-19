@@ -57,12 +57,6 @@ extension Queries {
 }
 
 extension Commands {
-    /// Puts a project in focus or takes it out, from the weekly reset.
-    public func setFocus(_ project: Project, _ focus: Bool) -> Undo {
-        let undo = update(project) { $0.isFocus = focus }
-        return Undo(focus ? "\(project.title) · in focus" : "\(project.title) · not in focus", revert: undo.revert)
-    }
-
     /// Keeps the reset's "what worked, what didn't" line as a note under "Weekly reset".
     public func keepLookBack(_ line: String, week start: LocalDay) throws -> Undo {
         let title = "Week of \(Labels.shortMonthName(start.month)) \(start.day)"
