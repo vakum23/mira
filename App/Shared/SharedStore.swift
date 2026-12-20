@@ -80,9 +80,11 @@ enum SharedStore {
 
     #if os(iOS)
     private static func withdrawNudges(about subjects: Set<String>) {
-        let center = UNUserNotificationCenter.current()
-        center.getPendingNotificationRequests { requests in
-            let ids = requests.filter { ($0.content.userInfo["subject"] as? String).map(subjects.contains) ?? false }.map(\.identifier)
+        Task {
+            let center = UNUserNotificationCenter.current()
+            let ids = await center.pendingNotificationRequests()
+                .filter { ($0.content.userInfo["subject"] as? String).map(subjects.contains) ?? false }
+                .map(\.identifier)
             center.removePendingNotificationRequests(withIdentifiers: ids)
         }
     }

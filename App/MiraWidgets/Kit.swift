@@ -292,7 +292,7 @@ struct NotSetUpView: View {
                     Text("Open Mira").font(W.inter(10).weight(.semibold)).multilineTextAlignment(.center).padding(4)
                 }
                 .containerBackground(.clear, for: .widget)
-            case .accessoryRectangular, .accessoryCorner:
+            case .accessoryRectangular:
                 VStack(alignment: .leading, spacing: 1) {
                     Text("MIRA").font(W.inter(10.5).weight(.semibold)).tracking(0.85).widgetAccentable()
                     Text(SharedStore.notReadyLine).font(W.inter(13)).lineLimit(2)
@@ -314,9 +314,13 @@ struct NotSetUpView: View {
 
 extension View {
     /// Shows `NotSetUpView` in place of the widget when there is no store it may read.
-    @MainActor @ViewBuilder
-    func needsStore() -> some View {
-        if SharedStore.isReady { self } else { NotSetUpView() }
+    func needsStore() -> some View { StoreGate(content: self) }
+}
+
+struct StoreGate<Content: View>: View {
+    let content: Content
+    var body: some View {
+        if SharedStore.isReady { content } else { NotSetUpView() }
     }
 }
 
