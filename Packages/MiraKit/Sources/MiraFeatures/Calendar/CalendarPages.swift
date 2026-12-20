@@ -102,7 +102,8 @@ struct DayMainCard: View {
         if style == .journal {
             JournalPage(day: day)
         } else {
-            let nE = lines.filter { $0.glyph == .event && !$0.isBand }.count + spans.count
+            // The same count as Today's header: timed events, not bands or all-day bars (architect 1).
+            let nE = lines.filter { $0.glyph == .event && $0.start != nil && !$0.isBand }.count
             let nT = lines.filter { $0.glyph == .task }.count
             Card {
                 CalCardHead(style == .blocks ? "Schedule" : "Agenda",
