@@ -1,0 +1,150 @@
+Attributes: Application, 0x108064c80, pid: 2695, label: 'Mira'
+Element subtree:
+ →Application, 0x108064c80, pid: 2695, label: 'Mira'
+    Window (Main), 0x108064f00, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x108065680, {{0.0, 0.0}, {402.0, 874.0}}
+        Other, 0x1080643c0, {{0.0, 0.0}, {402.0, 874.0}}
+          Other, 0x108064500, {{0.0, 0.0}, {402.0, 874.0}}
+            Other, 0x108064640, {{0.0, 0.0}, {402.0, 874.0}}
+              Button, 0x108064780, {{0.0, 0.0}, {0.0, 0.0}}
+                StaticText, 0x1080648c0, {{0.0, 0.0}, {0.0, 0.0}}
+              Button, 0x108065a40, {{0.0, 0.0}, {0.0, 0.0}}
+                StaticText, 0x108065b80, {{0.0, 0.0}, {0.0, 0.0}}
+              Button, 0x108065cc0, {{0.0, 0.0}, {0.0, 0.0}}
+                StaticText, 0x108065e00, {{0.0, 0.0}, {0.0, 0.0}}
+              Button, 0x108065f40, {{0.0, 0.0}, {0.0, 0.0}}
+                StaticText, 0x108066080, {{0.0, 0.0}, {0.0, 0.0}}
+              Button, 0x1080661c0, {{0.0, 0.0}, {0.0, 0.0}}
+                StaticText, 0x108066300, {{0.0, 0.0}, {0.0, 0.0}}
+              Button, 0x108066440, {{0.0, 0.0}, {0.0, 0.0}}
+                StaticText, 0x108066580, {{0.0, 0.0}, {0.0, 0.0}}
+              Button, 0x1080666c0, {{0.0, 0.0}, {0.0, 0.0}}
+                StaticText, 0x108066800, {{0.0, 0.0}, {0.0, 0.0}}
+              Button, 0x108066940, {{0.0, 0.0}, {0.0, 0.0}}
+                StaticText, 0x108066a80, {{0.0, 0.0}, {0.0, 0.0}}
+              Button, 0x108066bc0, {{0.0, 0.0}, {0.0, 0.0}}
+                StaticText, 0x108066d00, {{0.0, 0.0}, {0.0, 0.0}}
+              Button, 0x108066e40, {{0.0, 0.0}, {0.0, 0.0}}
+                StaticText, 0x108066f80, {{0.0, 0.0}, {0.0, 0.0}}
+              Button, 0x1080670c0, {{14.0, 71.0}, {32.0, 32.0}}, label: 'Settings'
+              Button, 0x108067200, {{284.0, 71.0}, {32.0, 32.0}}, label: 'Search'
+                Other, 0x108067340, {{284.0, 71.0}, {32.0, 32.0}}
+              Button, 0x108067480, {{318.0, 71.0}, {32.0, 32.0}}, label: 'Inbox', value: 5 waiting
+                Other, 0x1080675c0, {{318.0, 71.0}, {32.0, 32.0}}
+              StaticText, 0x108067700, {{337.3, 75.3}, {6.3, 12.3}}, label: '5', value: 5 waiting
+              Button, 0x108067840, {{352.0, 71.0}, {32.0, 32.0}}, label: 'Add'
+                Other, 0x108067980, {{362.6, 81.6}, {11.1, 11.1}}
+              Button, 0x108067ac0, {{123.0, 73.0}, {88.3, 28.0}}, label: 'Planner'
+                Other, 0x108067c00, {{135.8, 81.8}, {10.4, 10.4}}
+                StaticText, 0x108067d40, {{123.0, 73.0}, {88.3, 28.0}}, label: 'Planner'
+              Button, 0x108067e80, {{213.3, 73.0}, {66.0, 28.0}}, label: 'Mira', Selected
+                Other, 0x104a0b980, {{224.3, 81.7}, {11.0, 11.0}}
+                StaticText, 0x104a0bac0, {{213.3, 73.0}, {66.0, 28.0}}, label: 'Mira'
+              ScrollView, 0x104a0bc00, {{0.0, 112.0}, {402.0, 762.0}}
+                Other, 0x104a0bd40, {{0.0, 112.0}, {402.0, 1011.0}}
+                  StaticText, 0x104a0be80, {{16.0, 122.3}, {245.3, 13.3}}, label: 'THURSDAY · DECEMBER 17 · 2:20 PM'
+                  Button, 0x104a0ae40, {{271.3, 107.0}, {38.7, 44.0}}, label: 'Open tomorrow in Calendar'
+                  StaticText, 0x104a0af80, {{16.0, 144.0}, {258.0, 34.7}}, label: 'Good afternoon, Sam'
+                  Other, 0x104a0b0c0, {{13.0, 184.7}, {19.0, 19.0}}, label: 'Mira'
+                  StaticText, 0x104a0b200, {{38.0, 184.7}, {186.7, 17.3}}, label: 'Next: sprint planning at 4 PM.'
+                  StaticText, 0x104a0b340, {{16.0, 214.0}, {279.7, 38.0}}, label: '57°, Sunset 4:53 · 2h 33m of light left'
+                    Other, 0x104a0b480, {{29.2, 225.2}, {15.5, 15.5}}
+                    StaticText, 0x104a0b5c0, {{54.0, 222.5}, {25.0, 21.0}}, label: '57°'
+                    StaticText, 0x104a0b700, {{96.0, 225.7}, {187.7, 14.7}}, label: 'Sunset 4:53 · 2h 33m of light left'
+                  Button, 0x104a0b840, {{16.0, 264.0}, {43.3, 26.0}}, label: 'Day', Selected
+                  Button, 0x108234000, {{81.3, 264.0}, {53.3, 26.0}}, label: 'To do'
+                  Button, 0x108234140, {{156.7, 264.0}, {66.3, 26.0}}, label: 'Habits'
+                  Button, 0x108234280, {{16.0, 302.0}, {370.0, 79.0}}, label: 'Mira, MIRA NOTICED, Water: goal met 5 of the last 7 days.'
+                    Other, 0x1082343c0, {{29.0, 313.0}, {22.0, 22.0}}, label: 'Mira'
+                    StaticText, 0x108234500, {{58.0, 314.0}, {98.7, 13.3}}, label: 'MIRA NOTICED'
+                    StaticText, 0x108234640, {{58.0, 329.3}, {210.0, 39.7}}, label: 'Water: goal met 5 of the last 7 days.'
+                    Button, 0x108234780, {{334.0, 306.0}, {44.0, 44.0}}, label: 'Hide until tomorrow'
+                      Other, 0x1082348c0, {{334.0, 306.0}, {44.0, 44.0}}
+                  StaticText, 0x108234a00, {{36.0, 419.3}, {87.7, 27.3}}, label: 'Schedule'
+                  StaticText, 0x108234b40, {{133.7, 428.3}, {112.3, 16.0}}, label: '12 events · 7 tasks'
+                  Button, 0x108234c80, {{330.0, 405.0}, {44.0, 44.0}}, label: 'Add to the schedule'
+                    Other, 0x108234dc0, {{330.0, 405.0}, {44.0, 44.0}}
+                  Button, 0x108234f00, {{36.0, 458.7}, {330.0, 26.3}}, label: 'Earlier, morning routine · Quick check-in · Studio time · team standup · Budget review · Call the landlord · Pick up the dry cleaning · lunch'
+                    Other, 0x108235040, {{40.1, 466.3}, {7.9, 5.6}}
+                    StaticText, 0x108235180, {{57.0, 461.5}, {37.3, 14.7}}, label: 'Earlier'
+                    StaticText, 0x1082352c0, {{101.3, 460.7}, {255.0, 16.3}}, label: 'morning routine · Quick check-in · Studio time · team standup · Budget review · Call the landlord · Pick up the dry cleaning · lunch'
+                  StaticText, 0x108235400, {{38.3, 495.0}, {18.0, 21.0}}, label: '12'
+                  StaticText, 0x108235540, {{58.3, 497.0}, {15.7, 17.0}}, label: 'PM'
+                  Other, 0x108235680, {{100.0, 708.0}, {254.0, 24.0}}
+                    Button, 0x1082357c0, {{112.0, 710.7}, {108.3, 18.7}}, label: 'sprint planning'
+                    StaticText, 0x108235900, {{226.3, 713.3}, {24.3, 13.3}}, label: '4:00'
+                  Other, 0x108235a40, {{100.0, 786.0}, {254.0, 24.0}}
+                    Button, 0x108235b80, {{99.0, 776.7}, {43.0, 43.0}}, label: 'Mark walk done'
+                    Button, 0x108235cc0, {{135.0, 788.7}, {34.0, 18.7}}, label: 'walk'
+                    StaticText, 0x108235e00, {{175.0, 791.3}, {24.3, 13.3}}, label: '5:30'
+                  Other, 0x108235f40, {{229.0, 1046.0}, {125.0, 24.0}}
+                    Button, 0x108236080, {{229.0, 1046.0}, {125.0, 24.0}}, label: 'Late flight home'
+                  Other, 0x1082361c0, {{100.0, 1020.0}, {125.0, 32.7}}
+                    Other, 0x108236300, {{112.9, 1033.2}, {8.5, 6.7}}
+                    Button, 0x108236440, {{100.0, 1020.0}, {125.0, 32.7}}, label: 'night routine'
+                  Other, 0x108236580, {{100.0, 500.0}, {254.0, 37.0}}
+                    Button, 0x1082366c0, {{99.0, 497.0}, {43.0, 43.0}}, label: 'Mark lunch done'
+                    Button, 0x108236800, {{135.0, 509.2}, {40.0, 18.7}}, label: 'lunch'
+                    StaticText, 0x108236940, {{181.0, 511.8}, {31.7, 13.3}}, label: '12:00'
+                  Other, 0x108236a80, {{100.0, 604.0}, {254.0, 50.0}}
+                    Button, 0x108236bc0, {{112.0, 607.0}, {96.7, 18.7}}, label: 'design review'
+                    StaticText, 0x108236d00, {{112.0, 634.0}, {56.0, 13.3}}, label: '2:00–3:00'
+                    StaticText, 0x108236e40, {{181.8, 628.0}, {67.1, 24.4}}, label: '40 min left'
+                  Other, 0x108236f80, {{100.0, 916.0}, {254.0, 50.0}}
+                    Button, 0x1082370c0, {{99.0, 906.0}, {43.0, 43.0}}, label: 'Mark draft ch 7 done'
+                    Button, 0x108237200, {{135.0, 921.3}, {66.3, 18.7}}, label: 'draft ch 7'
+                    StaticText, 0x108237340, {{112.0, 942.0}, {56.0, 13.3}}, label: '8:00–9:00'
+                  Other, 0x108237480, {{100.0, 968.0}, {254.0, 50.0}}
+                    Button, 0x1082375c0, {{112.0, 971.0}, {80.3, 18.7}}, label: 'Team trivia'
+                    StaticText, 0x108237700, {{112.0, 991.7}, {31.7, 16.3}}, label: 'Work'
+                    StaticText, 0x108237840, {{151.7, 993.2}, {63.3, 13.3}}, label: '9:00–10:00'
+                  Other, 0x108237980, {{100.0, 543.3}, {254.0, 58.7}}
+                    Button, 0x108237ac0, {{112.0, 546.3}, {233.0, 18.7}}, label: 'Quarterly planning with the whole design team and the new hires from the spring cohort'
+                    StaticText, 0x108237c00, {{112.0, 567.0}, {31.7, 16.3}}, label: 'Work'
+                    StaticText, 0x108237d40, {{151.7, 568.5}, {63.3, 13.3}}, label: '12:50–2:00'
+                  Other, 0x108237e80, {{100.0, 825.0}, {254.0, 63.0}}
+                    Button, 0x10823c000, {{112.0, 828.0}, {77.0, 18.7}}, label: 'bible study'
+                    StaticText, 0x10823c140, {{112.0, 848.7}, {56.0, 13.3}}, label: '6:15–7:30'
+                  StaticText, 0x10823c280, {{48.7, 547.0}, {7.7, 21.0}}, label: '1'
+                  StaticText, 0x10823c3c0, {{58.3, 549.0}, {15.7, 17.0}}, label: 'PM'
+                  StaticText, 0x10823c500, {{46.0, 599.0}, {10.3, 21.0}}, label: '2'
+                  StaticText, 0x10823c640, {{58.3, 601.0}, {15.7, 17.0}}, label: 'PM'
+                  StaticText, 0x10823c780, {{283.7, 611.3}, {78.3, 17.3}}, label: 'Now, 2:20 PM'
+                  StaticText, 0x10823c8c0, {{47.0, 651.0}, {9.3, 21.0}}, label: '3'
+                  StaticText, 0x10823ca00, {{58.3, 653.0}, {15.7, 17.0}}, label: 'PM'
+                  StaticText, 0x10823cb40, {{301.0, 683.0}, {47.0, 20.3}}, label: 'free · 1h'
+                  StaticText, 0x10823cc80, {{46.0, 703.0}, {10.3, 21.0}}, label: '4'
+                  StaticText, 0x10823cdc0, {{58.3, 705.0}, {15.7, 17.0}}, label: 'PM'
+                  StaticText, 0x10823cf00, {{46.7, 755.0}, {9.7, 21.0}}, label: '5'
+                  StaticText, 0x10823d040, {{58.3, 757.0}, {15.7, 17.0}}, label: 'PM'
+                  StaticText, 0x10823d180, {{301.0, 761.0}, {47.0, 20.3}}, label: 'free · 1h'
+                  StaticText, 0x10823d2c0, {{46.0, 807.0}, {10.3, 21.0}}, label: '6'
+                  StaticText, 0x10823d400, {{58.3, 809.0}, {15.7, 17.0}}, label: 'PM'
+                  StaticText, 0x10823d540, {{47.7, 859.0}, {8.7, 21.0}}, label: '7'
+                  StaticText, 0x10823d680, {{58.3, 861.0}, {15.7, 17.0}}, label: 'PM'
+                  StaticText, 0x10823d7c0, {{46.3, 911.0}, {10.0, 21.0}}, label: '8'
+                  StaticText, 0x10823d900, {{58.3, 913.0}, {15.7, 17.0}}, label: 'PM'
+                  StaticText, 0x10823da40, {{46.0, 963.0}, {10.3, 21.0}}, label: '9'
+                  StaticText, 0x10823db80, {{58.3, 965.0}, {15.7, 17.0}}, label: 'PM'
+                  StaticText, 0x10823dcc0, {{37.7, 1015.0}, {18.7, 21.0}}, label: '10'
+                  StaticText, 0x10823de00, {{58.3, 1017.0}, {15.7, 17.0}}, label: 'PM'
+                  StaticText, 0x10823df40, {{41.0, 1067.0}, {15.3, 21.0}}, label: '11'
+                  StaticText, 0x10823e080, {{58.3, 1069.0}, {15.7, 17.0}}, label: 'PM'
+                Other, 0x10823e1c0, {{369.0, 140.0}, {30.0, 657.0}}, label: 'Vertical scroll bar, 2 pages', value: 0%
+                  Other, 0x10823e300, {{396.0, 143.0}, {3.0, 456.0}}
+                Other, 0x10823e440, {{369.0, 140.0}, {30.0, 657.0}}, label: 'Vertical scroll bar, 2 pages', value: 0%
+                  Other, 0x10823e580, {{396.0, 143.0}, {3.0, 456.0}}
+              Button, 0x10823e6c0, {{14.0, 807.0}, {74.3, 29.0}}, label: 'Today', Selected
+              Button, 0x10823e800, {{88.3, 807.0}, {76.3, 29.0}}, label: 'Calendar'
+              Button, 0x10823e940, {{164.7, 807.0}, {74.7, 29.0}}, label: 'Ask Mira'
+                Other, 0x10823ea80, {{167.7, 811.7}, {20.0, 20.0}}, label: 'Mira'
+                StaticText, 0x10823ebc0, {{193.6, 811.0}, {36.7, 21.0}}, label: 'Mira'
+              Button, 0x10823ed00, {{239.3, 807.0}, {74.3, 29.0}}, label: 'Vision'
+              Button, 0x10823ee40, {{313.7, 807.0}, {74.3, 29.0}}, label: 'Library'
+Path to element:
+ →Application, 0x108064c80, pid: 2695, label: 'Mira'
+Query chain:
+ →Find: Target Application 'app.mira.planner'
+  Output: {
+    Application, 0x10823ef80, pid: 2695, label: 'Mira'
+  }

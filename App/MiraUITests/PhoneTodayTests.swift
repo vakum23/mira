@@ -38,7 +38,9 @@ final class PhoneTodayTests: XCTestCase {
         // scroll until 10 AM and the 9:30 block show, and later the 10 PM routine.
         let earlier = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Earlier'")).firstMatch
         for _ in 0..<6 where !(earlier.exists && earlier.isHittable) { app.swipeUp(velocity: .slow) }
-        if earlier.exists { earlier.tap() }
+        // A tap during the cards' entrance can be lost: tap until it says "Hide earlier".
+        let hide = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Hide earlier'")).firstMatch
+        for _ in 0..<4 where earlier.exists && !hide.exists { earlier.tap(); _ = hide.waitForExistence(timeout: 2) }
         shot(app, "\(tag)-0-unfolded")
         let studio = app.buttons["Studio time"].firstMatch
         for _ in 0..<10 where !(studio.exists && studio.isHittable) { app.swipeDown(velocity: .slow) }
