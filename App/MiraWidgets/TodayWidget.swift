@@ -46,11 +46,7 @@ struct TodayProvider: TimelineProvider {
     }
 
     /// Next quarter hour, and never past just after midnight.
-    static func refresh(after now: Date) -> Date {
-        let quarter = now.addingTimeInterval(15 * 60)
-        let midnight = Calendar.current.startOfDay(for: now).addingTimeInterval(86_400 + 60)
-        return min(quarter, midnight)
-    }
+    static func refresh(after now: Date) -> Date { W.refresh(every: 15, after: now) }
 }
 
 /// WidgetKit's completion handlers aren't marked Sendable, but WidgetKit allows calling them
@@ -65,6 +61,7 @@ struct TodayWidget: Widget {
         StaticConfiguration(kind: "mira.today", provider: TodayProvider()) { entry in
             TodayWidgetView(entry: entry)
                 .widgetURL(W.link("today"))
+                .needsStore()
         }
         .configurationDisplayName("Today")
         .description("What's next, and what's left today. Tap a circle to mark it done.")
@@ -116,7 +113,7 @@ struct TodayContent: View {
             Kicker(snap.day.shortWeekdayDay)
             if let next {
                 Text(Labels.time(minute: next.start ?? 0, withPeriod: false)).font(W.serif(30)).foregroundStyle(MiraTheme.ink)
-                    .lineLimit(1).minimumScaleFactor(0.7)
+                    .timeLabel()
                 Text(next.title).font(W.serif(16)).foregroundStyle(MiraTheme.ink).lineLimit(2).minimumScaleFactor(0.8)
                 if let n = next.note { Pencil(n) }
             } else if let first = snap.openTasks.first {
@@ -124,7 +121,7 @@ struct TodayContent: View {
                 Pencil(snap.schedule.isEmpty ? "nothing on the calendar" : "that's it for the calendar", size: 16)
             } else {
                 Text("A clear day.").font(W.italic(20)).foregroundStyle(MiraTheme.ink)
-                Pencil("tap to plan something", size: 16)
+                Pencil("tap to plan your day", size: 16)
             }
             Spacer(minLength: 0)
             if let tasksLeft { Text(tasksLeft).font(W.inter(12)).foregroundStyle(MiraTheme.faint).lineLimit(1) }
@@ -136,10 +133,10 @@ struct TodayContent: View {
             Kicker("Up next")
             if let next {
                 Text(Labels.time(minute: next.start ?? 0, withPeriod: false)).font(W.serif(44)).foregroundStyle(MiraTheme.ink)
-                    .lineLimit(1).minimumScaleFactor(0.6)
+                    .timeLabel()
                 Text(next.title).font(W.serif(19)).foregroundStyle(MiraTheme.ink).lineLimit(1)
                 if let after = snap.after(next), let s = after.start {
-                    Pencil("then \(after.title) at \(Labels.time(minute: s, withPeriod: false))", size: 18)
+                    Pencil("then \(after.title) at\u{00A0}\(Labels.time(minute: s, withPeriod: false))", size: 18)
                 }
             } else {
                 Text("Nothing else today").font(W.serif(19)).foregroundStyle(MiraTheme.ink).lineLimit(2)
@@ -160,8 +157,11 @@ struct TodayContent: View {
                     Spacer(minLength: 0)
                     if let next, let s = next.start {
                         if level == 3 { Text("Up next").font(W.inter(11.5)).foregroundStyle(MiraTheme.faint) }
-                        Text("\(Labels.time(minute: s, withPeriod: false)) \(next.title)").font(W.serif(15)).foregroundStyle(MiraTheme.ink)
-                            .lineLimit(level <= 1 ? 1 : 2)
+                        HStack(alignment: .firstTextBaseline, spacing: 5) {
+                            Text(Labels.time(minute: s, withPeriod: false)).font(W.serif(15)).foregroundStyle(MiraTheme.ink).timeLabel()
+                            Text(next.title).font(W.serif(15)).foregroundStyle(MiraTheme.ink)
+                                .lineLimit(level <= 1 ? 1 : 2)
+                        }
                         if s > entry.minute, level > 0 {
                             Pencil(Self.inMinutes(s - entry.minute), size: 16)
                         }
@@ -199,7 +199,12 @@ struct TodayContent: View {
 
     private var large: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(dateTitle).font(W.italic(24)).foregroundStyle(MiraTheme.ink).lineLimit(1).minimumScaleFactor(0.8)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(dateTitle).font(W.italic(24)).foregroundStyle(MiraTheme.ink).lineLimit(1).minimumScaleFactor(0.8)
+                if let sky = snap.sky {
+                    Text(sky).font(W.inter(12)).foregroundStyle(MiraTheme.sub).lineLimit(1)
+                }
+            }
             Fitting([5, 4, 3, 2]) { n in
                 VStack(spacing: 0) {
                     ScheduleList(snap: snap, minute: entry.minute, maxRows: n, size: 14.5)
@@ -224,7 +229,12 @@ struct TodayContent: View {
     private var extraLarge: some View {
         HStack(alignment: .top, spacing: 16) {
             VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(dateTitle).font(W.italic(24)).foregroundStyle(MiraTheme.ink).lineLimit(1).minimumScaleFactor(0.8)
+                if let sky = snap.sky {
+                    Text(sky).font(W.inter(12)).foregroundStyle(MiraTheme.sub).lineLimit(1)
+                }
+            }
                 Fitting([6, 5, 4, 3]) { n in
                     VStack(spacing: 0) {
                         ScheduleList(snap: snap, minute: entry.minute, maxRows: n, size: 14)
@@ -238,7 +248,7 @@ struct TodayContent: View {
                 VStack(alignment: .leading, spacing: 7) {
                     Kicker("Tasks")
                     if snap.openTasks.isEmpty {
-                        Pencil(snap.tasks.isEmpty ? "no tasks today" : "all done", size: 16)
+                        Pencil(snap.tasks.isEmpty ? "enjoy the space" : "nicely done", size: 16)
                     }
                     ForEach(snap.openTasks.prefix(n)) { TaskLine(row: $0, size: 14) }
                     if !snap.habits.isEmpty {
@@ -264,15 +274,16 @@ struct TodayContent: View {
     private var rectangular: some View {
         VStack(alignment: .leading, spacing: 1) {
             if let next, let s = next.start {
-                Text("Up next · \(Labels.time(minute: s, withPeriod: false))").font(.headline).widgetAccentable().lineLimit(1)
-                Text(next.title).lineLimit(1)
-                if let n = next.note { Text(n).font(W.hand(16)).lineLimit(1) }
+                Text("Up next · \(Labels.time(minute: s, withPeriod: false))").font(W.lockHeader).widgetAccentable().lineLimit(1)
+                // Her events and notes are hidden on a locked phone when she asks for that.
+                Text(next.title).lineLimit(1).privacySensitive()
+                if let n = next.note { Text(n).font(W.hand(16)).lineLimit(1).privacySensitive() }
             } else if let t = snap.openTasks.first {
-                Text("\(snap.openTasks.count) \(snap.openTasks.count == 1 ? "task" : "tasks") left").font(.headline).widgetAccentable()
-                Text(t.title).lineLimit(2)
+                Text("\(snap.openTasks.count) \(snap.openTasks.count == 1 ? "task" : "tasks") left").font(W.lockHeader).widgetAccentable()
+                Text(t.title).lineLimit(2).privacySensitive()
             } else {
-                Text("Today").font(.headline).widgetAccentable()
-                Text("A clear day").lineLimit(1)
+                Text("Today").font(W.lockHeader).widgetAccentable()
+                Text("A clear day.").lineLimit(1)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -282,9 +293,13 @@ struct TodayContent: View {
     private var inline: some View {
         Group {
             if let lb = snap.leaveBy(at: entry.minute) {
-                Text("\(lb.note) for \(lb.title)")
+                Text("\(lb.note) for \(lb.title)").privacySensitive()
             } else if let next, let s = next.start {
                 Text("\(snap.day.shortWeekdayDay) · \(next.title) at \(Labels.time(minute: s, withPeriod: false).replacingOccurrences(of: ":00", with: ""))")
+                    .privacySensitive()
+            } else if snap.openTasks.isEmpty {
+                // Nothing left: just the day, never "0 left".
+                Text(snap.day.shortWeekdayDay)
             } else {
                 Text("\(snap.day.shortWeekdayDay) · \(snap.openTasks.count) left")
             }
@@ -318,18 +333,26 @@ struct TaskLine: View {
 struct HabitLine: View {
     let row: HabitsSnap.Row
     var size: CGFloat = 14.5
+    /// The same tap as Today's habit card (`Commands.tap`): ticks or unticks, adds an amount
+    /// habit's step; a habit read from Apple Health is shown, not a button.
     var body: some View {
-        Button(intent: LogHabitIntent(habit: HabitEntity(id: row.id, title: row.title))) {
-            HStack(spacing: 9) {
-                CheckMark(done: row.done)
-                Text(row.title).font(W.serif(size)).foregroundStyle(MiraTheme.ink).lineLimit(1)
-                Spacer(minLength: 4)
-                if let n = row.note { Pencil(n, size: 16) }
-            }
-            .contentShape(Rectangle())
+        if row.takesTap {
+            Button(intent: LogHabitIntent(habit: HabitEntity(id: row.id, title: row.title))) { line }
+                .buttonStyle(.plain)
+                .accessibilityLabel(row.done ? "\(row.title), done today" : "Log \(row.title)")
+        } else {
+            line.accessibilityElement(children: .combine)
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(row.done ? "\(row.title), done today" : "Log \(row.title)")
+    }
+
+    private var line: some View {
+        HStack(spacing: 9) {
+            CheckMark(done: row.done)
+            Text(row.title).font(W.serif(size)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+            Spacer(minLength: 4)
+            if let n = row.note { Pencil(n, size: 16) }
+        }
+        .contentShape(Rectangle())
     }
 }
 
@@ -364,7 +387,7 @@ struct ScheduleList: View {
         VStack(spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 Text(Labels.time(minute: r.start ?? 0, withPeriod: false)).font(W.serif(size + 0.5))
-                    .foregroundStyle(past ? MiraTheme.faint : MiraTheme.ink).fixedSize().frame(minWidth: 40, alignment: .leading)
+                    .foregroundStyle(past ? MiraTheme.faint : MiraTheme.ink).timeLabel().frame(minWidth: 40, alignment: .leading)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(r.title).font(W.serif(size)).foregroundStyle(past ? MiraTheme.faint : MiraTheme.ink)
                         .strikethrough(past, color: MiraTheme.faint).lineLimit(1)

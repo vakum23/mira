@@ -23,6 +23,7 @@ D1. [Medium] The nudge card isn't the prototype's nudge
    your steps"). Three equal round buttons: ✓ amber with dark ink, then Later and › on 14% white. After a tap the card
    says "Logged", "Back at 3:20 PM" or "Moved to tomorrow" for about 2 s, then goes. Source: prototype.
    Tag: FIX
+   Done: ✓ 20b0c49
 
 D2. [Medium] The Watch has its own hard-coded palette and fonts, not MiraTheme
    Where: MiraWatchApp.swift:52-65 (`WatchInk`), :116, :135, :181, :229, :295, :323, :333, :339, :360;
@@ -35,6 +36,7 @@ D2. [Medium] The Watch has its own hard-coded palette and fonts, not MiraTheme
    MiraTheme.Fonts.inter / serif / hand. Source: rule "Views use MiraTheme colours and fonts only"; prototype
    pages.css:141 (`.dev-watch` tokens), :93 (kicker).
    Tag: FIX
+   Done: ✓ 20b0c49
 
 D3. [Low] The Next steps project line uses the wrong type
    Where: MiraWatchApp.swift:250; prototype system.js:913 (`w-s sy-w-proj`), pages.css:97
@@ -42,6 +44,7 @@ D3. [Low] The Next steps project line uses the wrong type
    Should: Sans 11.5 px #B9B0A4, the same `w-s` style as the other small lines on the Watch. The shot shows "social club"
    in serif, so the shot and the CSS disagree. The CSS class is the source of truth. Source: prototype.
    Tag: FIX
+   Done: ✓ 20b0c49
 
 D4. [Medium] Voice capture has no "Mira heard" step
    Where: MiraWatchApp.swift:320-334; prototype pages/watch.js:15 → sheets/edit-capture.js:169-190, pages.css:151-158
@@ -51,6 +54,7 @@ D4. [Medium] Voice capture has no "Mira heard" step
    updated, 1 event on Friday". Parsing is already tracked (behaviours.md:527); the review screen and the toast are the
    look. Source: prototype.
    Tag: ASK-ASTRID (a new flow on the Watch)
+   Held for astrid
 
 D5. [Low] The mood sheet has no title and no current mood
    Where: MiraWatchApp.swift:350-367; compare the phone sheet MiraFeatures/Today/TrackersGrid.swift:576-597; prototype
@@ -60,6 +64,7 @@ D5. [Low] The mood sheet has no title and no current mood
    Should: Match the phone's mood sheet: title, the current mood highlighted (`accentSoft`, semibold label) and a
    "Mood logged · Calm" confirmation. Source: other screen (phone) and prototype.
    Tag: FIX
+   Done: ✓ 20b0c49
 
 D6. [Low] Empty and all-done copy differs from the prototype
    Where: MiraWatchApp.swift:216, :184-187
@@ -68,6 +73,7 @@ D6. [Low] Empty and all-done copy differs from the prototype
    Should: Say "All done" whenever nothing is open (system.js:910). "Nothing else today" uses the sans `w-s` style
    (pages.css:97). Source: prototype.
    Tag: FIX
+   Done: ✓ 20b0c49
 
 D7. [Low] Different "left" and "in" wording on the complication and in the app
    Where: MiraComplications.swift:95 (`Labels.duration` → "40m left"), :97 ("NEXT · 4:00 PM"); MiraWatchApp.swift:168
@@ -77,12 +83,14 @@ D7. [Low] Different "left" and "in" wording on the complication and in the app
    Should: Use one formatter for "left" (prototype `fmtDur`: "40 min", "1h 15m"). Put the time before the title, as on
    the prototype face. Source: prototype core.js:21, system.js:891.
    Tag: FIX
+   Done: ✓ 20b0c49
 
 D8. [Low] The capture hint reads "Tap" where the prototype says "Hold"
    Where: MiraWatchApp.swift:333; prototype system.js:911
    Now: "Tap to add by voice". This is right for TextFieldLink, but it differs from the spec's "Hold to add by voice".
    Should: Keep the tap and change the prototype copy, or build hold-to-talk. This is astrid's call.
    Tag: ASK-ASTRID
+   Held for astrid
 
 ## UI
 
@@ -96,6 +104,7 @@ U1. [High] The screen never updates while it's open
    .active` and on the store's remote-change notification. Source: rule "Never cache a derived number on a screen"
    (here the whole screen is a cached snapshot); prototype re-renders from live state.
    Tag: FIX
+   Done: ✓ 20b0c49
 
 U2. [High] Watch actions have no confirmation and no undo
    Where: MiraWatchApp.swift:44-47 (`_ = try? change(commands)`); :218, :245, :280, :328, :355
@@ -106,6 +115,7 @@ U2. [High] Watch actions have no confirmation and no undo
    Whether the Watch toast gets an Undo button (the prototype hides it, :237) or "N done" opens a list you can untick is
    astrid's call. Source: CLAUDE.md "All data changes … return an Undo"; prototype toast on the Watch.
    Tag: FIX (toast) / ASK-ASTRID (undo affordance)
+   Toast: Done: ✓ 20b0c49. Undo affordance: Held for astrid (the Undo is kept, strongly, while the toast shows).
 
 U3. [Medium] Habit rings for Health or other non-manual habits do nothing when tapped
    Where: MiraWatchApp.swift:280 (`if h.source == .manual { … }` inside a Button)
@@ -114,6 +124,7 @@ U3. [Medium] Habit rings for Health or other non-manual habits do nothing when t
    Should: Make it a non-button for read-only habits, or give it a response ("From Apple Health"). Source: rule "No
    button does nothing".
    Tag: FIX
+   Done: ✓ 20b0c49
 
 U4. [Medium] A second capture gets no confirmation
    Where: MiraWatchApp.swift:312, :329-333, :349
@@ -123,6 +134,7 @@ U4. [Medium] A second capture gets no confirmation
    Should: Trigger on a counter (or reset `saved` after ~2 s). Show "In your Inbox" briefly, then go back to the hint.
    Source: prototype (toast then back to the capture card).
    Tag: FIX
+   Done: ✓ 20b0c49
 
 U5. [Medium] The same task can show twice, in To do and in Next steps
    Where: MiraWatchApp.swift:240 (no de-duplication); prototype system.js:912 (`onList` filter)
@@ -131,6 +143,7 @@ U5. [Medium] The same task can show twice, in To do and in Next steps
    Should: Leave out any focus project whose next step is already on the To do list, as the prototype does. Source:
    prototype.
    Tag: FIX
+   Done: ✓ 20b0c49
 
 U6. [Medium] Watch nudge: "Later" is forgotten and there's no Tomorrow
    Where: MiraWatchApp.swift:69 (`@State later`), :144; MiraServices/Notifications.swift:10-12 (`.later` = "remind again
@@ -141,6 +154,7 @@ U6. [Medium] Watch nudge: "Later" is forgotten and there's no Tomorrow
    Commands. Show the confirmation line from D1. Source: prototype system.js:905, 918; other screen (notification
    actions).
    Tag: FIX
+   Done: ✓ 20b0c49
 
 U7. [Medium] The Capture complication doesn't open the mic
    Where: MiraComplications.swift:168, :172 ("Open Mira to add something by voice"); MiraWatchApp.swift:92-95 (comment
@@ -151,6 +165,7 @@ U7. [Medium] The Capture complication doesn't open the mic
    Should: Capture opens dictation straight away (present the text input on open). Habit rings and Tasks left deep-link
    to their cards. Source: the code's own comment and description; prototype face (each complication is its card).
    Tag: FIX
+   Done in part: ✓ 20b0c49. Habit rings and Tasks left now open their cards. Not done: Capture opening dictation by itself, because watchOS has no API to present text input in code (TextFieldLink needs a tap).
 
 U8. [Medium] Some complication families are drawn with the wrong layout
    Where: MiraComplications.swift:91-109 (`.accessoryInline` gets the 2-3 line VStack), :116-127 (circular capacity Gauge
@@ -162,6 +177,7 @@ U8. [Medium] Some complication families are drawn with the wrong layout
    left" / "4:00 PM sprint planning". Corner: the icon or number plus a `widgetLabel` gauge. Source: rule "Check every
    size" (behaviours.md); TasksLeftView shows the pattern.
    Tag: FIX
+   Done: ✓ 20b0c49
 
 U9. [Low] Large text: kickers and small labels don't scale
    Where: MiraWatchApp.swift:64, :135, :181, :229, :295 (`.system(size:)`), :360; MiraComplications.swift:93, 119, 154
@@ -170,6 +186,7 @@ U9. [Low] Large text: kickers and small labels don't scale
    Should: Use MiraTheme.Fonts (all `relativeTo:`) throughout. Check the habit grid at XXL. Source: rule "check … large
    text".
    Tag: FIX
+   Done: ✓ 20b0c49
 
 ## Architecture
 
@@ -188,6 +205,7 @@ A1. [High] How data reaches the Watch: iCloud only, with no push, no phone link 
    as the fast path, with CloudKit behind it. Write the choice in README. Source: the brief's architecture lens; parity
    with the phone's entitlements.
    Tag: FIX
+   Done: ✓ 20b0c49 (CloudKit with push: App/MiraWatch/MiraWatch.entitlements with aps-environment, WKBackgroundModes remote-notification, registers for remote notifications, README says so). Needs the account owner to turn on Push Notifications for the Watch app's App ID.
 
 A2. [High] Complications are never asked to refresh
    Where: MiraWatchApp.swift (no WidgetCenter anywhere in App/MiraWatch); MiraComplications.swift:55-58 (`.after(now +
@@ -198,6 +216,7 @@ A2. [High] Complications are never asked to refresh
    Should: Call `WidgetCenter.shared.reloadAllTimelines()` after every `run` and after a remote import, as the phone app
    does in `replan()`. Source: other screen (phone app and intents).
    Tag: FIX
+   Done: ✓ 20b0c49
 
 A3. [High] "Now and next" is a fourth copy of the logic, and it disagrees with Today
    Where: MiraWatchApp.swift:158-162 and MiraComplications.swift:70-72 (copied twice); compare
@@ -215,6 +234,7 @@ A3. [High] "Now and next" is a fourth copy of the logic, and it disagrees with T
    watchOS, or the phone sends them as in A1). Source: rule "never cache/derive a number on a screen; add a query";
    prototype `wStack` uses the same `schedule` as Today.
    Tag: FIX
+   Waits for the Calendar day-timeline query
 
 A4. [Medium] The Watch nudge plans with default settings and its own time window
    Where: MiraWatchApp.swift:127-130 (`settings: .standard`, `minuteNow: minute - 1`, `$0.minute <= minute + 30`);
@@ -225,6 +245,7 @@ A4. [Medium] The Watch nudge plans with default settings and its own time window
    MiraDomain that takes the saved settings) and show the one that is due. Source: other screen (Settings > Nudges is
    the one switch for nudges).
    Tag: FIX
+   Done: ✓ 20b0c49
 
 A5. [Medium] The Watch doesn't use the Undo and errors are hidden
    Where: MiraWatchApp.swift:44-47
@@ -234,6 +255,7 @@ A5. [Medium] The Watch doesn't use the Undo and errors are hidden
    Should: `run` returns or keeps the Undo for U2, and reports errors the way MiraSession.perform does on the phone.
    Source: CLAUDE.md (every change returns an Undo, so the shell can offer it).
    Tag: FIX
+   Done: ✓ 20b0c49
 
 A6. [Medium] Store problems are ignored on the Watch, and two processes mirror one store
    Where: App/Shared/SharedStore.swift:22-31 (the extension path also opens with CloudKit, falling back to local or
@@ -246,6 +268,7 @@ A6. [Medium] Store problems are ignored on the Watch, and two processes mirror o
    Should: Show the phone's "Sync is off" or "Started fresh" line on the Watch. Open the store without CloudKit in
    extensions, on the phone as well. Source: other screen (phone's store-problem banner).
    Tag: FIX
+   Done: ✓ 20b0c49
 
 A7. [Medium] The complication timeline freezes "today" and the counts for two hours
    Where: MiraComplications.swift:57, :63-69
@@ -256,6 +279,7 @@ A7. [Medium] The complication timeline freezes "today" and the counts for two ho
    midnight))`). Show "left" with `Text(endDate, style: .timer)`/`.relative` so it counts down by itself. Source: A2;
    prototype "40 min left" is live.
    Tag: FIX
+   Done: ✓ 20b0c49
 
 A8. [Low] The current mood comes from an unordered relationship, not the shared query
    Where: MiraWatchApp.swift:317 (`t.logs?.last { … }`); compare MiraModel/Library.swift:96-98 (`latest(on:)`, by
@@ -264,6 +288,7 @@ A8. [Low] The current mood comes from an unordered relationship, not the shared 
    The phone shows the newer one.
    Should: Use `tracker.latest(on: today)`. Source: other screen (Today's mood tile).
    Tag: FIX
+   Done: ✓ 20b0c49
 
 A9. [Low] Every card runs queries in `body` on every render
    Where: MiraWatchApp.swift:127 (`nudgeInputs` fetches `items(on:)` for every day of `NudgePlanner.horizonDays`, just to
@@ -274,6 +299,7 @@ A9. [Low] Every card runs queries in `body` on every render
    Should: Have WatchModel build one snapshot per refresh (the same struct the complication needs, see A3) and let the
    cards read it. Source: architecture lens (Watch performance); WidgetReader on the phone already works like this.
    Tag: FIX
+   Done: ✓ 20b0c49
 
 A10. [Low] The debug sample sets focus without going through Commands
    Where: MiraWatchApp.swift:391, :395 (`club.isFocus = true`)
@@ -281,3 +307,4 @@ A10. [Low] The debug sample sets focus without going through Commands
    Should: Use `setFocus`, so the sample matches what a user's action does (toast and any side effects). Source:
    CLAUDE.md "All data changes go through Commands".
    Tag: FIX
+   Done: ✓ 20b0c49

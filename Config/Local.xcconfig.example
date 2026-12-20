@@ -10,7 +10,9 @@ MIRA_BUNDLE_ID = app.mira.Mira
 // MIRA_APP_GROUP = group.app.mira.Mira
 // MIRA_ENTITLEMENTS = App/Mira/MiraSync.entitlements
 // MIRA_WIDGET_ENTITLEMENTS = App/MiraWidgets/MiraWidgets.entitlements
-// MIRA_WATCH_ENTITLEMENTS = App/MiraWidgets/MiraWidgets.entitlements
+// The Watch app syncs (iCloud with push); its complications only read the App Group's store.
+// MIRA_WATCH_ENTITLEMENTS = App/MiraWatch/MiraWatch.entitlements
+// MIRA_WATCH_WIDGET_ENTITLEMENTS = App/MiraWatchWidgets/MiraWatchWidgets.entitlements
 // MIRA_MAC_ENTITLEMENTS = App/MiraMac/MiraMacSync.entitlements
 
 // TMDB, for shows and films: your v3 API key from themoviedb.org › Settings › API.

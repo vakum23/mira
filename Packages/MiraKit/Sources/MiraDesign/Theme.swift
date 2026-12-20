@@ -53,6 +53,16 @@ public enum MiraTheme {
     /// The dashed border of a suggested chip: Mira's guess.
     public static let suggestedLine = color("suggestedLine")
 
+    /// The Watch, always on black (prototype `.dev-watch`). Text, lines and the accent are the
+    /// dark theme's own tokens (ink, sub, faint, line, accent, which follows her chosen accent).
+    public enum Watch {
+        public static let card = color("watchCard")
+        public static let nudgeTop = color("watchNudgeTop")
+        public static let nudgeBottom = color("watchNudgeBottom")
+        /// Dark ink on the amber orb and the amber Done button.
+        public static let onAccent = color("watchOnAccent")
+    }
+
     public enum Tracker {
         public static let water = color("trackerWater")
         public static let waterSoft = color("trackerWaterSoft")

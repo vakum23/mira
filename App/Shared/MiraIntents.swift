@@ -18,12 +18,13 @@ struct AddItemIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        let commands = SharedStore.commands
+        // No shared store yet: say so, and add nothing (never "Added." for a line that went nowhere).
+        let commands = try SharedStore.writer()
         let engine = AskEngine(queries: Queries(commands.context), today: commands.today(), minute: Self.minuteNow())
         let (entry, _) = try engine.add(text, with: commands)
         // Listed in What Mira did, with Take back, like a filing; and on the widgets now.
         commands.recordAdded(entry, why: "You asked Siri")
-        WidgetCenter.shared.reloadAllTimelines()
+        try SharedStore.didWrite(commands)
         return .result(dialog: "Added.")
     }
 
@@ -36,7 +37,16 @@ struct AddItemIntent: AppIntent {
 struct OpenTodayIntent: AppIntent {
     static let title: LocalizedStringResource = "Open Today"
     static let openAppWhenRun = true
+
+    #if os(watchOS)
     func perform() async throws -> some IntentResult { .result() }
+    #else
+    /// Opens Mira on Today, wherever it was left.
+    @MainActor
+    func perform() async throws -> some IntentResult & OpensIntent {
+        .result(opensIntent: OpenURLIntent(URL(string: "mira://today")!))
+    }
+    #endif
 }
 
 struct ItemEntity: AppEntity {
@@ -50,12 +60,14 @@ struct ItemEntity: AppEntity {
 struct ItemQuery: EntityQuery {
     @MainActor
     func entities(for identifiers: [String]) async throws -> [ItemEntity] {
+        guard SharedStore.isReady else { return [] }
         let q = Queries(SharedStore.container.mainContext)
         return identifiers.compactMap { id in q.entry(id: id).map { ItemEntity(id: id, title: $0.title) } }
     }
 
     @MainActor
     func suggestedEntities() async throws -> [ItemEntity] {
+        guard SharedStore.isReady else { return [] }
         let commands = SharedStore.commands
         return Queries(commands.context).items(on: commands.today())
             .filter { $0.kind == .task && !$0.isDone }
@@ -75,14 +87,14 @@ struct MarkDoneIntent: AppIntent {
     /// Marks it done for today and never un-ticks: a repeating item already done today stays done.
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        let commands = SharedStore.commands
+        let commands = try SharedStore.writer()
         guard let e = Queries(commands.context).entry(id: item.id) else { return .result(dialog: "That's gone now.") }
         do {
             _ = try commands.markDone(e, on: commands.today())
         } catch DomainError.alreadyDone {
             return .result(dialog: "Already done today.")
         }
-        WidgetCenter.shared.reloadAllTimelines()
+        try SharedStore.didWrite(commands, about: [item.id])
         return .result(dialog: "Done.")
     }
 }
@@ -115,7 +127,7 @@ struct MoveItemIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        let commands = SharedStore.commands
+        let commands = try SharedStore.writer()
         let queries = Queries(commands.context)
         let today = commands.today()
         guard let e = queries.entry(id: item.id) else { return .result(dialog: "That's gone now.") }
@@ -129,7 +141,7 @@ struct MoveItemIntent: AppIntent {
         } else {
             _ = try engine.apply(.move(entryID: e.id, to: to), with: commands)
         }
-        WidgetCenter.shared.reloadAllTimelines()
+        try SharedStore.didWrite(commands, about: [item.id])
         return .result(dialog: "Moved.")
     }
 }
@@ -150,7 +162,8 @@ struct HabitQuery: EntityQuery {
 
     @MainActor
     func suggestedEntities() async throws -> [HabitEntity] {
-        Queries(SharedStore.container.mainContext).habits()
+        guard SharedStore.isReady else { return [] }
+        return Queries(SharedStore.container.mainContext).habits()
             .filter { !$0.isPaused && $0.source == .manual }
             .map { HabitEntity(id: $0.id.uuidString, title: $0.title) }
     }
@@ -169,14 +182,18 @@ struct LogHabitIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        let commands = SharedStore.commands
+        let commands = try SharedStore.writer()
         let today = commands.today()
         guard let h = Queries(commands.context).habits().first(where: { $0.id.uuidString == habit.id }) else {
             return .result(dialog: "I couldn't find that habit.")
         }
-        if (h.valuesByDay[today] ?? 0) == 0 { _ = commands.log(h, on: today) }
-        WidgetCenter.shared.reloadAllTimelines()
-        return .result(dialog: "Logged \(h.title).")
+        // The same tap as Today's ring: an amount habit adds its step, a tick ticks or unticks,
+        // and a habit read from Apple Health takes no tap.
+        guard let undo = commands.tap(h, on: today) else {
+            return .result(dialog: "\(h.title) comes from Apple Health.")
+        }
+        try SharedStore.didWrite(commands, about: [h.id.uuidString])
+        return .result(dialog: "\(undo.message == "Not done" ? "Unticked" : "Logged") \(h.title).")
     }
 }
 
@@ -199,7 +216,8 @@ struct TrackerEntityQuery: EntityQuery {
     /// Every tracker, in Today's order, so the dropdown grows with hers.
     @MainActor
     func suggestedEntities() async throws -> [TrackerEntity] {
-        Queries(SharedStore.container.mainContext).trackers().map { TrackerEntity(id: $0.id.uuidString, name: $0.name) }
+        guard SharedStore.isReady else { return [] }
+        return Queries(SharedStore.container.mainContext).trackers().map { TrackerEntity(id: $0.id.uuidString, name: $0.name) }
     }
 }
 
@@ -222,15 +240,15 @@ struct LogTrackerIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult {
-        let commands = SharedStore.commands
+        let commands = try SharedStore.writer()
         let today = commands.today()
         if let t = Queries(commands.context).trackers().first(where: { $0.id.uuidString == trackerID }), t.takesManualLogs {
-            // A yes for the day is once a day: a second tap changes nothing. A mood picked
-            // again replaces the face shown, as in the app (the latest pick counts).
-            let alreadyYes = label == nil && t.config.check == .yesNo && t.total(on: today) > 0
+            // A yes for the day: the latest answer counts, as on Today. Saying yes when the
+            // answer is already yes changes nothing. A mood picked again replaces the face shown.
+            let alreadyYes = label == nil && t.config.check == .yesNo && (Queries(commands.context).answer(t, on: today) ?? 0) > 0
             if !alreadyYes { _ = commands.log(t, on: today, value: value, label: label) }
+            try SharedStore.didWrite(commands, about: [trackerID])
         }
-        WidgetCenter.shared.reloadAllTimelines()
         return .result()
     }
 }
@@ -251,7 +269,7 @@ struct IncrementTrackerIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult {
-        let commands = SharedStore.commands
+        let commands = try SharedStore.writer()
         let today = commands.today()
         if let t = Queries(commands.context).trackers().first(where: { $0.id.uuidString == trackerID }), t.takesManualLogs {
             if t.mode == .thing {
@@ -260,8 +278,8 @@ struct IncrementTrackerIntent: AppIntent {
             } else {
                 _ = commands.log(t, on: today, value: by)
             }
+            try SharedStore.didWrite(commands, about: [trackerID])
         }
-        WidgetCenter.shared.reloadAllTimelines()
         return .result()
     }
 }
@@ -282,7 +300,8 @@ struct ProjectEntityQuery: EntityQuery {
 
     @MainActor
     func suggestedEntities() async throws -> [ProjectEntity] {
-        Queries(SharedStore.container.mainContext).projects().filter { $0.status != .done }
+        guard SharedStore.isReady else { return [] }
+        return Queries(SharedStore.container.mainContext).projects().filter { $0.status != .done }
             .map { ProjectEntity(id: $0.id.uuidString, title: $0.title) }
     }
 }

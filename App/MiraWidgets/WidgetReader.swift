@@ -12,6 +12,8 @@ struct WidgetReader {
     let q: Queries
     let today: LocalDay
     let weekStart: Weekday
+    /// Today's Health and calendar readings, as the app last read them for Today's tiles.
+    let readings: [UUID: Double]
 
     init() {
         let prefs = Preferences.load()
@@ -20,6 +22,7 @@ struct WidgetReader {
         q = Queries(commands.context)
         today = commands.today()
         weekStart = prefs.weekStart
+        readings = TrackerReadings.load(day: today.iso)
     }
 
     /// A countdown's look, in the same words as Today (DayCount): "3 days to go", "Today",
@@ -34,9 +37,11 @@ struct WidgetReader {
     func todaySnap(trackerIDs: [String]? = nil, trackerLimit: Int = 4) -> TodaySnap {
         let items = q.items(on: today)
         let schedule = items.filter { $0.startMinute != nil }.map(row)
-        let tasks = items.filter { $0.kind == .task }.map(row).sorted { !$0.done && $1.done }
-        return TodaySnap(day: today, schedule: schedule, tasks: tasks, habits: habitsSnap().rows,
-                         trackers: trackers(trackerIDs, limit: trackerLimit))
+        // The same tasks as Today's tasks card (`taskCount(on:scope: .untimed)`): a timed task
+        // is in the schedule, never counted twice (architect 7).
+        let tasks = items.filter { $0.kind == .task && $0.startMinute == nil }.map(row).sorted { !$0.done && $1.done }
+        return TodaySnap(day: today, sky: SkyShare.line(day: today.iso), schedule: schedule, tasks: tasks,
+                         habits: habitsSnap().rows, trackers: trackers(trackerIDs, limit: trackerLimit))
     }
 
     private func row(_ i: DayItem) -> TodaySnap.Row {
@@ -53,13 +58,20 @@ struct WidgetReader {
     func habitsSnap() -> HabitsSnap {
         let rows = q.habitsDue(on: today).map { h -> HabitsSnap.Row in
             let s = q.stats(for: h, today: today, weekStart: weekStart)
+            // The same sub-line as Today's habit card.
             var note: String?
-            if case .timesPerWeek(let n) = h.rhythm {
+            if case .amountPerDay(let goal) = h.rhythm {
+                let unit = h.unit.map { " \($0)" } ?? ""
+                let left = goal - s.todayValue
+                note = goal >= 1000 && left > 0 ? "\(Int(left).formatted())\(unit) to go"
+                    : "\(Int(s.todayValue).formatted()) of \(Int(goal).formatted())\(unit)"
+            } else if case .timesPerWeek(let n) = h.rhythm {
                 note = "\(s.countThisWeek) of \(n) this week"
             } else if s.streak >= 2 {
                 note = "\(s.streak) \(s.streakUnit == .week ? "weeks" : "days")"
             }
-            return HabitsSnap.Row(id: h.id.uuidString, title: h.title, done: s.isDoneToday, note: note)
+            return HabitsSnap.Row(id: h.id.uuidString, title: h.title, done: s.isDoneToday, note: note,
+                                  takesTap: h.source == .manual)
         }
         return HabitsSnap(rows: rows)
     }
@@ -81,7 +93,7 @@ struct WidgetReader {
     func snap(_ t: Tracker) -> TrackerSnap {
         let c = t.config
         // The same number as Today's tile (one query): a running total counts from its start.
-        let value = q.shownValue(of: t, on: today)
+        var value = q.shownValue(of: t, on: today)
         let weekDays = (0..<7).map { today.startOfWeek(weekStart).adding(days: $0) }
         var week: [Double?] = weekDays.map { $0 <= today ? t.total(on: $0) : nil }
         var weekMoods: [String?] = Array(repeating: nil, count: 7)
@@ -116,6 +128,12 @@ struct WidgetReader {
         } else if let source = t.readOnlySource {
             look = .health(source: source == .health ? "Apple Health" : "your calendar")
             button = false
+            // The same reading as Today's tile: Health and calendar values are read by the
+            // app and shared, never stored as logs (review 1).
+            value = readings[t.id] ?? 0
+            if t.kind == .steps { goal = goal ?? 15_000 }
+            if t.kind == .sleep { goal = goal ?? 8 }
+            if t.kind == .mindful { goal = goal ?? 20 }
             tint = t.kind == .sleep ? .sleep : t.kind == .mindful ? .mindful : .steps
         } else if c.resolvedMode == .words || c.resolvedMode == .place {
             look = .words(c.words ?? c.place ?? t.name)
@@ -127,6 +145,9 @@ struct WidgetReader {
         } else if c.resolvedMode == .check && c.check == .yesNo {
             look = .check
             stepLabel = "Done today"
+            // The latest answer counts, as on Today: Yes then No reads as No (architect 5).
+            value = q.answer(t, on: today) ?? 0
+            week = weekDays.map { d in d <= today ? (q.answer(t, on: d) ?? 0) : nil }
         } else {
             look = .number
             if t.kind == .water { tint = .water; goal = goal ?? 8; unit = unit ?? "glasses" }
@@ -157,8 +178,10 @@ struct WidgetReader {
         let one = u == "pages" ? "page" : u.hasSuffix("s") ? String(u.dropLast()) : u
         let line: String
         if unit.isYes {
-            let days = Set(q.itemLogs(t).map(\.dayISO)).count
-            line = q.loggedThing(t, on: today) ? "\(unit.prompt) ✓" : days > 0 ? "\(days) \(days == 1 ? "day" : "days") so far" : ""
+            // This week's days, the same count as Today's tile (not all-time; review 7).
+            let week = Set((0..<7).map { today.startOfWeek(weekStart).adding(days: $0).iso })
+            let days = Set(q.itemLogs(t).map(\.dayISO)).intersection(week).count
+            line = q.loggedThing(t, on: today) ? "\(unit.prompt) ✓" : days > 0 ? "\(days) \(days == 1 ? "day" : "days") this week" : ""
         } else if one == "episode" || one == "chapter" {
             line = total.map { "\(one) \(Int(min(reached, $0))) of \(Int($0))" } ?? "\(one) \(Int(reached))"
         } else {
@@ -226,23 +249,26 @@ struct WidgetReader {
             let planned = d > today && !q.items(on: d).isEmpty
             return MonthSnap.Cell(day: d, mood: m, planned: planned)
         }
-        var coming: [MonthSnap.Coming] = []
+        // The next three dated things: events (or the day's first item) and countdowns,
+        // merged and sorted by day before taking three, so a near countdown is never dropped.
+        var dated: [(day: LocalDay, minute: Int, coming: MonthSnap.Coming)] = []
         var d = today.adding(days: 1)
-        while coming.count < 3, d <= today.adding(days: 45) {
-            if let e = q.items(on: d).first(where: { $0.kind == .event }) ?? q.items(on: d).first {
-                coming.append(.init(title: "\(d.weekday.short) \(d.day) · \(e.title)",
-                                    sub: e.startMinute.map { Labels.time(minute: $0) }))
+        while dated.count < 3, d <= today.adding(days: 45) {
+            let items = q.items(on: d)
+            if let e = items.first(where: { $0.kind == .event }) ?? items.first {
+                dated.append((d, e.startMinute ?? 0, .init(title: "\(d.weekday.short) \(d.day) · \(e.title)",
+                                                          sub: e.startMinute.map { Labels.time(minute: $0) })))
             }
             d = d.adding(days: 1)
         }
-        // A countdown that is close enough to be "coming up".
         for t in q.trackers() where t.config.number == .until || t.kind == .countdown {
-            guard let day = t.config.day ?? t.targetDay, day > today, coming.count < 3 || day < today.adding(days: 30) else { continue }
-            let n = today.days(until: day)
-            coming.append(.init(title: "\(day.weekday.short) \(day.day) · \(t.name)", sub: "\(n) \(n == 1 ? "day" : "days")"))
+            guard let day = t.config.day ?? t.targetDay, day > today, day <= today.adding(days: 45) else { continue }
+            // In the same words as the countdown's tile (DayCount).
+            let words = DayCount.words(day, since: false, today: today)
+            dated.append((day, -1, .init(title: "\(day.weekday.short) \(day.day) · \(t.name)", sub: "\(words.big) \(words.line)")))
         }
-        coming = Array(coming.prefix(3))
-        return MonthSnap(today: today, weekStart: weekStart, cells: cells, coming: coming,
+        let coming = dated.sorted { ($0.day, $0.minute) < ($1.day, $1.minute) }.prefix(3).map(\.coming)
+        return MonthSnap(today: today, weekStart: weekStart, cells: cells, coming: Array(coming),
                          pencil: moodPencil(cells), hasMoodTracker: mood != nil)
     }
 

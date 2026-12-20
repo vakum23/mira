@@ -18,6 +18,9 @@ struct MiraApp: App {
     @State private var session: MiraSession
     @State private var connections: Connections
     @Environment(\.scenePhase) private var scenePhase
+    /// Hears the store change outside the app's own commands: a widget button, Siri, or an
+    /// iCloud import from another device. Each refreshes the screens and replans the nudges.
+    @State private var storeListener: StoreChanges.Listener?
     static let refreshTask = "app.mira.nudges"
 
     init() {
@@ -120,9 +123,14 @@ struct MiraApp: App {
                 .environment(connections)
                 .modelContainer(container)
                 .onChange(of: session.revision) { replan() }
+                .task {
+                    if storeListener == nil { storeListener = StoreChanges.observe { [session] in session.changed() } }
+                }
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { replan(); connections.refresh(); Task { await connections.refreshHealth() } }
+            // Coming back: what a widget or another device changed meanwhile shows at once
+            // (changed() refetches the screens, replans the nudges and reloads the widgets).
+            if phase == .active { session.changed(); connections.refresh(); Task { await connections.refreshHealth() } }
             #if os(iOS)
             if phase == .background { scheduleRefresh() }
             #endif

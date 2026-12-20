@@ -17,6 +17,8 @@ struct TodaySnap: Sendable {
         var note: String?
     }
     var day: LocalDay
+    /// "57° · Clear and bright", as Today's sky chip read it; nil shows no weather.
+    var sky: String? = nil
     /// Timed things, by start.
     var schedule: [Row]
     /// Open tasks first, then done ones.
@@ -58,8 +60,10 @@ struct HabitsSnap: Sendable {
         var id: String
         var title: String
         var done: Bool
-        /// Pencil note: "12 days" or "1 of 3 this week". Nil shows nothing.
+        /// Pencil note: "12 days", "1 of 3 this week" or "4 of 8 glasses". Nil shows nothing.
         var note: String?
+        /// False for a habit Mira reads (Apple Health): its row is drawn, never a button.
+        var takesTap = true
     }
     var rows: [Row]
     var done: Int { rows.filter(\.done).count }
@@ -118,6 +122,12 @@ struct ThingSnap: Sendable {
     var loggedToday: Bool
     var asksToFinish: Bool
     var finished: Bool
+
+    /// The short form for a cover tile, so nothing is cut off: "142 of 320".
+    var tileLine: String {
+        guard !isYes, let total, total > 0 else { return line }
+        return "\(Int(min(reached, total))) of \(Int(total))"
+    }
 }
 
 struct WeekSnap: Sendable {

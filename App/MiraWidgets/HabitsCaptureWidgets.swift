@@ -23,8 +23,7 @@ struct ReadProvider<E: TimelineEntry>: TimelineProvider {
         let done = Handoff(completion)
         let read = read
         Task { @MainActor in
-            let midnight = Calendar.current.startOfDay(for: Date()).addingTimeInterval(86_400 + 60)
-            done.value(Timeline(entries: [read()], policy: .after(min(midnight, Date().addingTimeInterval(30 * 60)))))
+            done.value(Timeline(entries: [read()], policy: .after(W.refresh(every: 30))))
         }
     }
 }
@@ -41,7 +40,7 @@ struct HabitsWidget: Widget {
         StaticConfiguration(kind: "mira.habits", provider: ReadProvider(
             sample: { SnapEntry(date: Sample.now, snap: Sample.habits) },
             read: { SnapEntry(date: Date(), snap: WidgetReader().habitsSnap()) })) { entry in
-            HabitsContent(snap: entry.snap).widgetURL(W.link("today"))
+            HabitsContent(snap: entry.snap).widgetURL(W.link("today")).needsStore()
         }
         .configurationDisplayName("Habits")
         .description("Today's habits. Tap one to log it.")
@@ -74,11 +73,11 @@ struct HabitsContent: View {
             .containerBackground(.clear, for: .widget)
         case .accessoryRectangular:
             VStack(alignment: .leading, spacing: 1) {
-                Text(snap.rows.isEmpty ? "Habits" : "Habits · \(snap.done) of \(snap.rows.count)").font(.headline).widgetAccentable()
+                Text(snap.rows.isEmpty ? "Habits" : "Habits · \(snap.done) of \(snap.rows.count)").font(W.lockHeader).widgetAccentable()
                 if snap.rows.isEmpty {
                     Text("None due today")
                 } else {
-                    Text(snap.rows.prefix(3).map { ($0.done ? "✓ " : "○ ") + $0.title }.joined(separator: "  ")).lineLimit(2)
+                    Text(snap.rows.prefix(3).map { ($0.done ? "✓ " : "○ ") + $0.title }.joined(separator: "  ")).lineLimit(2).privacySensitive()
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -104,15 +103,17 @@ struct HabitsContent: View {
                 Kicker(snap.rows.isEmpty ? "Habits" : "Habits · \(snap.done) of \(snap.rows.count)")
                 if snap.rows.isEmpty { emptyLines }
                 ForEach(snap.rows.prefix(3)) { r in
-                    Button(intent: LogHabitIntent(habit: HabitEntity(id: r.id, title: r.title))) {
-                        HStack(spacing: 8) {
-                            CheckMark(done: r.done)
-                            Text(r.title).font(W.serif(14.5)).foregroundStyle(MiraTheme.ink).lineLimit(1)
-                            Spacer(minLength: 0)
-                        }
-                        .contentShape(Rectangle())
+                    let line = HStack(spacing: 8) {
+                        CheckMark(done: r.done)
+                        Text(r.title).font(W.serif(14.5)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                        Spacer(minLength: 0)
                     }
-                    .buttonStyle(.plain)
+                    .contentShape(Rectangle())
+                    if r.takesTap {
+                        Button(intent: LogHabitIntent(habit: HabitEntity(id: r.id, title: r.title))) { line }.buttonStyle(.plain)
+                    } else {
+                        line
+                    }
                 }
                 Spacer(minLength: 0)
             }
@@ -120,10 +121,13 @@ struct HabitsContent: View {
         }
     }
 
+    /// Opens Vision's habits, where one is started.
     private var emptyLines: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text("No habits due today.").font(W.serif(15)).foregroundStyle(MiraTheme.ink)
-            Pencil("tap to start one", size: 16)
+        Link(destination: W.link("habits")) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("No habits due today.").font(W.serif(15)).foregroundStyle(MiraTheme.ink)
+                Pencil("tap to start one", size: 16)
+            }
         }
     }
 }

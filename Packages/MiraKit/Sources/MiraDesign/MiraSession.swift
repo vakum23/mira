@@ -62,6 +62,8 @@ public final class MiraSession {
         case week(LocalDay)
         /// A notebook page, from a handwriting match in Search or Ask.
         case page(UUID)
+        /// A tracker on Today, from its widget: its sheet, or "Mark as finished?" (`finish`).
+        case tracker(UUID, finish: Bool)
     }
     public var opening: Opening?
 

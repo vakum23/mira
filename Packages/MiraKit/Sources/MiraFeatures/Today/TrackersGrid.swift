@@ -84,6 +84,13 @@ struct TrackersGrid: View {
             }
         }
         counts = n
+        // The widgets and the Watch show these same readings (they can't read Health or the
+        // calendar themselves); a change reloads them through the one changed() path.
+        var shown: [UUID: Double] = [:]
+        for t in trackers where t.readOnlySource != nil {
+            shown[t.id] = t.readOnlySource == .calendar ? Double(n[t.id] ?? 0) : reading(of: t)
+        }
+        if TrackerReadings.save(shown, day: today.iso, session.defaults) { session.changed() }
     }
 
     /// The day's value: Health's reading when there is one, else what was logged.

@@ -66,7 +66,7 @@ final class WidgetSnapshotTests: XCTestCase {
         try home("tracker-large-week", Self.large) { TrackerContent(entry: four, family: .systemLarge) }
         try home("tracker-xl-week", Self.xl) { TrackerContent(entry: all, family: .systemExtraLarge) }
         try home("tracker-empty-small", Self.small) {
-            TrackerContent(entry: TrackerEntry(date: Sample.now, trackers: [], pencil: nil), family: .systemSmall)
+            TrackerContent(entry: TrackerEntry(date: Sample.now, trackers: [], pencil: nil, today: Sample.day), family: .systemSmall)
         }
         for (name, t) in [("countdown", Sample.countdown), ("mood", Sample.mood), ("steps", Sample.steps)] {
             try lock("tracker-lock-circular-\(name)", Self.circular) { TrackerContent(entry: one(t), family: .accessoryCircular) }

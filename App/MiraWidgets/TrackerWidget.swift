@@ -25,7 +25,8 @@ struct TrackerEntry: TimelineEntry {
     let trackers: [TrackerSnap]
     /// One pencil line about the week ("calm 4 days running"), or nil.
     let pencil: String?
-    var today: LocalDay = LocalDay.today()
+    /// The reader's today (`commands.today()`), the one source of "today".
+    let today: LocalDay
     var weekStart: Weekday = .monday
 }
 
@@ -39,8 +40,7 @@ struct TrackerProvider: AppIntentTimelineProvider {
 
     func timeline(for configuration: TrackerWidgetIntent, in context: Context) async -> Timeline<TrackerEntry> {
         let entry = await read(configuration, family: context.family)
-        let midnight = Calendar.current.startOfDay(for: Date()).addingTimeInterval(86_400 + 60)
-        return Timeline(entries: [entry], policy: .after(min(midnight, Date().addingTimeInterval(30 * 60))))
+        return Timeline(entries: [entry], policy: .after(W.refresh(every: 30)))
     }
 
     @MainActor
@@ -62,7 +62,9 @@ struct TrackerWidget: Widget {
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: "mira.countdown", intent: TrackerWidgetIntent.self, provider: TrackerProvider()) { entry in
             TrackerWidgetView(entry: entry)
-                .widgetURL(W.link("today"))
+                // One tracker opens that tracker; several open Today, where they all are.
+                .widgetURL(W.link(entry.trackers.count == 1 ? "tracker/\(entry.trackers[0].id)" : "today"))
+                .needsStore()
         }
         .configurationDisplayName("Tracker")
         .description("Your mood, a countdown, water, a book. Log it from here.")
@@ -89,7 +91,7 @@ struct TrackerContent: View {
             switch family {
             case .accessoryCircular: TrackerCircular(t: entry.trackers[0]).containerBackground(.clear, for: .widget)
             case .accessoryRectangular: TrackerRectangular(t: entry.trackers[0]).containerBackground(.clear, for: .widget)
-            case .accessoryInline: Text(TrackerWords.inline(entry.trackers[0])).containerBackground(.clear, for: .widget)
+            case .accessoryInline: Text(TrackerWords.inline(entry.trackers[0])).privacySensitive().containerBackground(.clear, for: .widget)
             case .systemMedium:
                 if entry.trackers.count == 1, case .thing(let th) = entry.trackers[0].look {
                     ThingMedium(t: entry.trackers[0], thing: th).widgetCard(MiraTheme.card)
@@ -114,10 +116,10 @@ struct TrackerContent: View {
         case .accessoryCircular:
             ZStack { AccessoryWidgetBackground(); LineIcon(.plus, size: 22) }.containerBackground(.clear, for: .widget)
         case .accessoryRectangular:
-            VStack(alignment: .leading) { Text("Trackers").font(.headline); Text("Add one in Mira") }
+            VStack(alignment: .leading) { Text("Trackers").font(W.lockHeader).widgetAccentable(); Text("Nothing to track yet.") }
                 .frame(maxWidth: .infinity, alignment: .leading).containerBackground(.clear, for: .widget)
         case .accessoryInline:
-            Text("Add a tracker in Mira").containerBackground(.clear, for: .widget)
+            Text("Nothing to track yet").containerBackground(.clear, for: .widget)
         default:
             EmptyNote(kicker: "Trackers", line: "Nothing to track yet.", hint: "tap to add your first")
                 .widgetCard(MiraTheme.card)
@@ -178,9 +180,9 @@ struct TrackerSmall: View {
                 VStack(spacing: 2) {
                     Kicker(t.name).frame(maxWidth: .infinity, alignment: .leading)
                     Spacer(minLength: 0)
-                    MoodFace(m, size: 74, floats: false)
+                    WidgetMood(m, size: 74)
                     Text(m.label).font(W.italic(20)).foregroundStyle(MiraTheme.ink).lineLimit(1)
-                    if let at { Text("logged \(at.formatted(date: .omitted, time: .shortened).lowercased())").font(W.inter(11)).foregroundStyle(MiraTheme.faint) }
+                    if let at { Text("logged \(at.formatted(date: .omitted, time: .shortened).lowercased())").font(W.inter(11)).foregroundStyle(MiraTheme.faint).timeLabel() }
                 }
             } else {
                 MoodPicker(t: t)
@@ -269,7 +271,7 @@ struct MoodPicker: View {
                 ForEach(Self.faces, id: \.self) { id in
                     if let m = Mood.named(id) {
                         Button(intent: LogTrackerIntent(trackerID: t.id, value: m.score, label: m.id)) {
-                            MoodFace(m, size: 32, floats: false).frame(minWidth: 34, minHeight: 36)
+                            WidgetMood(m, size: 32).frame(minWidth: 34, minHeight: 36)
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("Log \(m.label)")
@@ -308,7 +310,7 @@ struct ThingButtons: View {
             if thing.finished {
                 Pencil("finished", size: 16)
             } else if thing.asksToFinish {
-                Link(destination: W.link("tracker/\(t.id)")) { Pill("Finished?") }
+                Link(destination: W.link("tracker/\(t.id)/finish")) { Pill("Finished?") }
             } else if thing.isYes {
                 if thing.loggedToday { Pencil("done today", size: 16) } else {
                     Button(intent: IncrementTrackerIntent(trackerID: t.id, by: 1)) { Pill(t.stepLabel) }.buttonStyle(.plain)
@@ -317,7 +319,7 @@ struct ThingButtons: View {
                 Button(intent: IncrementTrackerIntent(trackerID: t.id, by: t.step)) { Pill(t.stepLabel) }.buttonStyle(.plain)
                 if !compact {
                     // "Mark as finished?" is asked in the app, never by a widget tap alone.
-                    Link(destination: W.link("tracker/\(t.id)")) { Pill("Finished", quiet: true) }
+                    Link(destination: W.link("tracker/\(t.id)/finish")) { Pill("Finished", quiet: true) }
                 }
             }
         }
@@ -372,7 +374,7 @@ struct TrackerTile: View {
                             .lineLimit(1).minimumScaleFactor(0.7)
                         Spacer(minLength: 0)
                         Text(th.title).font(W.italic(14)).lineLimit(2).minimumScaleFactor(0.75)
-                        if !th.line.isEmpty { Text(th.line).font(W.inter(11)).opacity(0.9).lineLimit(1).minimumScaleFactor(0.8) }
+                        if !th.tileLine.isEmpty { Text(th.tileLine).font(W.inter(11)).opacity(0.9).lineLimit(1).minimumScaleFactor(0.8) }
                         if th.total != nil {
                             GeometryReader { g in
                                 ZStack(alignment: .leading) {
@@ -397,7 +399,7 @@ struct TrackerTile: View {
                     caption
                 }
                 .padding(9)
-                .background(W.soft(t.tint))
+                .softFill(t.tint)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -408,7 +410,7 @@ struct TrackerTile: View {
     private var visual: some View {
         switch t.look {
         case .mood(let mood, _):
-            if let m = Mood.named(mood) { MoodFace(m, size: 52, floats: false) } else {
+            if let m = Mood.named(mood) { WidgetMood(m, size: 52) } else {
                 Circle().strokeBorder(MiraTheme.faint, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])).frame(width: 40, height: 40)
             }
         case .countdown(let big, _, _):
@@ -568,7 +570,7 @@ private struct WeekRow: View {
                 ForEach(0..<7, id: \.self) { i in
                     Group {
                         if let id = t.weekMoods[safe: i] ?? nil, let m = Mood.named(id) {
-                            MoodFace(m, size: 26, floats: false)
+                            WidgetMood(m, size: 26)
                         } else if i > todayIndex {
                             Circle().strokeBorder(MiraTheme.faint, style: StrokeStyle(lineWidth: 1.3, dash: [3, 2.5])).frame(width: 20, height: 20)
                         } else {
@@ -612,15 +614,15 @@ struct TrackerCircular: View {
             switch t.look {
             case .countdown(let big, _, _):
                 VStack(spacing: -2) {
-                    Text(big).font(.system(size: big.count > 3 ? 15 : 24, weight: .bold, design: .rounded)).minimumScaleFactor(0.6).widgetAccentable()
-                    if big != "Today" { Text("days").font(.system(size: 10, weight: .medium)) }
+                    Text(big).font(W.lockNumber(big.count > 3 ? 15 : 24)).minimumScaleFactor(0.6).widgetAccentable()
+                    if big != "Today" { Text(big == "1" ? "day" : "days").font(W.inter(10).weight(.medium)) }
                 }
             case .mood(let mood, _):
-                if let m = Mood.named(mood) { MoodStroke(m, size: 44).widgetAccentable() } else {
-                    VStack(spacing: 0) { LineIcon(.plus, size: 16); Text("mood").font(.system(size: 10, weight: .medium)) }
+                if let m = Mood.named(mood) { MoodStroke(m, size: 44).widgetAccentable().privacySensitive() } else {
+                    VStack(spacing: 0) { LineIcon(.plus, size: 16); Text("mood").font(W.inter(10).weight(.medium)) }
                 }
             case .words(let w):
-                Text(w).font(.system(size: 11, weight: .semibold)).multilineTextAlignment(.center).minimumScaleFactor(0.6).padding(6)
+                Text(w).font(W.lockNumber(11)).multilineTextAlignment(.center).minimumScaleFactor(0.6).padding(6).privacySensitive()
             default:
                 Gauge(value: min(1, TrackerWords.fraction(t))) {
                     Text(t.name)
@@ -648,7 +650,7 @@ struct TrackerRectangular: View {
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
-            Text(Self.header(t)).font(.headline).lineLimit(1).widgetAccentable()
+            Text(Self.header(t)).font(W.lockHeader).lineLimit(1).widgetAccentable()
             switch t.look {
             case .thing(let th):
                 Text(th.title).lineLimit(1)
@@ -657,10 +659,10 @@ struct TrackerRectangular: View {
                 Text(big == "Today" ? "Today" : "\(big) \(line)").lineLimit(1)
                 Text(title).lineLimit(1).opacity(0.9)
             case .mood(let mood, let at):
-                Text(Mood.named(mood)?.label ?? "How are you?").lineLimit(1)
+                Text(Mood.named(mood)?.label ?? "How are you?").lineLimit(1).privacySensitive()
                 if let at { Text("logged \(at.formatted(date: .omitted, time: .shortened).lowercased())").lineLimit(1).opacity(0.9) }
             case .words(let w):
-                Text(w).lineLimit(2)
+                Text(w).lineLimit(2).privacySensitive()
             case .check:
                 Text(t.value > 0 ? "Done today" : "Not yet today").lineLimit(1)
             default:
@@ -680,7 +682,7 @@ struct TrackerStackTile: View {
             switch t.look {
             case .mood(let mood, _):
                 HStack(spacing: 8) {
-                    if let m = Mood.named(mood) { MoodFace(m, size: 36, floats: false) }
+                    if let m = Mood.named(mood) { WidgetMood(m, size: 36) }
                     Text(Mood.named(mood)?.label ?? "How are you?").font(W.italic(15)).foregroundStyle(MiraTheme.ink).lineLimit(1)
                     Spacer(minLength: 0)
                 }
@@ -706,6 +708,6 @@ struct TrackerStackTile: View {
             }
         }
         .padding(.horizontal, 10).padding(.vertical, 8)
-        .background(W.soft(t.tint), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .softFill(t.tint, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 }

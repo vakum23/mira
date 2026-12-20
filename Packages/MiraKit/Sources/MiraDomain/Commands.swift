@@ -416,6 +416,15 @@ public final class Commands {
         }
     }
 
+    /// A tap on a habit, the same on Today, the widgets, Siri and the Watch: a habit Mira reads
+    /// (Apple Health) takes no tap and gives nil; an amount habit adds its quick step; the rest
+    /// tick, and a second tap unticks.
+    public func tap(_ habit: Habit, on day: LocalDay) -> Undo? {
+        guard habit.source == .manual else { return nil }
+        if let step = habit.rhythm.quickStep { return log(habit, on: day, value: step) }
+        return log(habit, on: day)
+    }
+
     public func setPaused(_ habit: Habit, _ paused: Bool) -> Undo {
         habit.isPaused = paused
         save()
