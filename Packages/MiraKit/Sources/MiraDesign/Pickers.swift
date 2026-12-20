@@ -295,7 +295,8 @@ public struct BirthdayPicker: View {
 
 /// The one way to pick a time: Apple's time wheel, in Mira's colours and on Mira's paper
 /// (astrid, Dec 18). Sheets show the wheel inline; settings rows use the compact time button,
-/// which opens the same wheel. The Mac uses its own field with steppers. Minutes go in fives.
+/// which opens the same wheel. The Mac uses its own field with steppers, on the same paper well
+/// and at the same width. Minutes go in fives on every device: the binding rounds them.
 public struct MiraTimePicker: View {
     public enum Style { case wheel, compact }
 
@@ -335,6 +336,10 @@ public struct MiraTimePicker: View {
             .environment(\.colorScheme, scheme)
         #if os(macOS)
         wheel.datePickerStyle(.stepperField).font(MiraTheme.Fonts.inter(14))
+            .padding(.vertical, 10)
+            .frame(maxWidth: 320)
+            .frame(maxWidth: .infinity)
+            .background(MiraTheme.paper2, in: RoundedRectangle(cornerRadius: MiraTheme.Metrics.smallRadius))
         #elseif os(watchOS)
         wheel
         #else
@@ -360,8 +365,21 @@ public struct MiraTimePicker: View {
             },
             set: { d in
                 let c = Calendar.current.dateComponents([.hour, .minute], from: d)
-                minute = (c.hour ?? 0) * 60 + (c.minute ?? 0)
+                minute = Self.fives((c.hour ?? 0) * 60 + (c.minute ?? 0), from: minute)
             })
+    }
+
+    /// Rounds a picked minute to five, toward where it was going: the Mac's stepper moves one
+    /// minute at a time, so 9:00 stepped up lands on 9:05 and stepped down on 8:55, never 9:07.
+    /// Across midnight (23:55 up to 0:00) the short way round counts.
+    static func fives(_ new: Int, from old: Int?) -> Int {
+        guard new % 5 != 0 else { return new }
+        let day = 24 * 60
+        var delta = new - (old ?? new)
+        if delta > day / 2 { delta -= day } else if delta < -day / 2 { delta += day }
+        let down = new - new % 5
+        let rounded = delta < 0 ? down : delta > 0 ? down + 5 : (new % 5 < 3 ? down : down + 5)
+        return (rounded + day) % day
     }
 
     static func nextHalfHour(_ now: Date = Date()) -> Int {

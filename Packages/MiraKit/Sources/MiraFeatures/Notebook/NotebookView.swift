@@ -1794,14 +1794,12 @@ struct NotebookMoreSheet: View {
                         .fixedSize()
                 }
                 Button { dismiss(); allPages() } label: { menuLabel(.book, "All pages and search") }.buttonStyle(.plain)
-                #if os(iOS)
                 if let page {
-                    // Made when she shares it, not on every redraw of this sheet.
+                    // Made when she shares it, not on every redraw of this sheet. On every device.
                     ShareLink(item: PagePDFExport(pageID: page.id, session: session),
                               preview: SharePreview(PagePDF.title(page))) { menuLabel(.text, "Export as PDF") }
                         .buttonStyle(.plain)
                 }
-                #endif
                 if page != nil {
                     Button { dismiss(); delete() } label: {
                         Text("Delete page").font(MiraTheme.Fonts.inter(14).weight(.semibold))

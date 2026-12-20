@@ -10,7 +10,7 @@ import MiraDesign
 public struct CalendarView: View {
     @Environment(MiraSession.self) private var session
     @Environment(Connections.self) private var connections: Connections?
-    @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.miraLayout) private var miraLayout
     @State private var period: Period = .day
     @State private var anchor: LocalDay?
     @State private var dayStyle: DayStyle = .agenda
@@ -21,7 +21,6 @@ public struct CalendarView: View {
     @State private var calendars = false
     @State private var editing: EditorTarget?
     @State private var showing: CalendarEvent?
-    @State private var width: CGFloat = 1000
     @AppStorage("mira.calendarConnectDismissed") private var connectDismissed = false
 
     enum Period: Hashable { case day, week, month, year }
@@ -47,13 +46,14 @@ public struct CalendarView: View {
         }
     }
 
+    /// The shared rule (`MiraLayout`, from RootView), the same one Today and Ask read.
     private var layout: CalLayout {
-        #if os(macOS)
-        return .mac
-        #else
-        if sizeClass == .compact { return .phone }
-        return width >= 880 ? .padL : .padP
-        #endif
+        switch miraLayout {
+        case .mac: return .mac
+        case .padL: return .padL
+        case .padP: return .padP
+        case .phone: return .phone
+        }
     }
 
     public var body: some View {
@@ -111,16 +111,13 @@ public struct CalendarView: View {
                 .id("\(period)-\(day.iso)")
                 .transition(.opacity.combined(with: .offset(y: 6)))
             }
-            .padding(.horizontal, phone ? 16 : 28)
-            .padding(.top, phone ? 12 : 22)
-            .padding(.bottom, 28)
+            .miraPagePadding(miraLayout, top: phone ? 12 : 22, bottom: 28)
         }
         .overlay(alignment: .bottom) {
             if period == .week && weekStyle != .spread {
                 WeekTray(open: open).padding(.horizontal, layout == .phone ? 12 : 36).padding(.bottom, 12)
             }
         }
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .background(MiraTheme.paper)
         .sensoryFeedback(.selection, trigger: period)
         .sensoryFeedback(.selection, trigger: day)

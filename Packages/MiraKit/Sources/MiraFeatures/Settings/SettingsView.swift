@@ -11,6 +11,7 @@ import MiraDesign
 /// list; on a narrow one it opens over it with a back link and "Next".
 public struct SettingsView: View {
     @Environment(MiraSession.self) private var session
+    @Environment(\.miraLayout) private var miraLayout
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(Connections.self) private var connections: Connections?
     @State private var width: CGFloat = 1000
@@ -102,8 +103,7 @@ public struct SettingsView: View {
                     }
                     .frame(maxWidth: 680, alignment: .leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, sizeClass == .compact ? 16 : 28)
-                    .padding(.vertical, 20).padding(.bottom, 60)
+                    .miraPagePadding(miraLayout, top: 20, bottom: 80)
                 }
             }
         }
@@ -912,10 +912,13 @@ struct NudgeSettingsPage: View {
             // The real answer, read from iOS each time the page shows or Mira comes back.
             switch access {
             case .on:
-                Text("Nudges are on. To turn them off, use Settings › Mira › Notifications.")
-                    .settingsHelp()
+                OffInSettings(text: "Nudges are on. To turn them off, use Settings › Mira › Notifications.",
+                              mac: "Nudges are on. To turn them off, use System Settings › Notifications › Mira.",
+                              macURL: OffInSettings.notificationsPage)
             case .off:
-                OffInSettings(text: "Notifications are off for Mira. Turn them on in Settings › Mira › Notifications.")
+                OffInSettings(text: "Notifications are off for Mira. Turn them on in Settings › Mira › Notifications.",
+                              mac: "Notifications are off for Mira. Turn them on in System Settings › Notifications › Mira.",
+                              macURL: OffInSettings.notificationsPage)
             case .notAsked:
                 Button("Allow nudges") {
                     Task {

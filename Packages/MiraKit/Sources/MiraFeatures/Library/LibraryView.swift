@@ -8,6 +8,7 @@ import MiraDesign
 /// tabs as the header and each tab's own buttons beside them.
 public struct LibraryView: View {
     @Environment(MiraSession.self) private var session
+    @Environment(\.miraLayout) private var miraLayout
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.openPlace) private var openPlace
     @State private var section: Section = .notebook
@@ -115,9 +116,7 @@ public struct LibraryView: View {
                 }
                 .frame(maxWidth: 1180, alignment: .leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, sizeClass == .compact ? 16 : 28)
-                .padding(.vertical, 20)
-                .padding(.bottom, 60)
+                .miraPagePadding(miraLayout, top: 20, bottom: 80)
             }
             .background(MiraTheme.paper)
             .sheet(isPresented: $addingCollection) { CollectionEditSheet(collection: nil, created: { detail = .collection($0) }) }
@@ -841,12 +840,7 @@ struct NotePage: View {
 
     private var copyButton: some View {
         Button {
-            #if os(macOS)
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(text, forType: .string)
-            #elseif os(iOS)
-            UIPasteboard.general.string = text
-            #endif
+            Clipboard.copy(text)
             session.toasts.show(message: "Text copied")
         } label: { HStack(spacing: 5) { LineIcon(.check, size: 11); Text("Copy text") } }
         .buttonStyle(MiraButtonStyle(kind: .soft, small: true))

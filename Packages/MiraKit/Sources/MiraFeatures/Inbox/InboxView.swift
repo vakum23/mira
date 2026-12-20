@@ -12,10 +12,9 @@ import MiraDesign
 /// an Undo.
 public struct InboxView: View {
     @Environment(MiraSession.self) private var session
-    @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.miraLayout) private var miraLayout
     @State private var editing: EditorTarget?
     @State private var tab: Tab = .waiting
-    @State private var size: CGSize = CGSize(width: 1000, height: 800)
     /// Each card's open drawer and half-typed words, by entry id, held here so turning the iPad,
     /// resizing the window or switching tabs never wipes them (review 04, UI 9).
     @State private var drawers: [UUID: InboxDrawer] = [:]
@@ -31,9 +30,11 @@ public struct InboxView: View {
 
     /// The same test as Today: side by side only when wider than tall (review 04, designer 12).
     private var layout: Layout {
-        if Device.isMac { return size.width < 900 ? .portrait : .wide }
-        if sizeClass == .compact { return .phone }
-        return size.width >= 880 && size.width > size.height ? .wide : .portrait
+        switch miraLayout {
+        case .mac, .padL: return .wide
+        case .padP: return .portrait
+        case .phone: return .phone
+        }
     }
 
     public var body: some View {
@@ -83,11 +84,8 @@ public struct InboxView: View {
             }
             .frame(maxWidth: 1180, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, sizeClass == .compact ? 16 : 28)
-            .padding(.vertical, 20)
-            .padding(.bottom, 60)
+            .miraPagePadding(miraLayout, top: 20, bottom: 80)
         }
-        .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
         .background(MiraTheme.paper)
         .sheet(item: $editing) { EditorSheet(target: $0) }
     }

@@ -328,6 +328,7 @@ struct StationerySchedule: View {
         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         .shadow(color: Color(red: 0.35, green: 0.24, blue: 0.08).opacity(isNow ? 0.22 : 0.10), radius: isNow ? 8 : 4, y: isNow ? 5 : 2)
         .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .miraHover(.lift)
         .onTapGesture { open(e) }
         .modifier(TaskMenu(entry: e, menu: menu))
         .offset(x: x, y: y(e.start) + 1)

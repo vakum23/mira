@@ -1,6 +1,9 @@
 import XCTest
 
-/// Taps through the Mac app on the Dec 17 preview world and keeps a screenshot of each place.
+/// Walks the Mac app on the Dec 17 preview world and keeps a screenshot of each place. Buttons
+/// are found by the title bar's accessibility identifiers (`mac.place.<place>`, `mac.search`,
+/// `mac.inbox`, `mac.add`, `mac.settings`), and the place on show is the one whose value is
+/// "Current", so each step checks where it landed.
 ///   xcodebuild test -scheme MiraMac -only-testing:MiraMacUITests -destination 'platform=macOS'
 @MainActor
 final class MacWalkthroughTests: XCTestCase {
@@ -10,7 +13,12 @@ final class MacWalkthroughTests: XCTestCase {
         continueAfterFailure = true
         app = XCUIApplication()
         app.launchArguments += ["-MiraPreviewWorld", "YES", "-MiraStillMotion", "YES"]
+    }
+
+    private func launch(_ extra: [String] = []) {
+        app.launchArguments += extra
         app.launch()
+        XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 10))
     }
 
     private func shot(_ name: String) {
@@ -20,23 +28,89 @@ final class MacWalkthroughTests: XCTestCase {
         add(a)
     }
 
-    func testRailOpensEveryPlace() {
-        XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 10))
-        shot("01-today")
-        for word in ["Calendar", "Mira", "Vision", "Library", "Search", "Inbox", "Settings", "Today"] {
-            let b = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", word)).firstMatch
-            XCTAssertTrue(b.waitForExistence(timeout: 5), "No \(word) in the rail")
-            b.click()
-            shot("02-\(word.lowercased())")
+    private func button(_ id: String) -> XCUIElement { app.buttons[id].firstMatch }
+
+    /// The title-bar button for a place: the six words, then Search, Inbox and Settings.
+    private func id(_ place: String) -> String {
+        switch place {
+        case "search": return "mac.search"
+        case "inbox": return "mac.inbox"
+        case "settings": return "mac.settings"
+        default: return "mac.place.\(place)"
         }
     }
 
-    func testKeyboardShortcuts() {
-        XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 10))
-        app.typeKey("k", modifierFlags: .command)
-        XCTAssertTrue(app.textFields["Search everything"].waitForExistence(timeout: 5), "⌘K did not open Search")
+    private func assertOn(_ place: String, _ why: String, file: StaticString = #filePath, line: UInt = #line) {
+        let b = button(id(place))
+        XCTAssertTrue(b.waitForExistence(timeout: 5), "No \(place) in the title bar", file: file, line: line)
+        let on = NSPredicate(format: "value BEGINSWITH 'Current'")
+        let landed = expectation(for: on, evaluatedWith: b)
+        XCTAssertEqual(XCTWaiter.wait(for: [landed], timeout: 5), .completed, "\(why) did not open \(place)", file: file, line: line)
+    }
+
+    func testTitleBarOpensEveryPlace() {
+        launch()
+        assertOn("today", "Launch")
+        shot("01-today")
+        for place in ["notebook", "calendar", "ask", "vision", "library", "search", "inbox", "settings", "today"] {
+            button(id(place)).click()
+            assertOn(place, "Clicking \(place)")
+            shot("02-\(place)")
+        }
+    }
+
+    func testGoMenuShortcuts() {
+        launch()
+        let keys: [(String, XCUIElement.KeyModifierFlags, String)] = [
+            ("0", .command, "notebook"), ("1", .command, "today"), ("2", .command, "calendar"),
+            ("3", .command, "ask"), ("4", .command, "vision"), ("5", .command, "library"),
+            ("i", [.command, .shift], "inbox"), (",", .command, "settings"), ("k", .command, "search"),
+        ]
+        for (key, mods, place) in keys {
+            app.typeKey(key, modifierFlags: mods)
+            assertOn(place, "\(mods.contains(.shift) ? "⇧" : "")⌘\(key)")
+        }
+        XCTAssertTrue(app.textFields["Search everything"].waitForExistence(timeout: 5), "Search has no field")
         shot("10-search")
+        // Esc is Go › Back: from Search to where you were (Library).
+        app.typeKey(.escape, modifierFlags: [])
+        assertOn("library", "Esc")
+    }
+
+    func testNewItemOpensAddAndMenusWaitUnderIt() {
+        launch()
+        app.typeKey("n", modifierFlags: .command)
+        XCTAssertTrue(app.sheets.firstMatch.waitForExistence(timeout: 5), "⌘N did not open Add")
+        shot("20-add")
+        // With a sheet up, ⌘2 doesn't change the page under it.
         app.typeKey("2", modifierFlags: .command)
-        shot("11-calendar")
+        assertOn("today", "⌘2 under a sheet")
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(app.sheets.firstMatch.waitForNonExistence(timeout: 5), "Esc did not close Add")
+        app.typeKey("2", modifierFlags: .command)
+        assertOn("calendar", "⌘2")
+    }
+
+    func testWelcomeFillsTheWindow() {
+        launch(["-MiraShowWelcome", "YES"])
+        XCTAssertTrue(app.buttons["Skip to Today"].waitForExistence(timeout: 5), "No welcome")
+        // In place of the shell, not a sheet over it.
+        XCTAssertFalse(button("mac.add").exists, "The title bar shows behind the welcome")
+        XCTAssertEqual(app.sheets.count, 0, "The welcome is a sheet")
+        shot("30-welcome")
+    }
+
+    func testNarrowWindowKeepsTheTitleBar() {
+        launch()
+        let window = app.windows.firstMatch
+        // Drag the bottom-right corner far to the left and up: the window stops at its minimum.
+        let corner = window.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 1)).withOffset(CGVector(dx: -2, dy: -2))
+        corner.press(forDuration: 0.2, thenDragTo: corner.withOffset(CGVector(dx: -1400, dy: -900)))
+        XCTAssertGreaterThanOrEqual(window.frame.width, 1059, "The window got narrower than the title bar")
+        XCTAssertGreaterThanOrEqual(window.frame.height, 679)
+        for id in ["mac.place.notebook", "mac.place.library", "mac.search", "mac.inbox", "mac.add", "mac.settings"] {
+            XCTAssertTrue(button(id).isHittable, "\(id) is squeezed out at the minimum width")
+        }
+        shot("40-narrow")
     }
 }

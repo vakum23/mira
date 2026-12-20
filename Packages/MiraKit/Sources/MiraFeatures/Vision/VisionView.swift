@@ -8,6 +8,7 @@ import MiraDesign
 /// and the parent tab stays lit.
 public struct VisionView: View {
     @Environment(MiraSession.self) private var session
+    @Environment(\.miraLayout) private var miraLayout
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var section: Section = .projects
     @State private var project: Project?
@@ -104,8 +105,7 @@ public struct VisionView: View {
             }
             .frame(maxWidth: 1180, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, compact ? 16 : 28)
-            .padding(.vertical, 20)
+            .miraPagePadding(miraLayout, top: 20, bottom: 20)
         }
         .background(MiraTheme.paper)
         .sheet(isPresented: $adding) { NewProjectSheet() }
@@ -279,6 +279,7 @@ struct AreaCards: View {
         let groups = session.queries.areaGroups(projects, includeEmpty: true)
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 18, alignment: .top), count: sizeClass == .compact ? 1 : 2), spacing: 18) {
             ForEach(Array(groups.enumerated()), id: \.element.id) { i, g in
+                AreaDropTarget(group: g) {
                 Card {
                     Button { openArea(g.id) } label: {
                         HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -291,7 +292,10 @@ struct AreaCards: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("\(g.name), \(g.projects.count) projects")
-                    ForEach(g.projects) { p in ProjectLine(project: p, open: { open(p) }) }
+                    // Drag an area's name onto another area to put it first (prototype vision.js:577-581).
+                    .modifier(DraggableArea(area: g.area))
+                    // Drag a project onto another area to file it there (vision.js:204-215).
+                    ForEach(g.projects) { p in ProjectLine(project: p, open: { open(p) }).draggable(VisionDrag.payload(p)) }
                     if g.projects.isEmpty {
                         Button { adding = NewProjectTarget(areaID: g.area?.id.uuidString) } label: {
                             HStack(spacing: 6) { LineIcon(.plus, size: 12); Text("add a project") }
@@ -300,10 +304,44 @@ struct AreaCards: View {
                         .buttonStyle(.plain)
                     }
                 }
+                }
                 .miraEntrance(delay: 0.05 + Double(i) * 0.05)
             }
         }
         .sheet(item: $adding) { NewProjectSheet(areaID: $0.areaID) }
+    }
+}
+
+/// An area card as a drop target: a project dropped on it is filed under this area (or none),
+/// and an area dropped on it moves to sit before it. Each with its Undo toast.
+private struct AreaDropTarget<Content: View>: View {
+    let group: AreaGroup
+    @ViewBuilder let content: Content
+    @Environment(MiraSession.self) private var session
+    @State private var over = false
+
+    var body: some View {
+        content.visionDrop($over) { items in
+            if let id = VisionDrag.id(VisionDrag.project, in: items), let p = session.queries.project(id: id) {
+                guard p.area?.id != group.area?.id else { return false }
+                session.perform { $0.setArea(p, to: group.area) }
+                return true
+            }
+            if let id = VisionDrag.id(VisionDrag.area, in: items), let a = session.queries.area(id: id),
+               let target = group.area, a.id != target.id {
+                session.perform { $0.moveArea(a, before: target) }
+                return true
+            }
+            return false
+        }
+    }
+}
+
+/// Makes a real area's name draggable; "No area" stays put.
+private struct DraggableArea: ViewModifier {
+    let area: Area?
+    func body(content: Content) -> some View {
+        if let area { content.draggable(VisionDrag.payload(area)) } else { content }
     }
 }
 

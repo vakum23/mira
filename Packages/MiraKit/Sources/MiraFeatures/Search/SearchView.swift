@@ -10,13 +10,12 @@ import MiraDesign
 /// with a filter and counts. Date words ("tomorrow", "this week", "friday") narrow to those days.
 public struct SearchView: View {
     @Environment(MiraSession.self) private var session
-    @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.miraLayout) private var miraLayout
     @Environment(\.openPlace) private var openPlace
     @State private var text = ""
     @State private var filter: Group?
     @State private var editing: EditorTarget?
     @State private var recent: [String] = SearchView.loadRecent()
-    @State private var size = CGSize(width: 1000, height: 800)
     /// The index, built once per change to her data, not on every keystroke.
     @State private var cache = DocCache()
     @State private var hits: [SearchHit] = []
@@ -56,12 +55,12 @@ public struct SearchView: View {
         return UserDefaults.standard.bool(forKey: "MiraPreviewWorld") ? ["venue", "ch 7", "zoya", "pricing", "jan"] : []
     }
 
-    private var phone: Bool { sizeClass == .compact }
+    private var phone: Bool { miraLayout.isPhone }
 
     public var body: some View {
         // Two columns on the Mac and iPad landscape; one on iPad portrait and iPhone, as the
         // prototype. By orientation, not width, so a 13-inch iPad in portrait stays one column.
-        let wide = !phone && (Device.isMac ? size.width >= 900 : size.width > size.height)
+        let wide = miraLayout.isWide
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 Text("Search").font(MiraTheme.Fonts.serifItalic(34)).foregroundStyle(MiraTheme.ink)
@@ -85,11 +84,8 @@ public struct SearchView: View {
             }
             .frame(maxWidth: 1180, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, phone ? 16 : 28)
-            .padding(.vertical, 20)
-            .padding(.bottom, 60)
+            .miraPagePadding(miraLayout, top: 20, bottom: 80)
         }
-        .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
         .background(MiraTheme.paper)
         .task {
             if let pending = session.pendingSearch { session.pendingSearch = nil; text = pending }
@@ -219,6 +215,7 @@ public struct SearchView: View {
                 LineIcon(.chevR, size: 11).foregroundStyle(MiraTheme.faint)
             }
             .frame(minHeight: 38)
+            .miraHover(.wash, radius: 8)
             .overlay(alignment: .top) { Rectangle().fill(MiraTheme.line).frame(height: 1) }
             .contentShape(Rectangle())
         }
@@ -339,6 +336,7 @@ public struct SearchView: View {
                 }
             }
             .frame(minHeight: 42)
+            .miraHover(.wash, radius: 8)
             .overlay(alignment: .top) { Rectangle().fill(MiraTheme.line).frame(height: 1) }
             .contentShape(Rectangle())
         }

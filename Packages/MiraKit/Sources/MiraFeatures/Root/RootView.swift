@@ -2,6 +2,9 @@ import SwiftUI
 #if canImport(UIKit)
 import UIKit
 #endif
+#if os(macOS)
+import AppKit
+#endif
 import MiraCore
 import MiraModel
 import MiraDomain
@@ -39,25 +42,46 @@ public enum Place: String, CaseIterable, Identifiable, Sendable {
     public var menuTitle: String { self == .ask ? "Ask Mira" : word }
     static let tools: [Place] = [.search, .inbox, .settings]
 
+    /// A place's keyboard shortcut. The one table the Mac's Go menu, the iPad's key commands and
+    /// the Mac title bar all read (Mac review 24): ⌘0 the notebook, ⌘1 to ⌘5 the bar's places,
+    /// ⌘K Search, ⇧⌘I Inbox, ⌘, Settings.
+    public struct Shortcut: Sendable {
+        public let key: KeyEquivalent
+        public let modifiers: EventModifiers
+        /// As a menu prints it, for hints such as the title bar's "⌘K".
+        public var label: String {
+            var s = ""
+            if modifiers.contains(.shift) { s += "⇧" }
+            if modifiers.contains(.command) { s += "⌘" }
+            return s + String(key.character).uppercased()
+        }
+    }
+
+    public var shortcut: Shortcut {
+        switch self {
+        case .notebook: return Shortcut(key: "0", modifiers: .command)
+        case .search: return Shortcut(key: "k", modifiers: .command)
+        case .inbox: return Shortcut(key: "i", modifiers: [.command, .shift])
+        case .settings: return Shortcut(key: ",", modifiers: .command)
+        default:
+            let i = (Place.bar.firstIndex(of: self) ?? 0) + 1
+            return Shortcut(key: KeyEquivalent(Character("\(i)")), modifiers: .command)
+        }
+    }
+
+    /// The Go menu's order: the notebook, the bar's places, then Search, Inbox and Settings.
+    public static let menu: [Place] = [.notebook] + bar + [.search, .inbox, .settings]
+
+    /// "Add anything": ⌘N, on File › New item… on the Mac and as a key command on iPad.
+    public static let addShortcut = Shortcut(key: "n", modifiers: .command)
 }
 
-/// Which kind of device the app is running on, for the shells that differ by device.
-enum Device {
-    @MainActor static var isPad: Bool {
-        #if os(iOS)
-        UIDevice.current.userInterfaceIdiom == .pad
-        #else
-        false
-        #endif
-    }
+/// Which kind of device the app is running on (now in MiraDesign, so sheets and pickers can ask too).
+typealias Device = MiraDevice
 
-    static var isMac: Bool {
-        #if os(macOS)
-        true
-        #else
-        false
-        #endif
-    }
+extension View {
+    /// Gives a button a place's shortcut from the one table.
+    func shortcut(_ s: Place.Shortcut) -> some View { keyboardShortcut(s.key, modifiers: s.modifiers) }
 }
 
 /// The app's frame, drawn from the prototype's shells (`js/shell.js`, `css/shell.css`).
@@ -66,10 +90,16 @@ enum Device {
 /// to the notebook page. Mira's pages use a rail of serif words in landscape and the word bar in
 /// portrait. iPhone: the monogram, a Planner | Mira switch on Today, the tools pill with +, and the
 /// word bar along the bottom. Mac: a title bar with the wordmark, the places, Ask or search, Inbox,
-/// Add and the monogram. Inbox, Search and Settings show a back link to where you were.
+/// Add and the monogram. Inbox, Search and Settings show a back link to where you were on
+/// iPhone and iPad; the Mac's title bar already shows where you are, and Esc is Go › Back.
 public struct RootView: View {
     @Environment(MiraSession.self) private var session
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.undoManager) private var undoManager
+    /// The one layout every place reads (Mac review 22), from the page's size and the device.
+    @State private var layout: MiraLayout = .initial
+    /// Sheets open over the Mac window, so the menus stand down while one is up (Mac review 19).
+    @State private var sheetsUp = 0
     @State private var place: Place
     @State private var previous: Place = .today
     @State private var innerBack = false
@@ -97,10 +127,15 @@ public struct RootView: View {
             let landscape = geo.size.width > geo.size.height && geo.size.width >= 900
             Group {
                 if Device.isMac {
-                    VStack(spacing: 0) {
-                        MacTitleBar(place: place, inboxCount: inboxCount, name: session.preferences.name,
-                                    go: go, add: { adding = true })
-                        content
+                    if onboarding {
+                        // The welcome fills the Mac window in place of the shell, as in the prototype.
+                        OnboardingView { onboarding = false }
+                    } else {
+                        VStack(spacing: 0) {
+                            MacTitleBar(place: place, inboxCount: inboxCount, name: session.preferences.name,
+                                        go: go, add: { adding = true })
+                            content
+                        }
                     }
                 } else if Device.isPad {
                     padShell(landscape: landscape && sizeClass != .compact)
@@ -117,6 +152,7 @@ public struct RootView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardUp = false }
         #endif
         .environment(\.openPlace) { go($0) }
+        .environment(\.miraLayout, layout)
         // Films filed into Shows before filing went by the real type move to Films.
         .task { if session.commands.refileFilms() > 0 { session.changed() } }
         .modifier(TurnForTests())
@@ -137,7 +173,8 @@ public struct RootView: View {
                     .foregroundStyle(MiraTheme.accentInk)
                     .padding(.horizontal, 10).frame(height: 24)
                     .background(MiraTheme.accentSoft, in: Capsule())
-                    .padding(.leading, 14).padding(.bottom, 96)
+                    // Just above the word bar on iPhone and iPad; at the foot of the Mac window, which has none.
+                    .padding(.leading, 14).padding(.bottom, Device.isMac ? 14 : 96)
                     .allowsHitTesting(false)
                     .accessibilityIdentifier("Sample day badge")
             }
@@ -150,8 +187,6 @@ public struct RootView: View {
         .onChange(of: session.preferences.finishedOnboarding) { _, done in onboarding = !done }
         #if os(iOS)
         .fullScreenCover(isPresented: $onboarding) { OnboardingView { onboarding = false } }
-        #else
-        .sheet(isPresented: $onboarding) { OnboardingView { onboarding = false } }
         #endif
         .onReceive(NotificationCenter.default.publisher(for: Place.openNotification)) { note in
             if let raw = note.object as? String, let p = Place(rawValue: raw) { go(p) }
@@ -164,16 +199,26 @@ public struct RootView: View {
             case .photo: PhotoCaptureSheet()
             }
         }
-        #if !os(macOS)
+        #if os(macOS)
+        // The window's minimum fits the title bar and the Mac layout (Mac review 11).
+        .frame(minWidth: MacWindow.minWidth, minHeight: MacWindow.minHeight)
+        // The Go and File menus act on this window, and stand down under a sheet or the welcome.
+        .focusedSceneValue(\.miraWindow, menusLive ? MiraWindowActions(
+            place: place, go: go, add: { adding = true },
+            back: Place.tools.contains(place) ? { go(previous) } : nil) : nil)
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willBeginSheetNotification)) { _ in sheetsUp += 1 }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEndSheetNotification)) { _ in sheetsUp = max(0, sheetsUp - 1) }
+        // ⌘Z and Edit › Undo reach Mira's own Undo (Mac review 10).
+        .onAppear { session.undoManager = undoManager }
+        .onChange(of: undoManager) { _, u in session.undoManager = u }
+        #else
         .background {
-            // Keyboard: ⌘K search, ⌘0 the notebook, ⌘1 to ⌘5 the places. On the Mac these live in the Go menu.
+            // Keyboard: the places' shortcuts from the one table, and ⌘N. On the Mac these live in the menus.
             Group {
-                Button("") { go(.search) }.keyboardShortcut("k", modifiers: .command)
-                Button("") { go(.notebook) }.keyboardShortcut("0", modifiers: .command)
-                Button("") { adding = true }.keyboardShortcut("n", modifiers: .command)
-                ForEach(Array(Place.bar.enumerated()), id: \.offset) { i, p in
-                    Button("") { go(p) }.keyboardShortcut(KeyEquivalent(Character("\(i + 1)")), modifiers: .command)
+                ForEach(Place.menu) { p in
+                    Button("") { go(p) }.shortcut(p.shortcut)
                 }
+                Button("") { adding = true }.shortcut(Place.addShortcut)
             }
             .opacity(0)
             .accessibilityHidden(true)
@@ -242,6 +287,9 @@ public struct RootView: View {
         }
     }
 
+    /// The Mac's menus act only with the shell on screen and nothing over it.
+    private var menusLive: Bool { !onboarding && sheetsUp == 0 }
+
     private var placeBinding: Binding<Place> {
         Binding(get: { place }, set: { go($0) })
     }
@@ -282,7 +330,7 @@ public struct RootView: View {
 
     private var content: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if Place.tools.contains(place) && !innerBack {
+            if Place.tools.contains(place) && !innerBack && !Device.isMac {
                 // "‹ Today": where you came from (`U.pageHead`).
                 Button { go(previous) } label: {
                     HStack(spacing: 3) {
@@ -294,12 +342,17 @@ public struct RootView: View {
                 }
                 .buttonStyle(.plain)
                 .keyboardShortcut(.escape, modifiers: [])
-                .padding(.horizontal, Device.isMac ? 36 : 20)
+                .padding(.horizontal, 20)
                 .padding(.top, 8)
                 .accessibilityLabel("Back to \(previous.word)")
             }
             screen.frame(maxWidth: .infinity, maxHeight: .infinity)
                 .onPreferenceChange(HasOwnBackLink.self) { innerBack = $0 }
+        }
+        // The page's own size, so the iPad's rail and bars are left out of the rule.
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
+            let next = MiraLayout.resolve(width: size.width, height: size.height, compact: sizeClass == .compact)
+            if next != layout { layout = next }
         }
         // The toast sits over the page, above the bar, so it never covers the places.
         .toastHost(session.toasts)
@@ -513,6 +566,8 @@ struct WordRail: View {
 }
 
 /// The Mac's title bar: the wordmark, the places, Ask or search, Inbox, Add and the monogram.
+/// The window's minimum width fits it; below the prototype's width the search field folds to
+/// its icon, as the iPad's tools pill does.
 struct MacTitleBar: View {
     let place: Place
     let inboxCount: Int
@@ -527,52 +582,14 @@ struct MacTitleBar: View {
                 .foregroundStyle(MiraTheme.ink)
                 .padding(.leading, 4)
             HStack(spacing: 2) {
-                ForEach([Place.notebook] + Place.bar) { p in
-                    let on = place == p
-                    Button { go(p) } label: {
-                        HStack(spacing: 6) {
-                            if p == .ask { Orb(size: 12) }
-                            Text(p.word)
-                                .font(Font.custom("Inter", size: 14, relativeTo: .body).weight(on ? .semibold : .medium))
-                        }
-                        .foregroundStyle(on ? MiraTheme.ink : MiraTheme.sub)
-                        .padding(.horizontal, 11)
-                        .frame(height: 32)
-                        .background {
-                            if on {
-                                RoundedRectangle(cornerRadius: 9, style: .continuous).fill(MiraTheme.card)
-                                    .shadow(color: Color(red: 60 / 255, green: 40 / 255, blue: 20 / 255).opacity(0.12), radius: 1.5, y: 1)
-                                    .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                        .strokeBorder(Color(red: 60 / 255, green: 40 / 255, blue: 20 / 255).opacity(0.05)))
-                            }
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(p == .ask ? "Ask Mira" : p.word)
-                    .accessibilityAddTraits(on ? [.isSelected, .isButton] : .isButton)
-                }
+                ForEach([Place.notebook] + Place.bar) { word($0) }
             }
             Spacer(minLength: 0)
             HStack(spacing: 8) {
-                Button { go(.search) } label: {
-                    HStack(spacing: 8) {
-                        OrbDot(size: 14)
-                        Text("Ask or search").frame(maxWidth: .infinity, alignment: .leading)
-                        Text("⌘K").font(Font.custom("Inter", size: 11, relativeTo: .caption).weight(.medium))
-                    }
-                    .font(Font.custom("Inter", size: 13, relativeTo: .callout))
-                    .foregroundStyle(place == .search ? MiraTheme.ink : MiraTheme.faint)
-                    .padding(.leading, 12)
-                    .padding(.trailing, 10)
-                    .frame(width: 200, height: 34)
-                    .background(MiraTheme.card, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous)
-                        .strokeBorder(place == .search ? MiraTheme.ink : MiraTheme.line, lineWidth: place == .search ? 1.5 : 1))
-                    .contentShape(Rectangle())
+                ViewThatFits(in: .horizontal) {
+                    searchField
+                    searchIcon
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Ask or search")
                 Button { go(.inbox) } label: {
                     HStack(spacing: 7) {
                         Text("Inbox")
@@ -582,13 +599,17 @@ struct MacTitleBar: View {
                     .foregroundStyle(MiraTheme.ink)
                     .padding(.horizontal, 12)
                     .frame(height: 34)
+                    .miraHover(.wash, radius: 11)
                     .background(MiraTheme.card, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous)
                         .strokeBorder(place == .inbox ? MiraTheme.ink : MiraTheme.line, lineWidth: place == .inbox ? 1.5 : 1))
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityValue(inboxCount > 0 ? "\(inboxCount) waiting" : "Empty")
+                .accessibilityValue([place == .inbox ? "Current" : nil, inboxCount > 0 ? "\(inboxCount) waiting" : "Empty"]
+                    .compactMap { $0 }.joined(separator: ", "))
+                .accessibilityIdentifier("mac.inbox")
+                // ⌘N lives in File › New item…, so it works whatever is on screen.
                 Button(action: add) {
                     HStack(spacing: 6) {
                         LineIcon(.plus, size: 14)
@@ -601,8 +622,10 @@ struct MacTitleBar: View {
                     .background(MiraTheme.dark, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
                 }
                 .buttonStyle(PressScale())
-                .keyboardShortcut("n", modifiers: .command)
+                .accessibilityIdentifier("mac.add")
                 MonogramButton(name: name, size: 30, isOn: place == .settings) { go(.settings) }
+                    .accessibilityValue(place == .settings ? "Current" : "")
+                    .accessibilityIdentifier("mac.settings")
             }
         }
         // Room for the window's own traffic lights.
@@ -616,6 +639,95 @@ struct MacTitleBar: View {
         #if os(macOS)
         .gesture(WindowDragGesture())
         #endif
+    }
+
+    private func word(_ p: Place) -> some View {
+        let on = place == p
+        return Button { go(p) } label: {
+            HStack(spacing: 6) {
+                if p == .ask { Orb(size: 12) }
+                Text(p.word)
+                    .font(Font.custom("Inter", size: 14, relativeTo: .body).weight(on ? .semibold : .medium))
+            }
+            .padding(.horizontal, 11)
+            .frame(height: 32)
+            .background {
+                if on {
+                    RoundedRectangle(cornerRadius: 9, style: .continuous).fill(MiraTheme.card)
+                        .shadow(color: Color(red: 60 / 255, green: 40 / 255, blue: 20 / 255).opacity(0.12), radius: 1.5, y: 1)
+                        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous)
+                            .strokeBorder(Color(red: 60 / 255, green: 40 / 255, blue: 20 / 255).opacity(0.05)))
+                }
+            }
+            // `.mw:hover`: ink text on a soft wash.
+            .modifier(WordHover(on: on))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(p == .ask ? "Ask Mira" : p.word)
+        .accessibilityAddTraits(on ? [.isSelected, .isButton] : .isButton)
+        .accessibilityValue(on ? "Current" : "")
+        .accessibilityIdentifier("mac.place.\(p.rawValue)")
+    }
+
+    private var searchOn: Bool { place == .search }
+
+    private var searchField: some View {
+        Button { go(.search) } label: {
+            HStack(spacing: 8) {
+                OrbDot(size: 14)
+                Text("Ask or search").frame(maxWidth: .infinity, alignment: .leading)
+                Text(Place.search.shortcut.label).font(Font.custom("Inter", size: 11, relativeTo: .caption).weight(.medium))
+            }
+            .font(Font.custom("Inter", size: 13, relativeTo: .callout))
+            .foregroundStyle(searchOn ? MiraTheme.ink : MiraTheme.faint)
+            .padding(.leading, 12)
+            .padding(.trailing, 10)
+            .frame(width: 200, height: 34)
+            .miraHover(.wash, radius: 11)
+            .background(MiraTheme.card, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous)
+                .strokeBorder(searchOn ? MiraTheme.ink : MiraTheme.line, lineWidth: searchOn ? 1.5 : 1))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Ask or search")
+        .accessibilityValue(searchOn ? "Current" : "")
+        .accessibilityIdentifier("mac.search")
+    }
+
+    private var searchIcon: some View {
+        Button { go(.search) } label: {
+            LineIcon(.search, size: 16)
+                .foregroundStyle(MiraTheme.ink)
+                .frame(width: 34, height: 34)
+                .miraHover(.wash, radius: 11)
+                .background(MiraTheme.card, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .strokeBorder(searchOn ? MiraTheme.ink : MiraTheme.line, lineWidth: searchOn ? 1.5 : 1))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Ask or search")
+        .accessibilityValue(searchOn ? "Current" : "")
+        .accessibilityIdentifier("mac.search")
+    }
+}
+
+/// A title-bar word under the pointer: ink text on a paper wash (prototype shell.css:75).
+private struct WordHover: ViewModifier {
+    let on: Bool
+    @State private var over = false
+
+    func body(content: Content) -> some View {
+        content
+            .foregroundStyle(on || over ? MiraTheme.ink : MiraTheme.sub)
+            .background {
+                if over && !on { RoundedRectangle(cornerRadius: 9, style: .continuous).fill(MiraTheme.paper2) }
+            }
+            #if os(macOS)
+            .onHover { over = $0 }
+            #endif
     }
 }
 

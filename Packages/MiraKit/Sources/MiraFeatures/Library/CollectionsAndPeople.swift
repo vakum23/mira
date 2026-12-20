@@ -34,11 +34,7 @@ struct CoverView: View {
         .overlay { RoundedRectangle(cornerRadius: 6).stroke(MiraTheme.line) }
         .task(id: item.coverRef) {
             guard let ref = item.coverRef, let data = await OpenLibrary.shared.cover(ref) else { return }
-            #if canImport(UIKit)
-            if let ui = UIImage(data: data) { image = Image(uiImage: ui) }
-            #elseif canImport(AppKit)
-            if let ns = NSImage(data: data) { image = Image(nsImage: ns) }
-            #endif
+            if let cover = PlatformImage.image(data) { image = cover }
         }
         .accessibilityHidden(true)
     }

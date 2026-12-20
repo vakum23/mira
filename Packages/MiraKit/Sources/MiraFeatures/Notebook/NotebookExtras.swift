@@ -7,8 +7,13 @@ import MiraModel
 import MiraParse
 import MiraDomain
 import MiraDesign
-#if canImport(PencilKit) && os(iOS)
+#if canImport(PencilKit)
 import PencilKit
+#endif
+#if canImport(UIKit)
+import UIKit
+#elseif canImport(AppKit)
+import AppKit
 #endif
 
 // MARK: - Check before adding
@@ -225,7 +230,6 @@ struct ParseReviewSheet: View {
 
 // MARK: - Export as PDF
 
-#if os(iOS)
 /// The page as a PDF, made when it's shared (not each time the More sheet draws).
 struct PagePDFExport: Transferable {
     let pageID: UUID
@@ -243,7 +247,8 @@ struct PagePDFExport: Transferable {
 }
 
 /// The page as a PDF that looks like the page: its paper, the heading in amber, typed lines in
-/// the typed font (or her hand), and her ink where she wrote it, on the same rows.
+/// the typed font (or her hand), and her ink where she wrote it, on the same rows. Drawn with
+/// SwiftUI into a Core Graphics PDF, so it is the same on iPhone, iPad and Mac (Mac review 13).
 enum PagePDF {
     static func title(_ page: Page) -> String {
         page.day.map { "Mira page, \(Labels.shortMonthName($0.month)) \($0.day), \($0.year)" } ?? "Mira page"
@@ -254,91 +259,140 @@ enum PagePDF {
         let day = page.day.map { "\($0.iso)" } ?? "page"
         let url = FileManager.default.temporaryDirectory.appending(path: "Mira page \(day).pdf")
         let lh: CGFloat = NotebookView.Layout.inkLineHeight
-        let gutter: CGFloat = NotebookView.Layout.inkGutter
         let top: CGFloat = NotebookView.Layout.top
-        let light = UITraitCollection(userInterfaceStyle: .light)
-        func ui(_ c: Color) -> UIColor { UIColor(c).resolvedColor(with: light) }
-        var ink: UIImage?
+        var ink: Image?
         var inkRect = CGRect.zero
         #if canImport(PencilKit)
         if let data = page.drawing, let d = try? PKDrawing(data: data), !d.strokes.isEmpty {
             inkRect = d.bounds.insetBy(dx: -4, dy: -4)
-            light.performAsCurrent { ink = d.image(from: inkRect, scale: 2) }
+            ink = inkImage(d, rect: inkRect)
         }
         #endif
         let lines = page.textLines
         let width = max(820, inkRect.maxX + 40)
         let rowsNeeded = max(CGFloat(lines.count + 2) * lh + top, inkRect.maxY + lh)
         let height = max(1060, rowsNeeded + 34)
-        let renderer = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: width, height: height))
-        do {
-            try renderer.writePDF(to: url) { ctx in
-                ctx.beginPage()
-                ui(MiraTheme.cardWarm).setFill()
-                ctx.fill(CGRect(x: 0, y: 0, width: width, height: height))
-                drawPaper(page.paperID, in: ctx.cgContext, size: CGSize(width: width, height: height), lh: lh, top: top, color: ui)
-                // Mira's margin rule.
-                ui(MiraTheme.margin).setFill()
-                ctx.fill(CGRect(x: width - 250, y: 0, width: 1.5, height: height))
-                // The heading on the first row, in amber.
-                if let head = page.heading {
-                    draw(head, font: UIFont(name: "Caveat", size: 36), color: ui(MiraTheme.accentInk), rowBottom: top + lh, x: gutter)
-                }
-                for (i, line) in lines.enumerated() {
-                    let font = line.inHand ? UIFont(name: "Caveat", size: 31) : uiFont(typedFont)
-                    draw(line.text, font: font, color: UIColor(Color.miraNavy), rowBottom: top + lh * CGFloat(i + 2), x: gutter)
-                }
-                ink?.draw(in: inkRect)
-            }
-            return url
-        } catch {
-            return nil
+        let sheet = PagePDFSheet(page: page, lines: lines, typedFont: typedFont, ink: ink, inkRect: inkRect,
+                                 size: CGSize(width: width, height: height))
+            .environment(\.colorScheme, .light)
+        let renderer = ImageRenderer(content: sheet)
+        var written = false
+        renderer.render { size, draw in
+            var box = CGRect(origin: .zero, size: size)
+            guard let pdf = CGContext(url as CFURL, mediaBox: &box, nil) else { return }
+            pdf.beginPDFPage(nil)
+            draw(pdf)
+            pdf.endPDFPage()
+            pdf.closePDF()
+            written = true
         }
+        return written ? url : nil
     }
+
+    #if canImport(PencilKit)
+    /// Her ink as it looks in light mode, at twice the size for print.
+    @MainActor
+    private static func inkImage(_ d: PKDrawing, rect: CGRect) -> Image? {
+        #if os(iOS)
+        var out: UIImage?
+        UITraitCollection(userInterfaceStyle: .light).performAsCurrent { out = d.image(from: rect, scale: 2) }
+        return out.map { Image(uiImage: $0) }
+        #elseif os(macOS)
+        var out: NSImage?
+        if let light = NSAppearance(named: .aqua) {
+            light.performAsCurrentDrawingAppearance { out = d.image(from: rect, scale: 2) }
+        } else {
+            out = d.image(from: rect, scale: 2)
+        }
+        return out.map { Image(nsImage: $0) }
+        #else
+        return nil
+        #endif
+    }
+    #endif
 
     /// The typed font she picked (the Text tool's Sans, Serif or Hand), as on the page.
-    private static func uiFont(_ id: String?) -> UIFont? {
+    static func font(_ id: String?) -> Font {
         switch id {
-        case "serif": return UIFont(name: "Fraunces", size: 17.5)
-        case "hand": return UIFont(name: "Caveat", size: 28)
-        default: return UIFont(name: "Inter", size: 17.5)
-        }
-    }
-
-    private static func draw(_ text: String, font: UIFont?, color: UIColor, rowBottom: CGFloat, x: CGFloat) {
-        let f = font ?? UIFont.systemFont(ofSize: 17)
-        let s = text as NSString
-        let size = s.size(withAttributes: [.font: f])
-        s.draw(at: CGPoint(x: x + 4, y: rowBottom - 7 - size.height), withAttributes: [.font: f, .foregroundColor: color])
-    }
-
-    private static func drawPaper(_ paper: String, in cg: CGContext, size: CGSize, lh: CGFloat, top: CGFloat, color: (Color) -> UIColor) {
-        let step = lh / 2
-        switch paper {
-        case "lined":
-            cg.setFillColor(color(MiraTheme.Notebook.rule).cgColor)
-            var y = top + lh
-            while y < size.height - 34 { cg.fill(CGRect(x: 0, y: y - 1, width: size.width, height: 1)); y += lh }
-        case "dotted":
-            cg.setFillColor(color(MiraTheme.Notebook.dot).cgColor)
-            var y: CGFloat = 10
-            while y < size.height {
-                var x = step / 2
-                while x < size.width { cg.fillEllipse(in: CGRect(x: x - 1.1, y: y - 1.1, width: 2.2, height: 2.2)); x += step }
-                y += step
-            }
-        case "grid":
-            cg.setFillColor(color(MiraTheme.Notebook.grid).cgColor)
-            var y: CGFloat = 10
-            while y < size.height { cg.fill(CGRect(x: 0, y: y, width: size.width, height: 1)); y += step }
-            var x: CGFloat = 0
-            while x < size.width { cg.fill(CGRect(x: x, y: 0, width: 1, height: size.height)); x += step }
-        default: break
+        case "serif": return .custom("Fraunces", size: 17.5)
+        case "hand": return .custom("Caveat", size: 28)
+        default: return .custom("Inter", size: 17.5)
         }
     }
 }
 
-#endif
+/// What the PDF draws: the paper, Mira's margin rule, the heading, the typed lines and the ink.
+private struct PagePDFSheet: View {
+    let page: Page
+    let lines: [Page.TextLine]
+    let typedFont: String?
+    let ink: Image?
+    let inkRect: CGRect
+    let size: CGSize
+
+    private let lh = NotebookView.Layout.inkLineHeight
+    private let gutter = NotebookView.Layout.inkGutter
+    private let top = NotebookView.Layout.top
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            MiraTheme.cardWarm
+            paper
+            // Mira's margin rule.
+            MiraTheme.margin.frame(width: 1.5, height: size.height).offset(x: size.width - 250)
+            // The heading on the first row, in amber.
+            if let head = page.heading {
+                row(Text(head).font(.custom("Caveat", size: 36)).foregroundStyle(MiraTheme.accentInk), bottom: top + lh)
+            }
+            ForEach(Array(lines.enumerated()), id: \.offset) { i, line in
+                row(Text(line.text).font(line.inHand ? .custom("Caveat", size: 31) : PagePDF.font(typedFont))
+                        .foregroundStyle(Color.miraNavy),
+                    bottom: top + lh * CGFloat(i + 2))
+            }
+            if let ink {
+                ink.resizable().frame(width: inkRect.width, height: inkRect.height)
+                    .offset(x: inkRect.minX, y: inkRect.minY)
+            }
+        }
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
+    }
+
+    /// A line sitting on its row, 7 points above the rule, as on the page.
+    private func row(_ text: some View, bottom: CGFloat) -> some View {
+        text.fixedSize()
+            .frame(height: lh, alignment: .bottomLeading)
+            .offset(x: gutter + 4, y: bottom - 7 - lh)
+    }
+
+    private var paper: some View {
+        Canvas { cg, size in
+            let step = lh / 2
+            switch page.paperID {
+            case "lined":
+                var y = top + lh
+                while y < size.height - 34 {
+                    cg.fill(Path(CGRect(x: 0, y: y - 1, width: size.width, height: 1)), with: .color(MiraTheme.Notebook.rule)); y += lh
+                }
+            case "dotted":
+                var y: CGFloat = 10
+                while y < size.height {
+                    var x = step / 2
+                    while x < size.width {
+                        cg.fill(Path(ellipseIn: CGRect(x: x - 1.1, y: y - 1.1, width: 2.2, height: 2.2)), with: .color(MiraTheme.Notebook.dot)); x += step
+                    }
+                    y += step
+                }
+            case "grid":
+                var y: CGFloat = 10
+                while y < size.height { cg.fill(Path(CGRect(x: 0, y: y, width: size.width, height: 1)), with: .color(MiraTheme.Notebook.grid)); y += step }
+                var x: CGFloat = 0
+                while x < size.width { cg.fill(Path(CGRect(x: x, y: 0, width: 1, height: size.height)), with: .color(MiraTheme.Notebook.grid)); x += step }
+            default: break
+            }
+        }
+        .frame(width: size.width, height: size.height)
+    }
+}
 
 // MARK: - Lasso
 
