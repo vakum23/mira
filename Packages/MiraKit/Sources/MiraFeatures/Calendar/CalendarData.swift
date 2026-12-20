@@ -59,24 +59,10 @@ struct CalendarReader {
     let queries: Queries
     let source: CalendarSource?
 
-    func things(on day: LocalDay, events: [CalendarEvent]) -> [CalendarThing] {
-        let items = queries.items(on: day).filter { $0.kind != .note && $0.status != .letGo }
-        let evs = events.filter { $0.covers(day) }
-        let all = items.map(CalendarThing.item) + evs.map(CalendarThing.event)
-        return all.sorted { a, b in
-            switch (a.startMinute, b.startMinute) {
-            case let (x?, y?): return x < y
-            case (nil, _?): return true
-            case (_?, nil): return false
-            default: return a.title.localizedStandardCompare(b.title) == .orderedAscending
-            }
-        }
-    }
-
     func events(from start: LocalDay, through end: LocalDay) -> [CalendarEvent] {
-        guard let source else { return [] }
-        let hidden = queries.hiddenCalendarIDs()
-        return source.events(from: start, through: end).filter { !hidden.contains($0.calendarID) }
+        // The source is Connections' VisibleCalendarSource, which already leaves switched-off
+        // calendars out: one filter, not two (architect 11).
+        source?.events(from: start, through: end) ?? []
     }
 }
 

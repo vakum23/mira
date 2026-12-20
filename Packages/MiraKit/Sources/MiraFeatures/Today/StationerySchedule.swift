@@ -44,6 +44,12 @@ struct StationerySchedule: View {
     var menu: ((SchedEntry, TaskMenuAction) -> Void)? = nil
 
     @State private var unfold = false
+    /// The hour labels' room, grown with the text size so "12 PM" never wraps onto two lines
+    /// (astrid's iPhone, Dec 19: "1 / 0" for 10 AM).
+    @ScaledMetric(relativeTo: .body) private var hourLabelWidth: CGFloat = 40
+    @ScaledMetric(relativeTo: .caption) private var timeWidth: CGFloat = 34
+    /// The gutter asked for, or wider when the hour labels need it.
+    private var gut: CGFloat { max(gutter, hourLabelWidth * (compact ? 0.95 : 1.05) + 10) }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var sorted: [SchedEntry] { entries.sorted { $0.start < $1.start } }
@@ -59,7 +65,7 @@ struct StationerySchedule: View {
     private var visible: [SchedEntry] { sorted.filter { $0.start >= firstHour * 60 - 1 } }
     private var margin: CGFloat { marginWidth > 0 ? max(120, marginWidth) : 0 }
     private var right: CGFloat { margin > 0 ? margin + 14 : 8 }
-    private var textX: CGFloat { gutter + 22 }
+    private var textX: CGFloat { gut + 22 }
 
     private func y(_ minute: Int) -> CGFloat { CGFloat(minute - firstHour * 60) / 60 * hourHeight }
     private func y(_ minute: Double) -> CGFloat { CGFloat(minute - Double(firstHour * 60)) / 60 * hourHeight }
@@ -121,7 +127,7 @@ struct StationerySchedule: View {
                 if e.duration >= 45, !isBlock(e) {
                     Bracket(fill: fill(e), finished: isFinished(e))
                         .frame(width: 8, height: max(8, y(e.end) - y(e.start)))
-                        .offset(x: gutter + 8 + CGFloat(lanes[e.id]?.lane ?? 0) * 9, y: y(e.start))
+                        .offset(x: gut + 8 + CGFloat(lanes[e.id]?.lane ?? 0) * 9, y: y(e.start))
                 }
             }
             ForEach(Array(visible.enumerated()), id: \.element.id) { i, e in
@@ -143,12 +149,15 @@ struct StationerySchedule: View {
                 HStack(alignment: .firstTextBaseline, spacing: 2) {
                     Text("\((hr + 11) % 12 + 1)").font(MiraTheme.Fonts.serif(compact ? 17 : 19))
                         .foregroundStyle(MiraTheme.ink).monospacedDigit()
+                        .lineLimit(1).fixedSize()
                     Text(hr < 12 || hr >= 24 ? "AM" : "PM").font(Font.custom("Inter", size: 8.5, relativeTo: .caption2).weight(.semibold))
                         .tracking(0.7).foregroundStyle(MiraTheme.faint).baselineOffset(6)
+                        .lineLimit(1).fixedSize()
                 }
-                .frame(width: gutter - 10, alignment: .trailing)
+                .frame(width: gut - 10, alignment: .trailing)
+                .minimumScaleFactor(0.7)
                 .offset(y: -4)
-                Rectangle().fill(MiraTheme.rule).frame(width: max(0, w - right - gutter), height: 1).offset(x: gutter)
+                Rectangle().fill(MiraTheme.rule).frame(width: max(0, w - right - gut), height: 1).offset(x: gut)
                 if hr < to {
                     Line().stroke(MiraTheme.ruleDot, style: StrokeStyle(lineWidth: 1, dash: [1, 2.5]))
                         .frame(width: max(0, w - right - textX), height: 1)
@@ -169,8 +178,8 @@ struct StationerySchedule: View {
             let a = max(span.lowerBound, lo), b = min(span.upperBound, hi)
             if b > a {
                 Rectangle().fill(MiraTheme.ink.opacity(0.035))
-                    .frame(width: max(0, w - right - gutter), height: y(b) - y(a))
-                    .offset(x: gutter, y: y(a))
+                    .frame(width: max(0, w - right - gut), height: y(b) - y(a))
+                    .offset(x: gut, y: y(a))
                     .allowsHitTesting(false)
                 Text(span.lowerBound >= lo ? "ASLEEP" : "ASLEEP UNTIL \(Labels.time(minute: span.upperBound % 1440, withPeriod: true).uppercased())")
                     .font(Font.custom("Inter", size: compact ? 8 : 9, relativeTo: .caption2).weight(.semibold)).tracking(compact ? 1 : 1.4)
@@ -243,7 +252,7 @@ struct StationerySchedule: View {
     /// Events, and tasks that span time, are drawn as blocks from start to end (astrid, Dec 19:
     /// "a block that spans the end and start time", in place of the prototype's pop-out chip).
     private func isBlock(_ e: SchedEntry) -> Bool {
-        e.glyph == .event || (e.glyph == .task && e.duration >= 30)
+        e.glyph == .event || e.duration >= 30
     }
 
     @ViewBuilder
@@ -258,7 +267,7 @@ struct StationerySchedule: View {
     @ViewBuilder
     private func block(_ e: SchedEntry, lanes: [String: (lane: Int, of: Int)], width w: CGFloat) -> some View {
         let ln = lanes[e.id] ?? (0, 1)
-        let left = gutter + 16
+        let left = gut + 16
         let full = w - left - right - 4
         let gap: CGFloat = 4
         let colW = ln.of < 2 ? full : (full - gap * CGFloat(ln.of - 1)) / CGFloat(ln.of)
@@ -278,7 +287,7 @@ struct StationerySchedule: View {
         Group {
             if slim {
                 HStack(alignment: .center, spacing: 6) {
-                    if e.glyph == .task { glyph(e) }
+                    if e.glyph != .event { glyph(e) }
                     titleButton(e, lines: 1, fin: fin)
                     Text(Labels.time(minute: e.start, withPeriod: false))
                         .font(Font.custom("Inter", size: 11, relativeTo: .caption).weight(.semibold)).monospacedDigit()
@@ -291,7 +300,7 @@ struct StationerySchedule: View {
             } else {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        if e.glyph == .task { glyph(e) }
+                        if e.glyph != .event { glyph(e) }
                         titleButton(e, lines: titleLines, fin: fin)
                     }
                     if roomy, let first = inline.first {
@@ -397,7 +406,8 @@ struct StationerySchedule: View {
                 Text(Labels.time(minute: e.start, withPeriod: false))
                     .font(Font.custom("Inter", size: 11, relativeTo: .caption).weight(.semibold)).monospacedDigit()
                     .foregroundStyle(fin ? MiraTheme.faint : MiraTheme.sub)
-                    .frame(width: 32, alignment: .leading)
+                    .lineLimit(1).fixedSize()
+                    .frame(minWidth: timeWidth, alignment: .leading)
                 glyph(e)
                 Button { open(e) } label: {
                     Text(e.title).font(MiraTheme.Fonts.serif(compact ? 15 : 15.5))
@@ -539,9 +549,9 @@ struct StationerySchedule: View {
         let ny = y(now)
         let lineEnd = margin > 0 ? w - margin : w
         NowLine().stroke(MiraTheme.accent, style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
-            .frame(width: max(0, lineEnd - gutter), height: 6)
-            .offset(x: gutter, y: ny - 3)
-        GlowBead().offset(x: gutter + 7 - 5.5, y: ny - 5.5)
+            .frame(width: max(0, lineEnd - gut), height: 6)
+            .offset(x: gut, y: ny - 3)
+        GlowBead().offset(x: gut + 7 - 5.5, y: ny - 5.5)
         NowTag(minute: now, inside: margin == 0)
             .fixedSize()
             .alignmentGuide(.leading) { d in margin == 0 ? d.width - w + 4 : -(w - margin - 1) }
@@ -604,7 +614,7 @@ private struct NowTag: View {
     }
 }
 
-/// The gutter bracket: fills with ink as time passes and closes when the entry is over.
+/// The gut bracket: fills with ink as time passes and closes when the entry is over.
 private struct Bracket: View {
     let fill: Double
     let finished: Bool

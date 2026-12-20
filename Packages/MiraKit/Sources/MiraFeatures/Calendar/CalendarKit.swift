@@ -39,32 +39,21 @@ struct CalSpan: Identifiable {
 extension CalendarReader {
     /// Everything on a day, timed lines in order. Multi-day events are left to `spans`.
     func lines(on day: LocalDay, events: [CalendarEvent]) -> [CalLine] {
-        var out: [CalLine] = []
-        for t in things(on: day, events: events) {
-            switch t {
-            case .item(let i):
-                let glyph: CalLine.Glyph = i.kind == .event ? .event : i.isOccurrence ? .loop : .task
-                var sub = i.entry.project?.title
-                if sub == nil, !i.entry.body.isEmpty { sub = i.entry.body.components(separatedBy: "\n").first }
-                out.append(CalLine(id: i.id, title: i.title, sub: sub, start: i.startMinute, duration: i.durationMinutes ?? 30,
-                                   glyph: glyph, done: i.isDone, isBand: (i.durationMinutes ?? 0) >= 240, repeats: i.isOccurrence, thing: t))
-            case .event(let e):
-                guard e.extraDays == 0 else { continue }
-                out.append(CalLine(id: t.id, title: e.title, sub: e.calendarTitle, start: e.startMinute, duration: e.durationMinutes ?? 60,
-                                   glyph: .event, isBand: (e.durationMinutes ?? 0) >= 240, thing: t))
-            }
+        // The one day timeline (calendar review, architect 1): Today and every Calendar view
+        // agree on what a day holds, the band cut-off, default lengths and linked events.
+        queries.timeline(on: day, events: events).lines.map { l in
+            let glyph: CalLine.Glyph = switch l.kind { case .event: .event; case .task: .task; case .loop: .loop; case .routine: .routine }
+            let thing: CalendarThing? = l.item.map(CalendarThing.item) ?? l.event.map(CalendarThing.event)
+            return CalLine(id: l.routine != nil ? "\(l.id)-\(day.iso)" : thing?.id ?? l.id, title: l.title, sub: l.sub,
+                           start: l.start, duration: l.duration, glyph: glyph, done: l.done, isBand: l.isBand,
+                           repeats: l.repeats, thing: thing, routine: l.routine)
         }
-        for r in queries.routineProgress(on: day) {
-            guard let t = r.routine.timeMinute else { continue }
-            out.append(CalLine(id: "routine-\(r.routine.id)-\(day.iso)", title: r.routine.title,
-                               sub: r.total == 0 ? nil : "\(r.total) steps", start: t, duration: max(15, r.total * 10),
-                               glyph: .routine, done: r.total > 0 && r.done == r.total, routine: r.routine))
-        }
-        return out.sorted { ($0.start ?? -1) < ($1.start ?? -1) }
     }
 
+    /// Bars across days: events that run over several days, and all-day events, which are a
+    /// one-day bar (architect 3: an all-day event was counted but never drawn).
     func spans(from start: LocalDay, through end: LocalDay, events: [CalendarEvent]) -> [CalSpan] {
-        events.filter { $0.extraDays > 0 }.map { e in
+        events.filter { $0.extraDays > 0 || $0.isAllDay }.map { e in
             CalSpan(id: e.id, title: e.title, from: e.day, to: e.day.adding(days: e.extraDays), event: e)
         }.filter { $0.to >= start && $0.from <= end }
     }

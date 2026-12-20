@@ -874,6 +874,7 @@ private struct FirstPlanner: View {
                     Text(Labels.time(minute: item.startMinute ?? 0).replacingOccurrences(of: " AM", with: "").replacingOccurrences(of: " PM", with: ""))
                         .font(MiraTheme.Fonts.inter(11).weight(.medium))
                         .foregroundStyle(MiraTheme.faint)
+                        .lineLimit(1).minimumScaleFactor(0.7)
                         .frame(width: 44, alignment: .leading)
                         .padding(.leading, -56)
                     Text(item.title).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink).lineLimit(1)

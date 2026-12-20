@@ -38,6 +38,8 @@ extension PreviewWorld {
                 ev("s5", "Quarterly planning with the whole design team and the new hires from the spring cohort", 12 * 60 + 50, 70, work),
                 ev("s6", "Holiday market", nil, nil, home),
                 ev("s7", "Late flight home", 22 * 60 + 30, 150, home),
+                // A two-hour block over two-digit hours (astrid's iPhone, Dec 19).
+                ev("s8", "Studio time", 9 * 60 + 30, 120, home),
             ]
         }
         return Connections.fixed(events: events, calendars: [home, work, birthdays],

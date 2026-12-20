@@ -18,11 +18,20 @@ public struct CalendarEvent: Identifiable, Sendable, Equatable {
     public var calendarTitle: String
     /// The calendar's colour as #RRGGBB.
     public var colorHex: String
-    /// Days after `day` an event runs on (0 for single-day).
+    /// Days after `day` an event runs on: 0 for one day, a timed event past midnight included
+    /// (TimelineRules.extraDays).
     public var extraDays: Int
+    /// The event in the calendar (shared by every time a repeating event happens). `id` is this
+    /// occurrence, so a weekly event is a new row each week (architect 6).
+    public var itemID: String
+    /// A repeating event: the month grid leaves these out, as it does Mira's own.
+    public var repeats: Bool
 
     public init(id: String, title: String, day: LocalDay, startMinute: Int?, durationMinutes: Int?,
-                calendarID: String, calendarTitle: String, colorHex: String, extraDays: Int = 0) {
+                calendarID: String, calendarTitle: String, colorHex: String, extraDays: Int = 0,
+                itemID: String? = nil, repeats: Bool = false) {
+        self.itemID = itemID ?? id
+        self.repeats = repeats
         self.id = id
         self.title = title
         self.day = day
@@ -146,7 +155,8 @@ public final class FixedCalendarSource: CalendarSource {
 @MainActor
 public final class EventKitCalendarSource: CalendarSource {
     private let store = EKEventStore()
-    private let calendar = Calendar.current
+    /// Follows a time zone change (architect 7): read fresh each time, never fixed at launch.
+    private var calendar: Calendar { Calendar.autoupdatingCurrent }
 
     public init() {}
 
@@ -180,11 +190,16 @@ public final class EventKitCalendarSource: CalendarSource {
             let endDay = LocalDay(e.endDate.addingTimeInterval(-1), calendar: calendar)
             let comps = calendar.dateComponents([.hour, .minute], from: e.startDate)
             let start = e.isAllDay ? nil : (comps.hour ?? 0) * 60 + (comps.minute ?? 0)
-            let duration = e.isAllDay ? nil : Int(e.endDate.timeIntervalSince(e.startDate) / 60)
-            return CalendarEvent(id: e.eventIdentifier ?? UUID().uuidString, title: e.title ?? "",
+            let minutes = Int(e.endDate.timeIntervalSince(e.startDate) / 60)
+            let duration = e.isAllDay ? nil : minutes
+            // One id per occurrence, the same on every fetch: the event, then when it starts.
+            let item = e.eventIdentifier ?? e.calendarItemIdentifier
+            return CalendarEvent(id: "\(item)@\(Int(e.startDate.timeIntervalSince1970))", title: e.title ?? "",
                                  day: day, startMinute: start, durationMinutes: duration,
                                  calendarID: e.calendar.calendarIdentifier, calendarTitle: e.calendar.title,
-                                 colorHex: Self.hex(e.calendar.cgColor), extraDays: max(0, day.days(until: endDay)))
+                                 colorHex: Self.hex(e.calendar.cgColor),
+                                 extraDays: TimelineRules.extraDays(firstDay: day, lastDay: endDay, isAllDay: e.isAllDay, minutes: minutes),
+                                 itemID: item, repeats: e.hasRecurrenceRules)
         }
     }
 

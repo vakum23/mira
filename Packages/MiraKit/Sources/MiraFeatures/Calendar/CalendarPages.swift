@@ -214,12 +214,15 @@ struct AgendaRow: View {
             if line.start != nil {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(clockLabel(start)).font(MiraTheme.Fonts.inter(12).weight(.semibold))
+                        .lineLimit(1).fixedSize()
                     if line.duration >= 45 {
                         Text("–" + clockLabel(line.end)).font(MiraTheme.Fonts.inter(10.5).weight(.medium)).foregroundStyle(MiraTheme.faint)
+                            .lineLimit(1).fixedSize()
                     }
                 }
                 .foregroundStyle(past ? MiraTheme.faint : MiraTheme.sub).monospacedDigit()
-                .frame(width: 64, alignment: .leading)
+                // Never "10:0 / 0": the column grows with the text (Dec 19).
+                .frame(minWidth: 64, alignment: .leading)
             }
             Group {
                 if line.glyph == .task || line.glyph == .loop {
@@ -293,7 +296,9 @@ struct DayStrip: View {
                     HStack(spacing: 4) {
                         // One line: a long title ends in "…" and the day count keeps its place.
                         Text(s.title).font(MiraTheme.Fonts.serif(13.5)).lineLimit(1)
-                        Text("· day \(s.from.days(until: day) + 1) of \(s.from.days(until: s.to) + 1)").font(MiraTheme.Fonts.serifItalic(12)).foregroundStyle(MiraTheme.sub).fixedSize()
+                        if s.to > s.from {
+                            Text("· day \(s.from.days(until: day) + 1) of \(s.from.days(until: s.to) + 1)").font(MiraTheme.Fonts.serifItalic(12)).foregroundStyle(MiraTheme.sub).fixedSize()
+                        }
                     }
                     .foregroundStyle(MiraTheme.ink).padding(.horizontal, 10).frame(height: 24).background(multiFill, in: RoundedRectangle(cornerRadius: 7))
                 }
@@ -718,8 +723,11 @@ struct WeekGrid: View {
                         ForEach(h0...h1, id: \.self) { h in
                             HStack(alignment: .firstTextBaseline, spacing: 1) {
                                 Text("\((h + 11) % 12 + 1)").font(MiraTheme.Fonts.serif(14)).foregroundStyle(MiraTheme.sub)
+                                    .lineLimit(1).fixedSize()
                                 Text(h < 12 ? "AM" : "PM").font(MiraTheme.Fonts.inter(7.5).weight(.semibold)).foregroundStyle(MiraTheme.faint)
+                                    .lineLimit(1).fixedSize()
                             }
+                            .minimumScaleFactor(0.7)
                             .frame(width: gutter - 8, alignment: .trailing)
                             .offset(y: CGFloat(h - h0) * hpx - 1)
                         }

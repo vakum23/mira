@@ -122,7 +122,8 @@ private struct RitualShell<Content: View>: View {
 
 /// The connected calendar's timed events on `day`, as the Schedule shows them.
 @MainActor func calendarEvents(_ connections: Connections?, _ day: LocalDay) -> [CalendarEvent] {
-    (connections?.calendar.events(from: day, through: day) ?? []).filter { !$0.isAllDay && $0.day == day }
+    // Events that start on the day; the day timeline sorts timed from all-day.
+    (connections?.calendar.events(from: day, through: day) ?? []).filter { $0.day == day }
 }
 
 /// Start the day: how you slept, the day's size, the top three, then one line for today.
@@ -352,7 +353,7 @@ struct ScheduleCard: View {
         let items = session.queries.items(on: today)
         let routines = session.queries.routineProgress(on: today)
         let events = calendarEvents(connections, today)
-        let entries = entries(items: items, routines: routines, events: events)
+        let entries = entries(session.queries.timeline(on: today, events: events))
         let prefs = session.preferences
         let asleep = prefs.awake.asleepSpans
         let pages = session.queries.pages().filter { $0.dayISO == today.iso }
@@ -412,29 +413,14 @@ struct ScheduleCard: View {
         .miraEntrance(delay: 0.05)
     }
 
-    private func entries(items: [DayItem], routines: [(routine: Routine, done: Int, total: Int)], events: [CalendarEvent]) -> [SchedEntry] {
-        var out: [SchedEntry] = []
-        for i in items {
-            // A long block such as "work from home, 9 to 5" is the work band, not an entry.
-            guard let start = i.startMinute, (i.durationMinutes ?? 0) < 240 else { continue }
-            let glyph: SchedEntry.Glyph = i.kind == .event ? .event : i.isOccurrence ? .loop : .task
-            var sub: String?
-            if let p = i.entry.project?.title { sub = p }
-            else if !i.entry.body.isEmpty { sub = i.entry.body.components(separatedBy: "\n").first }
-            out.append(SchedEntry(id: i.id, title: i.title, sub: sub, start: start, duration: i.durationMinutes ?? 30, glyph: glyph, done: i.isDone))
+    /// The day timeline's timed lines (one rule with Calendar: bands, default lengths, linked
+    /// events), as the schedule draws them.
+    private func entries(_ timeline: DayTimeline) -> [SchedEntry] {
+        timeline.blocks.compactMap { l in
+            guard let start = l.start else { return nil }
+            let glyph: SchedEntry.Glyph = switch l.kind { case .event: .event; case .task: .task; case .loop: .loop; case .routine: .routine }
+            return SchedEntry(id: l.id, title: l.title, sub: l.sub, start: start, duration: l.duration, glyph: glyph, done: l.done)
         }
-        // Calendar events not already linked to an entry.
-        let linked = Set(items.compactMap { $0.entry.calendarItemID })
-        for e in events where !linked.contains(e.id) {
-            guard let start = e.startMinute, (e.durationMinutes ?? 0) < 240 else { continue }
-            out.append(SchedEntry(id: "cal-\(e.id)", title: e.title, sub: e.calendarTitle, start: start, duration: e.durationMinutes ?? 60, glyph: .event))
-        }
-        for r in routines {
-            guard let t = r.routine.timeMinute else { continue }
-            out.append(SchedEntry(id: "routine-\(r.routine.id)", title: r.routine.title, sub: r.total == 0 ? nil : r.done == 0 ? "\(r.total) steps" : "\(r.done) of \(r.total) steps",
-                                  start: t, duration: max(15, r.total * 10), glyph: .routine, done: r.total > 0 && r.done == r.total))
-        }
-        return out
     }
 }
 

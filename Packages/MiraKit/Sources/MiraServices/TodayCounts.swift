@@ -17,18 +17,11 @@ public struct ScheduleEvent: Equatable, Sendable {
 extension Queries {
     /// The Schedule's events for `day`: what Start the day, the Schedule header, Close out and
     /// Plan my day all count. `calendar` is what Connections reads, after the calendar switches.
+    /// Read from the day's timeline, so Calendar counts the same.
     public func scheduleEvents(on day: LocalDay, calendar: [CalendarEvent]) -> [ScheduleEvent] {
-        let items = items(on: day)
-        var out: [ScheduleEvent] = items.compactMap { i in
-            guard i.kind == .event, let start = i.startMinute, (i.durationMinutes ?? 0) < 240 else { return nil }
-            return ScheduleEvent(id: i.id, title: i.title, start: start, duration: i.durationMinutes ?? 30)
+        timeline(on: day, events: calendar).events.map {
+            ScheduleEvent(id: $0.id, title: $0.title, start: $0.start ?? 0, duration: $0.duration)
         }
-        let linked = Set(items.compactMap { $0.entry.calendarItemID })
-        for e in calendar where e.day == day && !e.isAllDay && !linked.contains(e.id) {
-            guard let start = e.startMinute, (e.durationMinutes ?? 0) < 240 else { continue }
-            out.append(ScheduleEvent(id: "cal-\(e.id)", title: e.title, start: start, duration: e.durationMinutes ?? 60))
-        }
-        return out.sorted { $0.start < $1.start }
     }
 
     /// The one count for Today's headers (prototype `counts.today()`): the Schedule's events,
@@ -45,10 +38,9 @@ extension Queries {
     /// Close out's "Tomorrow starts with …": the first thing with a time on the next day.
     public func tomorrowLine(after day: LocalDay, calendar: [CalendarEvent]) -> String {
         let next = day.adding(days: 1)
-        let timed = items(on: next).compactMap { i in i.startMinute.map { (i.title, $0) } }
-            + calendar.filter { $0.day == next && !$0.isAllDay }.compactMap { e in e.startMinute.map { (e.title, $0) } }
-        guard let first = timed.min(by: { $0.1 < $1.1 }) else { return "Nothing planned for tomorrow yet" }
-        return "Tomorrow starts with \(first.0) at \(Labels.time(minute: first.1))"
+        guard let first = timeline(on: next, events: calendar).lines.first(where: { $0.start != nil && !$0.isBand }),
+              let start = first.start else { return "Nothing planned for tomorrow yet" }
+        return "Tomorrow starts with \(first.title) at \(Labels.time(minute: start))"
     }
 
     /// Close out comes up once it's past `closeFrom` and no event is still running or to come

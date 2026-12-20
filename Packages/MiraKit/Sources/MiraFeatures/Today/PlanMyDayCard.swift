@@ -72,8 +72,8 @@ struct PlanMyDayCard: View {
 
     private func plan() -> DayPlanner.Plan? {
         let calendar = calendarEvents(connections, today).compactMap { e -> Range<Int>? in
-            guard let s = e.startMinute else { return nil }
-            return s..<min(1440, s + max(15, e.durationMinutes ?? 60))
+            guard let s = e.startMinute, e.extraDays == 0 else { return nil }
+            return s..<min(1440, s + max(15, TimelineRules.duration(e.durationMinutes, isEvent: true)))
         }
         return session.queries.planMyDay(on: today, now: session.minuteNow(), awake: session.preferences.awake,
                                          calendar: calendar, weekStart: session.weekStart)
