@@ -121,6 +121,12 @@ TOKENS = {
     "libPinB": ("#B07A2C", "#B07A2C"),
     "libStar": ("#D18A26", "#E9A84A"),
     "libStarOff": ("#E6DED0", "#4A423B"),
+    # The Watch (prototype pages.css `.dev-watch`): its card, the nudge's amber gradient, and
+    # the dark ink on the amber mic orb and Done button.
+    "watchCard": ("#1E1C1B", "#1E1C1B"),
+    "watchNudgeTop": ("#3A2A12", "#3A2A12"),
+    "watchNudgeBottom": ("#1C1A18", "#1C1A18"),
+    "watchOnAccent": ("#5A3A12", "#5A3A12"),
 }
 
 def comp(hexv):

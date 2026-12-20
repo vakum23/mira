@@ -13,6 +13,8 @@ final class TodayState {
     var mood: Tracker?
     var amount: Tracker?
     var stopping: Tracker?
+    /// A book or show to ask "Mark as finished?" about, from the widget's Finished button.
+    var finishing: Tracker?
     var findingNext: Tracker?
     var opened: CollectionItem?
     var library = false

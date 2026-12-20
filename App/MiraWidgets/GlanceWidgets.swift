@@ -11,7 +11,7 @@ struct NoticedWidget: Widget {
         StaticConfiguration(kind: "mira.noticed", provider: ReadProvider(
             sample: { SnapEntry(date: Sample.now, snap: Optional(Sample.noticed)) },
             read: { SnapEntry(date: Date(), snap: WidgetReader().noticedSnap()) })) { entry in
-            NoticedContent(snap: entry.snap).widgetURL(W.link("today"))
+            NoticedContent(snap: entry.snap).widgetURL(W.link("today")).needsStore()
         }
         .configurationDisplayName("Mira noticed")
         .description("One thing Mira noticed in your days, when something stands out.")
@@ -28,21 +28,23 @@ struct NoticedContent: View {
     var body: some View {
         if (family ?? envFamily) == .accessoryRectangular {
             VStack(alignment: .leading, spacing: 1) {
-                Text("Mira noticed").font(.headline).widgetAccentable()
-                Text(snap?.text ?? "Nothing stands out today").lineLimit(2)
+                Text("Mira noticed").font(W.lockHeader).widgetAccentable()
+                Text(snap?.text ?? "Nothing stands out today.").lineLimit(2).privacySensitive()
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .containerBackground(.clear, for: .widget)
         } else {
             VStack(alignment: .leading, spacing: 8) {
-                Kicker("Mira noticed")
+                // The kind of noticing ("Habit streaks") under Mira's name.
+                Kicker(snap.map { "Mira noticed · \($0.kind)" } ?? "Mira noticed")
                 if let snap {
                     Fitting([1, 0]) { pill in
                         VStack(alignment: .leading, spacing: 8) {
                             Text(snap.text).font(W.serif(16.5)).foregroundStyle(MiraTheme.ink).lineLimit(4).minimumScaleFactor(0.85)
                                 .fixedSize(horizontal: false, vertical: true)
                             Spacer(minLength: 0)
-                            if pill == 1 { Pill("Open Today") }
+                            // A real link, not a pill that only looks like a button.
+                            if pill == 1 { Link(destination: W.link("today")) { Pill("Open Today") } }
                         }
                     }
                 } else {
@@ -63,7 +65,7 @@ struct WeekWidget: Widget {
         StaticConfiguration(kind: "mira.week", provider: ReadProvider(
             sample: { SnapEntry(date: Sample.now, snap: Sample.week) },
             read: { SnapEntry(date: Date(), snap: WidgetReader().weekSnap()) })) { entry in
-            WeekContent(snap: entry.snap).widgetURL(W.link("calendar"))
+            WeekContent(snap: entry.snap).widgetURL(W.link("calendar")).needsStore()
         }
         .configurationDisplayName("Next seven days")
         .description("The week ahead, one line a day.")
@@ -125,7 +127,7 @@ struct MonthWidget: Widget {
         StaticConfiguration(kind: "mira.month", provider: ReadProvider(
             sample: { SnapEntry(date: Sample.now, snap: Sample.month) },
             read: { SnapEntry(date: Date(), snap: WidgetReader().monthSnap()) })) { entry in
-            MonthContent(snap: entry.snap).widgetURL(W.link("calendar"))
+            MonthContent(snap: entry.snap).widgetURL(W.link("calendar")).needsStore()
         }
         .configurationDisplayName("Month with moods")
         .description("This month at a glance, with the mood you logged each day.")
@@ -151,7 +153,7 @@ struct MonthContent: View {
                     ForEach(snap.coming) { c in
                         VStack(alignment: .leading, spacing: 0) {
                             Text(c.title).font(W.serif(15)).foregroundStyle(MiraTheme.ink).lineLimit(1)
-                            if let s = c.sub { Text(s).font(W.inter(12)).foregroundStyle(MiraTheme.faint).lineLimit(1) }
+                            if let s = c.sub { Text(s).font(W.inter(12)).foregroundStyle(MiraTheme.faint).timeLabel() }
                         }
                     }
                     Spacer(minLength: 0)
@@ -201,7 +203,7 @@ struct MonthContent: View {
                     .fill(isToday ? MiraTheme.accentSoft : c.day > snap.today ? MiraTheme.paper2 : .clear)
                 if let id = c.mood, let m = Mood.named(id) {
                     GeometryReader { g in
-                        MoodFace(m, size: min(g.size.width, g.size.height) * 0.92, floats: false)
+                        WidgetMood(m, size: min(g.size.width, g.size.height) * 0.92)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                 } else {
@@ -238,7 +240,7 @@ struct ProjectProvider: AppIntentTimelineProvider {
         return await read(configuration)
     }
     func timeline(for configuration: ProjectWidgetIntent, in context: Context) async -> Timeline<ProjectEntry> {
-        Timeline(entries: [await read(configuration)], policy: .after(Date().addingTimeInterval(60 * 60)))
+        Timeline(entries: [await read(configuration)], policy: .after(W.refresh(every: 60)))
     }
     @MainActor private func read(_ c: ProjectWidgetIntent) -> ProjectEntry {
         ProjectEntry(date: Date(), snap: WidgetReader().projectSnap(id: c.project?.id))
@@ -248,7 +250,7 @@ struct ProjectProvider: AppIntentTimelineProvider {
 struct ProjectWidget: Widget {
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: "mira.project", intent: ProjectWidgetIntent.self, provider: ProjectProvider()) { entry in
-            ProjectContent(snap: entry.snap).widgetURL(W.link("vision"))
+            ProjectContent(snap: entry.snap).widgetURL(W.link(entry.snap.map { "project/\($0.id)" } ?? "vision")).needsStore()
         }
         .configurationDisplayName("Project")
         .description("How far along a project is, and the next step.")
@@ -287,7 +289,7 @@ struct NotebookWidget: Widget {
         StaticConfiguration(kind: "mira.notebook", provider: ReadProvider(
             sample: { SnapEntry(date: Sample.now, snap: Sample.notebook) },
             read: { SnapEntry(date: Date(), snap: WidgetReader().notebookSnap()) })) { entry in
-            NotebookContent(snap: entry.snap).widgetURL(W.link("notebook"))
+            NotebookContent(snap: entry.snap).widgetURL(W.link("notebook")).needsStore()
         }
         .configurationDisplayName("Notebook page")
         .description("Today's page, where you left it. Tap to keep writing.")
@@ -327,7 +329,7 @@ struct InboxWidget: Widget {
         StaticConfiguration(kind: "mira.inbox", provider: ReadProvider(
             sample: { SnapEntry(date: Sample.now, snap: Sample.inbox) },
             read: { SnapEntry(date: Date(), snap: WidgetReader().inboxSnap()) })) { entry in
-            InboxContent(snap: entry.snap).widgetURL(W.link("inbox"))
+            InboxContent(snap: entry.snap).widgetURL(W.link("inbox")).needsStore()
         }
         .configurationDisplayName("Inbox")
         .description("How much is waiting to be filed.")
@@ -339,7 +341,7 @@ struct InboxContent: View {
     let snap: InboxSnap
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
-            Text(snap.count == 0 ? "Inbox" : "Inbox · \(snap.count) to file").font(.headline).widgetAccentable()
+            Text(snap.count == 0 ? "Inbox" : "Inbox · \(snap.count) to file").font(W.lockHeader).widgetAccentable()
             if snap.count == 0 {
                 Text("All filed")
             } else {

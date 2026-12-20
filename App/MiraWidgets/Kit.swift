@@ -11,6 +11,10 @@ enum W {
     static func italic(_ s: CGFloat) -> Font { MiraTheme.Fonts.serifItalic(s) }
     static func inter(_ s: CGFloat) -> Font { MiraTheme.Fonts.inter(s) }
     static func hand(_ s: CGFloat) -> Font { MiraTheme.Fonts.hand(s) }
+    /// The Lock Screen's header line (prototype `.lk-r-t`: Inter 600), in place of SF's headline.
+    static let lockHeader = MiraTheme.Fonts.inter(14).weight(.semibold)
+    /// A Lock Screen number or short word (prototype `.lk-n`: Inter 600).
+    static func lockNumber(_ s: CGFloat) -> Font { MiraTheme.Fonts.inter(s).weight(.semibold) }
 
     /// The widget's padding (content margins are drawn here, not by the system, so the
     /// snapshot tests see exactly what the Home Screen does).
@@ -42,6 +46,13 @@ enum W {
     static let moodTeal = Color(miraHex: "#4A9C8E")
     static let moodSoft = Color(miraHex: "#A2DED1")
 
+    /// When a timeline asks again: after `minutes`, and never later than just after midnight,
+    /// so no widget shows yesterday's day. The one refresh rule every provider uses.
+    static func refresh(every minutes: Double, after now: Date = Date()) -> Date {
+        let midnight = Calendar.current.startOfDay(for: now).addingTimeInterval(86_400 + 60)
+        return min(now.addingTimeInterval(minutes * 60), midnight)
+    }
+
     /// Deep links the app opens (see the app's `MiraLinks`).
     static func link(_ path: String) -> URL { URL(string: "mira://\(path)")! }
 }
@@ -62,6 +73,14 @@ struct Kicker: View {
 }
 
 /// Mira's pencil note.
+extension Text {
+    /// A time ("10:00", "10 PM") never wraps onto two lines: it keeps its own width, at every
+    /// text size, and what's beside it gives way instead.
+    func timeLabel() -> some View {
+        lineLimit(1).fixedSize(horizontal: true, vertical: false)
+    }
+}
+
 struct Pencil: View {
     let text: String
     var size: CGFloat = 17
@@ -93,6 +112,7 @@ struct CheckMark: View {
 struct Pill: View {
     let text: String
     var quiet = false
+    @Environment(\.widgetRenderingMode) private var mode
     init(_ text: String, quiet: Bool = false) { self.text = text; self.quiet = quiet }
     var body: some View {
         Text(text)
@@ -101,7 +121,47 @@ struct Pill: View {
             .lineLimit(1)
             .padding(.horizontal, 12)
             .frame(minHeight: 30)
-            .background(quiet ? MiraTheme.chip : MiraTheme.accentSoft, in: Capsule())
+            .background {
+                // Tinted and Lock Screen: no fills, a simple stroke (spec).
+                if mode == .fullColor {
+                    Capsule().fill(quiet ? MiraTheme.chip : MiraTheme.accentSoft)
+                } else {
+                    Capsule().strokeBorder(.primary.opacity(0.5), lineWidth: 1)
+                }
+            }
+            .widgetAccentable(!quiet)
+    }
+}
+
+/// A mood face: the painted face in full colour, its stroke drawing when tinted or accented,
+/// so it never turns into a flat silhouette.
+struct WidgetMood: View {
+    let mood: Mood
+    let size: CGFloat
+    @Environment(\.widgetRenderingMode) private var mode
+    init(_ mood: Mood, size: CGFloat) { self.mood = mood; self.size = size }
+    var body: some View {
+        if mode == .fullColor { MoodFace(mood, size: size, floats: false) } else { MoodStroke(mood, size: size).widgetAccentable() }
+    }
+}
+
+extension View {
+    /// A tracker tile's soft fill, dropped when the Home Screen is tinted.
+    func softFill<S: InsettableShape>(_ t: TrackerTint, in shape: S) -> some View {
+        modifier(SoftFill(tint: t, shape: shape))
+    }
+
+    func softFill(_ t: TrackerTint) -> some View { softFill(t, in: Rectangle()) }
+}
+
+struct SoftFill<S: InsettableShape>: ViewModifier {
+    let tint: TrackerTint
+    let shape: S
+    @Environment(\.widgetRenderingMode) private var mode
+    func body(content: Content) -> some View {
+        content.background {
+            if mode == .fullColor { shape.fill(W.soft(tint)) } else { shape.strokeBorder(.primary.opacity(0.25), lineWidth: 1) }
+        }
     }
 }
 
@@ -180,7 +240,7 @@ struct Cover: View {
     var body: some View {
         Group {
             if let data, let ui = UIImage(data: data) {
-                Image(uiImage: ui).resizable().scaledToFill()
+                Image(uiImage: ui).resizable().widgetAccentedRenderingMode(.desaturated).scaledToFill()
             } else {
                 CoverArt(title: title, width: width, height: height, showsTitle: false)
             }
@@ -212,6 +272,51 @@ extension View {
         self.padding(pad)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .containerBackground(background, for: .widget)
+    }
+}
+
+/// What every widget shows when it can't reach her store (no App Group in this build, or the
+/// app hasn't been opened since an update): one honest line that opens Mira, never "Nothing to
+/// track yet" or "A clear day." for someone who has plenty.
+struct NotSetUpView: View {
+    @Environment(\.widgetFamily) private var family
+
+    var body: some View {
+        Group {
+            switch family {
+            case .accessoryInline:
+                Text("Open Mira to set up").containerBackground(.clear, for: .widget)
+            case .accessoryCircular:
+                ZStack {
+                    AccessoryWidgetBackground()
+                    Text("Open Mira").font(W.inter(10).weight(.semibold)).multilineTextAlignment(.center).padding(4)
+                }
+                .containerBackground(.clear, for: .widget)
+            case .accessoryRectangular, .accessoryCorner:
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("MIRA").font(W.inter(10.5).weight(.semibold)).tracking(0.85).widgetAccentable()
+                    Text(SharedStore.notReadyLine).font(W.inter(13)).lineLimit(2)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .containerBackground(.clear, for: .widget)
+            default:
+                VStack(alignment: .leading, spacing: 6) {
+                    Kicker("Mira")
+                    Text(SharedStore.notReadyLine).font(W.serif(17)).foregroundStyle(MiraTheme.ink).lineLimit(4)
+                    Spacer(minLength: 0)
+                }
+                .widgetCard(MiraTheme.card)
+            }
+        }
+        .widgetURL(W.link("today"))
+    }
+}
+
+extension View {
+    /// Shows `NotSetUpView` in place of the widget when there is no store it may read.
+    @MainActor @ViewBuilder
+    func needsStore() -> some View {
+        if SharedStore.isReady { self } else { NotSetUpView() }
     }
 }
 

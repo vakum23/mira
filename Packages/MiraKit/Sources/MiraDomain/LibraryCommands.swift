@@ -78,6 +78,13 @@ extension Queries {
         return tracker.total(on: day)
     }
 
+    /// A yes/no tracker's answer for the day: the latest one counts, as on Today's Yes and No
+    /// buttons (1 yes, 0 no), and nil when she hasn't answered. The widget and its button read
+    /// this, never the day's sum, so "Yes" then "No" reads as No everywhere.
+    public func answer(_ tracker: Tracker, on day: LocalDay) -> Double? {
+        tracker.latest(on: day)?.value
+    }
+
     /// A collection's items, optionally only those with one tag, newest first.
     public func items(in collection: LibraryCollection, tag: String? = nil) -> [CollectionItem] {
         (collection.items ?? [])

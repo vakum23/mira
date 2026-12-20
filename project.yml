@@ -175,6 +175,8 @@ targets:
     sources:
       - App/MiraWatch
       - path: App/Shared/SharedStore.swift
+      # "Hey Siri, add to Mira" on the Watch: the same App Intents as the phone.
+      - path: App/Shared/MiraIntents.swift
       - App/WatchIcon
     dependencies:
       - target: MiraWatchWidgets
@@ -201,6 +203,9 @@ targets:
         WKCompanionAppBundleIdentifier: $(MIRA_BUNDLE_ID)
         MiraCloudKitContainer: $(MIRA_CLOUDKIT_CONTAINER)
         MiraAppGroup: $(MIRA_APP_GROUP)
+        # iCloud's silent pushes, so a change on the phone arrives while the app is closed.
+        WKBackgroundModes:
+          - remote-notification
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(MIRA_BUNDLE_ID).watchkitapp
@@ -213,6 +218,7 @@ targets:
     sources:
       - App/MiraWatchWidgets
       - path: App/Shared/SharedStore.swift
+      - path: App/MiraWatch/WatchDay.swift
     dependencies:
       - package: MiraKit
         product: MiraDesign
@@ -238,7 +244,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(MIRA_BUNDLE_ID).watchkitapp.complications
         CODE_SIGN_STYLE: Automatic
-        CODE_SIGN_ENTITLEMENTS: $(MIRA_WATCH_ENTITLEMENTS)
+        CODE_SIGN_ENTITLEMENTS: $(MIRA_WATCH_WIDGET_ENTITLEMENTS)
         APPLICATION_EXTENSION_API_ONLY: YES
   # Draws every widget family in light and dark, at the default and largest text sizes,
   # into Design/compare/widgets/ (run the MiraWidgetSnapshots scheme's tests).

@@ -251,6 +251,10 @@ public struct RootView: View {
         guard let link = MiraLink(url) else { return }
         switch link {
         case .place(let p): go(p)
+        case .open(let p, let opening):
+            // The place reads `session.opening` when it shows (or at once, if it's showing).
+            session.opening = opening
+            go(p)
         case .write: adding = true
         case .speak: linkCapture = .voice
         case .photo: linkCapture = .photo

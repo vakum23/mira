@@ -67,6 +67,24 @@ Each layer depends only on the ones below it: Features → Design / Services →
   every relationship is optional, no unique constraints, and the schema is versioned.
 - **Colour means time or state.** No category colours. Tracker colours are the one exception.
 
+## One store, many processes
+
+- **The app migrates and syncs; nothing else does.** The iPhone, iPad and Mac app (and, on the
+  Watch, the Watch app) open the store with iCloud and run its migrations. Widgets, the intents
+  they run, and the Watch's complications open the App Group's file with iCloud off, and only
+  when it is already at the current schema (`MiraStoreFactory.openWithoutMigrating`). Without
+  an App Group, or before the app has opened since an update, they show "Open Mira once to
+  finish setting up" and write nothing.
+- **Launch recovery never moves a healthy store aside.** Only a file that isn't a store at all
+  is kept as a dated copy; a busy store, or one from a newer Mira, is left alone.
+- **One "store changed" path.** After a write, an intent reloads the widgets and posts
+  `StoreChanges`; the app and the Watch app listen for it, for the store's remote-change
+  notification and for iCloud imports, and refresh (which replans nudges and reloads widgets).
+- **How data reaches the Watch: iCloud, with push.** The Watch app syncs the same CloudKit
+  store on its own and gets iCloud's silent pushes (`aps-environment` in
+  App/MiraWatch/MiraWatch.entitlements, the remote-notification background mode), then
+  reloads its complications. There is no WatchConnectivity link.
+
 ## Status
 
 - Phases 0 to 4 are in: foundation; Today, Notebook, Parse and Inbox; Calendar, Vision,

@@ -1,5 +1,6 @@
 import Foundation
 import SwiftData
+import CoreData
 
 /// Version 1 of Mira's schema. Every later change adds a new `VersionedSchema`
 /// and a stage in `MiraMigrationPlan`, so data on people's devices always migrates.
@@ -211,21 +212,68 @@ public enum MiraStoreFactory {
     }
 
     /// Opens the store, and never crashes the app when it can't: with sync, then without, then
-    /// once more; then the file that won't open is kept as a dated copy beside it (nothing is
-    /// deleted) and a fresh store opens; last, a store in memory. Says what happened, so Mira
-    /// can tell her plainly.
-    public static func openOrRecover(_ options: StoreOptions) -> StoreOpening {
+    /// twice more a moment apart (a widget or the Watch's complications may be reading it). Only
+    /// a file that isn't a store at all is kept as a dated copy beside it (nothing is deleted)
+    /// and a fresh store opened. A healthy store that is busy, or from a newer Mira, is never
+    /// moved aside: this session runs in memory and the file is left as it is. Says what
+    /// happened, so Mira can tell her plainly. The app is the only process that calls this, so
+    /// it alone migrates; widgets, intents and complications use `openWithoutMigrating`.
+    public static func openOrRecover(_ options: StoreOptions, retryPause: TimeInterval = 0.3) -> StoreOpening {
         if let c = try? makeContainer(options) { return StoreOpening(container: c, problem: nil) }
         var local = options
         local.cloudKitContainer = nil
         let syncProblem: StoreProblem? = options.cloudKitContainer == nil ? nil : .syncOff
         if let c = try? makeContainer(local) { return StoreOpening(container: c, problem: syncProblem) }
-        if let c = try? makeContainer(local) { return StoreOpening(container: c, problem: syncProblem) }
-        if let url = storeURL(local), let kept = moveAside(url), let c = try? makeContainer(local) {
+        for _ in 0..<2 {
+            if retryPause > 0 { Thread.sleep(forTimeInterval: retryPause) }
+            if let c = try? makeContainer(local) { return StoreOpening(container: c, problem: syncProblem) }
+        }
+        if let url = storeURL(local), !isStore(url), let kept = moveAside(url), let c = try? makeContainer(local) {
             return StoreOpening(container: c, problem: .keptAside(kept))
         }
         let memory = (try? makeContainer(.preview)) ?? { fatalError("Mira couldn't make a store in memory") }()
         return StoreOpening(container: memory, problem: .memoryOnly)
+    }
+
+    /// Whether the file is a store Core Data can read the header of: a healthy store, even one
+    /// another process holds or one from another version. Only a file that isn't is corrupt.
+    public static func isStore(_ url: URL) -> Bool {
+        (try? NSPersistentStoreCoordinator.metadataForPersistentStore(type: .sqlite, at: url)) != nil
+    }
+
+    /// Whether the store at `url` is already at the current schema, read from its header
+    /// without opening it, so nothing is migrated or changed.
+    public static func isCurrent(_ url: URL) -> Bool {
+        guard FileManager.default.fileExists(atPath: url.path),
+              let metadata = try? NSPersistentStoreCoordinator.metadataForPersistentStore(type: .sqlite, at: url),
+              let model = NSManagedObjectModel.makeManagedObjectModel(for: MiraSchemaCurrent.models) else { return false }
+        return model.isConfiguration(withName: nil, compatibleWithStoreMetadata: metadata)
+    }
+
+    /// The shared store's file for a widget, intent or complication: the App Group's (or a
+    /// test's folder), never a store of the extension's own.
+    public static func sharedURL(_ options: StoreOptions) -> URL? {
+        if let folder = options.folder { return folder.appending(path: "Mira.store") }
+        if let group = options.appGroup,
+           let folder = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group) {
+            return folder.appending(path: "Mira.store")
+        }
+        return nil
+    }
+
+    /// How widgets, intents and complications open the store: the App Group's file, without
+    /// iCloud (the app alone syncs), and only when it is already at the current schema (the app
+    /// alone migrates). It never makes, moves or migrates the file. When the store isn't there
+    /// yet, they show "Open Mira to finish setting up" and write nothing.
+    public static func openWithoutMigrating(_ options: StoreOptions) -> SharedStoreState {
+        guard let url = sharedURL(options) else { return .noAppGroup }
+        guard isCurrent(url) else { return .notMigrated }
+        let schema = Schema(versionedSchema: MiraSchemaCurrent.self)
+        let configuration = ModelConfiguration("Mira", schema: schema, url: url, cloudKitDatabase: .none)
+        // No migration plan: at the current version there is nothing to migrate, and if the
+        // header check were ever wrong, opening fails here instead of changing her file.
+        guard let c = try? ModelContainer(for: schema, configurations: [configuration]) else { return .notMigrated }
+        return .ready(c)
     }
 
     /// Renames the store and its journal files to "Mira-kept-<date>.store…". Returns the new store URL.
@@ -240,6 +288,21 @@ public enum MiraStoreFactory {
             do { try fm.moveItem(at: from, to: URL(fileURLWithPath: kept.path + suffix)) } catch { if suffix.isEmpty { return nil } }
         }
         return kept
+    }
+}
+
+/// How a widget, intent or complication found the shared store.
+public enum SharedStoreState {
+    /// The App Group's store, at the current version, opened without iCloud.
+    case ready(ModelContainer)
+    /// This build has no App Group, so there is no store to share.
+    case noAppGroup
+    /// The app hasn't made the store, or moved it to this version, yet.
+    case notMigrated
+
+    public var container: ModelContainer? {
+        if case .ready(let c) = self { return c }
+        return nil
     }
 }
 

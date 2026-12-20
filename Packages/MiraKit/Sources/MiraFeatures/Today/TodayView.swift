@@ -34,6 +34,26 @@ public struct TodayView: View {
 
     /// Read from the page's size on every layout pass, never kept: a stored width could stay at
     /// landscape's after a turn back to portrait once the page keeps its identity (review UI 1).
+    /// Opens a tracker the way its tile does: a book or show asks "Mark as finished?" (from the
+    /// widget's Finished) or where she stopped; a film or game opens its thing; a mood its faces;
+    /// a typed number its amount. A tracker Mira reads (Health, calendar) opens the trackers.
+    private func openTracker(_ t: Tracker, finish: Bool) {
+        if t.mode == .thing {
+            let item = session.queries.item(of: t)
+            let type = session.queries.thing(of: t)?.type ?? t.config.itemType ?? .book
+            if session.queries.thing(of: t) == nil { ui.findingNext = t }
+            else if finish && item?.isDone != true { ui.finishing = t }
+            else if !ThingUnit.of(type).isYes && item?.isDone != true { ui.stopping = t }
+            else { ui.opened = item }
+        } else if t.kind == .mood || (t.config.resolvedMode == .check && t.config.check == .faces) {
+            ui.mood = t
+        } else if t.takesManualLogs, t.config.resolvedMode == .number || t.kind == .sleep {
+            ui.amount = t
+        } else if !t.takesManualLogs {
+            ui.library = true
+        }
+    }
+
     private func layout(_ size: CGSize) -> Layout {
         let width = size.width, height = size.height
         if Device.isMac { return width < 900 ? .padP : .mac }
@@ -69,7 +89,11 @@ public struct TodayView: View {
         }
         }
         .background(MiraTheme.paper)
-        .task(id: connections?.revision ?? 0) { sky = await connections?.sky?.reading() }
+        .task(id: connections?.revision ?? 0) {
+            sky = await connections?.sky?.reading()
+            // The Today widget's date line shows the same sky (review widgets 14).
+            if let sky { SkyShare.save(day: session.today.iso, temperature: sky.temperature, summary: sky.summary, session.defaults) }
+        }
         .environment(ui)
         .sheet(item: $editing) { target in EditorSheet(target: target) }
         .sheet(item: $ui.routine) { r in RoutineSheet(routine: r, day: today) }
@@ -90,6 +114,20 @@ public struct TodayView: View {
         }
         .sheet(item: $ui.opened) { ItemSheet(item: $0) }
         .trackerLibrary(isPresented: $ui.library)
+        .sheet(item: $ui.finishing) { t in
+            let type = session.queries.thing(of: t)?.type ?? t.config.itemType ?? .book
+            ConfirmSheet(title: "Mark as finished?",
+                         message: "Your \(session.queries.collection(for: type)?.finishTag.map { "“\($0)” tag" } ?? "finish tag") goes on it.",
+                         confirmLabel: "Mark as finished", danger: false) {
+                session.perform { $0.finishThing(t, on: today) }
+            }
+        }
+        // A tracker widget's tap opens that tracker here (MiraLink keeps its id).
+        .onChange(of: session.opening, initial: true) { _, o in
+            guard case .tracker(let id, let finish)? = o else { return }
+            session.opening = nil
+            if let t = session.queries.trackers().first(where: { $0.id == id }) { openTracker(t, finish: finish) }
+        }
         .sheet(item: $moving) { m in
             MoveToSheet(title: m.item.title, today: today, current: m.item.day,
                         startMinute: m.item.startMinute, durationMinutes: m.item.durationMinutes) { target in
