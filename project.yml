@@ -209,7 +209,8 @@ targets:
         MiraCloudKitContainer: $(MIRA_CLOUDKIT_CONTAINER)
         MiraAppGroup: $(MIRA_APP_GROUP)
         # iCloud's silent pushes, so a change on the phone arrives while the app is closed.
-        WKBackgroundModes:
+        # (UIBackgroundModes on watchOS too: App Store Connect refuses it under WKBackgroundModes.)
+        UIBackgroundModes:
           - remote-notification
     settings:
       base:
