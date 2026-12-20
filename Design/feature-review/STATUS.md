@@ -7,7 +7,7 @@ and appear under both Done and Not done.
 | Part | Findings | Done | Held for astrid | Not done (or in part) |
 |---|---|---|---|---|
 | 01 Today | 47 | 42 | 3 | 1 |
-| 02 Calendar | 42 | 8 | 0 | 28 (next, see below) |
+| 02 Calendar | 42 | 42 | 0 | 0 |
 | 03 Notebook | 43 | 41 | 1 | 2 |
 | 04 Inbox and parsing | 45 | 40 | 3 | 5 |
 | 05 Vision | 45 | 40 | 6 | 2 |
@@ -23,12 +23,13 @@ Checks on main (57923d0): 459 package tests pass; the iOS (with widgets), Watch 
 iPhone Today check passes on a fresh iPhone 17 at default, Large and XXL text in light and dark
 (Design/compare/iphone-today/).
 
-## Calendar (part 2) is the one part mostly open
+## Calendar (part 2)
 
 Astrid's iPhone screenshot (Dec 19: hour labels and times wrapping, events not drawn as blocks) went first,
 together with the Calendar's architect 1–3, 6, 7, 11 and 12 and UI 1: one day timeline that Today, Calendar,
-Plan my day, Close out and the counts all read. The other 28 FIX items (designer 1–15, UI 2–15, architect 4, 5,
-8, 9, 10) come next, after build 6.
+Plan my day, Close out and the counts all read. The other FIX items (designer 1–15, UI 2–15, architect 4, 5,
+8, 9, 10) followed in a46d4e7 and b269922; UI 6 was already done by e7580c3. One thing still to check on a
+device: the widgets now read device events with the app's calendar permission (architect 8).
 
 ## Not done, and why
 
