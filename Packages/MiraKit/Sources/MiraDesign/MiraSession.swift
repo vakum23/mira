@@ -21,6 +21,7 @@ public final class MiraSession {
         didSet {
             guard preferences != oldValue else { return }
             preferences.save(defaults)
+            Queries.savedWeekStart = preferences.weekStart
             preferences.applyPalette()
             // Widgets read the same store: draw them again when something they show changed.
             if preferences.widgetKey != oldValue.widgetKey { Self.reloadWidgets() }
@@ -113,7 +114,7 @@ public final class MiraSession {
     @ObservationIgnored public weak var undoManager: UndoManager?
 
     public var today: LocalDay { commands.today() }
-    public var queries: Queries { Queries(commands.context) }
+    public var queries: Queries { Queries(commands.context, weekStart: preferences.weekStart) }
 
     /// `defaults`: the sample day passes its own suite, so it never writes into her real settings.
     public init(context: ModelContext, today: @escaping () -> LocalDay = { LocalDay.today() },
@@ -123,6 +124,7 @@ public final class MiraSession {
         self.defaults = defaults
         self.preferences = Preferences.load(defaults)
         preferences.applyPalette()
+        Queries.savedWeekStart = preferences.weekStart
     }
 
     /// Delete everything (settings architect 6): the data, then everything this device kept

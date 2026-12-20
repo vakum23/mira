@@ -2,6 +2,7 @@ import Foundation
 import MiraCore
 import MiraModel
 import MiraDomain
+import SwiftData
 
 /// One line on a day's timeline: a Mira item, a calendar event or a routine with a time.
 public struct TimelineLine: Identifiable {
@@ -71,7 +72,33 @@ extension Queries {
     /// filtered by the calendar switches); a calendar event an entry is linked to shows once, as
     /// the entry.
     public func timeline(on day: LocalDay, events: [CalendarEvent]) -> DayTimeline {
-        let items = items(on: day).filter { $0.kind != .note }
+        timeline(on: day, items: items(on: day), routines: routineProgress(on: day), events: events)
+    }
+
+    /// The timeline of every day in a range, read with one fetch for the range (architect 4):
+    /// what the week grid, the month grid and the year read.
+    public func timelines(in range: ClosedRange<LocalDay>, events: [CalendarEvent]) -> [LocalDay: DayTimeline] {
+        let all = items(in: range)
+        let routines = routines()
+        // Steps ticked each day, read once (two records for a day count together, as dayRecord folds them).
+        let lo = range.lowerBound.iso, hi = range.upperBound.iso
+        let records = (try? context.fetch(FetchDescriptor<DayRecord>(predicate: #Predicate {
+            $0.deletedAt == nil && $0.dayISO >= lo && $0.dayISO <= hi
+        }))) ?? []
+        var ticked: [String: Set<String>] = [:]
+        for r in records { ticked[r.dayISO, default: []].formUnion(r.doneStepIDs) }
+        var out: [LocalDay: DayTimeline] = [:]
+        for (day, items) in all {
+            let ids = ticked[day.iso] ?? []
+            let progress = routines.map { r in (routine: r, done: r.steps.filter { ids.contains($0.id.uuidString) }.count, total: r.steps.count) }
+            out[day] = timeline(on: day, items: items, routines: progress, events: events)
+        }
+        return out
+    }
+
+    private func timeline(on day: LocalDay, items all: [DayItem], routines: [(routine: Routine, done: Int, total: Int)],
+                          events: [CalendarEvent]) -> DayTimeline {
+        let items = all.filter { $0.kind != .note }
         var lines: [TimelineLine] = items.map { i in
             let kind: TimelineLine.Kind = i.kind == .event ? .event : i.isOccurrence ? .loop : .task
             var sub = i.entry.project?.title
@@ -91,7 +118,7 @@ extension Queries {
             lines.append(TimelineLine(id: "cal-\(e.id)", title: e.title, sub: e.calendarTitle, start: start, duration: d,
                                       kind: .event, isBand: d >= TimelineRules.bandMinutes, repeats: e.repeats, event: e))
         }
-        for r in routineProgress(on: day) {
+        for r in routines {
             guard let t = r.routine.timeMinute else { continue }
             lines.append(TimelineLine(id: "routine-\(r.routine.id)", title: r.routine.title,
                                       sub: r.total == 0 ? nil : r.done == 0 ? "\(r.total) steps" : "\(r.done) of \(r.total) steps",

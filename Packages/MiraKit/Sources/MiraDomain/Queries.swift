@@ -26,9 +26,16 @@ public struct DayItem: Identifiable {
 @MainActor
 public struct Queries {
     public let context: ModelContext
+    /// The first day of her week, for "every 2 weeks" (architect 10). Defaults to the app's
+    /// setting, which MiraSession (and the widgets and Watch) keep in `savedWeekStart`.
+    public let weekStart: Weekday
 
-    public init(_ context: ModelContext) {
+    /// Her week start as the app last read it from her settings. Set by whoever owns the settings.
+    public static var savedWeekStart: Weekday = .monday
+
+    public init(_ context: ModelContext, weekStart: Weekday? = nil) {
         self.context = context
+        self.weekStart = weekStart ?? Queries.savedWeekStart
     }
 
     // MARK: Days
@@ -42,14 +49,40 @@ public struct Queries {
             entry.dayISO == iso && entry.deletedAt == nil && entry.repeatData == nil && entry.stateRaw == filed
         }
         let single: [Entry] = (try? context.fetch(FetchDescriptor<Entry>(predicate: predicate))) ?? []
+        return dayItems(day, single: single, repeating: repeatingEntries())
+    }
 
+    /// `items(on:)` for every day of a range, read with one fetch of the dated entries and one of
+    /// the repeating ones (architect 4: the month grid fetched both again for each of 42 cells).
+    public func items(in range: ClosedRange<LocalDay>) -> [LocalDay: [DayItem]] {
+        let lo = range.lowerBound.iso, hi = range.upperBound.iso
+        let filed = EntryState.filed.rawValue
+        let predicate = #Predicate<Entry> { entry in
+            entry.deletedAt == nil && entry.repeatData == nil && entry.stateRaw == filed
+                && (entry.dayISO ?? "") >= lo && (entry.dayISO ?? "") <= hi
+        }
+        let dated: [Entry] = (try? context.fetch(FetchDescriptor<Entry>(predicate: predicate))) ?? []
+        let byDay = Dictionary(grouping: dated) { $0.dayISO ?? "" }
+        let repeating = repeatingEntries()
+        var out: [LocalDay: [DayItem]] = [:]
+        var d = range.lowerBound
+        while d <= range.upperBound {
+            out[d] = dayItems(d, single: byDay[d.iso] ?? [], repeating: repeating)
+            d = d.adding(days: 1)
+        }
+        return out
+    }
+
+    /// One day's items from entries already fetched: the one rule both `items` read.
+    private func dayItems(_ day: LocalDay, single: [Entry], repeating: [Entry]) -> [DayItem] {
+        let iso = day.iso
         var out: [DayItem] = single
             .filter { $0.status != .letGo && $0.kind != .note }
             .map { DayItem(entry: $0, day: day, occurrence: nil) }
 
-        for entry in repeatingEntries() {
+        for entry in repeating {
             guard let start = entry.day else { continue }
-            if RecurrenceEngine.occurs(entry.repeatRule, start: start, on: day) {
+            if RecurrenceEngine.occurs(entry.repeatRule, start: start, on: day, weekStart: weekStart) {
                 let occ = entry.occurrence(on: day)
                 if occ?.isSkipped == true || occ?.movedToDay != nil || occ?.status == .letGo { continue }
                 out.append(DayItem(entry: entry, day: day, occurrence: occ))
@@ -216,6 +249,22 @@ public struct Queries {
             if case .timesPerWeek = h.rhythm { return true }
             return h.rhythm.isScheduled(on: day)
         }
+    }
+
+    /// The habits due on `day` and those of them met (architect 5): met means the day's goal was
+    /// reached ("8 glasses" needs 8, not 1), or for "N times a week" that it was done that day.
+    /// A habit started after `day` was not due then. Today's card, Close out and the Calendar's
+    /// habit cards all count from this.
+    public func habitsMet(on day: LocalDay) -> (met: [Habit], due: [Habit]) {
+        let due = habitsDue(on: day).filter { h in h.startedOn.map { $0 <= day } ?? true }
+        return (due.filter { isMet($0, on: day) }, due)
+    }
+
+    /// True when `habit` reached its goal on `day` (any amount counts for "N times a week").
+    public func isMet(_ habit: Habit, on day: LocalDay) -> Bool {
+        let v = habit.valuesByDay[day] ?? 0
+        if case .timesPerWeek = habit.rhythm { return v > 0 }
+        return v >= habit.rhythm.dailyGoal
     }
 
     /// Days a habit was met, month by month, newest first: this month counts up to today.

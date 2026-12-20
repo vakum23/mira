@@ -281,7 +281,7 @@ public struct AskEngine {
         var done: Entry?
         for e in matchingEntries(text) {
             if e.isRepeating {
-                guard RecurrenceEngine.occurs(e.repeatRule, start: e.day ?? today, on: today) else { continue }
+                guard RecurrenceEngine.occurs(e.repeatRule, start: e.day ?? today, on: today, weekStart: queries.weekStart) else { continue }
                 if queries.isDone(e, on: today) { done = done ?? e } else { return .open(e, today) }
             } else if e.status == .open {
                 return .open(e, nil)
@@ -310,7 +310,7 @@ public struct AskEngine {
         guard e.isRepeating, let start = e.day else { return nil }
         for n in 0..<370 {
             let d = today.adding(days: n)
-            if d >= start, RecurrenceEngine.occurs(e.repeatRule, start: start, on: d), !queries.isDone(e, on: d),
+            if d >= start, RecurrenceEngine.occurs(e.repeatRule, start: start, on: d, weekStart: queries.weekStart), !queries.isDone(e, on: d),
                e.occurrence(on: d)?.isSkipped != true, e.occurrence(on: d)?.status != .letGo {
                 return d
             }

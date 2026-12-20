@@ -81,11 +81,17 @@ public protocol CalendarSource: AnyObject {
     func requestAccess() async -> Bool
     func calendars() -> [DeviceCalendar]
     func events(from start: LocalDay, through end: LocalDay) -> [CalendarEvent]
+    /// The same events, read off the main thread where the source can (EventKit can).
+    func eventsInBackground(from start: LocalDay, through end: LocalDay) async -> [CalendarEvent]
     /// Creates an event and returns its identifier, for the entry's calendarItemID.
     func createEvent(title: String, day: LocalDay, startMinute: Int, durationMinutes: Int, calendarID: String) throws -> String
 }
 
 public extension CalendarSource {
+    func eventsInBackground(from start: LocalDay, through end: LocalDay) async -> [CalendarEvent] {
+        events(from: start, through: end)
+    }
+
     /// She said no (or gave "add events only"): asking again does nothing, so the screen says
     /// where to turn it on instead of showing a button that doesn't work.
     var wasRefused: Bool { false }
@@ -105,14 +111,53 @@ public final class VisibleCalendarSource: CalendarSource {
 
     public init(_ inner: CalendarSource) { self.inner = inner }
 
+    /// What the device calendars hold for each range asked, kept until something changes
+    /// (architect 4): a render, a tick or a minute passing reads this, not EventKit. Cleared by
+    /// `invalidate()`, which Connections calls whenever it bumps its revision.
+    private var cache: [String: [CalendarEvent]] = [:]
+
+    public func invalidate() { cache.removeAll() }
+
+    private func key(_ start: LocalDay, _ end: LocalDay) -> String { "\(start.iso)|\(end.iso)" }
+
+    private func keep(_ events: [CalendarEvent], for key: String) {
+        if cache.count > 48 { cache.removeAll() }
+        cache[key] = events
+    }
+
+    private func visible(_ all: [CalendarEvent]) -> [CalendarEvent] {
+        guard let on = shown?() else { return all }
+        return all.filter { on.contains($0.calendarID) }
+    }
+
     public var hasAccess: Bool { inner.hasAccess }
     public var wasRefused: Bool { inner.wasRefused }
     public func requestAccess() async -> Bool { await inner.requestAccess() }
     public func calendars() -> [DeviceCalendar] { inner.calendars() }
     public func events(from start: LocalDay, through end: LocalDay) -> [CalendarEvent] {
+        let k = key(start, end)
+        if let hit = cache[k] { return visible(hit) }
         let all = inner.events(from: start, through: end)
-        guard let on = shown?() else { return all }
-        return all.filter { on.contains($0.calendarID) }
+        keep(all, for: k)
+        return visible(all)
+    }
+
+    public func eventsInBackground(from start: LocalDay, through end: LocalDay) async -> [CalendarEvent] {
+        await load(from: start, through: end)
+        return events(from: start, through: end)
+    }
+
+    /// Reads a range off the main thread into the cache, for long ranges (a year, Ahead).
+    public func load(from start: LocalDay, through end: LocalDay) async {
+        let k = key(start, end)
+        guard cache[k] == nil else { return }
+        let all = await inner.eventsInBackground(from: start, through: end)
+        keep(all, for: k)
+    }
+
+    /// The range's events if they have been read, else nil (the screen loads them first).
+    public func loaded(from start: LocalDay, through end: LocalDay) -> [CalendarEvent]? {
+        cache[key(start, end)].map(visible)
     }
     public func createEvent(title: String, day: LocalDay, startMinute: Int, durationMinutes: Int, calendarID: String) throws -> String {
         try inner.createEvent(title: title, day: day, startMinute: startMinute, durationMinutes: durationMinutes, calendarID: calendarID)
@@ -182,6 +227,20 @@ public final class EventKitCalendarSource: CalendarSource {
 
     public func events(from start: LocalDay, through end: LocalDay) -> [CalendarEvent] {
         guard hasAccess else { return [] }
+        return Self.read(store, from: start, through: end)
+    }
+
+    /// EKEventStore reads are safe off the main thread; a year of events is read there (architect 4).
+    public func eventsInBackground(from start: LocalDay, through end: LocalDay) async -> [CalendarEvent] {
+        guard hasAccess else { return [] }
+        let box = StoreBox(store: store)
+        return await Task.detached(priority: .userInitiated) { Self.read(box.store, from: start, through: end) }.value
+    }
+
+    private struct StoreBox: @unchecked Sendable { let store: EKEventStore }
+
+    nonisolated private static func read(_ store: EKEventStore, from start: LocalDay, through end: LocalDay) -> [CalendarEvent] {
+        let calendar = Calendar.autoupdatingCurrent
         let from = start.date(calendar: calendar, minute: 0)
         let to = end.adding(days: 1).date(calendar: calendar, minute: 0)
         let predicate = store.predicateForEvents(withStart: from, end: to, calendars: nil)
@@ -197,7 +256,7 @@ public final class EventKitCalendarSource: CalendarSource {
             return CalendarEvent(id: "\(item)@\(Int(e.startDate.timeIntervalSince1970))", title: e.title ?? "",
                                  day: day, startMinute: start, durationMinutes: duration,
                                  calendarID: e.calendar.calendarIdentifier, calendarTitle: e.calendar.title,
-                                 colorHex: Self.hex(e.calendar.cgColor),
+                                 colorHex: hex(e.calendar.cgColor),
                                  extraDays: TimelineRules.extraDays(firstDay: day, lastDay: endDay, isAllDay: e.isAllDay, minutes: minutes),
                                  itemID: item, repeats: e.hasRecurrenceRules)
         }
@@ -213,7 +272,7 @@ public final class EventKitCalendarSource: CalendarSource {
         return event.eventIdentifier
     }
 
-    static func hex(_ color: CGColor?) -> String {
+    nonisolated static func hex(_ color: CGColor?) -> String {
         guard let c = color?.converted(to: CGColorSpace(name: CGColorSpace.sRGB)!, intent: .defaultIntent, options: nil),
               let comps = c.components, comps.count >= 3 else { return "#8A8A8A" }
         return String(format: "#%02X%02X%02X", Int(comps[0] * 255), Int(comps[1] * 255), Int(comps[2] * 255))

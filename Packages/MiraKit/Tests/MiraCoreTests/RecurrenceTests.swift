@@ -131,3 +131,23 @@ struct RecurrenceTests {
 }
 
 import Foundation
+
+/// Calendar review, architect 10: "every 2 weeks" counts her weeks, whatever day they start on.
+@Suite("Recurrence week start")
+struct RecurrenceWeekStartTests {
+    // Every 2 weeks on Sunday and Monday, from Sunday Dec 13 2026.
+    let rule = RepeatRule(freq: .custom, every: 2, unit: .week, days: [.sunday, .monday])
+    let start = d("2026-12-13")
+
+    @Test func sundayWeeksKeepSundayAndMondayTogether() {
+        let shown = RecurrenceEngine.occurrences(rule, start: start, in: d("2026-12-13")...d("2026-12-31"), weekStart: .sunday)
+        #expect(shown == [d("2026-12-13"), d("2026-12-14"), d("2026-12-27"), d("2026-12-28")])
+    }
+
+    @Test func mondayWeeksAreUnchanged() {
+        // In Monday weeks that Sunday ends one week and the Monday starts the next.
+        #expect(RecurrenceEngine.occurs(rule, start: start, on: d("2026-12-14")) == false)
+        #expect(RecurrenceEngine.occurs(rule, start: start, on: d("2026-12-21"), weekStart: .monday))
+        #expect(RecurrenceEngine.next(rule, start: start, after: d("2026-12-14"), weekStart: .sunday) == d("2026-12-27"))
+    }
+}

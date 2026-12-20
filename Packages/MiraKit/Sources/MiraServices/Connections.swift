@@ -38,9 +38,21 @@ public final class Connections {
             forName: Notification.Name("EKEventStoreChangedNotification"), object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.refresh() }
         }
+        // A new time zone moves every event's day and minute: read them again (architect 7).
+        zoneChanges = NotificationCenter.default.addObserver(
+            forName: NSNotification.Name.NSSystemTimeZoneDidChange, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refresh() }
+        }
     }
 
     @ObservationIgnored nonisolated(unsafe) private var calendarChanges: NSObjectProtocol?
+    @ObservationIgnored nonisolated(unsafe) private var zoneChanges: NSObjectProtocol?
+
+    /// Every calendar change bumps this; the cached events go with it (architect 4).
+    private func calendarChanged() {
+        (calendar as? VisibleCalendarSource)?.invalidate()
+        revision += 1
+    }
 
     /// Wires calendars to the store once at launch: `shown` is the ids she switched on (through
     /// Queries); `seen` files every calendar Mira hasn't seen yet as off (`Commands.adoptCalendars`).
@@ -50,7 +62,7 @@ public final class Connections {
         (calendar as? VisibleCalendarSource)?.shown = shown
         calendarsSeen = seen
         seen(calendar.calendars())
-        revision += 1
+        calendarChanged()
     }
 
     @ObservationIgnored private var calendarsSeen: (([DeviceCalendar]) -> Void)?
@@ -59,7 +71,7 @@ public final class Connections {
     /// iOS Settings while Mira was away. Call whenever the app is active again.
     public func refresh() {
         calendarsSeen?(calendar.calendars())
-        revision += 1
+        calendarChanged()
     }
 
     public func connectSky() async {
@@ -70,7 +82,7 @@ public final class Connections {
     public func connectCalendar() async {
         _ = await calendar.requestAccess()
         calendarsSeen?(calendar.calendars())
-        revision += 1
+        calendarChanged()
     }
 
     public func connectHealth() async {

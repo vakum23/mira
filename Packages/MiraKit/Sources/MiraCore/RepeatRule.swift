@@ -44,7 +44,9 @@ public struct RepeatRule: Hashable, Codable, Sendable {
 public enum RecurrenceEngine {
     /// True when an item that starts on `start` with `rule` lands on `day`.
     /// The start day always counts, so the item shows where it was first placed.
-    public static func occurs(_ rule: RepeatRule?, start: LocalDay, on day: LocalDay) -> Bool {
+    /// `weekStart` is the first day of her week: "every 2 weeks" counts her weeks, not Monday's
+    /// (calendar review, architect 10).
+    public static func occurs(_ rule: RepeatRule?, start: LocalDay, on day: LocalDay, weekStart: Weekday = .monday) -> Bool {
         if day == start { return true }
         guard let rule, rule.repeats, day > start else { return false }
         if let until = rule.until, day > until { return false }
@@ -72,15 +74,17 @@ public enum RecurrenceEngine {
                 let months = day.monthsSinceEpoch - start.monthsSinceEpoch
                 return day.day == start.day && months % rule.every == 0
             case .week:
-                // Weeks are counted Monday to Sunday from the week that holds the start day.
-                let weekIndex = (n + start.weekday.rawValue) / 7
+                // Weeks are counted in her weeks (from `weekStart`), from the week that holds the start day.
+                let offset = (start.weekday.rawValue - weekStart.rawValue + 7) % 7
+                let weekIndex = (n + offset) / 7
                 return days.contains(weekday) && weekIndex % rule.every == 0
             }
         }
     }
 
     /// Every day from `range` the item lands on, in order.
-    public static func occurrences(_ rule: RepeatRule?, start: LocalDay, in range: ClosedRange<LocalDay>) -> [LocalDay] {
+    public static func occurrences(_ rule: RepeatRule?, start: LocalDay, in range: ClosedRange<LocalDay>,
+                                   weekStart: Weekday = .monday) -> [LocalDay] {
         let from = max(range.lowerBound, start)
         var upper = range.upperBound
         if let until = rule?.until { upper = min(upper, max(until, start)) }
@@ -88,17 +92,18 @@ public enum RecurrenceEngine {
         guard rule?.repeats == true else { return range.contains(start) ? [start] : [] }
         return (from.dayNumber...upper.dayNumber)
             .map(LocalDay.init(dayNumber:))
-            .filter { occurs(rule, start: start, on: $0) }
+            .filter { occurs(rule, start: start, on: $0, weekStart: weekStart) }
     }
 
     /// The first day after `day` the item lands on, looking at most `horizon` days ahead.
-    public static func next(_ rule: RepeatRule?, start: LocalDay, after day: LocalDay, horizon: Int = 800) -> LocalDay? {
+    public static func next(_ rule: RepeatRule?, start: LocalDay, after day: LocalDay, horizon: Int = 800,
+                            weekStart: Weekday = .monday) -> LocalDay? {
         if day < start { return start }
         guard rule?.repeats == true else { return nil }
         var d = day.adding(days: 1)
         for _ in 0..<horizon {
             if let until = rule?.until, d > until { return nil }
-            if occurs(rule, start: start, on: d) { return d }
+            if occurs(rule, start: start, on: d, weekStart: weekStart) { return d }
             d = d.adding(days: 1)
         }
         return nil
