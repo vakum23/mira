@@ -227,8 +227,9 @@ private struct CloseCard: View {
         let done = items.filter(\.isDone)
         let open = items.filter { !$0.isDone }
         let count = session.queries.taskCount(on: today, scope: .all)
-        let habits = session.queries.habitsDue(on: today)
-        let habitsDone = habits.filter { session.queries.stats(for: $0, today: today, weekStart: session.weekStart).isDoneToday }.count
+        // The one count of habits met (architect 5), as the Calendar's day says it.
+        let (metHabits, habits) = session.queries.habitsMet(on: today)
+        let habitsDone = metHabits.count
         // A plain warm card, as the prototype's final .ritual-close.
         RitualShell(colors: [MiraTheme.cardWarm, MiraTheme.cardWarm], ring: .clear, glow: .clear) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -329,6 +330,16 @@ private struct ClosedCard: View {
 
 // MARK: - Schedule
 
+/// Mira's margin notes from a day's page: beside the entry they're about, or at `untimedAt`
+/// (the now line on Today) when the entry has no time. Today's Schedule and Calendar's Day ›
+/// Blocks both read this (calendar review, designer 1).
+@MainActor func scheduleMarginNotes(_ queries: Queries, on day: LocalDay, untimedAt minute: Int) -> [(minute: Int, text: String)] {
+    queries.pages().filter { $0.dayISO == day.iso }.flatMap(\.shownLines).sorted { $0.order < $1.order }.compactMap { l in
+        guard let note = l.marginNote, let e = l.entry, e.dayISO == day.iso, !e.isDone else { return nil }
+        return (e.startMinute ?? minute, note)
+    }.sorted { $0.minute < $1.minute }
+}
+
 /// The day's schedule card: the Stationery page with calendar events, timed tasks, routines and
 /// repeating sessions, Mira's margin notes, when you're asleep, and sunset.
 struct ScheduleCard: View {
@@ -356,13 +367,7 @@ struct ScheduleCard: View {
         let entries = entries(session.queries.timeline(on: today, events: events))
         let prefs = session.preferences
         let asleep = prefs.awake.asleepSpans
-        let pages = session.queries.pages().filter { $0.dayISO == today.iso }
-        // Mira's margin notes from today's page: beside the entry they're about, or under the
-        // now line when the entry has no time.
-        let notes: [(minute: Int, text: String)] = pages.flatMap(\.shownLines).sorted { $0.order < $1.order }.compactMap { l in
-            guard let note = l.marginNote, let e = l.entry, e.dayISO == today.iso, !e.isDone else { return nil }
-            return (e.startMinute ?? minute, note)
-        }.sorted { $0.minute < $1.minute }
+        let notes = scheduleMarginNotes(session.queries, on: today, untimedAt: minute)
         let counts = session.queries.dayCounts(on: today, calendar: events)
 
         Card {

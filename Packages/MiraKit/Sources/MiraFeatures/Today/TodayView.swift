@@ -411,6 +411,9 @@ struct EditorTarget: Identifiable {
     let mode: ItemEditor.Mode
     /// Straight to the editor. Otherwise tapping an item shows what it is first (prototype `item`).
     var direct = false
+    /// Opened from Calendar: the card offers "Open the day" and, on a past day, "Check off late"
+    /// without Tomorrow or Move to (calendar review, UI 14; prototype `cal-item`).
+    var openDay: ((LocalDay) -> Void)? = nil
 }
 
 /// What a tap on an item opens: the item itself first, then the editor from its Edit button.
@@ -422,7 +425,7 @@ struct EditorSheet: View {
     var body: some View {
         let context = session.commands.context
         if case .edit(let entry, let day) = target.mode, !target.direct, !editing, entry.kind != .note {
-            ItemDetailSheet(entry: entry, day: day) { withAnimation(MiraTheme.Motion.ease) { editing = true } }
+            ItemDetailSheet(entry: entry, day: day, openDay: target.openDay) { withAnimation(MiraTheme.Motion.ease) { editing = true } }
         } else {
             ItemEditor(target.mode,
                        projects: session.queries.projects().filter { $0.status != .done },
@@ -437,6 +440,8 @@ struct EditorSheet: View {
 struct ItemDetailSheet: View {
     let entry: Entry
     let day: LocalDay?
+    /// From Calendar: "Open the day", and a past day's task is checked off late.
+    var openDay: ((LocalDay) -> Void)? = nil
     let edit: () -> Void
     @Environment(MiraSession.self) private var session
     @Environment(\.dismiss) private var dismiss
@@ -448,6 +453,8 @@ struct ItemDetailSheet: View {
         let on = day ?? entry.day ?? session.today
         let item = entry.isRepeating ? session.queries.items(on: on).first { $0.entry.id == entry.id } : nil
         let done = item?.isDone ?? entry.isDone
+        // A day gone by, seen from Calendar: it can be checked off late, not moved (prototype `cal-item`).
+        let late = openDay != nil && on < session.today
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(entry.title).font(MiraTheme.Fonts.sheetTitle).foregroundStyle(done ? MiraTheme.sub : MiraTheme.ink)
@@ -473,11 +480,11 @@ struct ItemDetailSheet: View {
             }
             FlowLayout(spacing: 8) {
                 if entry.kind == .task {
-                    Button(done ? "Mark not done" : "Mark done") {
+                    Button(done ? "Mark not done" : late ? "Check off late" : "Mark done") {
                         session.tick(entry, on: on)
                     }
                     .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
-                    if !done {
+                    if !done && !late {
                         Button("Tomorrow") {
                             session.perform { $0.move(entry, to: .day(on.adding(days: 1)), scope: .thisDayOnly, from: on) }
                             dismiss()
@@ -485,8 +492,13 @@ struct ItemDetailSheet: View {
                         .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
                     }
                 }
-                Button("Move to…") { moving = true }.buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
-                if entry.kind == .task, entry.day != nil, !entry.isRepeating {
+                if !late {
+                    Button("Move to…") { moving = true }.buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
+                }
+                if let openDay {
+                    Button("Open the day") { dismiss(); openDay(on) }.buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
+                }
+                if entry.kind == .task, entry.day != nil, !entry.isRepeating, !late {
                     Button("Anytime") { session.perform { $0.move(entry, to: .anytime) }; dismiss() }
                         .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
                 }

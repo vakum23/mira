@@ -14,21 +14,29 @@ struct AheadTimeline: View {
     let openDay: (LocalDay) -> Void
     @Environment(MiraSession.self) private var session
     @State private var all = false
+    /// Bumped when the year ahead's events arrive from the background read (architect 4).
+    @State private var loaded = 0
 
     var body: some View {
         let _ = session.revision
+        let _ = loaded
         let end = today.adding(days: Ahead.days)
-        let spans = reader.events(from: today, through: end).filter { $0.extraDays > 0 }.map { e in
+        let spans = (reader.loadedEvents(from: today, through: end) ?? []).filter { $0.extraDays > 0 }.map { e in
             AheadItem(id: "ev-\(e.id)", day: e.day, title: e.title, kind: .span,
                       detail: "multi-day · \(Labels.monthDay(e.day)) – \(Labels.monthDay(e.day.adding(days: e.extraDays)))")
         }
         let (months, more) = Ahead.months(session.queries.ahead(today: today) + spans, today: today,
                                           cap: layout == .phone && !all ? Ahead.phoneCap : nil)
         Card {
+            // The bead and a white-on-amber pill, as the agenda's now line (designer 13).
             HStack(spacing: 8) {
-                Circle().fill(MiraTheme.accent).frame(width: 8, height: 8)
-                Text("today · \(Labels.monthDay(today))").font(MiraTheme.Fonts.inter(12).weight(.semibold)).foregroundStyle(MiraTheme.accentInk)
+                BreathDot(size: 8, color: MiraTheme.accent)
+                Text("today · \(Labels.monthDay(today))").font(MiraTheme.Fonts.inter(11).weight(.bold)).foregroundStyle(.white)
+                    .padding(.horizontal, 8).padding(.vertical, 2).background(MiraTheme.accent, in: Capsule())
+                    .fixedSize()
+                Rectangle().fill(MiraTheme.accent.opacity(0.5)).frame(height: 1.2)
             }
+            .accessibilityElement().accessibilityLabel("Today, \(Labels.monthDay(today))")
             if months.isEmpty {
                 Text("Nothing coming up yet.").font(MiraTheme.Fonts.hand(19)).foregroundStyle(MiraTheme.pencil)
             }
@@ -38,47 +46,64 @@ struct AheadTimeline: View {
                     if m.showsYear { Text(String(m.year)).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.faint) }
                 }
                 .padding(.top, 8)
+                .accessibilityAddTraits(.isHeader)
                 ForEach(m.items) { item in row(item) }
             }
             if more > 0 {
-                Button("+\(more) more") { withAnimation(MiraTheme.Motion.ease) { all = true } }
-                    .buttonStyle(MiraButtonStyle(kind: .link, small: true))
+                MoreButton(count: more, size: 12) { withAnimation(MiraTheme.Motion.ease) { all = true } }
             }
+        }
+        .task(id: today) {
+            await reader.load(from: today, through: end)
+            loaded += 1
         }
     }
 
     private func row(_ item: AheadItem) -> some View {
         let soon = today.days(until: item.day) <= 30
+        let rel = Ahead.relative(item.day, today: today)
         return Button { openDay(item.day) } label: {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
+                // The date in serif over its weekday in small caps (`.tl-d`).
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("\(item.day.day)").font(MiraTheme.Fonts.serif(19)).foregroundStyle(MiraTheme.ink)
-                    Text(item.day.weekday.short).font(MiraTheme.Fonts.inter(10.5)).foregroundStyle(MiraTheme.faint)
+                    Text("\(item.day.day)").font(MiraTheme.Fonts.serif(22)).foregroundStyle(MiraTheme.ink)
+                    Text(item.day.weekday.short.uppercased()).font(MiraTheme.Fonts.inter(9.5).weight(.semibold)).tracking(1)
+                        .foregroundStyle(MiraTheme.faint)
                 }
-                .frame(width: 34, alignment: .leading)
+                .frame(minWidth: 36, alignment: .leading)
                 mark(item.kind).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 2 }
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(item.title).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink).lineLimit(2)
-                    Text(item.detail).font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub).lineLimit(1)
+                    Text(item.title).font(MiraTheme.Fonts.serif(16).weight(soon ? .medium : .regular)).foregroundStyle(MiraTheme.ink).lineLimit(2)
+                    if !item.detail.isEmpty {
+                        Text(item.detail).font(MiraTheme.Fonts.serifItalic(12.5)).foregroundStyle(MiraTheme.faint).lineLimit(1)
+                    }
                 }
                 Spacer(minLength: 8)
-                Text(Ahead.relative(item.day, today: today)).font(MiraTheme.Fonts.inter(12))
-                    .foregroundStyle(soon ? MiraTheme.accentInk : MiraTheme.sub)
+                Text(rel).font(MiraTheme.Fonts.inter(11).weight(.semibold))
+                    .foregroundStyle(soon ? MiraTheme.accent : MiraTheme.faint)
+                    .fixedSize()
             }
             .padding(.vertical, 8)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .miraHover(.wash, radius: 6)
+        .accessibilityLabel("\(item.title), \(Labels.monthDay(item.day)), \(rel)\(item.detail.isEmpty ? "" : ", \(item.detail)")")
+        .accessibilityHint("Opens the day")
         .overlay(alignment: .bottom) { Rectangle().fill(MiraTheme.rule).frame(height: 1) }
     }
 
+    /// Marks by what a thing is, never colour (designer 13): a birthday is an event, a hollow
+    /// ink ring; hard is the ink disc with its double ring; soft a dashed ring.
     @ViewBuilder private func mark(_ kind: AheadItem.Kind) -> some View {
         switch kind {
-        case .hard: Circle().fill(MiraTheme.ink).frame(width: 10, height: 10)
-        case .soft: Circle().strokeBorder(MiraTheme.sub, style: StrokeStyle(lineWidth: 1.4, dash: [2, 2])).frame(width: 10, height: 10)
-        case .birthday: Circle().fill(MiraTheme.accent2).frame(width: 10, height: 10)
+        case .hard:
+            Circle().fill(MiraTheme.ink).frame(width: 8, height: 8)
+                .padding(2).overlay(Circle().strokeBorder(MiraTheme.ink, lineWidth: 1.2))
+                .frame(width: 12, height: 12)
+        case .soft: Circle().strokeBorder(MiraTheme.sub, style: StrokeStyle(lineWidth: 1.4, dash: [2, 2])).frame(width: 12, height: 12)
+        case .birthday, .event: Circle().strokeBorder(MiraTheme.ink, lineWidth: 1.4).frame(width: 12, height: 12)
         case .span: Capsule().fill(MiraTheme.ink.opacity(0.15)).frame(width: 16, height: 8)
-        case .event: Circle().strokeBorder(MiraTheme.ink, lineWidth: 1.4).frame(width: 10, height: 10)
         }
     }
 }

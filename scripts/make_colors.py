@@ -121,6 +121,9 @@ TOKENS = {
     "libPinB": ("#B07A2C", "#B07A2C"),
     "libStar": ("#D18A26", "#E9A84A"),
     "libStarOff": ("#E6DED0", "#4A423B"),
+    # A raised thing's shadow (the warm brown of the card shadow); black in dark mode, where a
+    # brown shadow reads as a stain (calendar review, designer 2).
+    "shadow": ("#5A3D14", "#000000"),
     # The Watch (prototype pages.css `.dev-watch`): its card, the nudge's amber gradient, and
     # the dark ink on the amber mic orb and Done button.
     "watchCard": ("#1E1C1B", "#1E1C1B"),

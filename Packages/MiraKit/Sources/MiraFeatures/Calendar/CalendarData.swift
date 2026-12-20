@@ -5,15 +5,17 @@ import MiraDomain
 import MiraServices
 import MiraDesign
 
-/// One thing on a calendar day: a Mira item or a device calendar event.
+/// One thing on a calendar day: a Mira item, a device calendar event, or a routine with a time.
 enum CalendarThing: Identifiable {
     case item(DayItem)
     case event(CalendarEvent)
+    case routine(Routine, LocalDay)
 
     var id: String {
         switch self {
         case .item(let i): return i.id
-        case .event(let e): return "ek-\(e.id)"
+        case .event(let e): return "cal-\(e.id)"
+        case .routine(let r, let d): return "routine-\(r.id)-\(d.iso)"
         }
     }
 
@@ -21,6 +23,7 @@ enum CalendarThing: Identifiable {
         switch self {
         case .item(let i): return i.title
         case .event(let e): return e.title
+        case .routine(let r, _): return r.title
         }
     }
 
@@ -28,6 +31,7 @@ enum CalendarThing: Identifiable {
         switch self {
         case .item(let i): return i.startMinute
         case .event(let e): return e.startMinute
+        case .routine(let r, _): return r.timeMinute
         }
     }
 
@@ -35,6 +39,7 @@ enum CalendarThing: Identifiable {
         switch self {
         case .item(let i): return i.durationMinutes
         case .event(let e): return e.durationMinutes
+        case .routine: return nil
         }
     }
 
@@ -46,7 +51,7 @@ enum CalendarThing: Identifiable {
     /// "9 AM", or "9 AM to 5 PM" for long blocks such as a work day.
     var timeLabel: String? {
         guard let start = startMinute else { return nil }
-        if let d = durationMinutes, d >= 240 {
+        if let d = durationMinutes, d >= TimelineRules.bandMinutes {
             return "\(Labels.time(minute: start)) to \(Labels.time(minute: (start + d) % (24 * 60)))"
         }
         return Labels.time(minute: start)
@@ -76,31 +81,40 @@ extension Color {
 }
 
 /// A device event's details. Events live in the Calendar app, so Mira shows them read-only.
+/// From Calendar it also opens the day, or a multi-day event's first day (UI 14). It grows with
+/// the text and scrolls at the largest sizes, never clipping its own words (UI 9).
 struct EventSheet: View {
     let event: CalendarEvent
     let today: LocalDay
+    var openDay: ((LocalDay) -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Circle().fill(Color(hex: event.colorHex)).frame(width: 10, height: 10)
-                Text(event.calendarTitle).font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 8) {
+                    Circle().fill(Color(hex: event.colorHex)).frame(width: 10, height: 10)
+                    Text(event.calendarTitle).font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub)
+                }
+                .padding(.trailing, 40)
+                Text(event.title).font(MiraTheme.Fonts.title).foregroundStyle(MiraTheme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(when).font(MiraTheme.Fonts.body).foregroundStyle(MiraTheme.sub)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("Edit this in the Calendar app.")
+                    .font(MiraTheme.Fonts.hand)
+                    .foregroundStyle(MiraTheme.pencil)
+                if let openDay {
+                    Button(event.extraDays > 0 ? "Open the first day" : "Open the day") { dismiss(); openDay(event.day) }
+                        .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
+                        .padding(.top, 4)
+                }
             }
-            Text(event.title).font(MiraTheme.Fonts.title).foregroundStyle(MiraTheme.ink).lineLimit(3)
-            Text(when).font(MiraTheme.Fonts.body).foregroundStyle(MiraTheme.sub)
-            Text("Edit this in the Calendar app.")
-                .font(MiraTheme.Fonts.hand)
-                .foregroundStyle(MiraTheme.pencil)
-            Spacer()
-            Button("Close") { dismiss() }
-                .buttonStyle(MiraButtonStyle(kind: .ghost))
-                .keyboardShortcut(.cancelAction)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(24)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(MiraTheme.paper)
-        .presentationDetents([.height(320)])
+        .scrollBounceBehavior(.basedOnSize)
+        .overlay(alignment: .topTrailing) { SheetClose() }
+        .miraSheet(.small)
     }
 
     private var when: String {

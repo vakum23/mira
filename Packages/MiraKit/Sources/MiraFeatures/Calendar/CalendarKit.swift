@@ -41,10 +41,21 @@ extension CalendarReader {
     func lines(on day: LocalDay, events: [CalendarEvent]) -> [CalLine] {
         // The one day timeline (calendar review, architect 1): Today and every Calendar view
         // agree on what a day holds, the band cut-off, default lengths and linked events.
-        queries.timeline(on: day, events: events).lines.map { l in
+        Self.calLines(queries.timeline(on: day, events: events), day: day)
+    }
+
+    /// Every day of a range at once: one fetch for the range, not one per cell (architect 4).
+    func lines(from start: LocalDay, through end: LocalDay, events: [CalendarEvent]) -> [LocalDay: [CalLine]] {
+        guard start <= end else { return [:] }
+        return queries.timelines(in: start...end, events: events).reduce(into: [:]) { $0[$1.key] = Self.calLines($1.value, day: $1.key) }
+    }
+
+    static func calLines(_ timeline: DayTimeline, day: LocalDay) -> [CalLine] {
+        timeline.lines.map { l in
             let glyph: CalLine.Glyph = switch l.kind { case .event: .event; case .task: .task; case .loop: .loop; case .routine: .routine }
             let thing: CalendarThing? = l.item.map(CalendarThing.item) ?? l.event.map(CalendarThing.event)
-            return CalLine(id: l.routine != nil ? "\(l.id)-\(day.iso)" : thing?.id ?? l.id, title: l.title, sub: l.sub,
+                ?? l.routine.map { CalendarThing.routine($0, day) }
+            return CalLine(id: thing?.id ?? l.id, title: l.title, sub: l.sub,
                            start: l.start, duration: l.duration, glyph: glyph, done: l.done, isBand: l.isBand,
                            repeats: l.repeats, thing: thing, routine: l.routine)
         }
@@ -56,6 +67,18 @@ extension CalendarReader {
         events.filter { $0.extraDays > 0 || $0.isAllDay }.map { e in
             CalSpan(id: e.id, title: e.title, from: e.day, to: e.day.adding(days: e.extraDays), event: e)
         }.filter { $0.to >= start && $0.from <= end }
+    }
+
+    /// A long range's events once they have been read off the main thread (a year, Ahead);
+    /// nil until then. A source that can't read in the background answers at once.
+    func loadedEvents(from start: LocalDay, through end: LocalDay) -> [CalendarEvent]? {
+        guard let source else { return [] }
+        if let v = source as? VisibleCalendarSource { return v.loaded(from: start, through: end) }
+        return source.events(from: start, through: end)
+    }
+
+    func load(from start: LocalDay, through end: LocalDay) async {
+        await (source as? VisibleCalendarSource)?.load(from: start, through: end)
     }
 }
 
@@ -101,17 +124,17 @@ struct CalRing: View {
     var body: some View {
         let s = size / 38
         ZStack {
-            Circle().stroke(Color(miraHex: expected ? "#D3C9B9" : "#ECE5DA"),
+            Circle().stroke(expected ? MiraTheme.checkRing : MiraTheme.Today.habitTrack,
                             style: StrokeStyle(lineWidth: 3 * s, dash: expected ? [3 * s, 4 * s] : []))
                 .padding(4 * s)
             if progress > 0 && !done {
                 Circle().trim(from: 0, to: min(1, progress))
-                    .stroke(Color(miraHex: "#5A5148"), style: StrokeStyle(lineWidth: 3 * s, lineCap: .round))
+                    .stroke(MiraTheme.Today.habitFill, style: StrokeStyle(lineWidth: 3 * s, lineCap: .round))
                     .rotationEffect(.degrees(-90)).padding(4 * s)
             }
             if done {
-                Circle().fill(Color(miraHex: "#3A332C")).padding(7 * s)
-                TickShape().stroke(.white, style: StrokeStyle(lineWidth: 2.2 * s, lineCap: .round, lineJoin: .round))
+                Circle().fill(MiraTheme.Today.habitDisc).padding(7 * s)
+                TickShape().stroke(MiraTheme.Today.habitTick, style: StrokeStyle(lineWidth: 2.2 * s, lineCap: .round, lineJoin: .round))
                     .padding(13 * s)
             }
         }
@@ -149,10 +172,10 @@ struct WeekPips: View {
         let off = v == nil
         let edge: Color? = d == marked ? MiraTheme.accent
             : (!off && !met && d <= today) ? MiraTheme.line
-            : (!off && !met) ? Color(miraHex: "#DCD2C3") : nil
+            : (!off && !met) ? MiraTheme.line.opacity(0.7) : nil
         return Text(d.weekday.initial)
             .font(MiraTheme.Fonts.inter(9.5).weight(.semibold))
-            .foregroundStyle(met ? MiraTheme.paper : off ? Color(miraHex: "#D6CDBF") : MiraTheme.faint)
+            .foregroundStyle(met ? MiraTheme.paper : off ? MiraTheme.pencil2 : MiraTheme.faint)
             .frame(width: small ? 14 : 18, height: small ? 18 : 22)
             .background(met ? MiraTheme.ink : .clear, in: RoundedRectangle(cornerRadius: 5))
             .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(edge ?? .clear, lineWidth: d == marked ? 1.5 : 1))
@@ -160,7 +183,8 @@ struct WeekPips: View {
 }
 
 /// The Habits card on a calendar day (prototype `habitsDay` in rows): ring, italic title, how it's
-/// going, the rhythm in small caps, and the week's pips.
+/// going, the rhythm in small caps, and the week's pips. The habits are those due that day, and
+/// "done" means met by its goal (architect 5, `Queries.habitsMet`), as Today and Close out count.
 struct CalHabitsCard: View {
     let day: LocalDay
     let today: LocalDay
@@ -169,54 +193,75 @@ struct CalHabitsCard: View {
 
     var body: some View {
         let _ = session.revision
-        let habits = session.queries.habits().filter { !$0.isPaused }
+        let q = session.queries
+        let habits = day > today ? q.habitsDue(on: day) : q.habitsMet(on: day).due
         let weekStart = session.weekStart
         let days = (0..<7).map { day.startOfWeek(weekStart).adding(days: $0) }
         Card {
             HStack(alignment: .firstTextBaseline) {
                 Text("Habits").font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink)
                 Spacer()
-                Button("All") { openPlace(.vision) }.buttonStyle(MiraButtonStyle(kind: .link, small: true))
+                Button("All") { session.opening = .habits; openPlace(.vision) }.buttonStyle(MiraButtonStyle(kind: .link, small: true))
             }
             if habits.isEmpty {
-                Text("No habits yet.").font(MiraTheme.Fonts.inter(13.5)).foregroundStyle(MiraTheme.sub).padding(.vertical, 6)
+                Text(q.habits().isEmpty ? "No habits yet." : "Nothing due this day.").font(MiraTheme.Fonts.inter(13.5)).foregroundStyle(MiraTheme.sub).padding(.vertical, 6)
             }
             VStack(spacing: 0) {
                 ForEach(Array(habits.enumerated()), id: \.element.id) { i, h in
-                    let st = session.queries.stats(for: h, today: min(day, today), weekStart: weekStart)
-                    let future = day > today
-                    let done = !future && (day == today ? st.isDoneToday : (h.valuesByDay[day] ?? 0) > 0)
-                    let ring = Button {
-                        guard day == today, h.source == .manual, !h.rhythm.isAmount else { return }
-                        session.perform { $0.log(h, on: today) }
-                    } label: {
-                        CalRing(progress: future ? 0 : (day == today ? st.progress : (done ? 1 : 0)), done: done, expected: future)
-                    }
-                    .buttonStyle(PressScale())
-                    .accessibilityLabel("Log \(h.title)")
-                    .sensoryFeedback(.success, trigger: done) { !$0 && $1 }
-                    let words = VStack(alignment: .leading, spacing: 1) {
-                        Text(h.title).font(MiraTheme.Fonts.serifItalic(17)).foregroundStyle(MiraTheme.ink).lineLimit(1)
-                        Text(sub(h, st, done: done, future: future)).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub).lineLimit(1)
-                        Text(h.rhythm.label(unit: h.unit).uppercased()).font(MiraTheme.Fonts.inter(9.5).weight(.semibold)).tracking(1)
-                            .foregroundStyle(MiraTheme.faint).lineLimit(1)
-                    }
-                    let pips = WeekPips(values: st.week, days: days, marked: day, today: today, small: true)
-                    Fits {
-                        HStack(spacing: 12) { ring; words.fixedSize(); Spacer(minLength: 8); pips }
-                    } narrow: {
-                        HStack(alignment: .top, spacing: 12) {
-                            ring
-                            VStack(alignment: .leading, spacing: 6) { words; pips }
-                            Spacer(minLength: 0)
-                        }
-                    }
-                    .padding(.vertical, 9)
-                    .overlay(alignment: .bottom) { if i < habits.count - 1 { Rectangle().fill(MiraTheme.line).frame(height: 1) } }
+                    row(h, last: i == habits.count - 1, days: days)
                 }
             }
             .padding(.top, 4)
         }
+    }
+
+    private func row(_ h: Habit, last: Bool, days: [LocalDay]) -> some View {
+        let q = session.queries
+        let st = q.stats(for: h, today: min(day, today), weekStart: session.weekStart)
+        let future = day > today
+        let done = !future && q.isMet(h, on: day)
+        let value = h.valuesByDay[day] ?? 0
+        let progress: Double = future ? 0 : done ? 1 : day == today ? st.progress : h.rhythm.isAmount ? min(1, value / max(1, h.rhythm.dailyGoal)) : 0
+        // The ring is a button only when a tap logs something: today, a habit she ticks, not an
+        // amount (prototype calendar.js:252). Otherwise it is a plain ring (UI 2).
+        let logs = day == today && h.source == .manual && !h.rhythm.isAmount
+        let ring = CalRing(progress: progress, done: done, expected: future)
+        let words = VStack(alignment: .leading, spacing: 1) {
+            // The habit's name opens the habit.
+            Button { session.opening = .habit(h.id); openPlace(.vision) } label: {
+                Text(h.title).font(MiraTheme.Fonts.serifItalic(17)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+            }
+            .buttonStyle(.plain)
+            .miraHover(.wash, radius: 6)
+            let line = sub(h, st, done: done, future: future)
+            if !line.isEmpty {
+                Text(line).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub).lineLimit(1)
+            }
+            Text(h.rhythm.label(unit: h.unit).uppercased()).font(MiraTheme.Fonts.inter(9.5).weight(.semibold)).tracking(1)
+                .foregroundStyle(MiraTheme.faint).lineLimit(1)
+        }
+        let ringView = Group {
+            if logs {
+                Button { session.perform { $0.log(h, on: today) } } label: { ring }
+                    .buttonStyle(PressScale())
+                    .accessibilityLabel(done ? "Log \(h.title) again" : "Log \(h.title)")
+                    .sensoryFeedback(.success, trigger: done) { !$0 && $1 }
+            } else {
+                ring.accessibilityElement().accessibilityLabel("\(h.title), \(future ? "not yet" : done ? "done" : "not done")")
+            }
+        }
+        let pips = WeekPips(values: st.week, days: days, marked: day, today: today, small: true)
+        return Fits {
+            HStack(spacing: 12) { ringView; words.fixedSize(); Spacer(minLength: 8); pips }
+        } narrow: {
+            HStack(alignment: .top, spacing: 12) {
+                ringView
+                VStack(alignment: .leading, spacing: 6) { words; pips }
+                Spacer(minLength: 0)
+            }
+        }
+        .padding(.vertical, 9)
+        .overlay(alignment: .bottom) { if !last { Rectangle().fill(MiraTheme.line).frame(height: 1) } }
     }
 
     private func sub(_ h: Habit, _ st: HabitStats, done: Bool, future: Bool) -> String {
@@ -236,13 +281,17 @@ struct CalHabitsCard: View {
 
 // MARK: - Header
 
-/// The calendar header (prototype `head`): Day Week Month Year on the left, the view picker and the
-/// calendars gear on the right; under them the neighbours either side of the title, a kicker over it.
-struct CalHeader<Scale: Hashable, View2: Hashable>: View {
-    @Binding var scale: Scale
-    let scales: [(Scale, String)]
-    @Binding var view: View2
-    let views: [(View2, String)]
+/// The calendar header (prototype `head`). iPad and Mac: Day Week Month Year on the left, the
+/// view picker and the calendars gear on the right; under them the neighbours either side of the
+/// title, a kicker over it. iPhone (designer 3, `cph-r1`): ‹, the title with an amber dot when it
+/// is now and ⌄, ›, then "Today" and a view pill that opens the View sheet; under that the
+/// scale words with the highlighter, the same section tabs as iPad.
+struct CalHeader: View {
+    @Binding var scale: CalendarView.Period
+    let scales: [(CalendarView.Period, String)]
+    let views: [(id: String, label: String)]
+    let view: String
+    let pickView: (String) -> Void
     let kicker: String
     let isNow: Bool
     let title: String
@@ -254,32 +303,81 @@ struct CalHeader<Scale: Hashable, View2: Hashable>: View {
     let goToday: () -> Void
     let jump: () -> Void
     let settings: () -> Void
+    let openViews: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: phone ? 8 : 14) {
+        if phone { phoneHead } else { wideHead }
+    }
+
+    private var viewLabel: String { views.first { $0.id == view }?.label ?? view }
+
+    private var phoneHead: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 0) {
+                arrow(.chevL, action: goPrev).accessibilityLabel("Previous: \(prev)")
+                Button(action: jump) {
+                    HStack(spacing: 6) {
+                        if isNow { BreathDot(size: 6, color: MiraTheme.accent) }
+                        Text(title).font(MiraTheme.Fonts.serifItalic(23)).foregroundStyle(MiraTheme.ink)
+                            .lineLimit(1).minimumScaleFactor(0.7)
+                        LineIcon(.chev, size: 15).foregroundStyle(MiraTheme.faint)
+                    }
+                    .padding(.horizontal, 2).frame(minHeight: 36).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(kicker.isEmpty ? title : "\(title), \(kicker)")
+                .accessibilityHint("Jump to a date")
+                arrow(.chevR, action: goNext).accessibilityLabel("Next: \(next)")
+                Spacer(minLength: 4)
+                if !isNow {
+                    Button("Today", action: goToday).buttonStyle(MiraButtonStyle(kind: .link, small: true))
+                        .padding(.trailing, 6).fixedSize()
+                }
+                Button(action: openViews) {
+                    HStack(spacing: 4) {
+                        Text(viewLabel).font(MiraTheme.Fonts.inter(13).weight(.semibold)).lineLimit(1)
+                        LineIcon(.chev, size: 12)
+                    }
+                    .foregroundStyle(MiraTheme.ink)
+                    .padding(.horizontal, 12).frame(minHeight: 32)
+                    .background(MiraTheme.paper2, in: Capsule())
+                    .fixedSize()
+                }
+                .buttonStyle(PressScale())
+                .accessibilityLabel("View: \(viewLabel)")
+            }
+            SectionTabs(scales, selection: $scale, size: 19)
+        }
+        .padding(.bottom, 14)
+    }
+
+    private func arrow(_ icon: MiraIcon, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            LineIcon(icon, size: 17).foregroundStyle(MiraTheme.sub).frame(width: 34, height: 36).contentShape(Rectangle())
+        }
+        .buttonStyle(PressScale())
+    }
+
+    private var wideHead: some View {
+        VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 16) {
-                if phone {
-                    MiraSegment(scales.map { MiraSegment.Option($0.0, $0.1) }, selection: $scale, small: true)
-                } else {
-                    SectionTabs(scales, selection: $scale)
-                }
+                SectionTabs(scales, selection: $scale)
                 Spacer(minLength: 8)
-                if !phone {
-                    MiraSegment(views.map { MiraSegment.Option($0.0, $0.1) }, selection: $view)
-                        .fixedSize()
-                }
+                MiraSegment(views.map { MiraSegment.Option($0.id, $0.label) }, selection: Binding(get: { view }, set: pickView))
+                    .fixedSize()
                 Button(action: settings) {
                     LineIcon(.gear, size: 17).foregroundStyle(MiraTheme.sub)
-                        .frame(width: phone ? 32 : 36, height: phone ? 32 : 36)
+                        .frame(width: 36, height: 36)
                         .background(MiraTheme.paper2, in: Circle())
                 }
                 .buttonStyle(PressScale())
+                .miraHover(.lift, radius: 18)
                 .accessibilityLabel("Calendars")
             }
             HStack(alignment: .bottom, spacing: 2) {
                 navButton(prev, icon: .chevL, leading: true, action: goPrev).accessibilityLabel("Previous: \(prev)")
                 Button(action: jump) {
-                    VStack(alignment: phone ? .center : .leading, spacing: 3) {
+                    VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 6) {
                             if isNow { BreathDot(size: 6, color: MiraTheme.accent) }
                             Text(kicker.uppercased()).font(MiraTheme.Fonts.kicker).tracking(1.4)
@@ -287,36 +385,33 @@ struct CalHeader<Scale: Hashable, View2: Hashable>: View {
                         }
                         .opacity(kicker.isEmpty ? 0 : 1)
                         HStack(spacing: 8) {
-                            Text(title).font(MiraTheme.Fonts.serifItalic(phone ? 25 : 38)).foregroundStyle(MiraTheme.ink)
+                            Text(title).font(MiraTheme.Fonts.serifItalic(38)).foregroundStyle(MiraTheme.ink)
                                 .lineLimit(1).minimumScaleFactor(0.7)
-                            LineIcon(.chev, size: phone ? 16 : 20).foregroundStyle(MiraTheme.faint)
+                            LineIcon(.chev, size: 20).foregroundStyle(MiraTheme.faint)
                         }
                     }
-                    .padding(.horizontal, phone ? 4 : 10).padding(.top, 2).padding(.bottom, 4)
-                    .frame(maxWidth: phone ? .infinity : nil)
+                    .padding(.horizontal, 10).padding(.top, 2).padding(.bottom, 4)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .miraHover(.wash, radius: 10)
                 .accessibilityHint("Jump to a date")
                 navButton(next, icon: .chevR, leading: false, action: goNext).accessibilityLabel("Next: \(next)")
                 if !isNow {
                     Button("Today", action: goToday).buttonStyle(MiraButtonStyle(kind: .soft, small: true))
                         .padding(.leading, 6).padding(.bottom, 8)
                 }
-                if !phone { Spacer(minLength: 0) }
-            }
-            if phone {
-                MiraSegment(views.map { MiraSegment.Option($0.0, $0.1) }, selection: $view, small: true)
+                Spacer(minLength: 0)
             }
         }
-        .padding(.bottom, phone ? 10 : 18)
+        .padding(.bottom, 18)
     }
 
     private func navButton(_ label: String, icon: MiraIcon, leading: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 4) {
                 if leading { LineIcon(icon, size: 16) }
-                if !phone { Text(label).font(MiraTheme.Fonts.serifItalic(15)).lineLimit(1) }
+                Text(label).font(MiraTheme.Fonts.serifItalic(15)).lineLimit(1)
                 if !leading { LineIcon(icon, size: 16) }
             }
             .foregroundStyle(MiraTheme.sub)
@@ -324,6 +419,7 @@ struct CalHeader<Scale: Hashable, View2: Hashable>: View {
             .contentShape(Capsule())
         }
         .buttonStyle(PressScale())
+        .miraHover(.wash, radius: 17)
         .padding(.bottom, 6)
     }
 }
@@ -378,7 +474,6 @@ struct CalendarsSheet: View {
     var body: some View {
         let _ = session.revision
         let _ = connections?.revision
-        let shown = session.queries.shownCalendarIDs()
         // Scrolls: iCloud often brings 8 to 12 calendars, and the week settings sit under them.
         ScrollView {
         VStack(alignment: .leading, spacing: 14) {
@@ -387,15 +482,17 @@ struct CalendarsSheet: View {
                 Spacer()
                 Button("Done") { dismiss() }.buttonStyle(MiraButtonStyle(kind: .dark, small: true)).keyboardShortcut(.defaultAction)
             }
+            // The same list as Settings and the welcome: colour dots, grouped by account (UI 15).
             if let connections, connections.calendar.hasAccess {
-                ForEach(connections.calendar.calendars()) { cal in
-                    SwitchRow(title: cal.title, isOn: Binding(get: { shown.contains(cal.id) }, set: { on in
-                        session.perform { $0.setHidden(!on, calendarID: cal.id, title: cal.title) }
-                    }))
+                if connections.calendar.calendars().isEmpty {
+                    Text("No calendars on this device.").font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub)
+                } else {
+                    CalendarSwitchList()
                 }
             } else {
                 Text("Show your calendar events beside your plans. Mira never copies them.")
                     .font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub)
+                    .fixedSize(horizontal: false, vertical: true)
                 ConnectCalendarButton()
             }
             // The same three days as Settings › Planner, so a Saturday week shows as picked here.
@@ -414,5 +511,45 @@ struct CalendarsSheet: View {
         }
         .background(MiraTheme.paper)
         .presentationDetents([.medium, .large])
+    }
+}
+
+// MARK: - Anytime and Inbox on iPhone
+
+/// iPhone's "Anytime 12 · Inbox 6 ›" under the week header (designer 11, `phone-mid-_calendar_week`).
+struct TrayPill: View {
+    let open: () -> Void
+    @Environment(MiraSession.self) private var session
+    var body: some View {
+        let _ = session.revision
+        let a = session.queries.anytime().count, i = session.queries.inbox().count
+        Button(action: open) {
+            HStack(spacing: 5) {
+                Text("Anytime \(a) · Inbox \(i)").font(MiraTheme.Fonts.serifItalic(15))
+                LineIcon(.chevR, size: 12)
+            }
+            .foregroundStyle(MiraTheme.ink)
+            .padding(.horizontal, 14).frame(minHeight: 32)
+            .background(MiraTheme.card, in: Capsule())
+            .overlay(Capsule().strokeBorder(MiraTheme.line))
+        }
+        .buttonStyle(PressScale())
+        .accessibilityLabel("Anytime \(a), Inbox \(i)")
+    }
+}
+
+/// The tray's lines on iPhone, in a sheet: tap one to move it to a day.
+struct TraySheet: View {
+    @Environment(MiraSession.self) private var session
+    var body: some View {
+        let _ = session.revision
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                SheetHeader("Anytime and Inbox") { Text("Tap one to give it a day.") }
+                WeekTrayRows(anytime: Array(session.queries.anytime().prefix(20)), inbox: Array(session.queries.inbox().prefix(20)))
+            }
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .miraSheet(.small)
     }
 }

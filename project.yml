@@ -103,6 +103,8 @@ targets:
         product: MiraModel
       - package: MiraKit
         product: MiraCore
+      - package: MiraKit
+        product: MiraServices
       - sdk: WidgetKit.framework
       - sdk: SwiftUI.framework
     info:
@@ -274,6 +276,8 @@ targets:
         product: MiraModel
       - package: MiraKit
         product: MiraCore
+      - package: MiraKit
+        product: MiraServices
       - sdk: WidgetKit.framework
       - sdk: SwiftUI.framework
     settings:

@@ -102,12 +102,15 @@ public struct DayPicker: View {
     @State private var showMonth = false
     @State private var month: LocalDay
 
-    public init(day: Binding<LocalDay?>, today: LocalDay, noneLabel: String? = "Anytime", weekStart: Weekday = .monday) {
+    /// `startsOpen`: the month and the type-in field show at once (Calendar's Go to).
+    public init(day: Binding<LocalDay?>, today: LocalDay, noneLabel: String? = "Anytime", weekStart: Weekday = .monday,
+                startsOpen: Bool = false) {
         self._day = day
         self.today = today
         self.noneLabel = noneLabel
         self.weekStart = weekStart
         self._month = State(initialValue: (day.wrappedValue ?? today).firstOfMonth)
+        self._showMonth = State(initialValue: startsOpen)
     }
 
     // astrid, Dec 19: a date is "None" or a date, never a row of Today/Tomorrow/weekday chips.

@@ -44,6 +44,8 @@ public enum MiraTheme {
     public static let dark = color("dark")
     public static let onDark = color("onDark")
     public static let danger = color("danger")
+    /// A raised thing's shadow: warm brown on paper, black in dark mode. Use with an opacity.
+    public static let shadow = color("shadow")
     public static let checkRing = color("checkRing")
     public static let checkDone = color("checkDone")
     public static let checkTick = color("checkTick")

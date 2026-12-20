@@ -11,40 +11,24 @@ public struct CalendarView: View {
     @Environment(MiraSession.self) private var session
     @Environment(Connections.self) private var connections: Connections?
     @Environment(\.miraLayout) private var miraLayout
-    @State private var period: Period = .day
-    @State private var anchor: LocalDay?
-    @State private var dayStyle: DayStyle = .agenda
-    @State private var weekStyle: WeekStyle = .blocks
-    @State private var monthStyle: MonthStyle = .grid
-    @State private var yearStyle: YearStyle = .glance
-    @State private var jumping = false
-    @State private var calendars = false
+    /// The scale, the date and each scale's view, kept while she is elsewhere (UI 4).
+    @SceneStorage("mira.calendar.memory") private var memoryRaw = ""
+    @State private var sheet: CalSheet?
     @State private var editing: EditorTarget?
     @State private var showing: CalendarEvent?
+    @State private var routine: RoutineOnDay?
     @AppStorage("mira.calendarConnectDismissed") private var connectDismissed = false
+    #if os(macOS)
+    @FocusState private var keys: Bool
+    #endif
 
-    enum Period: Hashable { case day, week, month, year }
-    enum DayStyle: String, CaseIterable, Hashable { case agenda = "Agenda", blocks = "Blocks", journal = "Journal" }
-    enum WeekStyle: String, CaseIterable, Hashable { case spread = "Spread", blocks = "Blocks", list = "List" }
-    enum MonthStyle: String, CaseIterable, Hashable { case spread = "Spread", grid = "Grid", due = "Due" }
+    enum Period: String, Hashable { case day, week, month, year }
+    enum DayStyle: String, CaseIterable, Hashable { case agenda = "Agenda", blocks = "Blocks", journal = "Journal", todo = "To do", habits = "Habits" }
+    enum WeekStyle: String, CaseIterable, Hashable { case list = "List", blocks = "Blocks", spread = "Spread", habits = "Habits", projects = "Projects" }
+    enum MonthStyle: String, CaseIterable, Hashable { case grid = "Grid", due = "Due", spread = "Spread", habits = "Habits", projects = "Projects" }
     enum YearStyle: String, CaseIterable, Hashable { case glance = "Glance", lists = "Lists", ahead = "Ahead" }
 
-    public init() {
-        // Debug launch flags, for screenshots: -MiraCalPeriod week -MiraCalStyle Blocks
-        let d = UserDefaults.standard
-        switch d.string(forKey: "MiraCalPeriod") {
-        case "week": _period = State(initialValue: .week)
-        case "month": _period = State(initialValue: .month)
-        case "year": _period = State(initialValue: .year)
-        default: break
-        }
-        if let st = d.string(forKey: "MiraCalStyle") {
-            if let v = DayStyle(rawValue: st) { _dayStyle = State(initialValue: v) }
-            if let v = WeekStyle(rawValue: st) { _weekStyle = State(initialValue: v) }
-            if let v = MonthStyle(rawValue: st) { _monthStyle = State(initialValue: v) }
-            if let v = YearStyle(rawValue: st) { _yearStyle = State(initialValue: v) }
-        }
-    }
+    public init() {}
 
     /// The shared rule (`MiraLayout`, from RootView), the same one Today and Ask read.
     private var layout: CalLayout {
@@ -55,14 +39,49 @@ public struct CalendarView: View {
         case .phone: return .phone
         }
     }
+    private var phone: Bool { layout == .phone }
+
+    // MARK: What she was looking at
+
+    private var memory: CalendarMemory { CalendarMemory(raw: memoryRaw) }
+    private func remember(_ change: (inout CalendarMemory) -> Void) {
+        var m = memory
+        change(&m)
+        memoryRaw = m.raw
+    }
+    private var period: Period { Period(rawValue: memory.scale) ?? .day }
+
+    /// The views each scale offers: the prototype's VIEWS on iPad and Mac, PVIEWS on iPhone
+    /// (designer 3), where Day adds To do (or Done) and Habits on other days.
+    private func dayViews(_ day: LocalDay, today: LocalDay) -> [DayStyle] {
+        var v: [DayStyle] = [.agenda, .blocks]
+        if session.queries.page(on: day) != nil { v.append(.journal) }
+        if phone && day != today { v += [.todo, .habits] }
+        return v
+    }
+    private var weekViews: [WeekStyle] { phone ? [.list, .blocks, .spread, .habits, .projects] : [.spread, .blocks, .list] }
+    private var monthViews: [MonthStyle] { phone ? [.grid, .due, .spread, .habits, .projects] : [.spread, .grid, .due] }
+
+    private func dayStyle(_ day: LocalDay, today: LocalDay) -> DayStyle {
+        DayStyle(rawValue: memory.view("day", phone: phone, offered: dayViews(day, today: today).map(\.rawValue))) ?? .agenda
+    }
+    private var weekStyle: WeekStyle { WeekStyle(rawValue: memory.view("week", phone: phone, offered: weekViews.map(\.rawValue))) ?? .list }
+    private var monthStyle: MonthStyle { MonthStyle(rawValue: memory.view("month", phone: phone, offered: monthViews.map(\.rawValue))) ?? .grid }
+    private var yearStyle: YearStyle { YearStyle(rawValue: memory.view("year", phone: phone)) ?? .glance }
+
+    private func setView(_ view: String) {
+        withAnimation(MiraTheme.Motion.spring) { remember { $0.setView(view, for: period.rawValue, phone: phone) } }
+    }
+
+    private func setAnchor(_ d: LocalDay?) { remember { $0.setAnchor(d, today: session.today) } }
 
     public var body: some View {
         let _ = session.revision
         let _ = connections?.revision
         let today = session.today
-        let day = anchor ?? today
+        let day = memory.anchor(today: today) ?? today
         let reader = CalendarReader(queries: session.queries, source: connections?.calendar)
-        let phone = layout == .phone
+        let floatingTray = period == .week && weekStyle != .spread && (layout == .padL || layout == .mac)
 
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
@@ -70,39 +89,42 @@ public struct CalendarView: View {
                     // "Plan tomorrow" and "Fri ›" on Today open the day itself.
                     .onChange(of: session.opening, initial: true) { _, o in
                         switch o {
-                        case .day(let d)?: session.opening = nil; period = .day; anchor = d
+                        case .day(let d)?: session.opening = nil; go(d, .day)
                         // Search's "Jump to › This week".
-                        case .week(let d)?: session.opening = nil; period = .week; anchor = d
+                        case .week(let d)?: session.opening = nil; go(d, .week)
                         default: return
                         }
                     }
                 if let connections, !connections.calendar.hasAccess, !connectDismissed {
+                    // The refusal's words sit above the buttons, never squeezed beside them (UI 15).
                     Card {
                         Text("See your calendar events here too.")
                             .font(MiraTheme.Fonts.body).foregroundStyle(MiraTheme.ink)
                         Text("Mira reads them from your calendars and never copies them.")
                             .font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub)
-                        HStack(spacing: 8) {
-                            ConnectCalendarButton()
-                            Button("Not now") { connectDismissed = true }
-                                .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
-                        }
+                            .fixedSize(horizontal: false, vertical: true)
+                        ConnectCalendarButton()
+                        Button("Not now") { connectDismissed = true }
+                            .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
                     }
                     .padding(.bottom, 16)
+                }
+                if period == .week && phone {
+                    // iPhone: a small pill under the header, not a tray over the word bar (designer 11).
+                    TrayPill { sheet = .tray }.padding(.bottom, 14)
                 }
                 Group {
                     switch period {
                     case .day:
-                        // A day with no page has no Journal view; show its agenda instead.
-                        DayPage(day: day, today: today,
-                                style: dayStyle == .journal && session.queries.page(on: day) == nil ? .agenda : dayStyle, layout: layout, reader: reader,
-                                open: open, add: { add(on: day) }, openDay: { go($0, .day) })
+                        DayPage(day: day, today: today, style: dayStyle(day, today: today), layout: layout, reader: reader,
+                                open: open, add: { sheet = .add(day) }, openDay: { go($0, .day) },
+                                showJournal: { remember { $0.setView(DayStyle.journal.rawValue, for: "day", phone: phone) } })
                     case .week:
                         WeekPage(start: day.startOfWeek(session.weekStart), today: today, style: weekStyle, layout: layout, reader: reader,
-                                 open: open, openDay: { go($0, .day) })
+                                 trayInline: layout == .padP, floatingTray: floatingTray, open: open, openDay: { go($0, .day) })
                     case .month:
                         MonthPage(month: day.firstOfMonth, selected: day, today: today, style: monthStyle, layout: layout, reader: reader,
-                                  open: open, select: { anchor = $0 }, openDay: { go($0, .day) }, add: { add(on: $0) })
+                                  open: open, select: { setAnchor($0) }, openDay: { go($0, .day) }, add: { sheet = .add($0) })
                     case .year:
                         YearPage(year: day.year, today: today, style: yearStyle, layout: layout, reader: reader,
                                  openMonth: { go($0, .month) }, openDay: { go($0, .day) })
@@ -114,62 +136,91 @@ public struct CalendarView: View {
             .miraPagePadding(miraLayout, top: phone ? 12 : 22, bottom: 28)
         }
         .overlay(alignment: .bottom) {
-            if period == .week && weekStyle != .spread {
-                WeekTray(open: open).padding(.horizontal, layout == .phone ? 12 : 36).padding(.bottom, 12)
+            if floatingTray {
+                WeekTray(open: open).padding(.horizontal, 36).padding(.bottom, 12)
             }
         }
         .background(MiraTheme.paper)
         .sensoryFeedback(.selection, trigger: period)
         .sensoryFeedback(.selection, trigger: day)
-        .sheet(isPresented: $jumping) {
-            JumpSheet(day: day, today: today, weekStart: session.weekStart) { anchor = $0 }
+        #if os(macOS)
+        // ← and → step the period while nothing else has the keys: a text field keeps its
+        // arrows, and a sheet is its own window (UI 7, prototype calendar.js:857).
+        .focusable()
+        .focusEffectDisabled()
+        .focused($keys)
+        .onAppear { keys = true }
+        .onKeyPress(.leftArrow) { step(-1, from: day); return .handled }
+        .onKeyPress(.rightArrow) { step(1, from: day); return .handled }
+        #endif
+        .onAppear(perform: applyLaunchFlags)
+        .sheet(item: $sheet) { s in
+            switch s {
+            case .jump: JumpSheet(day: day, today: today, weekStart: session.weekStart) { setAnchorAnimated($0) }
+            case .calendars: CalendarsSheet()
+            case .views: viewsSheet(day: day, today: today)
+            case .add(let d): AddAnythingSheet(day: d)
+            case .tray: TraySheet()
+            }
         }
-        .sheet(isPresented: $calendars) { CalendarsSheet() }
         .sheet(item: $editing) { EditorSheet(target: $0) }
-        .sheet(item: $showing) { EventSheet(event: $0, today: today) }
+        .sheet(item: $showing) { EventSheet(event: $0, today: today, openDay: { go($0, .day) }) }
+        .sheet(item: $routine) { RoutineSheet(routine: $0.routine, day: $0.day) }
+    }
+
+    /// Debug launch flags, for screenshots: -MiraCalPeriod week -MiraCalStyle Blocks
+    private func applyLaunchFlags() {
+        let d = UserDefaults.standard
+        guard let p = d.string(forKey: "MiraCalPeriod").flatMap(Period.init(rawValue:)) else { return }
+        remember { m in
+            m.scale = p.rawValue
+            if let st = d.string(forKey: "MiraCalStyle") { m.setView(st, for: p.rawValue, phone: phone) }
+        }
     }
 
     private func go(_ d: LocalDay, _ p: Period) {
-        withAnimation(MiraTheme.Motion.spring) { anchor = d; period = p }
+        withAnimation(MiraTheme.Motion.spring) {
+            remember { $0.scale = p.rawValue; $0.setAnchor(d, today: session.today) }
+        }
+    }
+
+    private func setAnchorAnimated(_ d: LocalDay?) {
+        withAnimation(MiraTheme.Motion.spring) { setAnchor(d) }
     }
 
     // MARK: Header
 
-    @ViewBuilder
-    private func header(day: LocalDay, today: LocalDay) -> some View {
-        let scales: [(Period, String)] = [(.day, "Day"), (.week, "Week"), (.month, "Month"), (.year, "Year")]
-        let phone = layout == .phone
-        let n = neighbours(day: day, today: today)
-        let common = { (views: AnyView) in views }
-        let _ = common
+    private func views(day: LocalDay, today: LocalDay) -> (all: [(id: String, label: String)], current: String) {
         switch period {
         case .day:
-            let journal = session.queries.page(on: day) != nil
-            CalHeader(scale: scaleBinding, scales: scales, view: $dayStyle,
-                      views: DayStyle.allCases.filter { $0 != .journal || journal }.map { ($0, $0.rawValue) },
-                      kicker: n.kicker, isNow: n.isNow, title: n.title, prev: n.prev, next: n.next, phone: phone,
-                      goPrev: { step(-1, from: day) }, goNext: { step(1, from: day) }, goToday: { withAnimation(MiraTheme.Motion.spring) { anchor = nil } },
-                      jump: { jumping = true }, settings: { calendars = true })
-        case .week:
-            CalHeader(scale: scaleBinding, scales: scales, view: $weekStyle, views: WeekStyle.allCases.map { ($0, $0.rawValue) },
-                      kicker: n.kicker, isNow: n.isNow, title: n.title, prev: n.prev, next: n.next, phone: phone,
-                      goPrev: { step(-1, from: day) }, goNext: { step(1, from: day) }, goToday: { withAnimation(MiraTheme.Motion.spring) { anchor = nil } },
-                      jump: { jumping = true }, settings: { calendars = true })
-        case .month:
-            CalHeader(scale: scaleBinding, scales: scales, view: $monthStyle, views: MonthStyle.allCases.map { ($0, $0.rawValue) },
-                      kicker: n.kicker, isNow: n.isNow, title: n.title, prev: n.prev, next: n.next, phone: phone,
-                      goPrev: { step(-1, from: day) }, goNext: { step(1, from: day) }, goToday: { withAnimation(MiraTheme.Motion.spring) { anchor = nil } },
-                      jump: { jumping = true }, settings: { calendars = true })
-        case .year:
-            CalHeader(scale: scaleBinding, scales: scales, view: $yearStyle, views: YearStyle.allCases.map { ($0, $0.rawValue) },
-                      kicker: n.kicker, isNow: n.isNow, title: n.title, prev: n.prev, next: n.next, phone: phone,
-                      goPrev: { step(-1, from: day) }, goNext: { step(1, from: day) }, goToday: { withAnimation(MiraTheme.Motion.spring) { anchor = nil } },
-                      jump: { jumping = true }, settings: { calendars = true })
+            let label = { (v: DayStyle) in v == .todo && day < today ? "Done" : v.rawValue }
+            return (dayViews(day, today: today).map { ($0.rawValue, label($0)) }, dayStyle(day, today: today).rawValue)
+        case .week: return (weekViews.map { ($0.rawValue, $0.rawValue) }, weekStyle.rawValue)
+        case .month: return (monthViews.map { ($0.rawValue, $0.rawValue) }, monthStyle.rawValue)
+        case .year: return (YearStyle.allCases.map { ($0.rawValue, $0.rawValue) }, yearStyle.rawValue)
         }
     }
 
+    @ViewBuilder
+    private func header(day: LocalDay, today: LocalDay) -> some View {
+        let scales: [(Period, String)] = [(.day, "Day"), (.week, "Week"), (.month, "Month"), (.year, "Year")]
+        let n = neighbours(day: day, today: today)
+        let v = views(day: day, today: today)
+        CalHeader(scale: scaleBinding, scales: scales, views: v.all, view: v.current, pickView: setView,
+                  kicker: n.kicker, isNow: n.isNow, title: n.title, prev: n.prev, next: n.next, phone: phone,
+                  goPrev: { step(-1, from: day) }, goNext: { step(1, from: day) }, goToday: { setAnchorAnimated(nil) },
+                  jump: { sheet = .jump }, settings: { sheet = .calendars }, openViews: { sheet = .views })
+    }
+
+    private func viewsSheet(day: LocalDay, today: LocalDay) -> some View {
+        let v = views(day: day, today: today)
+        return CalViewsSheet(options: v.all, current: v.current,
+                             pick: { setView($0); sheet = nil },
+                             calendars: { sheet = .calendars })
+    }
+
     private var scaleBinding: Binding<Period> {
-        Binding(get: { period }, set: { p in withAnimation(MiraTheme.Motion.spring) { period = p } })
+        Binding(get: { period }, set: { p in withAnimation(MiraTheme.Motion.spring) { remember { $0.scale = p.rawValue } } })
     }
 
     private func weekLabel(_ start: LocalDay) -> String {
@@ -179,7 +230,6 @@ public struct CalendarView: View {
     }
 
     private func neighbours(day: LocalDay, today: LocalDay) -> (kicker: String, isNow: Bool, title: String, prev: String, next: String) {
-        let phone = layout == .phone
         switch period {
         case .day:
             let isNow = day == today
@@ -207,68 +257,125 @@ public struct CalendarView: View {
     }
 
     private func step(_ n: Int, from day: LocalDay) {
-        withAnimation(MiraTheme.Motion.spring) {
-            switch period {
-            case .day: anchor = day.adding(days: n)
-            case .week: anchor = day.adding(days: 7 * n)
-            case .month: anchor = day.firstOfMonth.addingClamped(months: n)
-            case .year: anchor = day.firstOfMonth.addingClamped(months: 12 * n)
-            }
+        let d: LocalDay
+        switch period {
+        case .day: d = day.adding(days: n)
+        case .week: d = day.adding(days: 7 * n)
+        case .month: d = day.firstOfMonth.addingClamped(months: n)
+        case .year: d = day.firstOfMonth.addingClamped(months: 12 * n)
         }
+        setAnchorAnimated(d)
     }
 
     // MARK: Actions
 
     private func open(_ thing: CalendarThing) {
         switch thing {
-        case .item(let item): editing = EditorTarget(mode: .edit(item.entry, day: item.day))
+        case .item(let item):
+            // Opened from Calendar: the card offers "Open the day", and "Check off late" on a past day (UI 14).
+            editing = EditorTarget(mode: .edit(item.entry, day: item.day), openDay: { go($0, .day) })
         case .event(let e): showing = e
+        // A routine opens its steps for that day, as on Today (UI 2).
+        case .routine(let r, let d): routine = RoutineOnDay(routine: r, day: d)
         }
-    }
-
-    private func add(on day: LocalDay) {
-        editing = EditorTarget(mode: .new(EntryDraft(day: day)))
     }
 }
 
-/// Jump to any date: the shared month picker.
+/// The Calendar's sheets, one at a time.
+enum CalSheet: Identifiable {
+    case jump, calendars, views, tray
+    case add(LocalDay)
+    var id: String {
+        switch self {
+        case .jump: "jump"
+        case .calendars: "calendars"
+        case .views: "views"
+        case .tray: "tray"
+        case .add(let d): "add-\(d.iso)"
+        }
+    }
+}
+
+/// A routine opened from a calendar day.
+struct RoutineOnDay: Identifiable {
+    let routine: Routine
+    let day: LocalDay
+    var id: String { "\(routine.id)-\(day.iso)" }
+}
+
+/// Jump to any date: the shared date picker, open, with its type-in field. Picking or typing a
+/// date goes there at once (UI 5).
 struct JumpSheet: View {
     let day: LocalDay
     let today: LocalDay
     let weekStart: Weekday
     let jump: (LocalDay) -> Void
-    @State private var month: LocalDay
-    @State private var picked: LocalDay?
     @Environment(\.dismiss) private var dismiss
 
-    init(day: LocalDay, today: LocalDay, weekStart: Weekday, jump: @escaping (LocalDay) -> Void) {
-        self.day = day
-        self.today = today
-        self.weekStart = weekStart
-        self.jump = jump
-        _month = State(initialValue: day.firstOfMonth)
-        _picked = State(initialValue: day)
-    }
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("Go to").font(MiraTheme.Fonts.title).foregroundStyle(MiraTheme.ink)
-            MonthGrid(month: $month, selection: $picked, today: today, weekStart: weekStart)
-            HStack {
-                Button("Cancel") { dismiss() }
-                    .buttonStyle(MiraButtonStyle(kind: .ghost))
-                    .keyboardShortcut(.cancelAction)
-                Spacer()
-                Button("Go") {
-                    if let picked { jump(picked) }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                SheetHeader("Go to")
+                DayPicker(day: Binding(get: { day }, set: { d in
+                    if let d { jump(d) }
                     dismiss()
-                }
-                .buttonStyle(MiraButtonStyle(kind: .dark))
-                .keyboardShortcut(.defaultAction)
+                }), today: today, noneLabel: nil, weekStart: weekStart, startsOpen: true)
             }
         }
-        .padding(24)
-        .background(MiraTheme.paper)
-        .presentationDetents([.medium])
+        .scrollBounceBehavior(.basedOnSize)
+        .miraSheet(.small)
+    }
+}
+
+/// The view pill's sheet (prototype `cal-views`): each view with what it shows, and the way to
+/// the calendars and week start.
+struct CalViewsSheet: View {
+    let options: [(id: String, label: String)]
+    let current: String
+    let pick: (String) -> Void
+    let calendars: () -> Void
+
+    private static let what: [String: String] = [
+        "Agenda": "a list by time", "Blocks": "the day on the hours", "Journal": "the page you wrote",
+        "List": "each day as a list", "Spread": "your notebook pages", "To do": "tasks for the day",
+        "Habits": "each habit’s progress", "Projects": "projects in focus", "Grid": "the month as a calendar",
+        "Due": "deadlines and dated tasks", "Glance": "all twelve months", "Lists": "lists you name", "Ahead": "what’s coming up",
+    ]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            SheetHeader("View")
+            VStack(spacing: 0) {
+                ForEach(options, id: \.id) { o in
+                    Button { pick(o.id) } label: {
+                        HStack(spacing: 10) {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(o.label).font(MiraTheme.Fonts.serifItalic(18)).foregroundStyle(MiraTheme.ink)
+                                if let w = Self.what[o.id] {
+                                    Text(w).font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
+                                }
+                            }
+                            Spacer(minLength: 8)
+                            if o.id == current { LineIcon(.check, size: 16).foregroundStyle(MiraTheme.ink) }
+                        }
+                        .padding(.vertical, 10).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(o.id == current ? .isSelected : [])
+                    .overlay(alignment: .bottom) { Rectangle().fill(MiraTheme.line).frame(height: 1) }
+                }
+            }
+            Button(action: calendars) {
+                HStack(spacing: 8) {
+                    LineIcon(.gear, size: 15)
+                    Text("Calendars and week start").font(MiraTheme.Fonts.inter(13.5).weight(.semibold))
+                    Spacer()
+                    LineIcon(.chevR, size: 14)
+                }
+                .foregroundStyle(MiraTheme.sub).padding(.vertical, 6).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+        .miraSheet(.small)
     }
 }

@@ -3,6 +3,7 @@ import SwiftData
 import MiraCore
 import MiraModel
 import MiraDomain
+import MiraServices
 import MiraDesign
 
 /// Reads the shared store for the widgets. Every count, streak and progress comes from
@@ -14,15 +15,32 @@ struct WidgetReader {
     let weekStart: Weekday
     /// Today's Health and calendar readings, as the app last read them for Today's tiles.
     let readings: [UUID: Double]
+    /// The device calendars she switched on, read the way Today reads them (architect 8). The
+    /// widget shares the app's calendar permission; with none, there are no events.
+    private let calendars: VisibleCalendarSource
 
     init() {
         let prefs = Preferences.load()
         prefs.applyPalette()
         let commands = SharedStore.commands
-        q = Queries(commands.context)
+        Queries.savedWeekStart = prefs.weekStart
+        let queries = Queries(commands.context, weekStart: prefs.weekStart)
+        q = queries
         today = commands.today()
         weekStart = prefs.weekStart
         readings = TrackerReadings.load(day: today.iso)
+        calendars = VisibleCalendarSource(EventKitCalendarSource())
+        calendars.shown = { queries.shownCalendarIDs() }
+    }
+
+    private func events(from start: LocalDay, through end: LocalDay) -> [CalendarEvent] {
+        calendars.hasAccess ? calendars.events(from: start, through: end) : []
+    }
+
+    /// A day as Today's Schedule draws it: Mira's items, routines and device events, merged by
+    /// the one `timeline(on:events:)` (architect 8). Work bands and all-day bars stay off.
+    private func lines(on day: LocalDay, events: [CalendarEvent]) -> [TimelineLine] {
+        q.timeline(on: day, events: events.filter { $0.covers(day) }).lines.filter { !$0.isBand }
     }
 
     /// A countdown's look, in the same words as Today (DayCount): "3 days to go", "Today",
@@ -35,21 +53,21 @@ struct WidgetReader {
     // MARK: Today
 
     func todaySnap(trackerIDs: [String]? = nil, trackerLimit: Int = 4) -> TodaySnap {
-        let items = q.items(on: today)
-        let schedule = items.filter { $0.startMinute != nil }.map(row)
+        let day = lines(on: today, events: events(from: today, through: today))
+        let schedule = day.filter { $0.start != nil }.map(row)
         // The same tasks as Today's tasks card (`taskCount(on:scope: .untimed)`): a timed task
         // is in the schedule, never counted twice (architect 7).
-        let tasks = items.filter { $0.kind == .task && $0.startMinute == nil }.map(row).sorted { !$0.done && $1.done }
+        let tasks = day.filter { $0.kind == .task && $0.start == nil && $0.item != nil }.map(row).sorted { !$0.done && $1.done }
         return TodaySnap(day: today, sky: SkyShare.line(day: today.iso), schedule: schedule, tasks: tasks,
                          habits: habitsSnap().rows, trackers: trackers(trackerIDs, limit: trackerLimit))
     }
 
-    private func row(_ i: DayItem) -> TodaySnap.Row {
-        let start = i.startMinute
-        let note = i.entry.sourceLine?.mark.trimmingCharacters(in: .whitespacesAndNewlines)
-        return TodaySnap.Row(id: i.entry.id.uuidString, title: i.title, start: start,
-                             end: start.map { $0 + (i.durationMinutes ?? (i.kind == .event ? 60 : 0)) },
-                             isEvent: i.kind == .event, done: i.isDone,
+    private func row(_ l: TimelineLine) -> TodaySnap.Row {
+        let note = l.item?.entry.sourceLine?.mark.trimmingCharacters(in: .whitespacesAndNewlines)
+        // A Mira item keeps its own id, so a tick on the widget finds it.
+        return TodaySnap.Row(id: l.item?.entry.id.uuidString ?? l.id, title: l.title, start: l.start,
+                             end: l.start.map { _ in l.end },
+                             isEvent: l.kind == .event, done: l.done,
                              note: note?.isEmpty == false ? note : nil)
     }
 
@@ -221,10 +239,11 @@ struct WidgetReader {
     // MARK: Week
 
     func weekSnap() -> WeekSnap {
+        let all = events(from: today, through: today.adding(days: 6))
         let days = (0..<7).map { today.adding(days: $0) }.map { d -> WeekSnap.Day in
-            let items = q.items(on: d).filter { !($0.isDone && $0.kind == .task) }
+            let items = lines(on: d, events: all).filter { !($0.done && $0.kind == .task) }
             guard let first = items.first else { return WeekSnap.Day(day: d, first: nil, sub: nil) }
-            let firstLine = (first.startMinute.map { Labels.time(minute: $0) + " " } ?? "") + first.title
+            let firstLine = (first.start.map { Labels.time(minute: $0) + " " } ?? "") + first.title
             let rest = items.dropFirst()
             let events = rest.filter { $0.kind == .event }.count
             let tasks = rest.filter { $0.kind == .task }.count
@@ -242,11 +261,12 @@ struct WidgetReader {
     func monthSnap() -> MonthSnap {
         let first = today.firstOfMonth
         let count = LocalDay.daysIn(month: today.month, year: today.year)
+        let all = events(from: first, through: max(first.adding(days: count - 1), today.adding(days: 45)))
         let mood = q.trackers().first { $0.kind == .mood || ($0.config.resolvedMode == .check && $0.config.check == .faces) }
         let cells = (0..<count).map { i -> MonthSnap.Cell in
             let d = first.adding(days: i)
             let m = d <= today ? mood.flatMap { Mood.forLabel($0.latest(on: d)?.label)?.id } : nil
-            let planned = d > today && !q.items(on: d).isEmpty
+            let planned = d > today && !lines(on: d, events: all).isEmpty
             return MonthSnap.Cell(day: d, mood: m, planned: planned)
         }
         // The next three dated things: events (or the day's first item) and countdowns,
@@ -254,10 +274,10 @@ struct WidgetReader {
         var dated: [(day: LocalDay, minute: Int, coming: MonthSnap.Coming)] = []
         var d = today.adding(days: 1)
         while dated.count < 3, d <= today.adding(days: 45) {
-            let items = q.items(on: d)
+            let items = lines(on: d, events: all)
             if let e = items.first(where: { $0.kind == .event }) ?? items.first {
-                dated.append((d, e.startMinute ?? 0, .init(title: "\(d.weekday.short) \(d.day) · \(e.title)",
-                                                          sub: e.startMinute.map { Labels.time(minute: $0) })))
+                dated.append((d, e.start ?? 0, .init(title: "\(d.weekday.short) \(d.day) · \(e.title)",
+                                                    sub: e.start.map { Labels.time(minute: $0) })))
             }
             d = d.adding(days: 1)
         }
