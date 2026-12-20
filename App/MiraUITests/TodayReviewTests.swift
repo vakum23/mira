@@ -27,7 +27,10 @@ final class TodayReviewTests: XCTestCase {
         let app = launch()
         shot(app, "1-portrait-top")
         let edit = app.buttons["Edit"].firstMatch
-        for _ in 0..<8 where !(edit.exists && edit.isHittable) { app.swipeUp(velocity: .slow) }
+        // Scroll until Edit sits clear of the bottom bar: "hittable" alone can be true while the
+        // bar covers it, and the tap then lands on the bar.
+        let bottom = app.windows.firstMatch.frame.maxY - 140
+        for _ in 0..<16 where !(edit.exists && edit.isHittable && edit.frame.maxY < bottom) { app.swipeUp(velocity: .slow) }
         shot(app, "2-portrait-trackers")
         XCTAssertTrue(edit.isHittable, "No Edit on the trackers card")
         edit.tap()

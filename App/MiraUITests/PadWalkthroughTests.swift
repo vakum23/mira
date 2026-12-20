@@ -209,7 +209,12 @@ final class PadWalkthroughTests: XCTestCase {
         XCTAssertTrue(app.buttons["Change"].waitForExistence(timeout: 5), "No current book in the editor")
         app.buttons["Change"].tap()
         XCTAssertTrue(app.staticTexts["One of your books?"].waitForExistence(timeout: 3), "Should ask about her books, plainly")
-        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Harbor Lights'")).firstMatch.exists, "A show offered on a reading tracker")
+        // Only the rows under "One of your books?" count: the show's tile on the trackers card
+        // behind the sheet is still on the page.
+        let header = app.staticTexts["One of your books?"].firstMatch.frame
+        let offeredShows = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Harbor Lights'")).allElementsBoundByIndex
+            .filter { $0.frame.minY > header.maxY && $0.frame.minX >= header.minX - 30 && $0.frame.minX < header.minX + 60 }
+        XCTAssertTrue(offeredShows.isEmpty, "A show offered on a reading tracker")
         shot("swap-1-her-books")
         app.buttons["Find a new one"].firstMatch.tap()
         let field = app.textFields["Its name"].firstMatch
@@ -551,6 +556,8 @@ final class PadWalkthroughTests: XCTestCase {
         search.tap()
         let field = app.textFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 5))
+        // On iPad, Search opens without the keyboard (it would cover Jump to); tap to type.
+        field.tap()
         field.typeText("Maria")
         let hit = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Maria")).firstMatch
         XCTAssertTrue(hit.waitForExistence(timeout: 5), "Search didn't find Maria")
