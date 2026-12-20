@@ -6,6 +6,8 @@ import XCTest
 /// (`xcrun simctl ui <id> appearance dark`); screenshots go to Design/compare/iphone-today/.
 @MainActor
 final class PhoneTodayTests: XCTestCase {
+    override func setUp() { continueAfterFailure = false }
+
     private func shot(_ app: XCUIApplication, _ name: String) {
         Thread.sleep(forTimeInterval: 1)
         let a = XCTAttachment(screenshot: app.screenshot())
@@ -32,9 +34,17 @@ final class PhoneTodayTests: XCTestCase {
     private func check(_ size: String, tag: String) {
         let app = launch(size)
         let page = app.descendants(matching: .any)
-        // Scroll the schedule until 10 AM, the 9:30 block and later the 10 PM routine show.
+        // At the sample time (2:20 PM) the morning is folded under "Earlier": open it, then
+        // scroll until 10 AM and the 9:30 block show, and later the 10 PM routine.
+        let earlier = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Earlier'")).firstMatch
+        for _ in 0..<6 where !(earlier.exists && earlier.isHittable) { app.swipeUp(velocity: .slow) }
+        if earlier.exists { earlier.tap() }
+        shot(app, "\(tag)-0-unfolded")
         let studio = app.buttons["Studio time"].firstMatch
-        for _ in 0..<10 where !(studio.exists && studio.isHittable) { app.swipeUp(velocity: .slow) }
+        for _ in 0..<10 where !(studio.exists && studio.isHittable) { app.swipeDown(velocity: .slow) }
+        if !studio.exists {
+            let dump = XCTAttachment(string: app.debugDescription); dump.name = "tree"; dump.lifetime = .keepAlways; add(dump)
+        }
         XCTAssertTrue(studio.exists, "The 9:30–11:30 event isn't a block on the iPhone")
         let ten = page.matching(NSPredicate(format: "label == '10'")).firstMatch
         let eleven = page.matching(NSPredicate(format: "label == '11'")).firstMatch

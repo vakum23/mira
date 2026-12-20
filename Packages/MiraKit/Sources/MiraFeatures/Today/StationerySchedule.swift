@@ -282,16 +282,21 @@ struct StationerySchedule: View {
         // Under about an hour and a quarter there's room for two lines: the title, then the note
         // and the time together. Taller blocks give the title more lines and the time its own.
         let roomy = h >= 64
-        let titleLines = roomy ? max(1, min(3, Int((h - 44) / 19))) : 1
+        // A narrow column (three or four at once on an iPhone): the title comes first, the time
+        // gives way (Dec 19: "te 10:00", "Pi 11:30").
+        let narrow = colW < 130
+        let titleLines = roomy ? max(1, min(3, Int((h - 44) / 19))) : (narrow && h >= 44 ? 2 : 1)
 
         Group {
             if slim {
                 HStack(alignment: .center, spacing: 6) {
-                    if e.glyph != .event { glyph(e) }
+                    if e.glyph != .event && !(narrow && colW < 70) { glyph(e) }
                     titleButton(e, lines: 1, fin: fin)
-                    Text(Labels.time(minute: e.start, withPeriod: false))
-                        .font(Font.custom("Inter", size: 11, relativeTo: .caption).weight(.semibold)).monospacedDigit()
-                        .foregroundStyle(MiraTheme.faint).lineLimit(1).fixedSize()
+                    if !narrow {
+                        Text(Labels.time(minute: e.start, withPeriod: false))
+                            .font(Font.custom("Inter", size: 11, relativeTo: .caption).weight(.semibold)).monospacedDigit()
+                            .foregroundStyle(MiraTheme.faint).lineLimit(1).fixedSize()
+                    }
                     Spacer(minLength: 0)
                     if isNow { minutesLeft(e) }
                 }
@@ -313,7 +318,7 @@ struct StationerySchedule: View {
                             Text(sub).font(MiraTheme.Fonts.serifItalic(13)).foregroundStyle(MiraTheme.faint).lineLimit(1)
                                 .layoutPriority(-1)
                         }
-                        Text(range)
+                        Text(narrow ? Labels.time(minute: e.start, withPeriod: false) : range)
                             .font(Font.custom("Inter", size: 11, relativeTo: .caption).weight(.semibold)).tracking(0.2).monospacedDigit()
                             .foregroundStyle(MiraTheme.faint).lineLimit(1).fixedSize()
                         if isNow { minutesLeft(e) }
