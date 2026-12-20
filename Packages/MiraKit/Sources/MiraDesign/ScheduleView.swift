@@ -201,6 +201,7 @@ private struct BlockRow: View {
         .background(isNow ? MiraTheme.accentSoft : MiraTheme.card,
                     in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(MiraTheme.line))
+        .miraHover(.lift)
         .accessibilityElement(children: .combine)
     }
 }

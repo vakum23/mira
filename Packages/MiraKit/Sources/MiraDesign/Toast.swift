@@ -1,6 +1,8 @@
 import SwiftUI
 #if os(iOS)
 import UIKit
+#elseif os(macOS)
+import AppKit
 #endif
 import Observation
 import MiraCore
@@ -28,6 +30,8 @@ public final class ToastCenter {
         #endif
         #if os(iOS)
         if UIAccessibility.isVoiceOverRunning { return 8.4 }
+        #elseif os(macOS)
+        if NSWorkspace.shared.isVoiceOverEnabled { return 8.4 }
         #endif
         return 4.2
     }
@@ -35,9 +39,12 @@ public final class ToastCenter {
 
     public init() {}
 
-    /// Shows a command's Undo as a toast.
-    public func show(_ undo: Undo, onExpire: (() -> Void)? = nil) {
-        present(Toast(message: undo.message, undo: undo, onExpire: onExpire))
+    /// Shows a command's Undo as a toast. Returns the toast's id.
+    @discardableResult
+    public func show(_ undo: Undo, onExpire: (() -> Void)? = nil) -> UUID {
+        let toast = Toast(message: undo.message, undo: undo, onExpire: onExpire)
+        present(toast)
+        return toast.id
     }
 
     /// Shows a plain message with no Undo.
@@ -50,6 +57,13 @@ public final class ToastCenter {
         timer?.cancel()
         withAnimation(MiraTheme.Motion.spring) { current = nil }
         try? toast.undo?.revert()
+    }
+
+    /// Takes the toast down without running Undo or its expiry, when its change was undone elsewhere (⌘Z).
+    public func withdraw() {
+        guard current != nil else { return }
+        timer?.cancel()
+        withAnimation(MiraTheme.Motion.spring) { current = nil }
     }
 
     public func dismiss() {
@@ -220,15 +234,30 @@ public struct MiraButtonStyle: ButtonStyle {
     }
 
     public func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(Font.custom("Inter", size: small ? 12 : 13, relativeTo: .callout).weight(.semibold))
-            .foregroundStyle(foreground)
-            .padding(.horizontal, kind == .link ? 2 : small ? 10 : 15)
-            .frame(minHeight: kind == .link ? nil : small ? 26 : 34)
-            .background(background, in: Capsule())
-            .overlay { if kind == .ghost { Capsule().strokeBorder(MiraTheme.line) } }
-            .scaleEffect(configuration.isPressed ? 0.93 : 1)
-            .animation(MiraTheme.Motion.pop, value: configuration.isPressed)
+        // On the Mac the pointer gets an answer (components.css:30-35): ghost pills wash in paper,
+        // soft pills deepen, links underline, and the filled ones dim a touch.
+        HoverReader { over in
+            configuration.label
+                .font(Font.custom("Inter", size: small ? 12 : 13, relativeTo: .callout).weight(.semibold))
+                .foregroundStyle(foreground)
+                .underline(over && kind == .link)
+                .padding(.horizontal, kind == .link ? 2 : small ? 10 : 15)
+                .frame(minHeight: kind == .link ? nil : small ? 26 : 34)
+                .background(hoverBackground(over), in: Capsule())
+                .overlay { if kind == .ghost { Capsule().strokeBorder(MiraTheme.line) } }
+                .opacity(over && (kind == .dark || kind == .accent || kind == .danger) ? 0.9 : 1)
+                .scaleEffect(configuration.isPressed ? 0.93 : 1)
+                .animation(MiraTheme.Motion.pop, value: configuration.isPressed)
+        }
+    }
+
+    private func hoverBackground(_ over: Bool) -> Color {
+        guard over else { return background }
+        switch kind {
+        case .ghost: return MiraTheme.paper2
+        case .soft: return MiraTheme.line
+        default: return background
+        }
     }
 
     private var foreground: Color {

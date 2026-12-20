@@ -17,7 +17,7 @@ import MiraDesign
 public struct TodayView: View {
     @Environment(MiraSession.self) private var session
     @Environment(Connections.self) private var connections: Connections?
-    @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.miraLayout) private var miraLayout
     @Environment(\.openPlace) private var openPlace
     @State private var section: PhoneTab = .day
     @State private var editing: EditorTarget?
@@ -54,13 +54,16 @@ public struct TodayView: View {
         }
     }
 
+    /// The shared rule (`MiraLayout`, worked out in RootView from the page's size), so Today and
+    /// every other place agree. Side by side only when the screen is wider than tall: a big iPad
+    /// in portrait keeps the schedule full width (prototype padP).
     private func layout(_ size: CGSize) -> Layout {
-        let width = size.width, height = size.height
-        if Device.isMac { return width < 900 ? .padP : .mac }
-        if sizeClass == .compact { return .phone }
-        // Side by side only when the screen is wider than tall: a big iPad (or More Space) in
-        // portrait is wide enough, but portrait keeps the schedule full width (prototype padP).
-        return width >= 880 && (height == 0 || width > height) ? .padL : .padP
+        switch miraLayout {
+        case .mac: return .mac
+        case .padL: return .padL
+        case .padP: return .padP
+        case .phone: return .phone
+        }
     }
 
     public var body: some View {
@@ -83,9 +86,7 @@ public struct TodayView: View {
                 case .phone: phone(today: today, minute: minute)
                 }
             }
-            .padding(.horizontal, layout == .phone ? 16 : 28)
-            .padding(.top, layout == .phone ? 8 : 18)
-            .padding(.bottom, 28)
+            .miraPagePadding(miraLayout, top: layout == .phone ? 8 : 18, bottom: 28)
         }
         }
         .background(MiraTheme.paper)
@@ -328,7 +329,16 @@ struct TodayHeader: View {
             HStack(alignment: .bottom, spacing: 20) {
                 left
                 Spacer(minLength: 0)
-                if let sky { SkyChip(sky: sky, minute: minute, short: false) }
+                VStack(alignment: .trailing, spacing: 12) {
+                    // The Mac's Planner | Mira switch, above the sky chip (prototype today.js:12);
+                    // iPhone and iPad carry theirs in the top bar.
+                    if Device.isMac {
+                        MiraSegment([.init(true, "Planner", icon: .pencil), .init(false, "Mira", orb: true)],
+                                    selection: Binding(get: { false }, set: { if $0 { openPlace(.notebook) } }),
+                                    small: true)
+                    }
+                    if let sky { SkyChip(sky: sky, minute: minute, short: false) }
+                }
             }
             .miraEntrance()
         }

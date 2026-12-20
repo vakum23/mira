@@ -22,6 +22,7 @@ Nebula duplicates across devices (settings-architect 11); per-device preferences
    Should: no back link on the Mac. The title bar's raised word, the ringed Inbox button and the ringed monogram
    already show where you are, and Esc can stay as a menu command. Source: prototype.
    Tag: FIX
+   Done: ✓ e7580c3
 
 2. [Medium] Today on the Mac has no Planner | Mira switch
    Where: MiraFeatures/Today/TodayView.swift:214-266 (`TodayHeader`: kicker, greeting, Mira line, sky chip;
@@ -32,6 +33,7 @@ Nebula duplicates across devices (settings-architect 11); per-device preferences
    Should: put the shared `MiraSegment` (Planner, pencil icon | Mira, orb) above the sky chip on the Mac. Planner
    opens the notebook, as the iPhone switch does (`$0 ? go(.notebook) : go(.today)`). Source: prototype; other screens.
    Tag: FIX
+   Done: ✓ e7580c3
 
 3. [Medium] No hover states anywhere on the Mac
    Where: MiraFeatures/Root/RootView.swift:530-553 (title-bar words: only `on` / off), MiraDesign/ProtoKit.swift
@@ -45,6 +47,7 @@ Nebula duplicates across devices (settings-architect 11); per-device preferences
    `MiraButtonStyle`, the title-bar words, list rows, tracker tiles and schedule blocks. Use MiraTheme colours (paper2
    and line) so dark mode follows. Source: prototype.
    Tag: FIX
+   Done: ✓ e7580c3 (shared `.miraHover` in MiraDesign: buttons, title-bar words, search rows, Today task rows, tracker tiles, Today's schedule blocks. Calendar's blocks and rows not done: Calendar is being changed by another engineer, so its hovers wait for that to land)
 
 4. [Medium] The welcome is a small sheet over the app on the Mac; the prototype fills the window
    Where: MiraFeatures/Root/RootView.swift:151-155 (`.sheet(isPresented: $onboarding)` on non-iOS);
@@ -56,6 +59,7 @@ Nebula duplicates across devices (settings-architect 11); per-device preferences
    Should: on the Mac, show OnboardingView in place of the shell, filling the window (RootView swaps
    `MacTitleBar + content` for the welcome while `onboarding` is true). Source: prototype.
    Tag: FIX
+   Done: ✓ e7580c3
 
 5. [Medium] The Mac time picker is an unthemed system stepper that moves one minute at a time
    Where: MiraDesign/Pickers.swift:336-337 (`.datePickerStyle(.stepperField)` on macOS, without the paper2 well
@@ -67,6 +71,7 @@ Nebula duplicates across devices (settings-architect 11); per-device preferences
    every platform, not through UIDatePicker appearance, so the Mac follows the same steps. Source: CLAUDE.md (shared
    `MiraTimePicker`, themed); the picker's own contract.
    Tag: FIX
+   Done: ✓ e7580c3
 
 6. [Low] Page padding is 28 pt on the Mac; the prototype uses 22/36, and the back link already uses 36
    Where: MiraFeatures/Today/TodayView.swift:60-62, Settings/SettingsView.swift:105, Inbox/InboxView.swift:75,
@@ -76,6 +81,7 @@ Nebula duplicates across devices (settings-architect 11); per-device preferences
    Now: page content starts at 28 pt, the Calendar tray and the back link at 36, so the edges in one window don't line up.
    Should: one Mac page inset of 36 horizontal, 22 top and 40 bottom, from a MiraTheme metric used by every place. Source: prototype.
    Tag: FIX
+   Done: ✓ e7580c3
 
 7. [Low] The window opens at 1280×820; the prototype's Mac is 1440×900
    Where: App/Mira/MiraApp.swift:128 (`.defaultSize(width: 1280, height: 820)`). Prototype core.js:159
@@ -84,6 +90,7 @@ Nebula duplicates across devices (settings-architect 11); per-device preferences
    designed for 1440. At 1280 the middle column is about 160 pt narrower than the shots.
    Should: default to 1440×900, clamped to the screen's visible frame. Source: prototype.
    Tag: FIX
+   Done: ✓ e7580c3
 
 8. [Low] The "Sample day" badge floats 96 pt above the bottom of the Mac window
    Where: MiraFeatures/Root/RootView.swift:131-142 (`.padding(.bottom, 96)`, sized to clear the iPhone/iPad word bar).
@@ -91,6 +98,7 @@ Nebula duplicates across devices (settings-architect 11); per-device preferences
    Should: on the Mac, sit at the bottom edge, or move into the title bar beside the wordmark. Source: consistency
    with the other shells, where it sits just above the bar.
    Tag: FIX
+   Done: ✓ e7580c3
 
 9. [Low] Anytime on the Mac uses a "Plan" link where the prototype has a "Plan it" button
    Where: MiraFeatures/Vision/HabitsAndAnytime.swift:882 (`Button("Plan")`, link style, on every device).
@@ -99,6 +107,7 @@ Nebula duplicates across devices (settings-architect 11); per-device preferences
    Should: show a soft small "Plan it" button on the Mac (and the chevron on touch devices, if the Vision reviewers
    haven't already raised it). Source: prototype.
    Tag: FIX
+   Done: ✓ e7580c3
 
 ## UI
 
@@ -113,6 +122,7 @@ Nebula duplicates across devices (settings-architect 11); per-device preferences
     ⌘Z and ⇧⌘Z work and the toast's Undo and ⌘Z share one stack. Text fields keep their own undo while they have focus.
     Source: the one-write-path rule (every command returns an Undo that the user can reach); Mac convention.
     Tag: FIX
+    Done: ✓ e7580c3 (Mira's Undo has no redo, so ⇧⌘Z stays greyed out after a Mira undo rather than doing anything)
 
 11. [High] The window has no minimum size, so the title bar clips and the places disagree on narrow widths
     Where: App/Mira/MiraApp.swift:127-130 (no `.windowResizability(.contentMinSize)` and no min frame);
@@ -128,6 +138,7 @@ Nebula duplicates across devices (settings-architect 11); per-device preferences
     (see finding 22). Below a set width, collapse the search field to an icon, as the iPad tools pill does. Source:
     rule "check … Mac where the feature exists"; consistency between places.
     Tag: FIX
+    Done: ✓ e7580c3
 
 12. [Medium] ⌘K and "Ask or search" open the Search page; the prototype opens a search sheet over the page you're on
     Where: MiraFeatures/Root/RootView.swift:562-575 and App/Mira/MiraApp.swift:140 (both call `go(.search)`). Prototype
@@ -140,6 +151,7 @@ Nebula duplicates across devices (settings-architect 11); per-device preferences
     for the iPad rail and for "See all". This adds a second way into search, so astrid should see it first.
     Source: prototype.
     Tag: ASK-ASTRID
+    Held for astrid
 
 13. [Medium] Export as PDF is missing from the notebook's More sheet on the Mac
     Where: MiraFeatures/Notebook/NotebookView.swift:1743-1747 (`#if os(iOS)` around the ShareLink);
@@ -150,6 +162,7 @@ Nebula duplicates across devices (settings-architect 11); per-device preferences
     on both platforms. Include the ink through `PKDrawing.image`, which exists on macOS. Show the row on every device.
     Source: prototype.
     Tag: FIX
+    Done: ✓ e7580c3
 
 14. [Medium] Settings › Notifications gives Mac users iOS directions with no button
     Where: MiraFeatures/Settings/SettingsView.swift:852 ("To turn them off, use Settings › Mira › Notifications."),
@@ -162,6 +175,7 @@ Nebula duplicates across devices (settings-architect 11); per-device preferences
     so the device-specific path is written once. Source: rule "no button does nothing" and the
     copy rule (plain, correct words).
     Tag: FIX
+    Done: ✓ e7580c3
 
 15. [Medium] No drag and drop on the Mac outside the calendar (already reported)
     Where: no `.draggable`, `.dropDestination` or `onDrag` anywhere in Packages/MiraKit/Sources. Prototype vision.js:204-215
@@ -171,6 +185,7 @@ Nebula duplicates across devices (settings-architect 11); per-device preferences
     Should: drag and drop for these three, each going through Commands with an Undo toast. Keep the tap paths for
     VoiceOver and for iPhone. Source: prototype.
     Tag: FIX
+    Done: ✓ e7580c3 (there is no Areas sheet, so areas reorder by dragging one area card's name onto another on Vision › Areas)
 
 16. [Low] ⌘3 opens Ask Mira; in the prototype ⌘1–⌘4 are Today, Calendar, Vision, Library
     Where: App/Mira/MiraApp.swift:135-138 (numbers follow `Place.bar`, so ⌘3 Ask, ⌘4 Vision, ⌘5 Library);
@@ -180,6 +195,7 @@ Nebula duplicates across devices (settings-architect 11); per-device preferences
     Should: either follow the prototype (Mira reached with ⌘K or a click, no number) or keep the bar order. It's a small
     behaviour change, so ask astrid. Use one title for the place in the menu and in the bar.
     Tag: ASK-ASTRID
+    Held for astrid
 
 17. [Low] Handedness in Settings › Notebook does nothing on the Mac (or iPhone)
     Where: MiraFeatures/Settings/SettingsView.swift:773-775 (the Left | Right segment on every device) and :245 (the
@@ -189,6 +205,7 @@ Nebula duplicates across devices (settings-architect 11); per-device preferences
     Should: either show the row only on iPad (and leave "· right hand" out of the summary elsewhere), or give it a meaning
     on the Mac. The prototype shows it on the Mac, so ask astrid. Source: rule "no button does nothing".
     Tag: ASK-ASTRID
+    Held for astrid
 
 18. [Low] Toasts don't stay longer when VoiceOver is on, on the Mac
     Where: MiraDesign/Toast.swift:29-31 (`UIAccessibility.isVoiceOverRunning` behind `#if os(iOS)`).
@@ -196,6 +213,7 @@ Nebula duplicates across devices (settings-architect 11); per-device preferences
     Should: on macOS check `NSWorkspace.shared.isVoiceOverEnabled` and use the same 8.4 s. Source: the toast's own
     rule (comment at Toast.swift:22-23); consistency across devices.
     Tag: FIX
+    Done: ✓ e7580c3
 
 ## Architecture
 
@@ -213,6 +231,7 @@ Nebula duplicates across devices (settings-architect 11); per-device preferences
     key window only. Keep a File › "New window" (or `Window` scene with `openWindow`) so a closed window can come back
     from the menu. NotificationCenter then stays for intents and notification actions only.
     Tag: FIX
+    Done: ✓ e7580c3 (the Mac is one `Window` scene: closed, it comes back from the Window menu or the Dock)
 
 20. [Medium] The Mac target doesn't register mira:// links, and has no widgets, yet carries widget plumbing
     Where: project.yml:150-163 (MiraMac info: no `CFBundleURLTypes`) against :55-59 (Mira declares the `mira` scheme);
@@ -226,6 +245,7 @@ Nebula duplicates across devices (settings-architect 11); per-device preferences
     (the shared WidgetKit code already builds against MiraDesign). If not, drop the reload and the App Group from the Mac
     entitlements, so they don't look required. The widget question is a product call, so ask astrid.
     Tag: FIX (URL scheme); ASK-ASTRID (Mac widgets)
+    Done: ✓ e7580c3 (URL scheme). Mac widgets, the widget reload and the App Group: held for astrid
 
 21. [Medium] The Mac UI tests are stale and can't pass against the current title bar
     Where: App/MiraMacUITests/MacWalkthroughTests.swift:23-31 ("rail"; looks up `label BEGINSWITH "Mira"` and
@@ -240,6 +260,7 @@ Nebula duplicates across devices (settings-architect 11); per-device preferences
     and a narrow-window run. Add MiraCoreTests, MiraParseTests and MiraDomainTests to the MiraMac scheme too, since the
     Mac build compiles its own branches of them. Source: README (⌘U runs the package tests and the walkthrough); this review's lens.
     Tag: FIX
+    Done: ✓ e7580c3 (built, not run here)
 
 22. [Medium] Mac branching is done three different ways, and the rules disagree
     Where: compile time: Calendar/CalendarView.swift:51-53 (`#if os(macOS) return .mac`), MiraDesign/ProtoKit.swift:315,
@@ -255,6 +276,7 @@ Nebula duplicates across devices (settings-architect 11); per-device preferences
     (or the environment key) into MiraDesign. Keep `#if` only for APIs that don't exist on a platform. Source: the layer
     rule (Features → Design) and this review's "scattered vs isolated" lens.
     Tag: FIX
+    Done: ✓ e7580c3 (the iPad notebook keeps its own page-width rule, since it sits outside the shared page area)
 
 23. [Low] Image and pasteboard code is copied for each platform in four places
     Where: Library/CollectionsAndPeople.swift:37-41 (cover data → Image), Library/CollectionSheets.swift:610-630
@@ -266,6 +288,7 @@ Nebula duplicates across devices (settings-architect 11); per-device preferences
     using CGImageSource thumbnails, which are the same on both platforms) and one `Clipboard.copy(_:)`. Source: README
     rule "one … of each" (one editor, one set of pickers).
     Tag: FIX
+    Done: ✓ e7580c3
 
 24. [Low] The list of places and their shortcuts is defined three times
     Where: App/Mira/MiraApp.swift:133-143 (Go menu: Notebook ⌘0, `Place.bar` ⌘1–5, Search ⌘K, Inbox ⇧⌘I, Settings ⌘,),
@@ -277,3 +300,4 @@ Nebula duplicates across devices (settings-architect 11); per-device preferences
     Should: one table on `Place` (title, menu title, key, modifiers), read by the Mac Commands (with File › New item…
     ⌘N), the iPad's key commands and the title bar. Source: consistency.
     Tag: FIX
+    Done: ✓ e7580c3 (the menu still says "Ask Mira" where the bar says "Mira": that naming is #16, held for astrid)

@@ -406,30 +406,14 @@ struct PhotoCaptureSheet: View {
     }
 
     private func read(_ data: Data) async {
-        guard let cg = cgImage(from: data) else { return }
+        // Upright first: a portrait phone photo was read on its side (sweep 1).
+        guard let cg = PlatformImage.cgImage(data) else { return }
         withAnimation(MiraTheme.Motion.ease) { image = cg; reading = true; things = [] }
         let lines = (try? await TextRecognizer.lines(in: cg)) ?? []
         let ctx = parseContext(session, day: capturedOn)
         let found = lines.filter { $0.text.trimmingCharacters(in: .whitespaces).count > 1 }
             .map { CapturedThing(parsed: RuleParser.parse($0.text, context: ctx), legibility: $0.confidence) }
         withAnimation(MiraTheme.Motion.spring) { reading = false; things = found }
-    }
-
-    private func cgImage(from data: Data) -> CGImage? {
-        #if os(iOS)
-        // A phone photo is stored sideways with a note saying which way is up; the raw pixels
-        // lose that note, so a portrait page was read on its side (sweep 1). Draw it upright first.
-        guard let ui = UIImage(data: data) else { return nil }
-        if ui.imageOrientation == .up { return ui.cgImage }
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        return UIGraphicsImageRenderer(size: ui.size, format: format)
-            .image { _ in ui.draw(in: CGRect(origin: .zero, size: ui.size)) }.cgImage
-        #elseif os(macOS)
-        return NSImage(data: data)?.cgImage(forProposedRect: nil, context: nil, hints: nil)
-        #else
-        return nil
-        #endif
     }
 
     private func file() {

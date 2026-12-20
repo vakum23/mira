@@ -117,49 +117,46 @@ struct MiraApp: App {
     private static func makeStore() -> ModelContainer { SharedStore.container }
 
     var body: some Scene {
-        WindowGroup {
-            RootView()
-                .environment(session)
-                .environment(connections)
-                .modelContainer(container)
-                .onChange(of: session.revision) { replan() }
-                .task {
-                    if storeListener == nil { storeListener = StoreChanges.observe { [session] in session.changed() } }
-                }
-        }
-        .onChange(of: scenePhase) { _, phase in
-            // Coming back: what a widget or another device changed meanwhile shows at once
-            // (changed() refetches the screens, replans the nudges and reloads the widgets).
-            if phase == .active { session.changed(); connections.refresh(); Task { await connections.refreshHealth() } }
-            #if os(iOS)
-            if phase == .background { scheduleRefresh() }
-            #endif
-        }
-        #if os(iOS)
-        .backgroundTask(.appRefresh(Self.refreshTask)) {
-            await connections.nudges?.replan()
-            await scheduleRefresh()
-        }
-        #endif
         #if os(macOS)
-        .defaultSize(width: 1280, height: 820)
-        // Mira draws its own title bar: wordmark, places, search, Inbox, Add.
-        .windowStyle(.hiddenTitleBar)
-        .commands {
-            CommandGroup(replacing: .newItem) {}
-            CommandMenu("Go") {
-                Button("Notebook") { Place.open(.notebook) }.keyboardShortcut("0", modifiers: .command)
-                ForEach(Array(Place.bar.enumerated()), id: \.offset) { i, p in
-                    Button(p.menuTitle) { Place.open(p) }
-                        .keyboardShortcut(KeyEquivalent(Character("\(i + 1)")), modifiers: .command)
-                }
-                Divider()
-                Button("Search") { Place.open(.search) }.keyboardShortcut("k", modifiers: .command)
-                Button("Inbox") { Place.open(.inbox) }.keyboardShortcut("i", modifiers: [.command, .shift])
-                Button("Settings…") { Place.open(.settings) }.keyboardShortcut(",", modifiers: .command)
+        // One window, so a menu command never reaches more than one; closed, it comes back from
+        // the Window menu or the Dock (Mac review 19).
+        Window("Mira", id: "main") { root }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active { session.changed(); connections.refresh(); Task { await connections.refreshHealth() } }
             }
-        }
+            // The prototype's 1440 × 900, made smaller where the screen is (Mac review 7).
+            .defaultWindowPlacement { _, context in
+                let room = context.defaultDisplay.visibleRect.size
+                return WindowPlacement(size: CGSize(width: min(MacWindow.idealWidth, room.width),
+                                                    height: min(MacWindow.idealHeight, room.height)))
+            }
+            // RootView's minimum frame is the window's minimum (Mac review 11).
+            .windowResizability(.contentMinSize)
+            // Mira draws its own title bar: wordmark, places, search, Inbox, Add.
+            .windowStyle(.hiddenTitleBar)
+            .commands { MiraMenus() }
+        #else
+        WindowGroup { root }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active { session.changed(); connections.refresh(); Task { await connections.refreshHealth() } }
+                if phase == .background { scheduleRefresh() }
+            }
+            .backgroundTask(.appRefresh(Self.refreshTask)) {
+                await connections.nudges?.replan()
+                await scheduleRefresh()
+            }
         #endif
+    }
+
+    private var root: some View {
+        RootView()
+            .environment(session)
+            .environment(connections)
+            .modelContainer(container)
+            .onChange(of: session.revision) { replan() }
+            .task {
+                if storeListener == nil { storeListener = StoreChanges.observe { [session] in session.changed() } }
+            }
     }
 
     /// Plans nudges again after a change. Cheap: the planner is pure and the scheduler

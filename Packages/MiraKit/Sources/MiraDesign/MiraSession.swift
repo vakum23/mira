@@ -105,6 +105,12 @@ public final class MiraSession {
     public var pendingSearch: String?
     /// Minutes after midnight now. Injected so previews can sit at 2:20 PM on Dec 17.
     public var minuteNow: () -> Int
+    /// The Mac window's undo manager, set by RootView (Mac review 10). Each change that shows an
+    /// Undo is registered with it too, named by the toast ("Undo Moved to Friday"), so ⌘Z and
+    /// Edit › Undo reach it after the toast has gone. The toast's Undo and ⌘Z share one handle,
+    /// so a change is never reverted twice. Mira's Undo has no redo, so ⇧⌘Z stays greyed out
+    /// after a Mira undo rather than doing anything.
+    @ObservationIgnored public weak var undoManager: UndoManager?
 
     public var today: LocalDay { commands.today() }
     public var queries: Queries { Queries(commands.context) }
@@ -126,6 +132,7 @@ public final class MiraSession {
         commands.deleteEverything()
         MiraDefaults.forgetDevice(suites ?? [defaults, .standard])
         actionLog = []
+        undoManager?.removeAllActions()
         toasts.dismiss()
         var fresh = Preferences()
         fresh.finishedOnboarding = true
@@ -142,7 +149,9 @@ public final class MiraSession {
         let id = UUID()
         actionLog.insert(LoggedAction(id: id, message: undo.message, at: Date(), undo: undo), at: 0)
         changed()
-        toasts.show(Undo(undo.message) { [weak self] in self?.undoLogged(id) })
+        let entry = UndoEntry(Undo(undo.message) { [weak self] in self?.undoLogged(id) })
+        entry.toastID = toasts.show(entry.fromToast(undoManager))
+        register(entry)
         return id
     }
 
@@ -166,7 +175,7 @@ public final class MiraSession {
     public func perform(_ command: (MiraDomain.Commands) throws -> Undo) rethrows {
         let undo = try command(commands)
         changed()
-        toasts.show(tracked(undo))
+        showTracked(undo)
     }
 
     /// Runs a command with no toast, where the change shows for itself and tapping again undoes it
@@ -186,7 +195,7 @@ public final class MiraSession {
         let undo = commands.toggleDone(entry, on: day)
         changed()
         if leaves, undo.message == "Done" {
-            toasts.show(tracked(Undo("\(entry.title) · done", revert: undo.revert)))
+            showTracked(Undo("\(entry.title) · done", revert: undo.revert))
         }
     }
 
@@ -209,7 +218,9 @@ public final class MiraSession {
 
     public func show(_ undo: Undo, onExpire: (() -> Void)? = nil) {
         changed()
-        toasts.show(tracked(undo), onExpire: onExpire)
+        // A toast that finishes something when it closes (emptying Trash for good) can't be undone
+        // after that, so it stays off the ⌘Z stack.
+        if onExpire != nil { toasts.show(tracked(undo), onExpire: onExpire) } else { showTracked(undo) }
     }
 
     public func emptyTrash() {
@@ -223,6 +234,51 @@ public final class MiraSession {
         Undo(undo.message) { [weak self] in
             try undo.revert()
             self?.changed()
+        }
+    }
+
+    /// Shows an Undo as a toast and puts the same handle on the window's ⌘Z stack.
+    private func showTracked(_ undo: Undo) {
+        let entry = UndoEntry(tracked(undo))
+        entry.toastID = toasts.show(entry.fromToast(undoManager))
+        register(entry)
+    }
+
+    private func register(_ entry: UndoEntry) {
+        guard let undoManager else { return }
+        undoManager.registerUndo(withTarget: entry) { [weak self] entry in
+            MainActor.assumeIsolated {
+                entry.run()
+                // The toast for this change, if it is still up, goes with it.
+                if let self, let id = entry.toastID, self.toasts.current?.id == id { self.toasts.withdraw() }
+            }
+        }
+        undoManager.setActionName(entry.undo.message)
+    }
+}
+
+/// One change's Undo, shared by its toast and the window's undo manager: whichever runs first
+/// reverts it, and the other then does nothing.
+@MainActor
+final class UndoEntry {
+    /// Held strongly: the closure holds the commands it reverts with.
+    let undo: Undo
+    var toastID: UUID?
+    private var done = false
+
+    init(_ undo: Undo) { self.undo = undo }
+
+    func run() {
+        guard !done else { return }
+        done = true
+        try? undo.revert()
+    }
+
+    /// The toast's Undo: reverts, and takes the change off the ⌘Z stack.
+    func fromToast(_ manager: UndoManager?) -> Undo {
+        Undo(undo.message) { [self, weak manager] in
+            run()
+            manager?.removeAllActions(withTarget: self)
         }
     }
 }

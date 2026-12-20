@@ -685,16 +685,7 @@ struct RemoteCover: View {
 
 /// Photos are kept small: at most 1200 pixels on the long side, as JPEG (PhotoShrink).
 enum PhotoData {
-    static func image(_ data: Data?) -> Image? {
-        guard let data else { return nil }
-        #if canImport(UIKit)
-        return UIImage(data: data).map { Image(uiImage: $0) }
-        #elseif canImport(AppKit)
-        return NSImage(data: data).map { Image(nsImage: $0) }
-        #else
-        return nil
-        #endif
-    }
+    static func image(_ data: Data?) -> Image? { PlatformImage.image(data) }
 
     /// Kept small, at scale 1 on every device; nil when it isn't a picture.
     static func shrink(_ data: Data) -> Data? { PhotoShrink.shrink(data) }

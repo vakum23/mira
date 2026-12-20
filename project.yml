@@ -154,6 +154,11 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleDisplayName: Mira
         LSApplicationCategoryType: public.app-category.productivity
+        # mira:// links (Shortcuts, notes, an iPhone widget on the Mac desktop) open the Mac app too (MiraLink).
+        CFBundleURLTypes:
+          - CFBundleURLName: app.mira
+            CFBundleURLSchemes:
+              - mira
         MiraCloudKitContainer: $(MIRA_CLOUDKIT_CONTAINER)
         MiraAppGroup: $(MIRA_APP_GROUP)
         MiraTMDBKey: $(MIRA_TMDB_KEY)
@@ -315,6 +320,10 @@ schemes:
         MiraMac: all
     test:
       targets:
+        # The Mac build compiles its own branches of the package, so its tests run here too.
+        - package: MiraKit/MiraCoreTests
+        - package: MiraKit/MiraParseTests
+        - package: MiraKit/MiraDomainTests
         - MiraMacUITests
     run:
       commandLineArguments:

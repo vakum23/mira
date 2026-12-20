@@ -329,6 +329,7 @@ struct TrackerShell<Content: View>: View {
         .background(MiraTheme.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(MiraTheme.line))
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .miraHover(.lift)
     }
 }
 

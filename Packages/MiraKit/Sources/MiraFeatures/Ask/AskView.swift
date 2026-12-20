@@ -14,13 +14,12 @@ import FoundationModels
 public struct AskView: View {
     @Environment(MiraSession.self) private var session
     @Environment(Connections.self) private var connections: Connections?
-    @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.miraLayout) private var miraLayout
     @Environment(\.openPlace) private var openPlace
     @State private var question = ""
     @State private var turns: [Turn] = []
     @State private var editing: EditorTarget?
     @State private var tab: Tab = .ask
-    @State private var size: CGSize = CGSize(width: 1000, height: 800)
     @State private var listening = false
     @State private var shake = 0
     @FocusState private var focused: Bool
@@ -31,9 +30,12 @@ public struct AskView: View {
     /// By device and orientation, as Today does (padP, padL), not by a fixed width: an iPad in
     /// portrait stacks the conversation over the log whatever its size.
     private var askLayout: AskLayout {
-        if sizeClass == .compact { return .phone }
-        if Device.isMac { return size.width >= 900 ? .columns : .stacked }
-        return size.width > size.height ? .tabs : .stacked
+        switch miraLayout {
+        case .phone: return .phone
+        case .mac: return .columns
+        case .padL: return .tabs
+        case .padP: return .stacked
+        }
     }
 
     struct Turn: Identifiable {
@@ -82,9 +84,7 @@ public struct AskView: View {
                 }
                 .frame(maxWidth: 1180, alignment: .leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, phone ? 16 : 28)
-                .padding(.vertical, 20)
-                .padding(.bottom, phone ? 12 : 60)
+                .miraPagePadding(miraLayout, top: 20, bottom: phone ? 32 : 80)
             }
             .onChange(of: turns.count) { withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
             .onChange(of: turns.last?.thinking) { withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
@@ -97,7 +97,6 @@ public struct AskView: View {
                     .background(MiraTheme.paper)
             }
         }
-        .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
         .background(MiraTheme.paper)
         .sheet(item: $editing) { EditorSheet(target: $0) }
         .sheet(isPresented: $listening) { VoiceCaptureSheet(askMira: { ask($0) }) }

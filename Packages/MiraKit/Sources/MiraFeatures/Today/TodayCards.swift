@@ -634,6 +634,7 @@ struct TodayTaskRow: View {
             .accessibilityAction(named: "Let go", letGo)
         }
         .padding(.vertical, 9)
+        .miraHover(.wash, radius: 8)
         .overlay(alignment: .bottom) { if !last { Rectangle().fill(MiraTheme.line).frame(height: 1) } }
         .contextMenu {
             Button("Edit", action: open)

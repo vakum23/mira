@@ -1082,11 +1082,23 @@ struct AnytimeList: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        Button("Plan") { moving = e }
-                            .buttonStyle(MiraButtonStyle(kind: .link, small: true))
+                        // The Mac: a soft "Plan it" pill; touch devices: a chevron (prototype vision.js:989).
+                        if Device.isMac {
+                            Button("Plan it") { moving = e }
+                                .buttonStyle(MiraButtonStyle(kind: .soft, small: true))
+                                .accessibilityLabel("Plan \(e.title)")
+                        } else {
+                            Button { moving = e } label: {
+                                LineIcon(.chevR, size: 14).foregroundStyle(MiraTheme.faint)
+                                    .frame(width: 32, height: 32).contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
                             .accessibilityLabel("Plan \(e.title)")
+                        }
                     }
                     .padding(.vertical, 12)
+                    // Drag onto a day in This week to plan it there (vision.js:987, :1025-1029).
+                    .draggable(VisionDrag.payload(e))
                     .overlay(alignment: .bottom) { if i < items.count - 1 { Rectangle().fill(MiraTheme.line).frame(height: 1) } }
                     .contextMenu {
                         Button("Today") { session.perform { $0.move(e, to: .day(session.today)) } }
@@ -1141,9 +1153,25 @@ struct ThisWeekCard: View {
                     Spacer(minLength: 0)
                 }
                 .padding(.horizontal, 8).padding(.vertical, 7)
+                .modifier(PlanOnDayDrop(day: d))
                 .background(i == 0 ? LinearGradient(colors: [MiraTheme.accent2.opacity(0.16), .clear], startPoint: .leading, endPoint: .trailing) : LinearGradient(colors: [.clear], startPoint: .leading, endPoint: .trailing), in: RoundedRectangle(cornerRadius: 10))
                 .overlay(alignment: .bottom) { if i < 6 { Rectangle().fill(MiraTheme.line).frame(height: 1) } }
             }
+        }
+    }
+}
+
+/// A day in This week as a drop target: an Anytime thing dropped on it is planned for that day.
+private struct PlanOnDayDrop: ViewModifier {
+    let day: LocalDay
+    @Environment(MiraSession.self) private var session
+    @State private var over = false
+
+    func body(content: Content) -> some View {
+        content.visionDrop($over, radius: 10) { items in
+            guard let id = VisionDrag.id(VisionDrag.entry, in: items), let e = session.queries.entry(id: id) else { return false }
+            session.perform { $0.move(e, to: .day(day)) }
+            return true
         }
     }
 }

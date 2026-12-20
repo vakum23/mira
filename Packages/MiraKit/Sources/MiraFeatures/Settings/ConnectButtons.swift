@@ -27,10 +27,15 @@ struct ConnectCalendarButton: View {
 /// A line saying a permission is off, and a button to Mira's page in iOS Settings, or on the
 /// Mac to the System Settings pane that holds it (settings architect 4).
 struct OffInSettings: View {
+    /// Notifications, written once for each device (Mac review 14).
+    static let notificationsPage = "x-apple.systempreferences:com.apple.Notifications-Settings.extension"
+
     let text: String
     /// The Mac's words and its Privacy & Security pane (e.g. "Privacy_Calendars").
     var mac: String? = nil
     var pane: String? = nil
+    /// A Mac System Settings page outside Privacy & Security, as a whole URL (Notifications).
+    var macURL: String? = nil
     @Environment(\.openURL) private var openURL
 
     private var words: String {
@@ -51,7 +56,7 @@ struct OffInSettings: View {
             }
             .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
             #elseif os(macOS)
-            if let pane, let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)") {
+            if let url = URL(string: macURL ?? pane.map { "x-apple.systempreferences:com.apple.preference.security?\($0)" } ?? "") {
                 Button("Open System Settings") { openURL(url) }
                     .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
             }

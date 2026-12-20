@@ -39,6 +39,11 @@ public struct AreaGroup: Identifiable {
 }
 
 extension Queries {
+    /// The area with this id, if it is still there and not archived.
+    public func area(id: String) -> Area? {
+        areas().first { $0.id.uuidString == id }
+    }
+
     // MARK: Focus
 
     /// Projects in focus: active and marked in focus. Vision's In focus, Calendar's focus card,
@@ -194,5 +199,25 @@ extension Commands {
             p.links = links
         }
         return Undo.combined("Saved", [saved] + parts)
+    }
+
+    /// Files a project under an area, or under none, as dragging it onto an area card does.
+    public func setArea(_ project: Project, to area: Area?) -> Undo {
+        let saved = update(project) { $0.area = area }
+        return Undo("\(project.title) · moved to \(area?.name ?? AreaGroup.noAreaName)", revert: saved.revert)
+    }
+
+    /// Moves one area to sit just before another (or last, with nil), as dragging an area card does.
+    public func moveArea(_ area: Area, before target: Area?) -> Undo {
+        var order = Queries(context).areas().filter { $0.id != area.id }
+        let at = target.flatMap { t in order.firstIndex { $0.id == t.id } } ?? order.count
+        order.insert(area, at: at)
+        let before = order.map { ($0, $0.sortOrder) }
+        for (i, a) in order.enumerated() { a.sortOrder = Double(i + 1) }
+        try? context.save()
+        return Undo("\(area.name) · moved") { [self] in
+            for (a, o) in before { a.sortOrder = o }
+            try? self.context.save()
+        }
     }
 }
