@@ -62,26 +62,26 @@ struct HabitsList: View {
             }
             if compact {
                 if phoneFilter == .all {
-                    VStack(spacing: 0) {
-                        ForEach(Array(live.enumerated()), id: \.element.id) { i, h in
-                            HabitRow(habit: h, stats: stats[h.id]!, open: { open(h) })
-                                .overlay(alignment: .bottom) { if i < live.count - 1 { Rectangle().fill(MiraTheme.line).frame(height: 1) } }
-                                .miraEntrance(delay: 0.04 + Double(i) * 0.05)
+                    habitLists(live, today: today) { habits in
+                        LazyVStack(spacing: 0) {
+                            ForEach(habits) { h in
+                                HabitRow(habit: h, stats: stats[h.id]!, open: { open(h) })
+                                    .overlay(alignment: .bottom) { if h.id != habits.last?.id { Rectangle().fill(MiraTheme.line).frame(height: 1) } }
+                            }
                         }
+                        .padding(.horizontal, 16)
+                        .background(MiraTheme.card, in: RoundedRectangle(cornerRadius: MiraTheme.Metrics.cardRadius))
+                        .miraCardShadow()
                     }
-                    .padding(.horizontal, 16)
-                    .background(MiraTheme.card, in: RoundedRectangle(cornerRadius: MiraTheme.Metrics.cardRadius))
-                    .miraCardShadow()
                     pausedTray(paused, stats: stats)
                     archivedFold
                 } else {
                     routines(cols: 1, today: today, heading: false)
                 }
             } else {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14, alignment: .top), count: cols), spacing: 14) {
-                    ForEach(Array(live.enumerated()), id: \.element.id) { i, h in
-                        HabitCard(habit: h, stats: stats[h.id]!, span: span, open: { open(h) })
-                            .miraEntrance(delay: 0.05 + Double(i) * 0.06)
+                habitLists(live, today: today) { habits in
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14, alignment: .top), count: cols), spacing: 14) {
+                        ForEach(habits) { h in HabitCard(habit: h, stats: stats[h.id]!, span: span, open: { open(h) }) }
                     }
                 }
                 routines(cols: cols, today: today, heading: true)
@@ -93,6 +93,23 @@ struct HabitsList: View {
         .trackerLibrary(isPresented: $trackers)
         .sheet(item: $routineEdit) { RoutineEditSheet(routine: $0.routine) }
         .sheet(item: $running) { RoutineSheet(routine: $0, day: today) }
+    }
+
+    /// A dozen habits or fewer as one list; more fold by routine, then "Due today", then "Other
+    /// days". Only what's due starts open.
+    @ViewBuilder
+    private func habitLists<L: View>(_ live: [Habit], today: LocalDay, @ViewBuilder list: @escaping ([Habit]) -> L) -> some View {
+        if let groups = session.queries.habitGroups(live, on: today) {
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(groups) { g in
+                    FoldSection(g.title, id: "habits.\(g.id)", count: g.habits.count, startsOpen: g.id == "due") {
+                        list(g.habits).padding(.bottom, 12)
+                    }
+                }
+            }
+        } else if !live.isEmpty {
+            list(live)
+        }
     }
 
     private func summary(_ done: Int, _ total: Int) -> some View {
@@ -179,10 +196,9 @@ struct HabitsList: View {
                 .font(MiraTheme.Fonts.inter(13.5)).foregroundStyle(MiraTheme.sub)
         }
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14, alignment: .top), count: cols), spacing: 14) {
-            ForEach(Array(progress.enumerated()), id: \.element.routine.id) { i, r in
+            ForEach(progress, id: \.routine.id) { r in
                 RoutineCard(routine: r.routine, done: r.done, total: r.total, doneIDs: done, today: today,
                             run: { running = r.routine }, edit: { routineEdit = RoutineTarget(routine: r.routine) })
-                    .miraEntrance(delay: 0.05 + Double(i) * 0.06)
             }
         }
     }
@@ -194,12 +210,14 @@ struct VisionRing: View {
     let fraction: Double
     var lineWidth: CGFloat = 3.5
     var size: CGFloat = 72
+    /// False in a list: a ring that fills as its row scrolls in looks late.
+    var grows = true
     @State private var shown = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
         ZStack {
             Circle().stroke(MiraTheme.Vision.track, lineWidth: lineWidth)
-            Circle().trim(from: 0, to: shown || reduceMotion ? min(1, fraction) : 0)
+            Circle().trim(from: 0, to: shown || !grows || reduceMotion ? min(1, fraction) : 0)
                 .stroke(MiraTheme.Vision.fill, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
                 .rotationEffect(.degrees(-90))
                 .animation(.easeOut(duration: 0.6), value: fraction)
@@ -299,7 +317,7 @@ struct HabitRow: View {
             Button(action: open) {
                 HStack(spacing: 12) {
                     ZStack {
-                        VisionRing(fraction: done ? 1 : stats.progress, lineWidth: 3, size: ring)
+                        VisionRing(fraction: done ? 1 : stats.progress, lineWidth: 3, size: ring, grows: false)
                         if done && !h.rhythm.isAmount {
                             TickShape().stroke(MiraTheme.Vision.fill, style: StrokeStyle(lineWidth: 2.4, lineCap: .round, lineJoin: .round)).padding(ring * 0.3)
                         }
@@ -402,7 +420,7 @@ struct HabitCard: View {
                 HStack(spacing: 16) {
                     ZStack {
                         // A goal reached fills the ring, an amount habit's too (review 05, UI 5).
-                        VisionRing(fraction: done ? 1 : stats.progress, lineWidth: 3.5, size: ring)
+                        VisionRing(fraction: done ? 1 : stats.progress, lineWidth: 3.5, size: ring, grows: false)
                         if done && !h.rhythm.isAmount {
                             TickShape().stroke(MiraTheme.Vision.fill, style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round)).padding(ring * 0.3)
                         } else if let c = center(h) {
@@ -1033,19 +1051,20 @@ struct Stepper3: View {
 
 // MARK: - Anytime
 
-/// Anytime: things with no day. Sort by newest, oldest or project; check, plan onto a day,
-/// or let go, each with Undo.
+/// Anytime: things with no day, folded by project, with a field to find one. Mira's order and By
+/// project fold; Newest is one list by date. Check, plan onto a day, or let go, each with Undo.
 struct AnytimeList: View {
     @Environment(MiraSession.self) private var session
     @Environment(Connections.self) private var connections: Connections?
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var sort: Sort = .yours
+    @State private var query = ""
     @State private var moving: Entry?
     @State private var editing: EditorTarget?
     @State private var adding = false
     @State private var width: CGFloat = 1100
 
-    enum Sort: String, CaseIterable, Hashable { case yours = "Mira’s order", newest = "Newest", project = "By project", oldest = "Oldest" }
+    enum Sort: String, CaseIterable, Hashable { case yours = "Mira’s order", newest = "Newest", project = "By project" }
 
     private func count(_ n: Int) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 5) {
@@ -1068,7 +1087,9 @@ struct AnytimeList: View {
 
     var body: some View {
         let _ = session.revision
-        let items = sorted(session.queries.anytime())
+        let all = session.queries.anytime()
+        let items = session.queries.matching(all, query)
+        let searching = !query.trimmingCharacters(in: .whitespaces).isEmpty
         let wide = sizeClass != .compact && width >= 1000
         VStack(alignment: .leading, spacing: 16) {
             // On an iPhone the count and Add take the first row, the sort the second.
@@ -1080,8 +1101,19 @@ struct AnytimeList: View {
                     ScrollView(.horizontal, showsIndicators: false) { sorter }.scrollBounceBehavior(.basedOnSize, axes: .horizontal)
                 }
             }
+            // Outside Fits, which draws its options twice.
+            if !all.isEmpty { findField.frame(maxWidth: 420) }
             HStack(alignment: .top, spacing: 20) {
-                list(items)
+                Group {
+                    if items.isEmpty {
+                        Text(searching ? "Nothing matches “\(query.trimmingCharacters(in: .whitespaces))”." : "Nothing waiting.")
+                            .font(MiraTheme.Fonts.hand(20)).wholeLetters().foregroundStyle(MiraTheme.pencil)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    } else {
+                        // One id per sort: a new order is a new list, never rows sliding past each other.
+                        list(items, few: all.count <= 12, searching: searching).id(sort)
+                    }
+                }
                 if wide { ThisWeekCard().frame(width: 370) }
             }
         }
@@ -1096,70 +1128,98 @@ struct AnytimeList: View {
         .sheet(isPresented: $adding) { AddAnythingSheet(anytime: true) }
     }
 
-    @ViewBuilder
-    private func list(_ items: [Entry]) -> some View {
-        if items.isEmpty {
-            Text("Nothing waiting.").font(MiraTheme.Fonts.hand(20)).wholeLetters().foregroundStyle(MiraTheme.pencil)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        } else {
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(items.enumerated()), id: \.element.id) { i, e in
-                    HStack(alignment: .top, spacing: 14) {
-                        // The same check as an Anytime task on Today (review 05, designer 2).
-                        Check(isDone: e.isDone, size: 18, label: e.title) { session.tick(e, leaves: true) }
-                            .padding(.top, 3)
-                        Button { editing = EditorTarget(mode: .edit(e, day: nil)) } label: {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(e.title.emojiSpaced).font(MiraTheme.Fonts.serif(17)).foregroundStyle(MiraTheme.ink)
-                                HStack(spacing: 8) {
-                                    if let p = e.project, p.deletedAt == nil { Text(p.title.emojiSpaced).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub) }
-                                    if let hint = e.sourceLine?.marginNote, !hint.isEmpty {
-                                        Text(hint).font(MiraTheme.Fonts.hand(16)).wholeLetters().foregroundStyle(MiraTheme.accentInk)
-                                    }
-                                }
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .contentShape(Rectangle())
+    private var findField: some View {
+        HStack(spacing: 8) {
+            LineIcon(.search, size: 14).foregroundStyle(MiraTheme.sub)
+            TextField("Find something", text: $query)
+                .font(MiraTheme.Fonts.body).foregroundStyle(MiraTheme.ink).textFieldStyle(.plain)
+                .autocorrectionDisabled()
+                .submitLabel(.search)
+            if !query.isEmpty {
+                Button { query = "" } label: {
+                    LineIcon(.close, size: 11).foregroundStyle(MiraTheme.faint).frame(width: 32, height: 32).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).accessibilityLabel("Clear search")
+            }
+        }
+        .padding(.horizontal, 12).frame(minHeight: 40)
+        .background(MiraTheme.paper2, in: RoundedRectangle(cornerRadius: MiraTheme.Metrics.smallRadius))
+        .overlay(RoundedRectangle(cornerRadius: MiraTheme.Metrics.smallRadius).stroke(MiraTheme.line))
+    }
+
+    /// `few`: with a dozen things or fewer the folds start open; a full list starts closed.
+    private func list(_ items: [Entry], few: Bool, searching: Bool) -> some View {
+        Group {
+            if sort == .newest {
+                rows(items.sorted { $0.createdAt > $1.createdAt }, showsProject: true)
+            } else {
+                let groups = session.queries.anytimeGroups(items, byName: sort == .project)
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(groups) { g in
+                        FoldSection(g.title, id: "anytime.\(g.id)", count: g.entries.count, startsOpen: few, forceOpen: searching) {
+                            rows(g.entries, showsProject: false).padding(.bottom, 8)
                         }
-                        .buttonStyle(.plain)
-                        // The Mac: a soft "Plan it" pill; touch devices: a chevron (prototype vision.js:989).
-                        if Device.isMac {
-                            Button("Plan it") { moving = e }
-                                .buttonStyle(MiraButtonStyle(kind: .soft, small: true))
-                                .accessibilityLabel("Plan \(e.title)")
-                        } else {
-                            Button { moving = e } label: {
-                                LineIcon(.chevR, size: 14).foregroundStyle(MiraTheme.faint)
-                                    .frame(width: 32, height: 32).contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("Plan \(e.title)")
-                        }
-                    }
-                    .padding(.vertical, 12)
-                    // Drag onto a day in This week to plan it there (vision.js:987, :1025-1029).
-                    .draggable(VisionDrag.payload(e))
-                    .overlay(alignment: .bottom) { if i < items.count - 1 { Rectangle().fill(MiraTheme.line).frame(height: 1) } }
-                    .contextMenu {
-                        Button("Today") { session.perform { $0.move(e, to: .day(session.today)) } }
-                        Button("Plan…") { moving = e }
-                        Button("Let go", role: .destructive) { session.perform { $0.letGo(e) } }
+                        .overlay(alignment: .top) { if g.id != groups.first?.id { Rectangle().fill(MiraTheme.line).frame(height: 1) } }
                     }
                 }
             }
-            .padding(.horizontal, 20).padding(.vertical, 8)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(MiraTheme.card, in: RoundedRectangle(cornerRadius: MiraTheme.Metrics.cardRadius))
-            .miraCardShadow()
+        }
+        .padding(.horizontal, sizeClass == .compact ? 16 : 20).padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(MiraTheme.card, in: RoundedRectangle(cornerRadius: MiraTheme.Metrics.cardRadius))
+        .miraCardShadow()
+    }
+
+    /// Built as they scroll in, so hundreds open at once.
+    private func rows(_ entries: [Entry], showsProject: Bool) -> some View {
+        LazyVStack(alignment: .leading, spacing: 0) {
+            ForEach(entries) { e in
+                row(e, showsProject: showsProject)
+                    .overlay(alignment: .bottom) { if e.id != entries.last?.id { Rectangle().fill(MiraTheme.line).frame(height: 1) } }
+            }
         }
     }
 
-    private func sorted(_ items: [Entry]) -> [Entry] {
-        switch sort {
-        case .yours: return items
-        case .newest: return items.sorted { $0.createdAt > $1.createdAt }
-        case .oldest: return items.sorted { $0.createdAt < $1.createdAt }
-        case .project: return items.sorted { ($0.project?.title ?? "~") < ($1.project?.title ?? "~") }
+    private func row(_ e: Entry, showsProject: Bool) -> some View {
+        let size = RowDensity.compact
+        let project = showsProject ? e.project.flatMap { $0.deletedAt == nil ? $0.title.emojiSpaced : nil } : nil
+        let hint = e.sourceLine?.marginNote.flatMap { $0.isEmpty ? nil : $0 }
+        return HStack(alignment: .top, spacing: size.gap) {
+            // The same check as an Anytime task on Today (review 05, designer 2).
+            Check(isDone: e.isDone, size: size.box, label: e.title) { session.tick(e, leaves: true) }
+                .padding(.top, 3)
+            Button { editing = EditorTarget(mode: .edit(e, day: nil)) } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(e.title.emojiSpaced).font(MiraTheme.Fonts.serif(size.title)).foregroundStyle(MiraTheme.ink)
+                        .multilineTextAlignment(.leading)
+                    if let project { Text(project).font(MiraTheme.Fonts.inter(size.note)).foregroundStyle(MiraTheme.sub).multilineTextAlignment(.leading) }
+                    if let hint { Text(hint).font(MiraTheme.Fonts.hand(16)).wholeLetters().foregroundStyle(MiraTheme.accentInk) }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            // The Mac: a soft "Plan it" pill; touch devices: a chevron (prototype vision.js:989).
+            if Device.isMac {
+                Button("Plan it") { moving = e }
+                    .buttonStyle(MiraButtonStyle(kind: .soft, small: true))
+                    .accessibilityLabel("Plan \(e.title)")
+            } else {
+                Button { moving = e } label: {
+                    LineIcon(.chevR, size: 14).foregroundStyle(MiraTheme.faint)
+                        .frame(width: 36, height: 32).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Plan \(e.title)")
+            }
+        }
+        .padding(.vertical, size.vertical)
+        // Drag onto a day in This week to plan it there (vision.js:987, :1025-1029).
+        .draggable(VisionDrag.payload(e))
+        .contextMenu {
+            Button("Today") { session.perform { $0.move(e, to: .day(session.today)) } }
+            Button("Plan…") { moving = e }
+            Button("Let go", role: .destructive) { session.perform { $0.letGo(e) } }
         }
     }
 }
