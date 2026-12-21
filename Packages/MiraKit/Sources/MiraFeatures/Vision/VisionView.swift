@@ -997,7 +997,9 @@ struct ProjectPage: View {
 
     private func addTask(_ m: Milestone?) -> some View {
         InlineAdd(placeholder: "add a task", size: 15) { t in
-            try session.perform { try $0.addTask(t, to: project, milestone: m) }
+            // Read like every add form: "call the venue friday" is "call the venue", on Friday.
+            let d = session.queries.readWhen(EntryDraft(title: t, project: project, milestone: m), today: session.today)
+            try session.perform { try $0.add(d).1 }
         }
         .padding(.leading, 28).padding(.vertical, 4)
     }

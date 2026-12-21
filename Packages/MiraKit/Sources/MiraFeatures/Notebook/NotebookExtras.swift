@@ -49,10 +49,10 @@ struct ParseReviewSheet: View {
             }
             FlowRow(spacing: 10) {
                 let n = rows.filter(\.isGoing).count
-                Button("Add to Mira") { finish(allToInbox: false) }
+                Button("Add to Mira") { Typing.commit { finish(allToInbox: false) } }
                     .buttonStyle(MiraButtonStyle(kind: .dark))
                     .disabled(n == 0)
-                Button("Send all to Inbox") { finish(allToInbox: true) }
+                Button("Send all to Inbox") { Typing.commit { finish(allToInbox: true) } }
                     .buttonStyle(MiraButtonStyle(kind: .ghost))
                 if n > 0 && n < rows.count {
                     Text("\(n) of \(rows.count)").font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.faint)

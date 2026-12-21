@@ -14,7 +14,8 @@ extension Queries {
     /// What Mira did on her own lately, newest first, without the ones she took back.
     public func miraDid(since: Date = Date().addingTimeInterval(-7 * 86_400), limit: Int = 40) -> [MiraAction] {
         let carried = MiraAction.Kind.carried.rawValue
-        var d = FetchDescriptor<MiraAction>(predicate: #Predicate { $0.undoneAt == nil && $0.at >= since && $0.kindRaw != carried },
+        let sorted = MiraAction.Kind.sorted.rawValue
+        var d = FetchDescriptor<MiraAction>(predicate: #Predicate { $0.undoneAt == nil && $0.at >= since && $0.kindRaw != carried && $0.kindRaw != sorted },
                                             sortBy: [SortDescriptor(\.at, order: .reverse)])
         d.fetchLimit = limit
         return (try? context.fetch(d)) ?? []
@@ -185,7 +186,7 @@ extension Commands {
                 item.collection = before
                 revert = { item.collection = now }
             }
-        case .carried:
+        case .carried, .sorted:
             // Not in "Mira did", so never taken back from there.
             break
         case .tagged:

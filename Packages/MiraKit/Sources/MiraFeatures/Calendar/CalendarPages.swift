@@ -687,8 +687,11 @@ struct DueOnDayCard: View {
         var draft = EntryDraft(day: day)
         draft.title = t
         draft.kind = .task
+        // Read like every add form: "dentist 3pm to 4pm" is "dentist" at 3 PM for an hour.
+        draft = session.queries.readWhen(draft, today: day)
         if let (_, u) = try? session.commands.add(draft) {
-            session.show(Undo("\(t) · \(Labels.dayInSentence(day, today: session.today))", revert: u.revert))
+            let when = draft.day.map { Labels.dayInSentence($0, today: session.today) } ?? "Anytime"
+            session.show(Undo("\(draft.title) · \(when)", revert: u.revert))
         }
         text = ""
         focused = true   // keep typing the next one

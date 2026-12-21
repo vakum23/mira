@@ -177,10 +177,10 @@ struct InboxWordingTests {
     @Test func filingSaysWhereItWent() throws {
         let (e, _) = try commands.add(EntryDraft(kind: .task, title: "buy stamps", isAnytime: true))
         e.state = .inbox
-        #expect(commands.file(e).message == "Filed · task · Anytime")
+        #expect(commands.file(e).message == "Filed to Anytime")
         let (f, _) = try commands.add(EntryDraft(kind: .task, title: "call nan", day: PreviewWorld.today.adding(days: 1)))
         f.state = .inbox
-        #expect(commands.file(f).message == "Filed · task · tomorrow")
+        #expect(commands.file(f).message == "Filed for tomorrow")
     }
 
     @Test func theChangeDrawerFilesAsSetAndUndoesInOne() throws {
@@ -193,7 +193,7 @@ struct InboxWordingTests {
         #expect(e.isAnytime == false)
         #expect(e.project?.id == project.id)
         #expect(e.state == .filed)
-        #expect(undo.message.hasPrefix("Filed · event · "))
+        #expect(undo.message == "Filed to \(project.title)")
         try undo.revert()
         #expect(e.state == .inbox && e.kind == .task && e.isAnytime && e.project == nil)
         #expect(InboxWhen.nextWeek.day(today: PreviewWorld.today, weekStart: .monday)?.iso == "2026-12-21")

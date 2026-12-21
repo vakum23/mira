@@ -227,17 +227,30 @@ public final class Commands {
         return entry.kind == .note ? "Notes" : "Anytime"
     }
 
-    /// Files an Inbox entry as it stands: "Filed · task · Fri".
+    /// Files an Inbox entry as it stands, in plain words: "Filed for Fri", "Filed to Anytime",
+    /// "Filed as a note". It counts in "Filed today"; Undo takes it out again.
     public func file(_ entry: Entry) -> Undo {
         let suggestion = entry.suggestion
         entry.state = .filed
         entry.suggestion = nil
+        let message = filedMessage(entry)
+        let mark = record(.sorted, what: entry.title, why: place(of: entry), target: entry.id)
         save()
-        return Undo("Filed · \(entry.kind.label.lowercased()) · \(place(of: entry))") { [self] in
+        return Undo(message) { [self] in
             entry.state = .inbox
             entry.suggestion = suggestion
+            mark.undoneAt = Date()
             self.save()
         }
+    }
+
+    /// "Filed for tomorrow", "Filed for Sat at 3 PM", "Filed to Anytime", "Filed to social club",
+    /// "Filed as a note", "Filed as a note in Ideas".
+    func filedMessage(_ entry: Entry) -> String {
+        let place = place(of: entry)
+        if entry.kind == .note { return place == "Notes" ? "Filed as a note" : "Filed as a note in \(place)" }
+        if entry.project != nil || entry.isAnytime || entry.day == nil { return "Filed to \(place)" }
+        return "Filed for \(place)" + (entry.startMinute.map { " at \(Labels.time(minute: $0))" } ?? "")
     }
 
     /// Replaces an Inbox line's words (an illegible line typed out, say), reads them again

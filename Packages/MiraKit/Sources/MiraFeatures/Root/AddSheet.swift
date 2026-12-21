@@ -20,6 +20,9 @@ struct AddAnythingSheet: View {
     @State private var invalid = false
     @FocusState private var focused: Bool
     @State private var capture: CaptureMode?
+    /// Her people, projects and habits, read once when Add opens, not on every keystroke (the
+    /// chips trailed her typing while each letter fetched them again).
+    @State private var names: ParseContext?
 
     enum AddKind: String, CaseIterable, Identifiable {
         case task, event, habit, note, project
@@ -63,7 +66,10 @@ struct AddAnythingSheet: View {
             .padding(.top, 12)
         }
         .miraSheet(.medium)
-        .onAppear { focused = true }
+        .onAppear {
+            focused = true
+            if names == nil { names = session.queries.parseContext(day: day ?? session.today) }
+        }
         .sheet(item: $capture) { mode in
             switch mode {
             // Filed from here, Add closes too, and lines with no day land on the day Add was
@@ -129,7 +135,7 @@ struct AddAnythingSheet: View {
     }
 
     /// One list of her names for the parser, from Queries (review 04, architect 13).
-    private var context: ParseContext { session.queries.parseContext(day: day ?? session.today) }
+    private var context: ParseContext { names ?? session.queries.parseContext(day: day ?? session.today) }
 
     private var parsed: ParsedLine? {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -148,7 +154,8 @@ struct AddAnythingSheet: View {
 
     private func details(_ p: ParsedLine) -> [String] {
         var out: [String] = []
-        if let m = p.startMinute { out.append(Labels.time(minute: m)) }
+        // The whole span she said: "3 – 4 PM", not just "3 PM".
+        if let m = p.startMinute { out.append(Labels.timeSpan(start: m, length: p.durationMinutes)) }
         if let d = p.day { out.append(Labels.day(d, today: session.today).lowercasedFirstIfRelative) }
         if let project = p.project { out.append(project) }
         out += p.people
@@ -157,7 +164,11 @@ struct AddAnythingSheet: View {
 
     // MARK: Saving
 
-    private func keepInInbox() {
+    /// The field gives up the keyboard first, so the last word typed (or an autocorrection still
+    /// pending) is in the text that's saved, and one tap on Add is enough.
+    private func keepInInbox() { Typing.commit { keepNow() } }
+
+    private func keepNow() {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { invalid = true; focused = true; return }
         // Kept with Mira's guess, so the card can be accepted in one tap (review 04, architect 12).
@@ -167,21 +178,32 @@ struct AddAnythingSheet: View {
         dismiss()
     }
 
-    private func save() {
+    private func save() { Typing.commit { saveNow() } }
+
+    private func saveNow() {
         guard let p = parsed else { invalid = true; focused = true; return }
         let k = kind(for: p)
         let title = p.title.isEmpty ? p.source : p.title
         do {
             switch k {
             case .habit:
-                let (_, undo) = try session.commands.addHabit(title: title, rhythm: HabitRhythm(repeat: p.repeatRule, start: p.day ?? session.today))
-                session.show(Undo("Habit added", revert: undo.revert))
+                let (habit, undo) = try session.commands.addHabit(title: title, rhythm: HabitRhythm(repeat: p.repeatRule, start: p.day ?? session.today))
+                let id = habit.id
+                session.show(Undo("Habit added", revert: undo.revert), open: { [session] in
+                    session.opening = .habit(id); Place.open(.vision)
+                })
             case .project:
-                let (_, undo) = try session.commands.addProject(title: p.source)
-                session.show(Undo("Project added", revert: undo.revert))
+                let (project, undo) = try session.commands.addProject(title: p.source)
+                let id = project.id
+                session.show(Undo("Project added", revert: undo.revert), open: { [session] in
+                    session.opening = .project(id); Place.open(.vision)
+                })
             case .note:
-                let (_, undo) = try session.commands.addNote(title: title, body: p.detail ?? "", topic: p.topic)
-                session.show(Undo("Saved as a note", revert: undo.revert))
+                let (note, undo) = try session.commands.addNote(title: title, body: p.detail ?? "", topic: p.topic)
+                let id = note.id
+                session.show(Undo("Saved as a note", revert: undo.revert), open: { [session] in
+                    session.opening = .note(id); Place.open(.library)
+                })
             case .task, .event:
                 // As the prototype: no day said means today (or the day page it was opened from),
                 // unless it says "anytime" or "someday".
@@ -193,12 +215,22 @@ struct AddAnythingSheet: View {
                 d.project = session.queries.projects().first { $0.title == p.project }
                 d.people = session.queries.people(named: p.people)
                 let (_, undo) = try session.commands.add(d)
-                session.show(Undo(message(for: d, eventWithoutTime: k == .event && p.startMinute == nil), revert: undo.revert))
+                let landed = d.day
+                session.show(Undo(message(for: d, eventWithoutTime: k == .event && p.startMinute == nil), revert: undo.revert),
+                             open: { [session] in Self.go(to: landed, session: session) })
             }
             dismiss()
         } catch {
             invalid = true
         }
+    }
+
+    /// "Open" on the toast: the day it landed on (Today, or that day in Calendar), or Anytime.
+    static func go(to day: LocalDay?, session: MiraSession) {
+        guard let day else { session.opening = .anytime; Place.open(.vision); return }
+        if day == session.today { Place.open(.today); return }
+        session.opening = .day(day)
+        Place.open(.calendar)
     }
 
     private func message(for d: EntryDraft, eventWithoutTime: Bool) -> String {
