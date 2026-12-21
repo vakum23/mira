@@ -181,7 +181,7 @@ extension Commands {
         })
     }
 
-    /// Takes a line out of the Inbox quietly: the ✕ and "Let it go" both say "Deleted from Inbox".
+    /// Takes a line out of the Inbox quietly: the ✕ on a card, "Deleted from Inbox".
     public func deleteFromInbox(_ entry: Entry) -> Undo {
         let undo = delete(entry)
         return Undo("Deleted from Inbox", revert: undo.revert)

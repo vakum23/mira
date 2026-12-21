@@ -47,5 +47,36 @@ struct CaptureBuild8Tests {
         _ = commands.file([line], on: page)
         #expect(queries.anytime().contains { $0.title == "buy seeds" })
     }
+
+    // MARK: Q7, "Couldn't read this"
+
+    func unread(_ words: String) throws -> Entry {
+        let line = LineToFile(parsed: RuleParser.parse(words, context: queries.parseContext(day: today)), legibility: 0.1)
+        _ = commands.fileCaptured([line])
+        return try #require(queries.inbox().first { $0.title == words && $0.suggestion == "illegible" })
+    }
+
+    @Test func yesThatFilesTheGuessAndUndoPutsTheCardBack() throws {
+        let e = try unread("spanish cards")
+        #expect(queries.unreadGuess(for: e) == UnreadGuess(words: "spanish cards", label: "task · spanish cards?"))
+        let undo = try commands.acceptUnread(e)
+        #expect(e.state == .filed)
+        #expect(e.title == "spanish cards")
+        try undo.revert()
+        #expect(e.state == .inbox)
+        #expect(e.suggestion == "illegible")
+    }
+
+    @Test func noWordsMeansNoGuess() throws {
+        let e = try unread("~ 7/ x")
+        #expect(queries.unreadGuess(for: e) == nil)
+        #expect(throws: DomainError.notFound) { try commands.acceptUnread(e) }
+        #expect(e.state == .inbox)
+    }
+
+    @Test func aLineMiraCouldReadHasNoUnreadGuess() throws {
+        let (e, _) = try commands.keepInInbox("buy stamps")
+        #expect(queries.unreadGuess(for: e) == nil)
+    }
 }
 #endif
