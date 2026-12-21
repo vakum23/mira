@@ -755,6 +755,8 @@ struct WeekPage: View {
     var floatingTray = false
     let open: (CalendarThing) -> Void
     let openDay: (LocalDay) -> Void
+    /// Opens the weekly reset sheet, which CalendarView presents.
+    var startReset: () -> Void = {}
     @Environment(MiraSession.self) private var session
     /// The phone's picked day in the strip; nil follows today (or the week's first day).
     @State private var picked: LocalDay?
@@ -766,8 +768,8 @@ struct WeekPage: View {
         let selected = picked.flatMap { days.contains($0) ? $0 : nil } ?? (days.contains(today) ? today : start)
         let phone = layout == .phone
         VStack(alignment: .leading, spacing: 18) {
-            if days.contains(today) && !(phone && (style == .habits || style == .projects)) { WeeklyResetCard(today: today) }
-            if trayInline && style != .spread { WeekTray(open: open, inline: true) }
+            if days.contains(today) && !(phone && (style == .habits || style == .projects)) { WeeklyResetCard(today: today, start: startReset) }
+            if trayInline && style != .spread { WeekTray(open: open, inline: true, week: days) }
             switch style {
             case .blocks where phone:
                 // Seven days don't fit a phone's hours: a strip to pick from, then three days of hours.
@@ -927,8 +929,9 @@ struct WeekGrid: View {
                 // no time
                 HStack(alignment: .top, spacing: 0) {
                     rowLabel("NO TIME")
+                    let due = Dictionary(grouping: session.queries.deadlines(in: days[0]...days[last]), by: \.day)
                     ForEach(days, id: \.self) { d in
-                        untimed(d, lines: byDay[d] ?? [])
+                        untimed(d, lines: byDay[d] ?? [], due: due[d] ?? [])
                     }
                 }
                 .fixedSize(horizontal: false, vertical: true)
@@ -974,10 +977,9 @@ struct WeekGrid: View {
             .accessibilityHidden(true)
     }
 
-    private func untimed(_ d: LocalDay, lines: [CalLine]) -> some View {
+    private func untimed(_ d: LocalDay, lines: [CalLine], due: [Deadline]) -> some View {
         let day = DaySummary(lines)
         let loose = day.allDay + day.anyTime
-        let due = session.queries.deadlines(in: d...d)
         let more = max(0, due.count - 2) + max(0, loose.count - 3)
         return VStack(alignment: .leading, spacing: 3) {
             ForEach(due.prefix(2)) { x in
@@ -992,7 +994,7 @@ struct WeekGrid: View {
             }
             ForEach(loose.prefix(3)) { t in
                 Button { if let th = t.thing { self.open(th) } } label: {
-                    Text(t.title.emojiSpaced).font(MiraTheme.Fonts.serif(12.5)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                    WholeWordsTitle(title: t.title.emojiSpaced, size: 12.5)
                         .padding(.horizontal, 7).padding(.vertical, 3).frame(maxWidth: .infinity, alignment: .leading)
                         .background(MiraTheme.cardWarm, in: RoundedRectangle(cornerRadius: 6))
                         .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(MiraTheme.line))
@@ -1061,8 +1063,13 @@ struct WeekGrid: View {
                     let fill = isNow ? Double(now - (l.start ?? 0)) / Double(max(1, l.duration)) : fin ? 1 : 0
                     let w = g.size.width / CGFloat(place.of)
                     Button { if let t = l.thing { open(t) } } label: {
+                        // Sized here, inside the button, so what she taps and what VoiceOver
+                        // outlines is the block, never the whole day's column (UX review P13).
                         WeekBlock(line: l, width: w - 6, height: ht, fill: fill, isNow: isNow, more: place.more,
                                   showTime: (g.size.width >= 130 && ht >= 36) || ht >= 50)
+                            .frame(width: max(0, w - 6), height: ht)
+                            .contentShape(.interaction, Rectangle())
+                            .contentShape(.accessibility, Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("\(l.title), \(hourLabel(l.start ?? 0)) to \(hourLabel(l.end % (24 * 60)))\(l.done ? ", done" : "")\(place.more > 0 ? ", \(place.more) more at the same time" : "")")
@@ -1204,6 +1211,9 @@ struct CalDayCard: View {
     let openDay: (LocalDay) -> Void
     /// Shows a + that adds to this day (the phone's month, where one day is picked).
     var add: (() -> Void)?
+    /// Read once for the whole week by WeekList; nil asks for this day alone.
+    var wrote: Bool? = nil
+    var moved: [DayItem]? = nil
     @Environment(MiraSession.self) private var session
     @State private var expanded = false
 
@@ -1211,7 +1221,7 @@ struct CalDayCard: View {
         let d = day
         let card = DaySummary(lines.filter { $0.glyph != .routine }).card(tasks: expanded ? nil : DaySummary<CalLine>.cardTasks)
         let bands = lines.filter(\.isBand)
-        let page = session.queries.page(on: d)
+        let page: Bool = wrote ?? (session.queries.page(on: d) != nil)
         // Moved on from this day ("↺ call the bank · moved to Anytime"), as the prototype shows (designer 5).
         let moved = movedLines()
         VStack(alignment: .leading, spacing: 0) {
@@ -1223,7 +1233,7 @@ struct CalDayCard: View {
                         .lineLimit(1).fixedSize()
                     if d == today { Chip("today", kind: .due).fixedSize() }
                     Spacer(minLength: 0)
-                    if page != nil {
+                    if page {
                         HStack(spacing: 3) {
                             LineIcon(.pencil, size: 11)
                             // Only words in here: ViewThatFits around an icon's ForEach stops the iPad.
@@ -1294,7 +1304,7 @@ struct CalDayCard: View {
     private func movedLines() -> [String] {
         guard day <= today else { return [] }
         let next = day.adding(days: 1).weekday.short
-        let moved = session.queries.movedOn(from: day)
+        let moved = self.moved ?? session.queries.movedOn(from: day)
         // A day that moved many on says how many, not each one.
         if moved.count > 2 { return ["\(moved.count) moved to \(next)"] }
         return moved.map { "\($0.title) · moved to \(next)" }
@@ -1311,8 +1321,12 @@ struct WeekList: View {
     let events: [CalendarEvent]
     let open: (CalendarThing) -> Void
     let openDay: (LocalDay) -> Void
+    @Environment(MiraSession.self) private var session
 
     var body: some View {
+        // Read once for the seven cards, not once per card (UX review W1).
+        let moved = session.queries.movedOn(in: days[0]...min(days[days.count - 1], today))
+        let wrote = Set(days.filter { session.queries.page(on: $0) != nil })
         let columns = layout == .phone ? [GridItem(.flexible(), alignment: .top)]
             : layout == .padP ? Array(repeating: GridItem(.flexible(), spacing: 14, alignment: .top), count: 2)
             : [GridItem(.adaptive(minimum: 240), spacing: 14, alignment: .top)]
@@ -1320,7 +1334,7 @@ struct WeekList: View {
             ForEach(days, id: \.self) { d in
                 // Multi-day events show as grey bars on every day they cover (designer 5).
                 CalDayCard(day: d, today: today, lines: byDay[d] ?? [], spans: reader.spans(from: d, through: d, events: events),
-                           open: open, openDay: openDay)
+                           open: open, openDay: openDay, wrote: wrote.contains(d), moved: d <= today ? (moved[d] ?? []) : [])
             }
         }
     }
@@ -1516,6 +1530,7 @@ struct FocusCard: View {
 struct WeekTray: View {
     let open: (CalendarThing) -> Void
     var inline = false
+    var week: [LocalDay] = []
     @Environment(MiraSession.self) private var session
     @State private var isOpen = false
 
@@ -1541,7 +1556,7 @@ struct WeekTray: View {
             .accessibilityHint(isOpen ? "Hides them" : "Shows them, to move to a day")
             .sensoryFeedback(.selection, trigger: isOpen)
             if isOpen {
-                WeekTrayRows(anytime: Array(anytime.prefix(9)), inbox: Array(inbox.prefix(8)))
+                WeekTrayRows(anytime: anytime, inbox: inbox, week: week)
                     .padding(.horizontal, 18).padding(.bottom, 14)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
@@ -1564,9 +1579,15 @@ struct WeekTray: View {
 struct WeekTrayRows: View {
     let anytime: [Entry]
     let inbox: [Entry]
+    /// The week on screen, for one-tap days in Move to (UX review W9).
+    var week: [LocalDay] = []
+    /// How many rows each list starts with; "Show more" adds that many again. The count in the
+    /// header and the rows shown always agree: what isn't shown says so.
+    var first = 9
     @Environment(MiraSession.self) private var session
     @Environment(\.miraLayout) private var layout
     @State private var moving: Entry?
+    @State private var extra: [String: Int] = [:]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -1575,7 +1596,8 @@ struct WeekTrayRows: View {
         }
         .sheet(item: $moving) { e in
             MoveToSheet(title: e.title, today: session.today, current: e.day,
-                        startMinute: e.startMinute, durationMinutes: e.durationMinutes) { target in
+                        startMinute: e.startMinute, durationMinutes: e.durationMinutes,
+                        quickDays: TrayDays.quick(week: week, today: session.today)) { target in
                 session.perform { c in
                     e.state == .inbox ? Undo.combined("Moved", [c.move(e, to: target), c.file(e)]) : c.move(e, to: target)
                 }
@@ -1589,8 +1611,9 @@ struct WeekTrayRows: View {
             if entries.isEmpty {
                 Text("Nothing here.").font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub).padding(.top, 5)
             }
+            let shown = Array(entries.prefix(first + (extra[label] ?? 0)))
             FlowRow(spacing: 6) {
-                ForEach(entries) { e in
+                ForEach(shown) { e in
                     let chip = Button { moving = e } label: {
                         HStack(spacing: 6) {
                             Text(e.title.emojiSpaced).font(MiraTheme.Fonts.serif(13.5)).foregroundStyle(MiraTheme.ink).lineLimit(1)
@@ -1604,6 +1627,13 @@ struct WeekTrayRows: View {
                     .miraHover(.lift, radius: 8)
                     .accessibilityLabel("Move \(e.title) to a day")
                     if layout.isPhone { chip } else { chip.draggable(CalDrag.payload(e)) }
+                }
+                if entries.count > shown.count {
+                    Button("+\(entries.count - shown.count) more") {
+                        withAnimation(MiraTheme.Motion.ease) { extra[label, default: 0] += max(first, 20) }
+                    }
+                    .buttonStyle(MiraButtonStyle(kind: .link, small: true))
+                    .accessibilityLabel("Show more, \(entries.count - shown.count) not shown")
                 }
             }
         }
@@ -2198,5 +2228,22 @@ struct YearMonth: View {
         if k.contains("ev") { parts.append("event") }
         if k.contains("span") { parts.append("multi-day") }
         return parts.joined(separator: ", ")
+    }
+}
+
+/// A short title in a narrow chip: two lines when each word fits the width, so a name isn't cut
+/// to five letters; one line with "…" when a word is wider than the chip, so words never break
+/// (UX review P11).
+struct WholeWordsTitle: View {
+    let title: String
+    let size: CGFloat
+    @State private var width: CGFloat = 0
+
+    var body: some View {
+        Text(title).font(MiraTheme.Fonts.serif(size)).foregroundStyle(MiraTheme.ink)
+            .lineLimit(width > 0 && WordWidth.fits(title, in: width, serif: size) ? 2 : 1)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
     }
 }

@@ -8,8 +8,10 @@ import MiraDesign
 /// the reset day, "done · see you Sunday" once finished, and a quiet "Start early" otherwise.
 struct WeeklyResetCard: View {
     let today: LocalDay
+    /// Opens the reset. The Calendar page owns the sheet, as it does every other one, so the
+    /// tap always lands (UX review B1: "Start early" did nothing).
+    let start: () -> Void
     @Environment(MiraSession.self) private var session
-    @State private var open = false
 
     var body: some View {
         let p = session.preferences
@@ -29,7 +31,7 @@ struct WeeklyResetCard: View {
                 HStack(spacing: 8) {
                     LineIcon(.loop, size: 13)
                     Text("Weekly reset · \(day.fullName)")
-                    Button("Start early") { open = true }.buttonStyle(MiraButtonStyle(kind: .link, small: true))
+                    Button("Start early", action: start).buttonStyle(MiraButtonStyle(kind: .link, small: true))
                 }
                 .font(MiraTheme.Fonts.serifItalic(14)).foregroundStyle(MiraTheme.sub)
                 .padding(.horizontal, 14).padding(.vertical, 6)
@@ -53,7 +55,7 @@ struct WeeklyResetCard: View {
                         }
                     }
                     HStack {
-                        Button("Start the reset") { open = true }.buttonStyle(MiraButtonStyle(kind: .dark, small: true))
+                        Button("Start the reset", action: start).buttonStyle(MiraButtonStyle(kind: .dark, small: true))
                         Spacer()
                         let n = session.queries.openThisWeek(today: today, weekStart: session.weekStart).count
                         if n > 0 {
@@ -63,7 +65,6 @@ struct WeeklyResetCard: View {
                 }
             }
         }
-        .sheet(isPresented: $open) { WeeklyResetSheet(today: today) }
     }
 
     private func dismissForWeek(_ week: LocalDay) {

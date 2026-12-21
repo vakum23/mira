@@ -161,7 +161,8 @@ public struct ItemEditor: View {
             FieldLabel("When")
             DayPicker(day: Binding(get: { draft.isAnytime ? nil : draft.day },
                                    set: { draft.day = $0; draft.isAnytime = $0 == nil }),
-                      today: today, noneLabel: "Anytime", weekStart: session.weekStart)
+                      // An event happens on a day: it has no "Anytime" (UX review W15).
+                      today: today, noneLabel: draft.kind == .event ? nil : "Anytime", weekStart: session.weekStart)
         }
         if !draft.isAnytime && draft.day != nil {
             VStack(alignment: .leading, spacing: 6) {
@@ -171,7 +172,7 @@ public struct ItemEditor: View {
             if draft.startMinute != nil {
                 VStack(alignment: .leading, spacing: 6) {
                     FieldLabel("Duration")
-                    DurationPicker(minutes: $draft.durationMinutes)
+                    DurationPicker(minutes: $draft.durationMinutes, start: draft.startMinute)
                 }
             }
             VStack(alignment: .leading, spacing: 6) {

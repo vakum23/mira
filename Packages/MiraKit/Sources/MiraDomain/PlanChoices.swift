@@ -1,0 +1,49 @@
+import Foundation
+import SwiftData
+import MiraCore
+import MiraModel
+
+/// What she chose for one thing Plan my day offered to move (UX review W4).
+public enum PlanChoice: Equatable, Sendable {
+    /// It stays today.
+    case keep
+    /// It goes to this day: the one Mira picked, or one she chose.
+    case move(LocalDay)
+    /// She lets it go.
+    case letGo
+}
+
+extension Commands {
+    /// Plan my day with her choices: each row moves to its day, stays, or is let go; a row she
+    /// didn't touch moves where Mira planned. One change, one Undo.
+    public func apply(_ moves: [DayPlanner.Move], choices: [UUID: PlanChoice]) -> Undo {
+        let ids = moves.map(\.id)
+        let entries = ((try? context.fetch(FetchDescriptor<Entry>(predicate: #Predicate { ids.contains($0.id) }))) ?? [])
+        var undos: [Undo] = []
+        var moved = 0, letGo = 0
+        for m in moves {
+            guard let e = entries.first(where: { $0.id == m.id }) else { continue }
+            switch choices[m.id] ?? .move(m.to) {
+            case .keep: continue
+            case .move(let day): undos.append(move(e, to: .day(day))); moved += 1
+            case .letGo: undos.append(self.letGo(e)); letGo += 1
+            }
+        }
+        return Undo.combined(PlanChoices.message(moved: moved, letGo: letGo), undos)
+    }
+}
+
+public enum PlanChoices {
+    /// "Moved 3 things to later this week · let go of 1".
+    public static func message(moved: Int, letGo: Int) -> String {
+        var parts: [String] = []
+        if moved > 0 { parts.append(moved == 1 ? "Moved 1 thing to later this week" : "Moved \(moved) things to later this week") }
+        if letGo > 0 { parts.append(parts.isEmpty ? "Let go of \(letGo)" : "let go of \(letGo)") }
+        return parts.isEmpty ? "Nothing moved" : parts.joined(separator: " · ")
+    }
+
+    /// How many rows will change, for the button: "Move 3".
+    public static func changes(_ moves: [DayPlanner.Move], _ choices: [UUID: PlanChoice]) -> Int {
+        moves.filter { (choices[$0.id] ?? .move($0.to)) != .keep }.count
+    }
+}

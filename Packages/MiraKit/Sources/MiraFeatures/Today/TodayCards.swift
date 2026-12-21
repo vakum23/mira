@@ -402,7 +402,7 @@ struct ScheduleCard: View {
         let prefs = session.preferences
         let asleep = prefs.awake.asleepSpans
         let notes = scheduleMarginNotes(session.queries, on: today, untimedAt: minute)
-        let headline = session.queries.daySummary(on: today, calendar: events).headline
+        let headline = session.queries.daySummary(on: today, calendar: events).scheduleLine
 
         Card {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -515,10 +515,27 @@ struct TasksCard: View {
     @Environment(\.openPlace) private var openPlace
     @Environment(TodayState.self) private var ui
     private var anytimeOpen: Bool { ui.anytimeOpen }
+    /// The rows in sight, so a ticked one stays where it is.
+    @State private var holding: [String] = []
+
+    private func rows(_ items: [DayItem], today: LocalDay, carried: [UUID: LocalDay]) -> some View {
+        VStack(spacing: 0) {
+            ForEach(Array(items.enumerated()), id: \.element.id) { i, item in
+                TodayTaskRow(item: item, today: today, last: i == items.count - 1,
+                             toggle: { toggleTask(item) },
+                             open: { open(item) },
+                             move: { move(item) },
+                             tomorrow: { session.perform { $0.move(item.entry, to: .day(today.adding(days: 1)), scope: item.isOccurrence ? .thisDayOnly : .everyTime, from: item.day) } },
+                             letGo: { session.perform { $0.letGo(item.entry, on: item.day) } },
+                             carried: carried[item.entry.id])
+            }
+        }
+    }
 
     var body: some View {
         let _ = session.revision
         let tasks = session.queries.items(on: today).filter { $0.kind == .task && $0.startMinute == nil }
+        let carried = session.queries.carriedFrom(tasks.map(\.entry))
         let count = session.queries.taskCount(on: today, scope: .untimed)
         let doneCount = count.done
         let cleared = count.total > 0 && doneCount == count.total
@@ -549,14 +566,31 @@ struct TasksCard: View {
             if tasks.isEmpty {
                 Text("Nothing on today’s list.").font(MiraTheme.Fonts.inter(13.5)).foregroundStyle(MiraTheme.sub).padding(.vertical, 6)
             }
-            VStack(spacing: 0) {
-                ForEach(Array(tasks.enumerated()), id: \.element.id) { i, item in
-                    TodayTaskRow(item: item, today: today, last: i == tasks.count - 1,
-                                 toggle: { toggleTask(item) },
-                                 open: { open(item) },
-                                 move: { move(item) },
-                                 tomorrow: { session.perform { $0.move(item.entry, to: .day(today.adding(days: 1)), scope: item.isOccurrence ? .thisDayOnly : .everyTime, from: item.day) } },
-                                 letGo: { session.perform { $0.letGo(item.entry, on: item.day) } })
+            // A long day keeps its first open tasks in sight; tasks that start alike gather under
+            // their phrase, the other open ones and the ticked ones fold (UX review P2).
+            let inSight = FullDay.inSight(tasks.map(\.id), done: Set(tasks.filter(\.isDone).map(\.id)), holding: holding, limit: 8)
+            let shown = tasks.filter { inSight.contains($0.id) }
+            let rest = tasks.filter { !inSight.contains($0.id) }
+            let restOpen = rest.filter { !$0.isDone }
+            let groups = SimilarTasks.groups(restOpen.map { (id: $0.id, title: $0.title) })
+            let grouped = Set(groups.flatMap(\.ids))
+            let loose = restOpen.filter { !grouped.contains($0.id) }
+            let ticked = rest.filter(\.isDone)
+            rows(shown, today: today, carried: carried)
+                .onChange(of: inSight, initial: true) { _, ids in holding = ids }
+            ForEach(groups, id: \.name) { g in
+                FoldSection(g.name, id: "today.tasks.group.\(g.name.lowercased())", count: g.ids.count) {
+                    rows(restOpen.filter { g.ids.contains($0.id) }, today: today, carried: carried)
+                }
+            }
+            if !loose.isEmpty {
+                FoldSection(shown.isEmpty ? "To do" : "More to do", id: "today.tasks.more", count: loose.count) {
+                    rows(loose, today: today, carried: carried)
+                }
+            }
+            if !ticked.isEmpty {
+                FoldSection("Done", id: "today.tasks.done", count: ticked.count) {
+                    rows(ticked, today: today, carried: carried)
                 }
             }
             if !anytime.isEmpty { anytimeFold(anytime) }
@@ -626,12 +660,14 @@ struct TodayTaskRow: View {
     let move: () -> Void
     let tomorrow: () -> Void
     let letGo: () -> Void
+    /// The day it was carried from, read once for the whole list (a fetch per row made ticks slow).
+    var carried: LocalDay? = nil
     @Environment(MiraSession.self) private var session
 
     /// "from yesterday" only on a task that was really carried here (Close out, "Tomorrow",
     /// Move), never guessed from when it was written (Dec 19).
     private var chip: (String, ChipKind)? {
-        guard !item.isDone, !item.isOccurrence, let from = session.queries.carriedFrom(item.entry) else { return nil }
+        guard !item.isDone, !item.isOccurrence, let from = carried else { return nil }
         if from == today.adding(days: -1) { return ("from yesterday", .neutral) }
         return ("from \(Weekday.name(from.weekday))", .neutral)
     }
@@ -648,11 +684,22 @@ struct TodayTaskRow: View {
                 if let chip { Chip(chip.0, kind: chip.1, icon: .undo).fixedSize() }
             }
         } under: {
-            if !item.isDone, let project = item.entry.project {
+            // The project stays once ticked, so a done row still says where it belongs (UX review P3).
+            if let project = item.entry.project {
                 Text(project.title.emojiSpaced).font(MiraTheme.Fonts.inter(density.note)).foregroundStyle(MiraTheme.faint).lineLimit(1)
             }
             if !item.isDone, session.preferences.showMarks, let note { PencilNote(note, size: 17) }
-            if item.isDone, let at = item.entry.doneAt { DoneStamp(at) }
+            if item.isDone {
+                // A repeat's own day has its time, and it says when it comes round again.
+                let at = item.isOccurrence ? item.occurrence?.doneAt : item.entry.doneAt
+                HStack(spacing: 10) {
+                    DoneStamp(at)
+                    if item.isOccurrence, let start = item.entry.day,
+                       let back = ComesBack.label(RecurrenceEngine.next(item.entry.repeatRule, start: start, after: item.day, weekStart: session.weekStart), after: item.day) {
+                        Text(back).font(MiraTheme.Fonts.hand(16)).wholeLetters().foregroundStyle(MiraTheme.pencil)
+                    }
+                }
+            }
         }
         .miraHover(.wash, radius: 8)
         .overlay(alignment: .bottom) { if !last { Rectangle().fill(MiraTheme.line).frame(height: 1) } }

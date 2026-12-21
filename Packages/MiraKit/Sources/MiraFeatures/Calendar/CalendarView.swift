@@ -130,7 +130,8 @@ public struct CalendarView: View {
                                 showJournal: { remember { $0.setView(DayStyle.journal.rawValue, for: "day", phone: phone) } })
                     case .week:
                         WeekPage(start: day.startOfWeek(session.weekStart), today: today, style: weekStyle, layout: layout, reader: reader,
-                                 trayInline: layout == .padP, floatingTray: floatingTray, open: open, openDay: { go($0, .day) })
+                                 trayInline: layout == .padP, floatingTray: floatingTray, open: open, openDay: { go($0, .day) },
+                                 startReset: { sheet = .reset })
                     case .month:
                         MonthPage(month: day.firstOfMonth, selected: day, today: today, style: monthStyle, layout: layout, reader: reader,
                                   open: open, select: { setAnchor($0) }, openDay: { go($0, .day) }, add: { sheet = .add($0) })
@@ -148,7 +149,8 @@ public struct CalendarView: View {
         }
         .overlay(alignment: .bottom) {
             if floatingTray {
-                WeekTray(open: open).padding(.horizontal, 36).padding(.bottom, 12)
+                WeekTray(open: open, week: (0..<7).map { day.startOfWeek(session.weekStart).adding(days: $0) })
+                    .padding(.horizontal, 36).padding(.bottom, 12)
             }
         }
         .background(MiraTheme.paper)
@@ -171,7 +173,8 @@ public struct CalendarView: View {
             case .calendars: CalendarsSheet()
             case .views: viewsSheet(day: day, today: today)
             case .add(let d): AddAnythingSheet(day: d)
-            case .tray: TraySheet()
+            case .tray: TraySheet(week: (0..<7).map { day.startOfWeek(session.weekStart).adding(days: $0) })
+            case .reset: WeeklyResetSheet(today: today)
             }
         }
         .sheet(item: $editing) { EditorSheet(target: $0) }
@@ -294,7 +297,7 @@ public struct CalendarView: View {
 
 /// The Calendar's sheets, one at a time.
 enum CalSheet: Identifiable {
-    case jump, calendars, views, tray
+    case jump, calendars, views, tray, reset
     case add(LocalDay)
     var id: String {
         switch self {
@@ -302,6 +305,7 @@ enum CalSheet: Identifiable {
         case .calendars: "calendars"
         case .views: "views"
         case .tray: "tray"
+        case .reset: "reset"
         case .add(let d): "add-\(d.iso)"
         }
     }

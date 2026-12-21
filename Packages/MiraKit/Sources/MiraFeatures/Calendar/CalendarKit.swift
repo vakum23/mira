@@ -561,13 +561,14 @@ struct TrayPill: View {
 
 /// The tray's lines on iPhone, in a sheet: tap one to move it to a day.
 struct TraySheet: View {
+    var week: [LocalDay] = []
     @Environment(MiraSession.self) private var session
     var body: some View {
         let _ = session.revision
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 SheetHeader("Anytime and Inbox") { Text("Tap one to give it a day.") }
-                WeekTrayRows(anytime: Array(session.queries.anytime().prefix(20)), inbox: Array(session.queries.inbox().prefix(20)))
+                WeekTrayRows(anytime: session.queries.anytime(), inbox: session.queries.inbox(), week: week, first: 20)
             }
         }
         .scrollBounceBehavior(.basedOnSize)

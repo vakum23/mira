@@ -433,14 +433,39 @@ public struct MiraTimePicker: View {
 
 public struct DurationPicker: View {
     @Binding var minutes: Int?
-    private static let options = [15, 30, 45, 60, 90, 120]
+    /// When it starts: with it, "Ends at" sets any length by its end time (UX review W15).
+    let start: Int?
+    @State private var pickingEnd = false
+    private static let options = [15, 30, 45, 60, 90, 120, 180, 240]
 
-    public init(minutes: Binding<Int?>) { self._minutes = minutes }
+    public init(minutes: Binding<Int?>, start: Int? = nil) {
+        self._minutes = minutes
+        self.start = start
+    }
 
     public var body: some View {
-        FlowLayout {
-            ForEach(Self.options, id: \.self) { m in
-                ChipButton(Labels.duration(minutes: m), isOn: minutes == m) { minutes = m }
+        VStack(alignment: .leading, spacing: 8) {
+            FlowLayout {
+                ForEach(Self.options, id: \.self) { m in
+                    ChipButton(Labels.duration(minutes: m), isOn: minutes == m) { minutes = m }
+                }
+                if let minutes, !Self.options.contains(minutes) {
+                    ChipButton(Labels.duration(minutes: minutes), isOn: true) {}
+                }
+            }
+            if let start {
+                Button {
+                    withAnimation(MiraTheme.Motion.ease) { pickingEnd.toggle() }
+                } label: {
+                    Text(minutes.map { "Ends at " + Labels.time(minute: EndTime.end(start: start, minutes: $0)) } ?? "Pick an end time")
+                        .font(MiraTheme.Fonts.inter(13.5).weight(.semibold)).foregroundStyle(MiraTheme.accentInk)
+                }
+                .buttonStyle(.plain)
+                if pickingEnd {
+                    MiraTimePicker(minute: Binding(get: { minutes.map { EndTime.end(start: start, minutes: $0) } },
+                                                   set: { end in minutes = end.map { EndTime.minutes(start: start, end: $0) } }),
+                                   noneLabel: nil)
+                }
             }
         }
     }

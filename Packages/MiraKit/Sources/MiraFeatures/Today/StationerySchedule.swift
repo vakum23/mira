@@ -51,34 +51,66 @@ struct StationerySchedule: View {
     /// (astrid's iPhone, Dec 19: "1 / 0" for 10 AM).
     @ScaledMetric(relativeTo: .body) private var hourLabelWidth: CGFloat = 40
     @ScaledMetric(relativeTo: .body) private var titleSize: CGFloat = 15.5
+    /// The hours grow with the text, so bigger titles still fit their rows (QA Q20).
+    @ScaledMetric(relativeTo: .body) private var grow: CGFloat = 1
+    private var hourPx: CGFloat { hourHeight * max(1, grow) }
+    /// One title line, and the smaller line under it, at the current text size (QA Q18: a fixed
+    /// 20 pt let a second line fall off the bottom of its row).
+    private var lineH: CGFloat { max(20, titleSize * 1.3) }
+    private var subH: CGFloat { max(18, titleSize * 1.16) }
     @ScaledMetric(relativeTo: .caption) private var timeWidth: CGFloat = 34
     /// The gutter asked for, or wider when the hour labels need it.
     private var gut: CGFloat { max(gutter, hourLabelWidth * (compact ? 0.95 : 1.05) + 10) }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var sorted: [SchedEntry] { entries.sorted { $0.start < $1.start } }
+    /// Worked out once per drawing: `y` reads the ruler hundreds of times, and each read sorted
+    /// the entries and measured the hours again (UX review W1, P5).
+    private final class Memo {
+        var unfold: Bool?
+        var grow: CGFloat = 0
+        var sorted: [SchedEntry] = []
+        var firstHour = 0
+        var visible: [SchedEntry] = []
+        var scale: HourScale?
+    }
+    private let memo = Memo()
+    private func plan() -> Memo {
+        if memo.unfold == unfold, memo.grow == grow, memo.scale != nil { return memo }
+        memo.unfold = unfold
+        memo.grow = grow
+        memo.sorted = entries.sorted { $0.start < $1.start }
+        memo.firstHour = computeFirstHour(memo.sorted)
+        memo.visible = memo.sorted.filter { $0.start >= memo.firstHour * 60 - 1 }
+        memo.scale = HourScale(first: memo.firstHour, last: to, hourHeight: Double(hourPx), bandHeight: 44,
+                               busy: memo.visible.map { $0.start..<max($0.end, $0.start + 30) },
+                               marks: (now.map { [$0] } ?? []) + notes.map(\.minute))
+        return memo
+    }
+    private var sorted: [SchedEntry] { plan().sorted }
     private var folded: [SchedEntry] {
         guard let foldBefore, !unfold else { return [] }
         return sorted.filter { $0.end <= foldBefore * 60 }
     }
-    private var firstHour: Int {
+    private var firstHour: Int { plan().firstHour }
+    private func computeFirstHour(_ sorted: [SchedEntry]) -> Int {
+        let folded: [SchedEntry] = {
+            guard let foldBefore, !unfold else { return [] }
+            return sorted.filter { $0.end <= foldBefore * 60 }
+        }()
         if startsNearNow, !unfold, let now, let near = ScheduleStart.hour(now: now, starts: sorted.filter { !isFolded($0) }.map(\.start), from: from, to: to) { return near }
         guard let foldBefore, !folded.isEmpty else { return from }
         let later = sorted.filter { $0.end > foldBefore * 60 }.map { $0.start / 60 }
         return ([max(from, foldBefore)] + later).min() ?? from
     }
     private func isFolded(_ e: SchedEntry) -> Bool { foldBefore.map { e.end <= $0 * 60 } ?? false }
-    private var visible: [SchedEntry] { sorted.filter { $0.start >= firstHour * 60 - 1 } }
-    private var margin: CGFloat { marginWidth > 0 ? max(120, marginWidth) : 0 }
+    private var visible: [SchedEntry] { plan().visible }
+    /// No notes, no margin: an empty pink rule down the side meant nothing (UX review P4).
+    private var margin: CGFloat { marginWidth > 0 && !notes.isEmpty ? max(120, marginWidth) : 0 }
     private var right: CGFloat { margin > 0 ? margin + 14 : 8 }
     private var textX: CGFloat { gut + 22 }
 
     /// The ruler: long empty stretches fold into one "Free until 9 PM" band (Dec 21).
-    private var scale: HourScale {
-        HourScale(first: firstHour, last: to, hourHeight: Double(hourHeight), bandHeight: 44,
-                  busy: visible.map { $0.start..<max($0.end, $0.start + 30) },
-                  marks: (now.map { [$0] } ?? []) + notes.map(\.minute))
-    }
+    private var scale: HourScale { plan().scale! }
     private func y(_ minute: Int) -> CGFloat { CGFloat(scale.y(Double(minute))) }
     private func y(_ minute: Double) -> CGFloat { CGFloat(scale.y(minute)) }
 
@@ -93,10 +125,11 @@ struct StationerySchedule: View {
             .padding(.bottom, 6)
         }
         .animation(MiraTheme.Motion.spring, value: unfold)
-        // The page is a fixed hour grid: past this size the hours wrap and blocks can't hold their
-        // words, so it stops growing here, as Apple's Calendar day view does. The rest of Today
-        // still follows the largest sizes.
-        .dynamicTypeSize(...DynamicTypeSize.xLarge)
+        // The hours grow with the text up to the largest standard size (QA Q20). Past it, at the
+        // accessibility sizes, an hour would be taller than an iPhone's screen and a short event
+        // couldn't hold one line, so it stops here, as Apple's Calendar day view does; the rest of
+        // Today, and the item sheet a tap opens, follow every size.
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 
     private var foldLine: some View {
@@ -180,7 +213,7 @@ struct StationerySchedule: View {
                 if hr < to, !ruler.hidesHalf(after: hr) {
                     Line().stroke(MiraTheme.ruleDot, style: StrokeStyle(lineWidth: 1, dash: [1, 2.5]))
                         .frame(width: max(0, w - right - textX), height: 1)
-                        .offset(x: textX, y: hourHeight / 2)
+                        .offset(x: textX, y: hourPx / 2)
                 }
             }
             .offset(y: y(hr * 60))
@@ -320,19 +353,20 @@ struct StationerySchedule: View {
         let x = left + CGFloat(ln.lane) * (colW + gap)
         let bottom = min(e.end, to * 60)
         let h = max(24, y(bottom) - y(e.start) - 2)
-        let slim = e.duration < 30 || h < 40
+        // Two lines (title, then note and time) only where both fit whole (QA Q18).
+        let slim = e.duration < 30 || h < max(40, lineH + subH + 12)
         let isNow = now.map { e.start <= $0 && e.end > $0 } ?? false
         let fin = isFinished(e)
         let inline = margin == 0 ? notesFor(e) : []
         let range = "\(Labels.time(minute: e.start, withPeriod: false))–\(Labels.time(minute: e.end % (24 * 60), withPeriod: false))"
         // Under about an hour and a quarter there's room for two lines: the title, then the note
         // and the time together. Taller blocks give the title more lines and the time its own.
-        let roomy = h >= 64
+        let roomy = h >= max(64, 2 * lineH + subH + 8)
         // A narrow column (three or four at once on an iPhone): the title comes first, the time
         // gives way (Dec 19: "te 10:00", "Pi 11:30").
         let narrow = colW < 130
         let showsGlyph = e.glyph != .event && !(narrow && colW < 90)
-        let titleLines = roomy ? max(1, min(3, Int((h - 44) / 19))) : (narrow && h >= 44 ? 2 : 1)
+        let titleLines = roomy ? max(1, min(3, Int((h - 44) / (lineH - 1)))) : (narrow && h >= 2 * lineH + 4 ? 2 : 1)
         // Two title lines fill a short block: the time steps aside whole, never cut in half.
         let timeFits = roomy || titleLines == 1
 
@@ -480,9 +514,9 @@ struct StationerySchedule: View {
         // the subtitle stays one line, cut with "…" at the column edge, and goes below only
         // when there's a whole line free under the title (Dec 19: the 5:30 walk's two-line
         // subtitle ran into the 6:15 row).
-        let titleLines = ln.of < 2 ? min(3, max(1, Int((room - 4) / 20))) : 1
+        let titleLines = ln.of < 2 ? min(3, max(1, Int((room - 4) / lineH))) : 1
         let subBelow = e.sub != nil && !compact && ln.of < 2 && inline.isEmpty && hasBelow && !lineFits
-            && room >= CGFloat(min(titleLines, lineFits ? 1 : 2)) * 20 + 18
+            && room >= CGFloat(min(titleLines, lineFits ? 1 : 2)) * lineH + subH
 
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: ln.of > 1 ? 6 : 9) {
@@ -545,7 +579,7 @@ struct StationerySchedule: View {
             }
         }
         // Paper behind the words where the now line passes, so it stops at them.
-        .background { if nowCrosses(y(e.start), CGFloat(titleLines) * 20 + (hasBelow ? 22 : 4)) { MiraTheme.card.padding(.horizontal, -4) } }
+        .background { if nowCrosses(y(e.start), CGFloat(titleLines) * lineH + (hasBelow ? subH + 4 : 4)) { MiraTheme.card.padding(.horizontal, -4) } }
         .padding(.top, 3)
         .frame(width: max(40, width), alignment: .leading)
         .modifier(TaskMenu(entry: e, menu: menu))
@@ -606,7 +640,7 @@ struct StationerySchedule: View {
     /// Where each margin note sits: its text, top and height.
     private func placedNotes() -> [(text: String, y: CGFloat, height: CGFloat)] {
         let fs: CGFloat = compact ? 17 : 18
-        let lh = fs * 1.05, cw = fs * 0.42, wpx = margin - 16
+        let lh = fs * 1.05, cw = fs * 0.42, wpx = noteWidth
         var floor: CGFloat = -1
         let nowY = now.map { y($0) }
         return notes.filter { $0.minute >= firstHour * 60 }.map { n in
@@ -618,15 +652,20 @@ struct StationerySchedule: View {
         }
     }
 
+    /// A margin note's text width: clear of the page's right edge, where handwriting's last
+    /// strokes were cut off in iPhone portrait (UX review P23).
+    private var noteWidth: CGFloat { max(40, margin - 26) }
+
     private func marginNotes(width w: CGFloat) -> some View {
         let fs: CGFloat = compact ? 17 : 18
-        let wpx = margin - 16
+        let wpx = noteWidth
         let placed = placedNotes().map { ($0.text, $0.y) }
         return ForEach(Array(placed.enumerated()), id: \.offset) { i, p in
             PencilNote(p.0, size: fs, arrow: true)
+                .fixedSize(horizontal: false, vertical: true)
                 .frame(width: wpx + 17, alignment: .leading)
                 .writeIn(delay: 1.2 + Double(i) * 0.35, duration: 1.1)
-                .offset(x: w - wpx - 17, y: p.1 - 4)
+                .offset(x: w - margin + 2, y: p.1 - 4)
         }
     }
 

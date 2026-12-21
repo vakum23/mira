@@ -60,6 +60,16 @@ public struct DaySummary<Row: DayRow> {
         [events > 0 ? "\(events) event\(events == 1 ? "" : "s")" : nil, tasksLine].compactMap { $0 }.joined(separator: " · ")
     }
 
+    /// What an hour page holds, for its own header: "1 event · 1 to do". Today's Schedule shows
+    /// only things with a time; the tasks without one have their own list and count, so the two
+    /// headers never give one day two different task counts (UX review P1).
+    public var scheduleLine: String {
+        let open = timed.filter { Self.isTask($0) && !$0.done }.count
+        let ticked = timed.filter { Self.isTask($0) && $0.done }.count
+        let tasks = open > 0 ? "\(open) to do" : ticked > 0 ? "\(ticked) done" : nil
+        return [events > 0 ? "\(events) event\(events == 1 ? "" : "s")" : nil, tasks].compactMap { $0 }.joined(separator: " · ")
+    }
+
     /// The Any time tasks need a fold.
     public var foldsAnyTime: Bool { anyTime.count > Self.smallDay }
     public var isEmpty: Bool { allDay.isEmpty && timed.isEmpty && anyTime.isEmpty && ticked.isEmpty }

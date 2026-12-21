@@ -193,15 +193,18 @@ public final class MiraSession {
         return undo
     }
 
-    /// One rule for ticks (call-outs 2 and 10): a tick is quiet, the check itself is the feedback
-    /// and tapping again takes it back. Only when the ticked thing leaves the screen (the next
-    /// step moves on, Anytime drops it) is there a toast, since Undo is then the only way back.
+    /// One rule for ticks, the most common change there is: ticking and unticking each show the
+    /// shared toast with Undo, like every other change (UX review W2). `leaves` is kept for callers
+    /// whose row leaves the screen; the toast is the same either way.
     public func tick(_ entry: Entry, on day: LocalDay? = nil, leaves: Bool = false) {
         let undo = commands.toggleDone(entry, on: day)
         changed()
-        if leaves, undo.message == "Done" {
-            showTracked(Undo("\(entry.title) · done", revert: undo.revert))
-        }
+        showTracked(Undo(Self.tickMessage(entry.title, done: undo.message == "Done"), revert: undo.revert))
+    }
+
+    /// "Call the bank · done", "Call the bank · not done".
+    public static func tickMessage(_ title: String, done: Bool) -> String {
+        "\(title.trimmingCharacters(in: .whitespacesAndNewlines)) · \(done ? "done" : "not done")"
     }
 
     /// Shows a toast for an Undo made elsewhere (a parse, say), and keeps views in step.

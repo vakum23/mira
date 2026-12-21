@@ -10,6 +10,9 @@ public struct MoveToSheet: View {
     let startMinute: Int?
     let durationMinutes: Int?
     let move: (MoveTarget) -> Void
+    /// The days on screen, as one-tap chips: from the week's tray a move is one tap, not four
+    /// (UX review W9). Empty elsewhere, where a date is "None" or a date (Dec 19).
+    let quickDays: [LocalDay]
     @Environment(\.dismiss) private var dismiss
 
     @State private var day: LocalDay?
@@ -17,7 +20,8 @@ public struct MoveToSheet: View {
     @State private var duration: Int?
 
     public init(title: String, today: LocalDay, current: LocalDay?, startMinute: Int?, durationMinutes: Int?,
-                move: @escaping (MoveTarget) -> Void) {
+                quickDays: [LocalDay] = [], move: @escaping (MoveTarget) -> Void) {
+        self.quickDays = quickDays
         self.title = title
         self.today = today
         self.current = current
@@ -36,8 +40,21 @@ public struct MoveToSheet: View {
                     Text("Move to").font(MiraTheme.Fonts.title).foregroundStyle(MiraTheme.ink)
                     Text(title).font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub).lineLimit(1)
                 }
+                if !quickDays.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        FieldLabel("This week")
+                        FlowLayout(spacing: 6, rowSpacing: 6) {
+                            ForEach(quickDays, id: \.self) { d in
+                                ChipButton(Labels.day(d, today: today), isOn: false) {
+                                    move(.day(d)); dismiss()
+                                }
+                                .accessibilityHint("Moves it there now")
+                            }
+                        }
+                    }
+                }
                 VStack(alignment: .leading, spacing: 6) {
-                    FieldLabel("Day")
+                    FieldLabel(quickDays.isEmpty ? "Day" : "Another day")
                     DayPicker(day: $day, today: today, noneLabel: "Anytime")
                 }
                 if day != nil {
@@ -48,30 +65,35 @@ public struct MoveToSheet: View {
                     if minute != nil {
                         VStack(alignment: .leading, spacing: 6) {
                             FieldLabel("Duration")
-                            DurationPicker(minutes: $duration)
+                            DurationPicker(minutes: $duration, start: minute)
                         }
                     }
-                }
-                HStack {
-                    Spacer()
-                    Button("Cancel") { dismiss() }
-                        .buttonStyle(MiraButtonStyle(kind: .ghost))
-                        .miraShortcut(.cancelAction)
-                    Button("Move") {
-                        if let day {
-                            move(.day(day,
-                                      startMinute: minute == startMinute ? .none : .some(minute),
-                                      durationMinutes: duration == durationMinutes ? .none : .some(duration)))
-                        } else {
-                            move(.anytime)
-                        }
-                        dismiss()
-                    }
-                    .buttonStyle(MiraButtonStyle(kind: .dark))
-                    .miraShortcut(.defaultAction)
                 }
             }
             .padding(24)
+        }
+        // Move and Cancel stay in sight when the month opens (UX review W9).
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            HStack {
+                Spacer()
+                Button("Cancel") { dismiss() }
+                    .buttonStyle(MiraButtonStyle(kind: .ghost))
+                    .miraShortcut(.cancelAction)
+                Button("Move") {
+                    if let day {
+                        move(.day(day,
+                                  startMinute: minute == startMinute ? .none : .some(minute),
+                                  durationMinutes: duration == durationMinutes ? .none : .some(duration)))
+                    } else {
+                        move(.anytime)
+                    }
+                    dismiss()
+                }
+                .buttonStyle(MiraButtonStyle(kind: .dark))
+                .miraShortcut(.defaultAction)
+            }
+            .padding(.horizontal, 24).padding(.vertical, 12)
+            .background(MiraTheme.paper)
         }
         .background(MiraTheme.paper)
         .miraDetents([.medium, .large])

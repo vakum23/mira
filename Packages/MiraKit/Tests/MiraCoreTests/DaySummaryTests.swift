@@ -98,3 +98,16 @@ struct DaySummaryTests {
         #expect(h(23 * 60 + 30, []) == 21, "never an empty page late at night")
     }
 }
+
+/// UX review P1: Today's Schedule counts only what has a time; the list counts the rest.
+struct ScheduleLineTests {
+    struct R: DayRow { var rowKind: DayRowKind; var start: Int?; var done = false; var isBand = false }
+    @Test func theScheduleCountsWhatItShows() {
+        var rows = [R(rowKind: .event, start: 600), R(rowKind: .task, start: 700)]
+        rows += (0..<36).map { _ in R(rowKind: .task, start: nil) }
+        let s = DaySummary(rows)
+        #expect(s.headline == "1 event · 37 to do")
+        #expect(s.scheduleLine == "1 event · 1 to do")
+        #expect(DaySummary([R(rowKind: .task, start: 700, done: true)]).scheduleLine == "1 done")
+    }
+}

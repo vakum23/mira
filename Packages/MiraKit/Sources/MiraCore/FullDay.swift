@@ -64,3 +64,22 @@ public enum TileGrid {
         return rows.map(\.tiles)
     }
 }
+
+/// Tasks that begin with the same three words ("Check in with …") gather under that phrase in a
+/// long list, so twenty of them read as one line (UX review P2).
+public enum SimilarTasks {
+    /// The phrase three or more titles share, and which of them share it; in first-seen order.
+    public static func groups<ID: Hashable>(_ titled: [(id: ID, title: String)], least: Int = 3) -> [(name: String, ids: [ID])] {
+        var order: [String] = []
+        var byKey: [String: (name: String, ids: [ID])] = [:]
+        for t in titled {
+            let words = t.title.split(whereSeparator: \.isWhitespace)
+            guard words.count > 3 else { continue }
+            let name = words.prefix(3).joined(separator: " ")
+            let key = name.lowercased()
+            if byKey[key] == nil { order.append(key); byKey[key] = (name, []) }
+            byKey[key]?.ids.append(t.id)
+        }
+        return order.compactMap { byKey[$0] }.filter { $0.ids.count >= least }
+    }
+}

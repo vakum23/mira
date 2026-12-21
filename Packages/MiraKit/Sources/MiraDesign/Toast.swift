@@ -21,21 +21,34 @@ public final class ToastCenter {
     }
 
     public private(set) var current: Toast?
-    /// Seconds a toast stays up: 4.2, as in the prototype, and twice that with VoiceOver on, so
-    /// Undo can be reached. Debug builds take -MiraToastSeconds N (UI tests, which are slow to tap).
-    public var lifetime: Double {
+    /// Seconds a toast stays up: 6, and twice that with VoiceOver on, so Undo can be reached
+    /// (UX review W3: 4.2 was gone before a thumb got there). It stays up while touched.
+    /// Debug builds take -MiraToastSeconds N (UI tests, which are slow to tap).
+    public static let seconds: Double = 6
+    /// A delete's Undo is the only way back short of Trash: it stays twice as long (QA Q3).
+    public static func seconds(for message: String) -> Double {
+        let m = message.lowercased()
+        return m.contains("trash") || m.contains("deleted") ? seconds * 2 : seconds
+    }
+    public func lifetime(for message: String) -> Double {
         #if DEBUG
         let set = UserDefaults.standard.double(forKey: "MiraToastSeconds")
         if set > 0 { return set }
         #endif
+        let base = Self.seconds(for: message)
         #if os(iOS)
-        if UIAccessibility.isVoiceOverRunning { return 8.4 }
+        if UIAccessibility.isVoiceOverRunning { return base * 2 }
         #elseif os(macOS)
-        if NSWorkspace.shared.isVoiceOverEnabled { return 8.4 }
+        if NSWorkspace.shared.isVoiceOverEnabled { return base * 2 }
         #endif
-        return 4.2
+        return base
     }
     private var timer: Task<Void, Never>?
+    /// A finger (or the pointer) is on the toast: it waits, and its time starts again on letting go.
+    public private(set) var held = false
+    /// Just closed on its own: for a moment its place still takes taps, so a late tap on Undo
+    /// never lands on the card underneath (UX review W3).
+    public private(set) var justClosed = false
 
     public init() {}
 
@@ -73,17 +86,41 @@ public final class ToastCenter {
         toast.onExpire?()
     }
 
+    /// Touch down on the toast (true) or up (false).
+    public func hold(_ on: Bool) {
+        guard current != nil, on != held else { return }
+        held = on
+        if on { timer?.cancel() } else if let id = current?.id { startTimer(id) }
+    }
+
+    /// The toast is on screen: its time counts from here, not from when it was asked for, so a
+    /// slow first draw doesn't eat it (QA Q3).
+    public func appeared(_ id: UUID) {
+        guard current?.id == id, !held else { return }
+        startTimer(id)
+    }
+
+    private func startTimer(_ id: UUID) {
+        timer?.cancel()
+        let lifetime = lifetime(for: current?.message ?? "")
+        timer = Task { [weak self, lifetime] in
+            try? await Task.sleep(for: .seconds(lifetime))
+            guard !Task.isCancelled, let self, self.current?.id == id, !self.held else { return }
+            self.dismiss()
+            self.justClosed = true
+            try? await Task.sleep(for: .seconds(1.5))
+            self.justClosed = false
+        }
+    }
+
     private func present(_ toast: Toast) {
         // A new toast closes the old one, which counts as letting it expire.
         if let old = current { old.onExpire?() }
         timer?.cancel()
+        held = false
+        justClosed = false
         withAnimation(MiraTheme.Motion.spring) { current = toast }
-        let id = toast.id
-        timer = Task { [weak self, lifetime] in
-            try? await Task.sleep(for: .seconds(lifetime))
-            guard !Task.isCancelled, let self, self.current?.id == id else { return }
-            self.dismiss()
-        }
+        startTimer(toast.id)
     }
 }
 
@@ -133,11 +170,27 @@ extension View {
     /// Hosts the toast for a window. Put it once, on the root view.
     public func toastHost(_ center: ToastCenter) -> some View {
         overlay(alignment: .bottom) {
-            if let toast = center.current {
-                ToastView(toast: toast, undo: center.performUndo)
-                    .padding(.bottom, 28).padding(.horizontal, 14)
-                    .transition(.offset(y: 16).combined(with: .opacity))
-                    .id(toast.id)
+            ZStack(alignment: .bottom) {
+                // A missed or late tap around the toast is caught here, never passed to what's
+                // under it (UX review W3: a late "Undo" opened the tracker editor).
+                if center.current != nil || center.justClosed {
+                    Color.clear.frame(maxWidth: 520).frame(height: 76)
+                        .contentShape(Rectangle())
+                        .onTapGesture {}
+                        .accessibilityHidden(true)
+                        .padding(.bottom, 12)
+                }
+                if let toast = center.current {
+                    ToastView(toast: toast, undo: center.performUndo)
+                        .simultaneousGesture(DragGesture(minimumDistance: 0)
+                            .onChanged { _ in center.hold(true) }
+                            .onEnded { _ in center.hold(false) })
+                        .onHover { center.hold($0) }
+                        .onAppear { center.appeared(toast.id) }
+                        .padding(.bottom, 28).padding(.horizontal, 14)
+                        .transition(.offset(y: 16).combined(with: .opacity))
+                        .id(toast.id)
+                }
             }
         }
     }

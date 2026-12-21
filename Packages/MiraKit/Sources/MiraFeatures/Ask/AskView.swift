@@ -445,8 +445,8 @@ struct TurnView: View {
             let _ = session.revision
             let _ = connections?.revision
             if let plan = PlanMyDay.plan(session, connections) {
-                PlanMyDayContent(plan: plan, today: session.today, move: {
-                    let id = PlanMyDay.accept(plan, session)
+                PlanMyDayContent(plan: plan, today: session.today, move: { choices in
+                    let id = PlanMyDay.accept(plan, choices, session)
                     withAnimation(MiraTheme.Motion.ease) { turn.logID = id }
                 }, notNow: {
                     withAnimation(MiraTheme.Motion.ease) { turn.note = "left it" }

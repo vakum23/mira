@@ -170,16 +170,18 @@ public struct RootView: View {
         .environment(\.openAdd) { adding = true }
         .sensoryFeedback(.selection, trigger: place)
         .preferredColorScheme(session.preferences.colorScheme)
-        .overlay(alignment: .bottomLeading) {
-            // Audit, Dec 18: writing on the sample day vanished when Mira closed, unannounced.
+        // Audit, Dec 18: writing on the sample day vanished when Mira closed, unannounced. It sits
+        // in its own strip at the top, so it never covers a row (UX review P23).
+        .safeAreaInset(edge: .top, spacing: 0) {
             if session.onSampleDay {
                 Text("Sample day · not saved")
                     .font(MiraTheme.Fonts.inter(11.5).weight(.semibold))
                     .foregroundStyle(MiraTheme.accentInk)
+                    .lineLimit(1).fixedSize()
                     .padding(.horizontal, 10).frame(height: 24)
                     .background(MiraTheme.accentSoft, in: Capsule())
-                    // Just above the word bar on iPhone and iPad; at the foot of the Mac window, which has none.
-                    .padding(.leading, 14).padding(.bottom, Device.isMac ? 14 : 96)
+                    .padding(.vertical, 4)
+                    .frame(maxWidth: .infinity)
                     .allowsHitTesting(false)
                     .accessibilityIdentifier("Sample day badge")
             }
