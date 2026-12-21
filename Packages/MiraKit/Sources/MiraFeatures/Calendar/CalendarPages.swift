@@ -1113,6 +1113,8 @@ struct CalDayCard: View {
     let max: Int
     let open: (CalendarThing) -> Void
     let openDay: (LocalDay) -> Void
+    /// Shows a + that adds to this day (the phone's month, where one day is picked).
+    var add: (() -> Void)?
     @Environment(MiraSession.self) private var session
 
     var body: some View {
@@ -1136,6 +1138,16 @@ struct CalDayCard: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Open \(d.weekday.fullName) \(d.day)\(d == today ? ", today" : "")")
+            .padding(.trailing, add == nil ? 0 : 38)
+            .overlay(alignment: .trailing) {
+                if let add {
+                    Button(action: add) {
+                        LineIcon(.plus, size: 15).foregroundStyle(MiraTheme.accent).frame(width: 44, height: 44).contentShape(Rectangle())
+                    }
+                    .buttonStyle(PressScale()).accessibilityLabel("Add to this day")
+                    .padding(.trailing, -8).padding(.vertical, -8).offset(y: -4)
+                }
+            }
             .overlay(alignment: .bottom) { Rectangle().fill(MiraTheme.margin).frame(height: 1.5) }
             .padding(.bottom, 4)
             if !spans.isEmpty {
@@ -1501,7 +1513,7 @@ struct MonthPage: View {
                 if phone {
                     // The same day card as Week › List under the grid (designer 6).
                     CalDayCard(day: selected, today: today, lines: byDay[selected] ?? [], spans: reader.spans(from: selected, through: selected, events: events),
-                               max: 5, open: open, openDay: openDay)
+                               max: 5, open: open, openDay: openDay, add: { add(selected) })
                 }
             case .due:
                 DueList(range: month...month.adding(days: LocalDay.daysIn(month: month.month, year: month.year) - 1 + 90), today: today, openDay: openDay)

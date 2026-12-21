@@ -71,9 +71,10 @@ final class WalkthroughTests: XCTestCase {
         shot("20-inbox")
         let accept = app.buttons["Accept"].firstMatch
         guard accept.waitForExistence(timeout: 5) else { return }
-        let before = app.buttons.matching(identifier: "Accept").count
+        // One card is on top with Accept; filing it brings the next one up.
+        let filed = accept.label
         accept.tap()
-        XCTAssertEqual(app.buttons.matching(identifier: "Accept").count, before - 1)
+        XCTAssertTrue(app.buttons[filed].waitForNonExistence(timeout: 5), "“\(filed)” is still waiting")
         shot("21-accepted")
     }
 
@@ -93,10 +94,23 @@ final class WalkthroughTests: XCTestCase {
         shot("31-calendar-next-day")
     }
 
+    /// Picks a Calendar view from the View sheet. Mira keeps the last one chosen, so a test that
+    /// needs a view picks it.
+    private func pickView(_ name: String) {
+        let view = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "View:")).firstMatch
+        XCTAssertTrue(view.waitForExistence(timeout: 5), "No View button")
+        if view.label == "View: \(name)" { return }
+        view.tap()
+        let choice = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+        XCTAssertTrue(choice.waitForExistence(timeout: 5), "No \(name) in the View sheet")
+        choice.tap()
+    }
+
     /// Audit, Dec 18: on the phone's month, the + on the picked day's card did nothing.
     func testPhoneMonthPlusOpensANewPlanForThatDay() {
         place("Calendar")
         app.buttons["Month"].firstMatch.tap()
+        pickView("Grid")
         let plus = app.buttons["Add to this day"].firstMatch
         for _ in 0..<6 where !(plus.exists && plus.isHittable) { app.swipeUp() }
         XCTAssertTrue(plus.waitForExistence(timeout: 5), "No + on the day's card")
@@ -110,7 +124,7 @@ final class WalkthroughTests: XCTestCase {
     func testPhoneWeekStripPicksTheDaysShown() {
         place("Calendar")
         app.buttons["Week"].firstMatch.tap()
-        app.buttons["Blocks"].firstMatch.tap()
+        pickView("Blocks")
         let monday = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Monday 14")).firstMatch
         XCTAssertTrue(monday.waitForExistence(timeout: 5), "No week strip")
         shot("32-calendar-week-strip")
@@ -149,8 +163,11 @@ final class WalkthroughTests: XCTestCase {
                        "Thinking… never went away")
         let times = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "12 PM: lunch")).firstMatch
         XCTAssertTrue(times.exists, "The answer lost its times after rewording")
-        let count = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "8 things today")).firstMatch
-        XCTAssertTrue(count.exists, "The answer no longer says how many things are left")
+        // The number it says is the number it lists.
+        let said = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "things today")).firstMatch.label
+        let listed = said.components(separatedBy: "\n").filter { $0.hasPrefix("•") }.count
+        XCTAssertGreaterThan(listed, 0, "The answer lists nothing: \(said)")
+        XCTAssertTrue(said.contains("\(listed) things today"), "The answer lists \(listed) things but says: \(said)")
         shot("61-ask-settled")
     }
 
@@ -158,6 +175,8 @@ final class WalkthroughTests: XCTestCase {
         place("Search")
         let field = app.textFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 5))
+        // On iPhone the keyboard waits for a tap, so it doesn't cover Jump to.
+        field.tap()
         field.typeText("vet")
         let hit = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "vet")).firstMatch
         XCTAssertTrue(hit.waitForExistence(timeout: 5), "Search found nothing for vet")

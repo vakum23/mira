@@ -441,7 +441,7 @@ struct ToolsPill: View {
             PlusButton(size: size, action: add)
         }
         .padding(4)
-        .background(.white.opacity(0.82), in: Capsule())
+        .background(MiraTheme.card.opacity(0.82), in: Capsule())
         .background(.ultraThinMaterial, in: Capsule())
         .overlay(Capsule().strokeBorder(Color(red: 60 / 255, green: 40 / 255, blue: 20 / 255).opacity(0.06)))
         .shadow(color: Color(red: 60 / 255, green: 40 / 255, blue: 20 / 255).opacity(0.35), radius: 8, y: 6)

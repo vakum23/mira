@@ -46,7 +46,11 @@ final class PhoneWordSweepTests: XCTestCase {
             let words = label.split(whereSeparator: \.isWhitespace)
             let shape = e.frame.width / e.frame.height
             if label.count >= 4, !label.contains("\n"), label.contains(where: \.isLetter) || label.contains(":") {
-                if words.count == 1, shape < oneLineShape(label) * 0.58 {
+                // A lone word in a 44 pt tap area ("‹ Settings") is whole when it is as wide as the
+                // word: two lines inside 44 pt would be smaller type, and so narrower than this.
+                let whole = inButton && e.frame.height <= 45
+                    && e.frame.width >= (label as NSString).size(withAttributes: [.font: UIFont.systemFont(ofSize: 17)]).width
+                if words.count == 1, !whole, shape < oneLineShape(label) * 0.58 {
                     found[Broken(screen: screen, label: label, why: "a word is broken or cut")] = e.frame
                 } else if button == label, label != "Add a tracker", words.count > 1, words.count <= 3, label.count <= 18, !names.contains(label),
                           // Not the drawn thumbnails: tiny pages, book spines, calendar tiles.
