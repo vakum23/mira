@@ -299,6 +299,8 @@ public struct RootView: View {
             .frame(height: 50)
             // One row of fixed height: its words stop growing where they would run together.
             .dynamicTypeSize(...DynamicTypeSize.xLarge)
+            // Above the page, so the pill's shadow falls on it instead of stopping in a hard line.
+            .zIndex(1)
             content
                 .safeAreaInset(edge: .bottom, spacing: 0) {
                     if !keyboardUp { WordBar(selection: placeBinding, size: 17, centred: false).dynamicTypeSize(...DynamicTypeSize.xLarge) }
