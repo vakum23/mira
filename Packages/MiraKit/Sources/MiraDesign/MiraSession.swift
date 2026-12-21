@@ -88,6 +88,8 @@ public final class MiraSession {
     public struct LoggedAction: Identifiable {
         public let id: UUID
         public let message: String
+        /// Why, under it in What Mira did: "You asked".
+        public let why: String
         public let at: Date
         public let undo: Undo
         public var undone = false
@@ -146,10 +148,10 @@ public final class MiraSession {
     /// Undo and the log's are one handle: whichever is tapped first marks the row undone, and
     /// the other then does nothing, so a change is never reverted twice. Returns the row's id.
     @discardableResult
-    public func performFromAsk(_ command: (MiraDomain.Commands) throws -> Undo) rethrows -> UUID {
+    public func performFromAsk(why: String = "You asked", _ command: (MiraDomain.Commands) throws -> Undo) rethrows -> UUID {
         let undo = try command(commands)
         let id = UUID()
-        actionLog.insert(LoggedAction(id: id, message: undo.message, at: Date(), undo: undo), at: 0)
+        actionLog.insert(LoggedAction(id: id, message: undo.message, why: why, at: Date(), undo: undo), at: 0)
         changed()
         let entry = UndoEntry(Undo(undo.message) { [weak self] in self?.undoLogged(id) })
         entry.toastID = toasts.show(entry.fromToast(undoManager))

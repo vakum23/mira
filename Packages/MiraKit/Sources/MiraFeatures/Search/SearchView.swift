@@ -26,7 +26,7 @@ public struct SearchView: View {
 
     /// The result groups and the filter's choices (prototype `group()`).
     enum Group: String, CaseIterable, Hashable {
-        case items, handwriting, notes, people, collections
+        case items, handwriting, notes, people, collections, dates
 
         var label: String {
             switch self {
@@ -35,6 +35,7 @@ public struct SearchView: View {
             case .notes: return "Notes"
             case .people: return "People"
             case .collections: return "Collections"
+            case .dates: return "Dates"
             }
         }
 
@@ -45,6 +46,7 @@ public struct SearchView: View {
             case .note: self = .notes
             case .person: self = .people
             case .collection: self = .collections
+            case .date: self = .dates
             }
         }
     }
@@ -104,8 +106,9 @@ public struct SearchView: View {
             guard !q.trimmingCharacters(in: .whitespaces).isEmpty else { hits = []; searched = ""; return }
             try? await Task.sleep(for: .milliseconds(160))
             guard !Task.isCancelled else { return }
-            let all = index()
             let today = session.today, weekStart = session.weekStart
+            // A date on its own ("friday") also offers that day.
+            let all = [session.queries.dayDoc(for: q, today: today)].compactMap { $0 } + index()
             let found = await Task.detached { Search.run(q, in: all, today: today, weekStart: weekStart) }.value
             guard !Task.isCancelled else { return }
             hits = found
@@ -118,7 +121,7 @@ public struct SearchView: View {
     /// The index for the current revision.
     private func index() -> [SearchDoc] {
         if cache.revision != session.revision {
-            cache.docs = session.queries.searchDocs()
+            cache.docs = session.queries.searchDocs() + session.queries.dateDocs(today: session.today)
             cache.revision = session.revision
         }
         return cache.docs
@@ -296,7 +299,9 @@ public struct SearchView: View {
             .padding(.vertical, 12)
         } else {
             ForEach(shownGroups, id: \.self) { g in
-                let all = byGroup[g] ?? []
+                let found = byGroup[g] ?? []
+                // The day that was typed comes first among Dates.
+                let all = g == .dates ? found.filter { $0.id.hasPrefix("d:") } + found.filter { !$0.id.hasPrefix("d:") } : found
                 // 3 a group on iPhone, 4 elsewhere; filtered to one group, all of them.
                 let cap = filter == g ? all.count : (phone ? 3 : 4)
                 Card {
@@ -306,7 +311,11 @@ public struct SearchView: View {
                         Spacer()
                     }
                     ForEach(all.prefix(cap)) { hit in
-                        if g == .handwriting { inkRow(hit.doc, query: searched) } else { resultRow(hit.doc) }
+                        switch g {
+                        case .handwriting: inkRow(hit.doc, query: searched)
+                        case .dates: dateRow(hit.doc)
+                        default: resultRow(hit.doc)
+                        }
                     }
                     if all.count > cap {
                         Button("+\(all.count - cap) more") { withAnimation(MiraTheme.Motion.ease) { filter = g } }
@@ -343,6 +352,41 @@ public struct SearchView: View {
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel([doc.title, doc.sub].filter { !$0.isEmpty }.joined(separator: ", "))
+        .accessibilityHint("Opens \(doc.title)")
+        .accessibilityAddTraits(.isButton)
+    }
+
+    /// A birthday, a deadline or a day: the date on a small stamp, then what it is (`.sy-sr-date`).
+    private func dateRow(_ doc: SearchDoc) -> some View {
+        Button { remember(text); open(doc) } label: {
+            HStack(spacing: 12) {
+                if let d = doc.day {
+                    VStack(spacing: 0) {
+                        Text(Labels.shortMonthName(d.month).uppercased()).font(MiraTheme.Fonts.inter(9).weight(.bold)).tracking(0.9)
+                            .foregroundStyle(MiraTheme.accent)
+                        Text("\(d.day)").font(MiraTheme.Fonts.serif(20)).foregroundStyle(MiraTheme.ink)
+                    }
+                    .lineLimit(1).fixedSize()
+                    .frame(minWidth: 44, minHeight: 46)
+                    .background(MiraTheme.cardWarm, in: RoundedRectangle(cornerRadius: 10))
+                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(MiraTheme.line))
+                }
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(highlight(doc.title, searched)).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
+                    Text(doc.sub).font(MiraTheme.Fonts.inter(11)).foregroundStyle(MiraTheme.faint).lineLimit(1)
+                }
+                Spacer(minLength: 6)
+                LineIcon(.chevR, size: 11).foregroundStyle(MiraTheme.faint)
+            }
+            .padding(.vertical, 5)
+            .miraHover(.wash, radius: 8)
+            .overlay(alignment: .top) { Rectangle().fill(MiraTheme.line).frame(height: 1) }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel([doc.title, doc.day.map { Labels.day($0, today: session.today) } ?? "", doc.sub]
+            .filter { !$0.isEmpty }.joined(separator: ", "))
         .accessibilityHint("Opens \(doc.title)")
         .accessibilityAddTraits(.isButton)
     }
