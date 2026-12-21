@@ -52,7 +52,6 @@ struct ReviewRows: View {
                         MiraDropdown("Pick a project", options: projects.map { .init(id: $0.title, label: $0.title) },
                                      selection: Binding(get: { r.project }, set: { row.wrappedValue.pick(project: $0) }),
                                      noneLabel: "No project")
-                            .frame(minWidth: 160, alignment: .leading)
                     }
                 }
             }
@@ -79,7 +78,8 @@ struct ReviewRows: View {
             Text(label.uppercased())
                 .font(MiraTheme.Fonts.inter(10.5).weight(.bold))
                 .tracking(1.4).foregroundStyle(MiraTheme.faint)
-                .frame(width: 58, alignment: .leading)
+                .lineLimit(1).fixedSize()
+                .frame(minWidth: 58, alignment: .leading)
             content()
         }
         .padding(.leading, 32)

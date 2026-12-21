@@ -22,7 +22,7 @@ extension AskEngine {
         let listed = lines.filter { $0.hasPrefix("• ") }.map { String($0.dropFirst(2)) }
         guard !listed.isEmpty else { return a.text }
         var said = lines.filter { !$0.hasPrefix("• ") } + listed.prefix(Self.spokenLines).map(Self.sentence)
-        let more = listed.count - Self.spokenLines
+        let more = max(0, listed.count - Self.spokenLines) + (a.more?.count ?? 0)
         if more > 0 { said.append("And \(more) more in Mira.") }
         return said.joined(separator: " ")
     }

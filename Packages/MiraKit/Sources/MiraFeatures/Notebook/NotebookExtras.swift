@@ -35,6 +35,7 @@ struct ParseReviewSheet: View {
     let batch: ReviewBatch
     let file: ([LineToFile]) -> Void
     @Environment(\.dismiss) private var dismiss
+    @Environment(MiraSession.self) private var session
     @State private var rows: [ReviewLine] = []
 
     var body: some View {
@@ -43,20 +44,19 @@ struct ParseReviewSheet: View {
                 Text("Here's what I found").font(MiraTheme.Fonts.sheetTitle).foregroundStyle(MiraTheme.ink)
                 Text("Edit as you please, then add it to Mira.").font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub)
             }
-            ScrollView {
-                ReviewRows(rows: $rows) { text in batch.context.map { RuleParser.parse(text, context: $0) } }
+            SheetRows(besides: 270, most: 520) {
+                ReviewRows(rows: $rows) { text in batch.context.map { session.queries.asLearned(RuleParser.parse(text, context: $0)) } }
             }
-            .frame(minHeight: 260, maxHeight: 520)
-            HStack(spacing: 10) {
+            FlowRow(spacing: 10) {
                 let n = rows.filter(\.isGoing).count
                 Button("Add to Mira") { finish(allToInbox: false) }
                     .buttonStyle(MiraButtonStyle(kind: .dark))
                     .disabled(n == 0)
                 Button("Send all to Inbox") { finish(allToInbox: true) }
                     .buttonStyle(MiraButtonStyle(kind: .ghost))
-                Spacer()
                 if n > 0 && n < rows.count {
                     Text("\(n) of \(rows.count)").font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.faint)
+                        .lineLimit(1).frame(minHeight: 34)
                 }
             }
         }
@@ -64,7 +64,11 @@ struct ParseReviewSheet: View {
         .miraSheet(.medium)
         .onAppear {
             guard rows.isEmpty else { return }
-            rows = batch.lines.map { ReviewLine($0) }
+            rows = batch.lines.map { line in
+                var line = line
+                line.parsed = session.queries.asLearned(line.parsed)
+                return ReviewLine(line)
+            }
         }
     }
 

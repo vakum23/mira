@@ -23,7 +23,7 @@ public struct FlowLayout: Layout {
         let width = proposal.width ?? .infinity
         var x: CGFloat = 0, y: CGFloat = 0, rowHeight: CGFloat = 0, maxX: CGFloat = 0
         for v in subviews {
-            let s = v.sizeThatFits(.unspecified)
+            let s = Self.fit(v, width)
             if x > 0 && x + s.width > width {
                 y += rowHeight + rowSpacing
                 x = 0
@@ -39,7 +39,7 @@ public struct FlowLayout: Layout {
     public func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         var x = bounds.minX, y = bounds.minY, rowHeight: CGFloat = 0
         for v in subviews {
-            let s = v.sizeThatFits(.unspecified)
+            let s = Self.fit(v, bounds.width)
             if x > bounds.minX && x + s.width > bounds.maxX {
                 y += rowHeight + rowSpacing
                 x = bounds.minX
@@ -49,6 +49,13 @@ public struct FlowLayout: Layout {
             x += s.width + spacing
             rowHeight = max(rowHeight, s.height)
         }
+    }
+
+    /// A chip is never wider than the row: a long project name ends in "…" instead of running off.
+    private static func fit(_ v: LayoutSubview, _ width: CGFloat) -> CGSize {
+        let ideal = v.sizeThatFits(.unspecified)
+        guard width.isFinite, ideal.width > width else { return ideal }
+        return v.sizeThatFits(ProposedViewSize(width: width, height: nil))
     }
 }
 

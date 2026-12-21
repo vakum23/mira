@@ -51,19 +51,14 @@ struct AddAnythingSheet: View {
                 .frame(minHeight: 38, alignment: .leading)
                 .padding(.top, 10)
                 .padding(.bottom, 6)
-            HStack(spacing: 8) {
-                // Say it, or a photo of paper (`add-modes`).
-                Button { capture = .voice } label: { LineIcon(.mic, size: 17).frame(width: 38, height: 38) }
-                    .buttonStyle(PillIconStyle()).accessibilityLabel("Voice")
-                Button { capture = .photo } label: { LineIcon(.camera, size: 17).frame(width: 38, height: 38) }
-                    .buttonStyle(PillIconStyle()).accessibilityLabel("Photo of paper")
-                Spacer()
-                Button("Not sure? Keep in Inbox", action: keepInInbox)
-                    .buttonStyle(MiraButtonStyle(kind: .link))
-                Button("Add", action: save)
-                    .buttonStyle(MiraButtonStyle(kind: .dark))
-                    .keyboardShortcut(.defaultAction)
-                    .accessibilityIdentifier("capture.add")
+            // On one line where it fits, else Keep in Inbox goes under (large text, a narrow phone).
+            // Not `Fits`: its hidden measuring copy would hold a second Return shortcut for Add.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { sayOrSnap; Spacer(minLength: 8); keepButton; addButton }
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 8) { sayOrSnap; Spacer(minLength: 8); addButton }
+                    keepButton
+                }
             }
             .padding(.top, 12)
         }
@@ -79,6 +74,26 @@ struct AddAnythingSheet: View {
         }
     }
 
+    /// Say it, or a photo of paper (`add-modes`).
+    @ViewBuilder private var sayOrSnap: some View {
+        Button { capture = .voice } label: { LineIcon(.mic, size: 17).frame(width: 38, height: 38) }
+            .buttonStyle(PillIconStyle()).accessibilityLabel("Voice")
+        Button { capture = .photo } label: { LineIcon(.camera, size: 17).frame(width: 38, height: 38) }
+            .buttonStyle(PillIconStyle()).accessibilityLabel("Photo of paper")
+    }
+
+    private var keepButton: some View {
+        Button("Not sure? Keep in Inbox", action: keepInInbox)
+            .buttonStyle(MiraButtonStyle(kind: .link))
+    }
+
+    private var addButton: some View {
+        Button("Add", action: save)
+            .buttonStyle(MiraButtonStyle(kind: .dark))
+            .keyboardShortcut(.defaultAction)
+            .accessibilityIdentifier("capture.add")
+    }
+
     enum CaptureMode: String, Identifiable { case voice, photo; var id: String { rawValue } }
 
     // MARK: What Mira heard
@@ -88,7 +103,7 @@ struct AddAnythingSheet: View {
         if let p = parsed {
             HStack(alignment: .center, spacing: 10) {
                 Text("MIRA HEARD").font(Font.custom("Inter", size: 10.5, relativeTo: .caption2).weight(.bold))
-                    .tracking(1.4).foregroundStyle(MiraTheme.faint)
+                    .tracking(1.4).foregroundStyle(MiraTheme.faint).lineLimit(1).fixedSize()
                 FlowLayout(spacing: 6) {
                     ForEach(AddKind.allCases) { k in
                         Button { kindOverride = k } label: {
@@ -103,7 +118,7 @@ struct AddAnythingSheet: View {
         } else {
             HStack(alignment: .center, spacing: 10) {
                 Text("TRY").font(Font.custom("Inter", size: 10.5, relativeTo: .caption2).weight(.bold))
-                    .tracking(1.4).foregroundStyle(MiraTheme.faint)
+                    .tracking(1.4).foregroundStyle(MiraTheme.faint).lineLimit(1).fixedSize()
                 FlowLayout(spacing: 6) {
                     ForEach(["walk at 10am tomorrow", "ch 8 beats for the novel", "call mom friday"], id: \.self) { t in
                         Button { text = t } label: { Chip(t) }.buttonStyle(PressScale())

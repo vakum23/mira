@@ -164,7 +164,7 @@ public struct SearchView: View {
             .buttonStyle(PressScale())
             .accessibilityLabel("Ask Mira")
         }
-        .padding(.leading, 16).padding(.trailing, 6).frame(height: 52)
+        .padding(.leading, 16).padding(.trailing, 6).frame(minHeight: 52)
         .background(MiraTheme.card, in: RoundedRectangle(cornerRadius: 16))
         .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(MiraTheme.line))
         .miraCardShadow()
@@ -178,7 +178,7 @@ public struct SearchView: View {
                 FlowLayout(spacing: 6) {
                     ForEach(recent, id: \.self) { r in
                         Button { text = r; filter = nil } label: {
-                            HStack(spacing: 5) { LineIcon(.search, size: 10); Text(r) }
+                            HStack(spacing: 5) { LineIcon(.search, size: 10); Text(r).lineLimit(1) }
                                 .font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.ink)
                                 .padding(.horizontal, 10).frame(height: 26).background(MiraTheme.chip, in: Capsule())
                         }
@@ -212,9 +212,9 @@ public struct SearchView: View {
         Button(action: action) {
             HStack(spacing: 10) {
                 LineIcon(icon, size: 13).foregroundStyle(MiraTheme.sub).frame(width: 18)
-                Text(title).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
-                Spacer()
-                Text(sub).font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint)
+                Text(title).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink).lineLimit(1).fixedSize()
+                Spacer(minLength: 8)
+                Text(sub).font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint).lineLimit(1)
                 LineIcon(.chevR, size: 11).foregroundStyle(MiraTheme.faint)
             }
             .frame(minHeight: 38)
@@ -239,13 +239,16 @@ public struct SearchView: View {
                 Button { open(doc) } label: {
                     HStack(spacing: 10) {
                         ItemMark(doc: doc, size: 22)
+                        // The title across the row, with what it is under it.
+                        VStack(alignment: .leading, spacing: 1) {
                         if let written = e.sourceLine?.shownText {
                             Text(written).font(MiraTheme.Fonts.hand(19)).wholeLetters().foregroundStyle(Color.miraNavy).lineLimit(1)
                         } else {
                             Text(e.title.emojiSpaced).font(MiraTheme.Fonts.serif(15.5)).foregroundStyle(MiraTheme.ink).lineLimit(1)
                         }
-                        Spacer()
-                        Text(doc.sub).font(MiraTheme.Fonts.inter(11)).foregroundStyle(MiraTheme.faint).lineLimit(1)
+                        if !doc.sub.isEmpty { Text(doc.sub).font(MiraTheme.Fonts.inter(11)).foregroundStyle(MiraTheme.faint).lineLimit(1) }
+                        }
+                        Spacer(minLength: 6)
                         LineIcon(.chevR, size: 11).foregroundStyle(MiraTheme.faint)
                     }
                     .frame(minHeight: 36)
@@ -318,7 +321,7 @@ public struct SearchView: View {
                         }
                     }
                     if all.count > cap {
-                        Button("+\(all.count - cap) more") { withAnimation(MiraTheme.Motion.ease) { filter = g } }
+                        Button("+\(all.count - cap) more") { filter = g }
                             .buttonStyle(MiraButtonStyle(kind: .link, small: true))
                     }
                 }
@@ -331,7 +334,8 @@ public struct SearchView: View {
             HStack(spacing: 10) {
                 ItemMark(doc: doc, size: doc.kind == .collection ? 30 : 24)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(highlight(doc.title, searched)).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
+                    Text(highlight(doc.title.emojiSpaced, searched)).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
+                        .lineLimit(2).multilineTextAlignment(.leading)
                     if doc.kind == .note, let snippet = snippet(doc.body, searched) {
                         Text(highlight(snippet, searched)).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub).lineLimit(2)
                     }
@@ -339,9 +343,10 @@ public struct SearchView: View {
                         Text(doc.sub).font(MiraTheme.Fonts.inter(11)).foregroundStyle(MiraTheme.faint).lineLimit(1)
                     }
                 }
-                Spacer()
+                Spacer(minLength: 6)
                 if let d = doc.day, doc.kind != .note {
                     Text(Labels.day(d, today: session.today)).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub)
+                        .lineLimit(1).fixedSize()
                 }
             }
             .frame(minHeight: 42)
@@ -372,7 +377,8 @@ public struct SearchView: View {
                     .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(MiraTheme.line))
                 }
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(highlight(doc.title, searched)).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
+                    Text(highlight(doc.title.emojiSpaced, searched)).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
+                        .lineLimit(2).multilineTextAlignment(.leading)
                     Text(doc.sub).font(MiraTheme.Fonts.inter(11)).foregroundStyle(MiraTheme.faint).lineLimit(1)
                 }
                 Spacer(minLength: 6)

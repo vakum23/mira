@@ -67,17 +67,18 @@ public struct AskView: View {
                     switch askLayout {
                     case .phone, .tabs:
                         SectionTabs([(Tab.ask, "Ask"), (.log, logCount > 0 && !phone ? "What Mira did · \(logCount)" : "What Mira did")], selection: $tab)
+                        // One at a time: the two never fade over each other.
                         switch tab {
-                        case .ask: conversation(card: !phone).id("conv")
-                        case .log: MiraDidCard(max: nil)
+                        case .ask: conversation(card: !phone).id("conv").transition(.identity)
+                        case .log: MiraDidCard(max: nil, stacked: phone).transition(.identity)
                         }
                     case .stacked:
                         conversation(card: true).id("conv")
-                        MiraDidCard(max: 5, seeAll: { tab = .log })
+                        MiraDidCard(max: tab == .log ? nil : 5, seeAll: { tab = .log })
                     case .columns:
                         HStack(alignment: .top, spacing: 20) {
                             conversation(card: true).id("conv").frame(maxWidth: .infinity)
-                            MiraDidCard(max: 6, seeAll: { tab = .log }).frame(width: 360)
+                            MiraDidCard(max: tab == .log ? nil : 6, stacked: true, seeAll: { tab = .log }).frame(width: 360)
                         }
                     }
                     Color.clear.frame(height: 1).id("end")
@@ -136,7 +137,7 @@ public struct AskView: View {
             } else {
                 Text("TODAY").font(MiraTheme.Fonts.inter(10).weight(.semibold)).tracking(1.6).foregroundStyle(MiraTheme.faint).frame(maxWidth: .infinity)
                 ForEach($turns) { $turn in
-                    TurnView(turn: $turn, open: open, searchInstead: searchInstead)
+                    TurnView(turn: $turn, open: open, go: go, searchInstead: searchInstead)
                 }
             }
             if card {
@@ -153,19 +154,27 @@ public struct AskView: View {
         }
     }
 
-    private var chips: some View {
-        FlowRow(spacing: 8) {
+    /// iPhone: one row that scrolls, so the dock leaves the conversation its room.
+    @ViewBuilder private var chips: some View {
+        if askLayout == .phone {
+            ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 8) { chipButtons } }
+                .scrollClipDisabled()
+        } else {
+            FlowRow(spacing: 8) { chipButtons }
+        }
+    }
+
+    private var chipButtons: some View {
             ForEach(AskEngine.suggestions.prefix(turns.isEmpty ? 5 : 3), id: \.self) { s in
                 Button { ask(s) } label: {
-                    HStack(spacing: 6) { Orb(size: 10, breathes: false); Text(s) }
+                    HStack(spacing: 6) { Orb(size: 10, breathes: false); Text(s).lineLimit(1) }
                         .font(MiraTheme.Fonts.inter(12.5).weight(.medium)).foregroundStyle(MiraTheme.ink)
-                        .padding(.horizontal, 11).frame(height: 30)
+                        .padding(.horizontal, 11).frame(minHeight: 30)
                         .background(MiraTheme.chip, in: Capsule())
                 }
                 .buttonStyle(PressScale())
                 .accessibilityLabel(s)
             }
-        }
     }
 
     private var composer: some View {
@@ -187,7 +196,7 @@ public struct AskView: View {
             .buttonStyle(PressScale()).accessibilityLabel("Ask")
             .accessibilityHint(empty ? "Type a question first" : "")
         }
-        .padding(.leading, 14).padding(.trailing, 6).frame(height: 48)
+        .padding(.leading, 14).padding(.trailing, 6).frame(minHeight: 48)
         .background(MiraTheme.card, in: RoundedRectangle(cornerRadius: 16))
         .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(MiraTheme.line))
         .miraCardShadow()
@@ -258,6 +267,22 @@ public struct AskView: View {
         AskView.open(target, session: session, openPlace: openPlace, edit: { editing = EditorTarget(mode: .edit($0, day: $0.day)) })
     }
 
+    /// Opens the day or list an answer's line or "+27 more" stands for.
+    private func go(_ place: AskPlace, _ question: String) {
+        switch place {
+        case .day(let d) where d == session.today: openPlace(.today)
+        case .day(let d): session.opening = .day(d); openPlace(.calendar)
+        case .project(let id): session.opening = .project(id); openPlace(.vision)
+        case .person(let id): session.opening = .person(id); openPlace(.library)
+        case .inbox: openPlace(.inbox)
+        case .people: session.opening = .people; openPlace(.library)
+        case .habits: session.opening = .habits; openPlace(.vision)
+        case .anytime: session.opening = .anytime; openPlace(.vision)
+        case .vision: openPlace(.vision)
+        case .search: searchInstead(question)
+        }
+    }
+
     /// One place that decides where a found thing opens, for Ask and Search alike.
     static func open(_ target: SearchTarget, session: MiraSession, openPlace: (Place) -> Void, edit: (Entry) -> Void) {
         switch target {
@@ -307,19 +332,23 @@ struct ThinkingDots: View {
 struct TurnView: View {
     @Binding var turn: AskView.Turn
     let open: (SearchDoc) -> Void
+    let go: (AskPlace, String) -> Void
     let searchInstead: (String) -> Void
     @Environment(MiraSession.self) private var session
     @Environment(Connections.self) private var connections: Connections?
     @State private var showCards = false
     @State private var showFooter = false
 
-    /// No item named in the answer is a dead end: up to 8 cards, then "+N more" opens Search.
-    private let maxCards = 8
+    /// Under a sentence, the few things it came from.
+    private let maxCards = 3
+
+    /// The rules' own list, with each line opening what it names. A reworded answer is a sentence.
+    private var isList: Bool { !turn.answer.rows.isEmpty && turn.text == turn.answer.text }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Spacer(minLength: 80)
+                Spacer(minLength: 40)
                 Text(turn.question).font(MiraTheme.Fonts.serif(15.5)).foregroundStyle(MiraTheme.ink)
                     .padding(.horizontal, 14).padding(.vertical, 9)
                     .background(MiraTheme.chip, in: RoundedRectangle(cornerRadius: 16))
@@ -344,29 +373,67 @@ struct TurnView: View {
         HStack(alignment: .top, spacing: 12) {
             Orb(size: 26, breathes: false).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 10) {
-                Text(emphasized(turn.text, terms: turn.answer.citations.map(\.title)))
-                    .font(MiraTheme.Fonts.serif(16.5)).foregroundStyle(MiraTheme.ink).lineSpacing(3)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityLabel("Mira: \(turn.text)")
-                if !turn.answer.citations.isEmpty {
-                    FlowRow(spacing: 8) {
-                        Text("FROM").font(MiraTheme.Fonts.inter(10).weight(.semibold)).tracking(1.4).foregroundStyle(MiraTheme.faint)
-                            .accessibilityHidden(true)
-                        ForEach(turn.answer.citations.prefix(maxCards)) { c in
-                            Button { open(c) } label: { SourceCard(doc: c) }.buttonStyle(PressScale())
-                        }
-                        if turn.answer.citations.count > maxCards {
-                            Button("+\(turn.answer.citations.count - maxCards) more") { searchInstead(turn.question) }
-                                .buttonStyle(MiraButtonStyle(kind: .soft, small: true))
-                        }
-                    }
-                    .opacity(showCards ? 1 : 0)
-                    .offset(y: showCards ? 0 : 6)
+                if isList { list } else { sentence }
+                if let more = turn.answer.more {
+                    Button(more.label) { go(more.place, turn.question) }
+                        .buttonStyle(MiraButtonStyle(kind: .soft, small: true))
+                        .opacity(showCards ? 1 : 0)
                 }
                 planCard
                 actionRow
                 footer.opacity(showFooter ? 1 : 0)
             }
+        }
+    }
+
+    /// The count in a sentence, then plain lines: nothing marked, each one opens what it names.
+    private var list: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(turn.answer.lead)
+                .font(MiraTheme.Fonts.serif(16.5)).foregroundStyle(MiraTheme.ink)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityLabel("Mira: \(turn.answer.lead)")
+            ForEach(Array(turn.answer.rows.enumerated()), id: \.offset) { _, row in
+                if row.doc == nil && row.place == nil {
+                    line(row).accessibilityElement(children: .ignore).accessibilityLabel(row.text).accessibilityIdentifier("Ask line")
+                } else {
+                    Button { if let d = row.doc { open(d) } else if let p = row.place { go(p, turn.question) } } label: {
+                        line(row).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .miraHover(.wash, radius: 8)
+                    .accessibilityLabel(row.text)
+                    .accessibilityHint("Opens it")
+                    .accessibilityIdentifier("Ask line")
+                }
+            }
+        }
+    }
+
+    private func line(_ row: AskRow) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Circle().fill(MiraTheme.faint).frame(width: 4, height: 4).alignmentGuide(.firstTextBaseline) { $0[.bottom] + 4 }
+            Text(row.text.emojiSpaced).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
+                .lineLimit(2).multilineTextAlignment(.leading)
+        }
+        .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
+    }
+
+    /// A plain sentence, with what it came from in small cards under it.
+    @ViewBuilder
+    private var sentence: some View {
+        Text(turn.text.contains("• ") ? AttributedString(turn.text) : emphasized(turn.text))
+            .font(MiraTheme.Fonts.serif(16.5)).foregroundStyle(MiraTheme.ink).lineSpacing(3)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityLabel("Mira: \(turn.text)")
+        if !turn.answer.citations.isEmpty {
+            FlowRow(spacing: 8) {
+                ForEach(turn.answer.citations.prefix(maxCards)) { c in
+                    Button { open(c) } label: { SourceCard(doc: c) }.buttonStyle(PressScale())
+                }
+            }
+            .opacity(showCards ? 1 : 0)
+            .offset(y: showCards ? 0 : 6)
         }
     }
 
@@ -461,18 +528,17 @@ struct TurnView: View {
         }
     }
 
-    /// Numbers, dates, times and the names of what it cites, in bold with a highlighter under them.
-    private func emphasized(_ text: String, terms: [String]) -> AttributedString {
+    /// The progress, dates and times in a sentence, with a highlighter under them.
+    private func emphasized(_ text: String) -> AttributedString {
         var a = AttributedString(text)
         let patterns = [#"\b\d+ of \d+\b"#,
                         #"\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]* \d{1,2}\b"#,
-                        #"\b\d{1,2}(:\d{2})? ?(AM|PM)\b"#] + terms.filter { $0.count > 3 }.map { NSRegularExpression.escapedPattern(for: $0) }
+                        #"\b\d{1,2}(:\d{2})? ?(AM|PM)\b"#]
         let ns = text as NSString
         for p in patterns {
             guard let re = try? NSRegularExpression(pattern: p, options: [.caseInsensitive]) else { continue }
             for m in re.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
                 guard let r = Range(m.range, in: text), let ar = Range(r, in: a) else { continue }
-                a[ar].font = MiraTheme.Fonts.serif(16.5).weight(.semibold)
                 a[ar].backgroundColor = MiraTheme.accent2.opacity(0.28)
             }
         }
@@ -498,7 +564,8 @@ struct ItemMark: View {
             case .note:
                 VStack(spacing: 2) { ForEach(0..<3) { _ in Rectangle().fill(MiraTheme.ink).frame(width: 10, height: 1.3) } }
             case .person:
-                Text(String(doc.title.prefix(1)).uppercased()).font(MiraTheme.Fonts.serifItalic(size * 0.5)).foregroundStyle(MiraTheme.sub)
+                // The letter, not the emoji: her name beside it already shows that.
+                Text(ThingTitle.lookup(doc.title).first.map { String($0).uppercased() } ?? String(doc.title.prefix(1))).font(MiraTheme.Fonts.serifItalic(size * 0.5)).foregroundStyle(MiraTheme.sub)
             case .habit: Circle().strokeBorder(MiraTheme.ink, lineWidth: 1.5).frame(width: 10, height: 10)
             case .handwriting: LineIcon(.pencil, size: 12)
             case .date: LineIcon(.calendar, size: 12)
@@ -526,7 +593,7 @@ struct SourceCard: View {
         HStack(spacing: 8) {
             ItemMark(doc: doc)
             VStack(alignment: .leading, spacing: 0) {
-                Text(doc.title).font(MiraTheme.Fonts.serif(14)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                Text(doc.title.emojiSpaced).font(MiraTheme.Fonts.serif(14)).foregroundStyle(MiraTheme.ink).lineLimit(1)
                 if !doc.sub.isEmpty {
                     Text(doc.sub).font(MiraTheme.Fonts.inter(10.5)).foregroundStyle(MiraTheme.faint).lineLimit(1)
                 }
@@ -547,8 +614,12 @@ struct SourceCard: View {
 /// the same row fields as Inbox's Mira did.
 struct MiraDidCard: View {
     let max: Int?
+    /// A narrow card: the words across it, with the time and the button under them.
+    var stacked = false
     var seeAll: (() -> Void)? = nil
     @Environment(MiraSession.self) private var session
+    /// The full list shows this many at a time.
+    @State private var showing = 30
 
     private enum Row: Identifiable {
         case asked(MiraSession.LoggedAction)
@@ -570,7 +641,7 @@ struct MiraDidCard: View {
     var body: some View {
         let _ = session.revision
         let rows = (session.actionLog.map(Row.asked) + session.queries.miraDid().map(Row.filed)).sorted { $0.at > $1.at }
-        let shown = Array(rows.prefix(max ?? .max))
+        let shown = Array(rows.prefix(max ?? showing))
         Card {
             CalCardHead("What Mira did")
             if rows.isEmpty {
@@ -602,6 +673,9 @@ struct MiraDidCard: View {
                     }
                 }
             }
+            if max == nil, rows.count > showing {
+                Button("+\(rows.count - showing) more") { showing += 60 }.buttonStyle(MiraButtonStyle(kind: .link, small: true))
+            }
             if let max, rows.count > max, let seeAll {
                 Button("See all \(rows.count)", action: seeAll).buttonStyle(MiraButtonStyle(kind: .link, small: true))
             }
@@ -614,18 +688,47 @@ struct MiraDidCard: View {
         return d.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()).uppercased()
     }
 
-    private func row<T: View>(at: Date, text: String, why: String, undone: Bool, @ViewBuilder trailing: () -> T) -> some View {
-        HStack(spacing: 12) {
-            Text(at.formatted(date: .omitted, time: .shortened)).font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint).frame(width: 64, alignment: .leading)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(text).font(MiraTheme.Fonts.inter(13.5)).foregroundStyle(undone ? MiraTheme.faint : MiraTheme.ink).strikethrough(undone).lineLimit(2)
-                if !why.isEmpty { Text(why).font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub).lineLimit(2) }
+    private func row<T: View>(at: Date, text: String, why: String, undone: Bool, @ViewBuilder trailing: @escaping () -> T) -> some View {
+        MiraDidLine(at: at, text: text, why: why, undone: undone, stacked: stacked, trailing: trailing)
+    }
+}
+
+/// One thing Mira did, here and in Inbox: what, why, when, and its Undo or Take back. In a narrow
+/// card the words get the whole width and the time and button sit under them.
+struct MiraDidLine<T: View>: View {
+    let at: Date
+    let text: String
+    let why: String
+    var undone = false
+    let stacked: Bool
+    @ViewBuilder let trailing: () -> T
+
+    var body: some View {
+        Group {
+            if stacked {
+                VStack(alignment: .leading, spacing: 5) {
+                    words
+                    HStack(spacing: 8) { time; Spacer(minLength: 8); trailing() }
+                }
+            } else {
+                HStack(spacing: 12) { time.frame(minWidth: 64, alignment: .leading); words; Spacer(minLength: 8); trailing() }
             }
-            Spacer(minLength: 8)
-            trailing()
         }
-        .padding(.vertical, 7)
+        .padding(.vertical, 8)
         .overlay(alignment: .top) { Rectangle().fill(MiraTheme.line).frame(height: 1) }
+    }
+
+    private var time: some View {
+        Text(at.formatted(date: .omitted, time: .shortened)).font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint)
+            .lineLimit(1).fixedSize()
+    }
+
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(text).font(MiraTheme.Fonts.inter(13.5)).foregroundStyle(undone ? MiraTheme.faint : MiraTheme.ink).strikethrough(undone).lineLimit(3)
+            if !why.isEmpty { Text(why).font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub).lineLimit(2) }
+        }
+        .frame(maxWidth: stacked ? .infinity : nil, alignment: .leading)
     }
 }
 

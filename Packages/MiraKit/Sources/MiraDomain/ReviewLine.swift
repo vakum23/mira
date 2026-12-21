@@ -112,6 +112,7 @@ public struct ReviewLine: Identifiable {
         case .inbox: break
         }
         applyPicks(to: &l.parsed)
+        l.review = .init(pickedKind: choiceSet || allToInbox, pickedProject: pickedProject != nil)
         if choice == .event, l.parsed.day == nil, let capturedOn {
             l.parsed.day = capturedOn
             l.parsed.isAnytime = false
@@ -141,6 +142,15 @@ public struct ReviewLine: Identifiable {
 }
 
 extension Queries {
+    /// A notebook line as Parse will file it: the way she corrected one like it before. Shown in
+    /// the review row, so she can see it and change it.
+    public func asLearned(_ p: ParsedLine) -> ParsedLine {
+        var p = p
+        guard p.kind == .task || p.kind == .event || p.kind == .note, let rule = rule(for: p.source) else { return p }
+        Commands.follow(rule, on: &p, projects: projects())
+        return p
+    }
+
     /// Reads a spoken or photographed line as it will be filed, so the row she checks says what
     /// happens: filed the way she corrected one like it before, and with no day said, on the day
     /// it was captured for unless it says "anytime" or "someday".
