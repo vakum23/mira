@@ -44,7 +44,7 @@ struct WidgetReader {
     }
 
     /// A countdown's look, in the same words as Today (DayCount): "3 days to go", "Today",
-    /// then "3 days since Dec 1", never "3 days until" once the date has passed.
+    /// then "Passed" and "Dec 1 · 3 days ago", never "3 days until" once the date has passed.
     static func countdown(_ day: LocalDay?, since: Bool, today: LocalDay, title: String) -> TrackerSnap.Look {
         let words = DayCount.words(day, since: since, today: today)
         return .countdown(big: words.big, line: words.line, title: title)

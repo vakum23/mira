@@ -101,7 +101,8 @@ public struct SettingsView: View {
                             }
                         }
                     }
-                    .frame(maxWidth: 680, alignment: .leading)
+                    // iPad portrait: the cards run to the page's edge, not a phone's width (UX review P22).
+                    .frame(maxWidth: 860, alignment: .leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .miraPagePadding(miraLayout, top: 20, bottom: 80)
                 }
@@ -204,7 +205,8 @@ public struct SettingsView: View {
             case .time: TimeSettings()
             case .data: DataSettings()
             }
-            if back {
+            // The last page has no "Next" (it wrapped round to Account).
+            if back, page != SettingsPage.allCases.last {
                 Button { pageRaw = page.next.rawValue } label: {
                     HStack(spacing: 10) {
                         Text("NEXT").font(MiraTheme.Fonts.inter(10).weight(.semibold)).tracking(1.3).foregroundStyle(MiraTheme.faint)
@@ -1150,7 +1152,7 @@ struct DataSettings: View {
     var body: some View {
         let _ = session.revision
         let trash = session.queries.trashAll()
-        // The mock: Export, Import from Nebula and Import a list sit together, then the Nebula section.
+        // Export, Import from Nebula and Import a list sit together: one entry each (UX review P21).
         SettingsCard(title: "Export and import") {
             dataRow("Export a summary", detail: "A readable summary of your things, as a JSON file. Mira can't read it back.") {
                 if let exportURL {
@@ -1159,7 +1161,7 @@ struct DataSettings: View {
                     Button("Make the file", action: makeExport).buttonStyle(MiraButtonStyle(kind: .soft, small: true))
                 }
             }
-            dataRow("Import from Nebula", detail: session.queries.hasNebulaImport() ? "Nebula imported" : "Your Nebula backup, filed into its places") {
+            dataRow("Import from Nebula", detail: session.queries.hasNebulaImport() ? "Nebula imported" : "Your Nebula backup, filed into its places. Nothing changes until you tap Import.") {
                 Button("Choose a file") { choosingNebula = true }.buttonStyle(MiraButtonStyle(kind: .soft, small: true))
             }
             if session.queries.hasNebulaImport() {
@@ -1178,24 +1180,6 @@ struct DataSettings: View {
             dataRow("Import a list", detail: "A text or CSV file, one thing per line. Lines wait in Inbox for you to sort.") {
                 Button("Choose a file") { importing = true }.buttonStyle(MiraButtonStyle(kind: .soft, small: true))
             }
-        }
-        SettingsCard(title: "Import from Nebula") {
-            Button { choosingNebula = true } label: {
-                VStack(spacing: 6) {
-                    Text("Choose your Nebula backup").font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
-                    Text("In Nebula's Settings, make a backup and save the file. Then pick it here.")
-                        .settingsHelp().multilineTextAlignment(.center)
-                }
-                .frame(maxWidth: .infinity).padding(18)
-                .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(MiraTheme.line, style: StrokeStyle(lineWidth: 1.2, dash: [5, 4])))
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            Text("Nothing in Mira changes until you tap Import on the next screen.")
-                .font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.accentInk)
-                .padding(10).frame(maxWidth: .infinity, alignment: .leading)
-                .background(MiraTheme.accentSoft, in: RoundedRectangle(cornerRadius: 10))
-            Button("Choose file") { choosingNebula = true }.buttonStyle(MiraButtonStyle(kind: .dark)).frame(maxWidth: .infinity)
         }
         .fileImporter(isPresented: $choosingNebula, allowedContentTypes: [.json]) { result in
             switch result {
@@ -1217,10 +1201,12 @@ struct DataSettings: View {
         }
         #endif
         if session.queries.sampleLeft(session.preferences.sampleIDs) > 0 {
+            // The same action, words and count as Today's sample card: it clears at once, with Undo.
+            let n = session.queries.sampleThingsLeft(session.preferences.sampleIDs)
             SettingsCard(title: "Sample") {
-                Text("The things the welcome's sample made. Clearing takes away only those.")
+                Text("\(n == 1 ? "1 sample thing" : "\(n) sample things") from the welcome. Clearing takes away only those, and Undo brings them back.")
                     .settingsHelp()
-                Button("Clear sample") { SampleCard.clear(session) }
+                Button("Clear the sample") { SampleCard.clear(session) }
                     .buttonStyle(MiraButtonStyle(kind: .soft, small: true))
             }
         }

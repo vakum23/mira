@@ -20,7 +20,7 @@ public struct OnboardingView: View {
     @State private var sample = false
     @State private var reading = false
     @State private var unreadable = false
-    @State private var found: [(group: Bucket, title: String)] = []
+    @State private var found: [(group: WelcomeGroup, title: String)] = []
     @State private var calendarOn = false
     @State private var healthOn = false
     /// Asked and answered "no" (or nothing to read): the step says Continue instead of a
@@ -52,7 +52,6 @@ public struct OnboardingView: View {
     }
 
     enum Step { case welcome, name, calendar, health, weather, pencil, prompt, answer }
-    enum Bucket: String, CaseIterable { case today = "Today", week = "This week", year = "This year", someday = "Someday" }
 
     private var steps: [Step] {
         if nameOnly { return [.name] }
@@ -274,7 +273,7 @@ public struct OnboardingView: View {
             lede("You can change it later in Settings.").padding(.top, 4)
         case .calendar:
             let _ = session.revision
-            kicker("Optional")
+            kicker(calendarOn ? "Connected" : "Optional")
             heading("Bring your calendar?")
             if let first = firstName { lede("Nice to meet you, \(first). Pick the calendars you want in Mira.") }
             MiniWeek(on: calendarOn, today: session.today, weekStart: session.preferences.weekStart, events: weekEvents)
@@ -291,9 +290,12 @@ public struct OnboardingView: View {
                     .transition(.opacity)
             }
         case .health:
-            kicker("Optional")
+            // Already on, it says so; there's nothing to decline, so Continue is the one button.
+            kicker(healthOn ? "Connected" : "Optional")
             heading("Apple Health?")
-            lede("Steps, sleep and mindful minutes.")
+            lede(healthOn ? "Steps, sleep and mindful minutes, from Apple Health."
+                 : healthAsked ? "Nothing came through from Apple Health. You can turn it on later in Settings › Connections."
+                 : "Steps, sleep and mindful minutes.")
             HStack(spacing: 28) {
                 HealthRing(label: "Steps", value: healthOn ? health[.steps].map { $0.formatted(.number.precision(.fractionLength(0))) } : nil,
                            color: MiraTheme.Tracker.steps, progress: healthOn ? min(1, (health[.steps] ?? 0) / 15000) : 0, delay: 0)
@@ -304,7 +306,7 @@ public struct OnboardingView: View {
             }
             .padding(.top, 8)
         case .weather:
-            kicker("Optional")
+            kicker(connections?.sky?.canRead == true ? "Connected" : "Optional")
             heading("The weather on Today?")
             lede("Mira uses your rough location for the weather and sunset. It stays on this device.")
             if connections?.sky?.wasRefused == true {
@@ -333,6 +335,16 @@ public struct OnboardingView: View {
                     withAnimation(MiraTheme.Motion.ease) { sample = true; typed = Self.sample }
                 }
                 .buttonStyle(MiraButtonStyle(kind: .link)).fixedSize()
+            }
+            if reading {
+                // Reading can take a few seconds on device: say so where she's looking.
+                HStack(spacing: 10) {
+                    Orb(size: 18)
+                    Text("Reading what you wrote…").font(MiraTheme.Fonts.serifItalic(17)).foregroundStyle(MiraTheme.accentInk)
+                }
+                .padding(.top, 4)
+                .transition(.opacity)
+                .accessibilityElement(children: .combine)
             }
             if unreadable {
                 PencilNote(Device.isPad ? "I couldn't read that. Try writing a little larger." : "Write a few words and I'll sort them.", size: 18)
@@ -405,7 +417,7 @@ public struct OnboardingView: View {
     // MARK: Answer
 
     private var answer: some View {
-        let groups = Bucket.allCases.map { g in (g, found.filter { $0.group == g }.map(\.title)) }.filter { !$0.1.isEmpty }
+        let groups = WelcomeGroup.allCases.map { g in (g, found.filter { $0.group == g }.map(\.title)) }.filter { !$0.1.isEmpty }
         let todayFirst = found.first { $0.group == .today }?.title
         let layout = phone ? AnyLayout(VStackLayout(alignment: .leading, spacing: 28)) : AnyLayout(HStackLayout(alignment: .center, spacing: 40))
         return layout {
@@ -423,7 +435,7 @@ public struct OnboardingView: View {
                             kicker(pair.0.rawValue)
                             ForEach(Array(pair.1.enumerated()), id: \.offset) { i, t in
                                 HStack(spacing: 8) {
-                                    KindGlyph(pair.0 == .year ? .event : .task, size: 10).foregroundStyle(MiraTheme.sub)
+                                    KindGlyph(.task, size: 10).foregroundStyle(MiraTheme.sub)
                                     Text(t).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
                                     if fromSample { SampleTag() }
                                 }
@@ -618,10 +630,14 @@ public struct OnboardingView: View {
         session.preferences.sampleCardClosed = nil
         let lines = (page.lines ?? []).filter { !before.contains($0.id) }.sorted { $0.order < $1.order }
         guard !lines.isEmpty else { unreadable = true; return }
+        // Sorted by where each was really filed, with its date when it's later on, so the list
+        // says what the page and Today show (UX review W21).
         found = lines.map { line in
             let e = line.entry
             let source = line.text.replacingOccurrences(of: "✎ ", with: "")
-            return (group(for: e?.day, source: source), Self.strip(e?.title ?? source))
+            let group = WelcomeGroup.of(e?.day, today: today)
+            let title = Self.strip(e?.title ?? source)
+            return (group, group == .later ? e?.day.map { "\(title) · \(Labels.monthDay($0))" } ?? title : title)
         }
         next()
     }
@@ -634,24 +650,6 @@ public struct OnboardingView: View {
 
     private func appendTyped(to page: Page) -> [Undo] {
         typedLines.prefix(10).map { session.commands.appendLine(Device.isPad ? "✎ " + $0 : $0, to: page) }
-    }
-
-    /// Her words first, as the prototype sorts them; then the day Mira read.
-    private func group(for day: LocalDay?, source: String) -> Bucket {
-        let lower = source.lowercased()
-        func has(_ words: [String]) -> Bool { words.contains { lower.range(of: "\\b\($0)\\b", options: .regularExpression) != nil } }
-        if has(["someday", "one day", "eventually"]) { return .someday }
-        if has(["today", "tonight", "now"]) { return .today }
-        if has(["this week", "this wk", "tomorrow", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]) { return .week }
-        if has(["this year", "by march", "in january"]) { return .year }
-        guard let day else {
-            return has(["year", "finish", "launch", "open", "draft", "trip", "january", "february", "march", "april", "may", "june"]) ? .year : .someday
-        }
-        let gap = session.today.days(until: day)
-        if gap <= 0 { return .today }
-        if gap < 7 { return .week }
-        if gap < 366 { return .year }
-        return .someday
     }
 
     /// The sorting words come off the title, since the group already says them.
@@ -714,6 +712,9 @@ public struct OnboardingView: View {
         session.preferences.finishedOnboarding = true
         session.preferences.askName = nil
         finish()
+        // "Open Today" and "Skip to Today" land on Today, also on iPad, which otherwise opens on
+        // the notebook (UX review B4).
+        Place.open(.today)
         let first = session.preferences.name?.split(separator: " ").first.map(String.init)
         session.toasts.show(message: first.map { "Welcome, \($0)" } ?? "Welcome to Mira")
     }

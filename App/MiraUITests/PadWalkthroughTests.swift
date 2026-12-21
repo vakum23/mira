@@ -462,13 +462,13 @@ final class PadWalkthroughTests: XCTestCase {
         app.buttons["Show me"].tap()
         XCTAssertTrue(answered.waitForExistence(timeout: 20))
         app.buttons["Open Today"].tap()
-        // The iPad opens on the notebook; the card is on Mira's Today.
+        // Open Today lands on Today (UX review B4); the switch is only a fallback.
         let mira = app.buttons["Mira"].firstMatch
         if mira.waitForExistence(timeout: 5) { mira.tap() }
         let card = app.staticTexts["These are sample things so you can see how Mira works."]
         XCTAssertTrue(card.waitForExistence(timeout: 8), "No sample card on Today")
         shot("sample-4-today-card")
-        app.buttons["Clear sample"].tap()
+        app.buttons["Clear the sample"].tap()
         XCTAssertTrue(card.waitForNonExistence(timeout: 5), "The sample card stayed after clearing")
         XCTAssertFalse(app.staticTexts["water the plants"].exists, "A sample task is still on Today")
         // The sample world's own things are untouched.

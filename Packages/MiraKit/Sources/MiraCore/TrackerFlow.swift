@@ -9,7 +9,7 @@ public enum TileStyle: String, Codable, Sendable, CaseIterable {
     /// The chip's words. The widget's name depends on the kind.
     public func label(for mode: TrackerMode) -> String {
         switch self {
-        case .widget: mode == .thing ? "Cover and progress" : "Its own picture"
+        case .widget: mode == .thing ? "Cover and progress" : "Number and Add button"
         case .ring: "Progress ring"
         case .number: "Just the number"
         }

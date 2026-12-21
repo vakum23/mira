@@ -24,6 +24,14 @@ extension Commands {
         return out
     }
 
+    /// The sample's live things, leaving out its page and the people its lines mentioned.
+    static func shownSample(_ ids: [UUID], in context: ModelContext) -> Set<UUID> {
+        guard !ids.isEmpty else { return [] }
+        let skip = Set(((try? context.fetch(FetchDescriptor<Page>())) ?? []).map(\.id))
+            .union(((try? context.fetch(FetchDescriptor<Person>())) ?? []).map(\.id))
+        return Set(ids).intersection(liveIDs(in: context)).subtracting(skip)
+    }
+
     /// Every live thing that can be cleared, by id.
     public func liveIDs() -> Set<UUID> { Self.liveIDs(in: context) }
 
@@ -50,6 +58,7 @@ extension Commands {
     /// Moves the sample's things that are still around to Trash. One Undo brings them all back.
     public func clearSample(_ ids: [UUID]) -> (count: Int, undo: Undo) {
         let wanted = Set(ids)
+        let shown = Self.shownSample(ids, in: context)
         var cleared: [(Date?) -> Void] = []
         let now = Date()
         func clear<T: PersistentModel>(_ type: T.Type, _ id: KeyPath<T, UUID>, _ deleted: ReferenceWritableKeyPath<T, Date?>) {
@@ -72,7 +81,10 @@ extension Commands {
         clear(Page.self, \.id, \.deletedAt)
         try? context.save()
         let n = cleared.count
-        let undo = Undo(n == 1 ? "Cleared 1 sample thing" : "Cleared \(n) sample things") { [context] in
+        // The toast counts what the welcome listed, as the Sample card does: not the page they
+        // were written on, nor a person a line mentioned.
+        let things = shown.count
+        let undo = Undo(things == 1 ? "Cleared 1 sample thing" : "Cleared \(things) sample things") { [context] in
             for restore in cleared { restore(nil) }
             try context.save()
         }
@@ -81,6 +93,12 @@ extension Commands {
 }
 
 extension Queries {
+    /// The sample's things as the welcome listed them, still here: the count the Sample card and
+    /// its toast both say.
+    public func sampleThingsLeft(_ ids: [UUID]?) -> Int {
+        Commands.shownSample(ids ?? [], in: context).count
+    }
+
     /// How many of the sample's things are still around (none once cleared, or if she deleted them).
     public func sampleLeft(_ ids: [UUID]?) -> Int {
         guard let ids, !ids.isEmpty else { return 0 }
