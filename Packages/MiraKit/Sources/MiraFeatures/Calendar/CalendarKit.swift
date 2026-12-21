@@ -245,7 +245,10 @@ struct CalHabitsCard: View {
             .miraHover(.wash, radius: 6)
             // One meta line, the same shape as Week and Month: "Every day · not yet" (UI review 3).
             let line = sub(h, st, done: done, future: future)
-            Text([HabitPeriod.rhythm(h.rhythm, unit: h.unit), line].filter { !$0.isEmpty }.joined(separator: " · "))
+            // "0 of 1 this week" already says the rhythm: the line stays short enough for the week's
+            // letters to sit beside it, not on a third line (UI review 3).
+            let rhythm: String = { if case .timesPerWeek = h.rhythm, !line.isEmpty { return "" } else { return HabitPeriod.rhythm(h.rhythm, unit: h.unit) } }()
+            Text([rhythm, line].filter { !$0.isEmpty }.joined(separator: " · "))
                 .font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub).lineLimit(1)
         }
         let ringView = Group {

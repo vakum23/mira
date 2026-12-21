@@ -223,17 +223,19 @@ public struct TodayView: View {
             NoticedLine(today: today)
             schedule(today, minute, hourHeight: padHour(size.height), margin: 150, fold: eveningFold(minute))
         }
+        // Trackers sit beside the list, under Habits, and From your page takes what's left: the
+        // right column runs as long as the left instead of stopping after Habits (UX recheck P2).
         HStack(alignment: .top, spacing: 16) {
             tasks(today).frame(maxWidth: .infinity, alignment: .top)
             VStack(spacing: 16) {
                 HabitsCard(today: today)
+                TrackersCard(today: today, columns: 2)
                 FromYourPage(today: today, max: 14, fills: true)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
         .fixedSize(horizontal: false, vertical: true)
         .padding(.top, 18)
-        TrackersCard(today: today, columns: 3).padding(.top, 18)
     }
 
     @ViewBuilder
@@ -421,6 +423,8 @@ struct EditorTarget: Identifiable {
     /// Opened from Calendar: the card offers "Open the day" and, on a past day, "Check off late"
     /// without Tomorrow or Move to (calendar review, UI 14; prototype `cal-item`).
     var openDay: ((LocalDay) -> Void)? = nil
+    /// The day Calendar is already showing: no "Open the day" for it (UX recheck N14).
+    var shownDay: LocalDay? = nil
 }
 
 /// What a tap on an item opens: the item itself first, then the editor from its Edit button.
@@ -432,7 +436,7 @@ struct EditorSheet: View {
     var body: some View {
         let context = session.commands.context
         if case .edit(let entry, let day) = target.mode, !target.direct, !editing, entry.kind != .note {
-            ItemDetailSheet(entry: entry, day: day, openDay: target.openDay) { withAnimation(MiraTheme.Motion.ease) { editing = true } }
+            ItemDetailSheet(entry: entry, day: day, openDay: target.openDay, shownDay: target.shownDay) { withAnimation(MiraTheme.Motion.ease) { editing = true } }
         } else {
             ItemEditor(target.mode,
                        projects: session.queries.projects().filter { $0.status != .done },
@@ -449,6 +453,7 @@ struct ItemDetailSheet: View {
     let day: LocalDay?
     /// From Calendar: "Open the day", and a past day's task is checked off late.
     var openDay: ((LocalDay) -> Void)? = nil
+    var shownDay: LocalDay? = nil
     let edit: () -> Void
     @Environment(MiraSession.self) private var session
     @Environment(\.dismiss) private var dismiss
@@ -502,7 +507,7 @@ struct ItemDetailSheet: View {
                 if !late {
                     Button("Move to…") { moving = true }.buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
                 }
-                if let openDay {
+                if let openDay, shownDay != on {
                     Button("Open the day") { dismiss(); openDay(on) }.buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
                 }
                 if entry.kind == .task, entry.day != nil, !entry.isRepeating, !late {

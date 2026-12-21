@@ -103,11 +103,11 @@ struct DayPage: View {
             HStack(alignment: .top, spacing: 22) {
                 main.frame(maxWidth: 540)
                 VStack(spacing: 16) {
-                    if day == today { CalHabitsCard(day: day, today: today) } else { sideFirst(lines) }
+                    if let rest = beside(lines), day != today { sideFirst(rest) } else { CalHabitsCard(day: day, today: today) }
                 }
                 .frame(maxWidth: .infinity)
                 VStack(spacing: 16) {
-                    if day == today { TodayLinks(today: today, openDay: openDay) } else { CalHabitsCard(day: day, today: today) }
+                    if day == today { TodayLinks(today: today, openDay: openDay) } else if beside(lines) != nil { CalHabitsCard(day: day, today: today) }
                     WrittenCard(day: day, showJournal: showJournal)
                 }
                 .frame(maxWidth: 380)
@@ -115,10 +115,20 @@ struct DayPage: View {
         }
     }
 
+    /// A task shows once on the page (UX recheck N7): beside Agenda, which lists every task, there's
+    /// no second list; beside Blocks, which draws the timed ones, the side lists only the rest.
+    private func beside(_ lines: [CalLine]) -> [CalLine]? {
+        switch style {
+        case .agenda: return nil
+        case .blocks: return lines.filter { $0.start == nil || $0.isBand }
+        default: return lines
+        }
+    }
+
     @ViewBuilder
     private func side(_ lines: [CalLine]) -> some View {
         if day == today { TodayLinks(today: today, openDay: openDay) }
-        sideFirst(lines)
+        if let rest = beside(lines) { sideFirst(rest) }
         CalHabitsCard(day: day, today: today)
         WrittenCard(day: day, showJournal: showJournal)
         if day > today { FreeTimeCard(day: day, lines: lines) }
@@ -1156,22 +1166,25 @@ struct WeekBlock: View {
     let showTime: Bool
     @ScaledMetric(relativeTo: .body) private var titleSize: CGFloat = 13
 
-    /// Two lines in a tall block, only where every word fits whole.
-    private var titleLines: Int {
+    /// As many lines of whole words as the block holds; the time line gives way first (UX recheck P11).
+    private var layoutLines: (lines: Int, time: Bool) {
         let room = width - 15 - (line.glyph != .event && width >= 56 ? 16 : 0)
-        return height >= 52 && WordWidth.fits(line.title.emojiSpaced, in: room, serif: titleSize) ? 2 : 1
+        return WordWidth.blockLines(title: line.title.emojiSpaced, width: room, height: height,
+                                    serif: height < 22 ? titleSize * 11.5 / 13 : titleSize, wantsTime: showTime)
     }
 
     var body: some View {
+        let fit = layoutLines
         VStack(alignment: .leading, spacing: 1) {
-            HStack(spacing: 4) {
+            HStack(alignment: .top, spacing: 4) {
                 // One glyph per kind everywhere: the Day's LineGlyph (designer 10).
                 if line.glyph != .event, width >= 56 { LineGlyph(glyph: line.glyph, done: line.done, size: 8) }
-                Text(line.title.emojiSpaced).font(MiraTheme.Fonts.serif(height < 22 ? 11.5 : 13)).foregroundStyle(MiraTheme.ink).lineLimit(titleLines)
+                Text(line.title.emojiSpaced).font(MiraTheme.Fonts.serif(height < 22 ? 11.5 : 13)).foregroundStyle(MiraTheme.ink).lineLimit(fit.lines)
+                    .fixedSize(horizontal: false, vertical: fit.lines > 1)
                     .strikethrough(line.done, color: MiraTheme.sub)
                 if more > 0, height < 36 { Spacer(minLength: 0); moreLabel }
             }
-            if showTime, let s = line.start {
+            if fit.time, let s = line.start {
                 let start = hourLabel(s, period: false)
                 // The whole time, else just the start, else none: never "9:3…".
                 ViewThatFits(in: .horizontal) {
@@ -1621,7 +1634,7 @@ struct WeekTrayRows: View {
         .sheet(item: $moving) { e in
             MoveToSheet(title: e.title, today: session.today, current: e.day,
                         startMinute: e.startMinute, durationMinutes: e.durationMinutes,
-                        quickDays: TrayDays.quick(week: week, today: session.today)) { target in
+                        quickDays: TrayDays.quick(week: week, today: session.today), weekStart: session.weekStart) { target in
                 session.perform { c in
                     e.state == .inbox ? Undo.combined("Moved", [c.move(e, to: target), c.file(e)]) : c.move(e, to: target)
                 }
@@ -1921,6 +1934,7 @@ struct MonthSpread: View {
     let today: LocalDay
     let openDay: (LocalDay) -> Void
     @Environment(MiraSession.self) private var session
+    @Environment(\.openPlace) private var openPlace
     var body: some View {
         let last = month.adding(days: LocalDay.daysIn(month: month.month, year: month.year) - 1)
         let pages = session.queries.pages().filter { p in LocalDay(iso: p.dayISO).map { $0 >= month && $0 <= last } ?? false }
@@ -1929,7 +1943,12 @@ struct MonthSpread: View {
             Text(Labels.monthName(month.month).lowercased()).font(MiraTheme.Fonts.hand(40)).wholeLetters().foregroundStyle(MiraTheme.accentInk)
                 .overlay(alignment: .bottom) { Rectangle().fill(MiraTheme.accent).frame(height: 2) }
             if pages.isEmpty {
-                Text("Nothing written this month.").font(MiraTheme.Fonts.hand(22)).wholeLetters().foregroundStyle(MiraTheme.pencil).padding(.vertical, 8)
+                // The same empty words and way to write as the week's spread (UI review R7).
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Nothing written this month.").font(MiraTheme.Fonts.hand(22)).wholeLetters().foregroundStyle(MiraTheme.pencil)
+                    Button("Write in the Planner") { openPlace(.notebook) }.buttonStyle(MiraButtonStyle(kind: .link, small: true)).fixedSize()
+                }
+                .padding(.vertical, 8)
             }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 14)], spacing: 14) {
                 ForEach(pages) { p in

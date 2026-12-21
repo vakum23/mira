@@ -405,11 +405,23 @@ struct ScheduleCard: View {
         let headline = session.queries.daySummary(on: today, calendar: events).scheduleLine
 
         Card {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text("Schedule").font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink)
-                // "6 events · 15 to do", the same query and words as Calendar's Agenda.
-                Text(headline).font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.sub).lineLimit(1).fixedSize()
-                Spacer()
+            HStack(alignment: .top, spacing: 10) {
+                // "1 event · 1 at a set time": what the hours hold, in the day's words (UX recheck
+                // P1). Under the title when the row can't hold both, never breaking the title
+                // letter by letter (UI recheck R1).
+                Fits {
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        Text("Schedule").font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink).fixedSize()
+                        Text(headline).font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.sub).lineLimit(1).fixedSize()
+                    }
+                } narrow: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Schedule").font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink).fixedSize()
+                        Text(headline).font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.sub)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                Spacer(minLength: 0)
                 Button { openAdd() } label: {
                     LineIcon(.plus, size: 15).foregroundStyle(MiraTheme.accent).frame(width: 44, height: 44).contentShape(Rectangle())
                 }
@@ -545,7 +557,8 @@ struct TasksCard: View {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text("Today").font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink)
                 if !tasks.isEmpty {
-                    Text("\(doneCount) of \(count.total) done").font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.sub).contentTransition(.numericText())
+                    // "36 to do", as the Schedule and Plan my day count (UX recheck P1).
+                    Text(DayCountWords.list(total: count.total, done: doneCount)).font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.sub).contentTransition(.numericText())
                 }
                 Spacer()
                 Button("+ Add") { openAdd() }.buttonStyle(MiraButtonStyle(kind: .link, small: true))
@@ -568,13 +581,17 @@ struct TasksCard: View {
             }
             // A long day keeps its first open tasks in sight; tasks that start alike gather under
             // their phrase, the other open ones and the ticked ones fold (UX review P2).
-            let inSight = FullDay.inSight(tasks.map(\.id), done: Set(tasks.filter(\.isDone).map(\.id)), holding: holding, limit: 8)
-            let shown = tasks.filter { inSight.contains($0.id) }
-            let rest = tasks.filter { !inSight.contains($0.id) }
-            let restOpen = rest.filter { !$0.isDone }
-            let groups = SimilarTasks.groups(restOpen.map { (id: $0.id, title: $0.title) })
+            // Alike tasks gather first, all of them, so none of a group is left outside its fold
+            // (UX recheck P2: two check-ins still sat above "Check in 28").
+            let longDay = tasks.count > 10
+            let groups = longDay ? SimilarTasks.groups(tasks.filter { !$0.isDone }.map { (id: $0.id, title: $0.title) }) : []
             let grouped = Set(groups.flatMap(\.ids))
-            let loose = restOpen.filter { !grouped.contains($0.id) }
+            let single = tasks.filter { !grouped.contains($0.id) }
+            let inSight = FullDay.inSight(single.map(\.id), done: Set(single.filter(\.isDone).map(\.id)), holding: holding, limit: 8)
+            let shown = single.filter { inSight.contains($0.id) }
+            let rest = single.filter { !inSight.contains($0.id) }
+            let restOpen = tasks.filter { !$0.isDone && !inSight.contains($0.id) }
+            let loose = rest.filter { !$0.isDone }
             let ticked = rest.filter(\.isDone)
             rows(shown, today: today, carried: carried)
                 .onChange(of: inSight, initial: true) { _, ids in holding = ids }

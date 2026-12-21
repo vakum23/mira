@@ -71,8 +71,9 @@ extension Queries {
     public func ahead(today: LocalDay) -> [AheadItem] {
         let end = today.adding(days: Ahead.days)
         var out: [AheadItem] = deadlines(in: today...end).map { d in
-            let kind = d.kind == .hard ? "hard deadline" : "soft deadline"
-            let sub = d.milestone == nil ? kind : "\(kind) · \(d.project.title)"
+            // "hard" is said where it is; soft is the dashed ring, as in Due (UI review 16).
+            let kind: String? = d.kind == .hard ? "hard deadline" : nil
+            let sub = [kind, d.milestone == nil ? nil : d.project.title].compactMap { $0 }.joined(separator: " · ")
             return AheadItem(id: "dl-\(d.id)", day: d.day, title: d.title, kind: d.kind == .hard ? .hard : .soft, detail: sub)
         }
         for p in people(today: today) {

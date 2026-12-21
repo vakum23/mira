@@ -65,10 +65,11 @@ public struct CalendarView: View {
     private func dayViews(_ day: LocalDay, today: LocalDay) -> [DayStyle] {
         var v: [DayStyle] = [.agenda, .blocks]
         if session.queries.page(on: day) != nil { v.append(.journal) }
-        if phone && day != today { v += [.todo, .habits] }
+        if phone && day != today { v += [.habits, .todo] }
         return v
     }
-    private var weekViews: [WeekStyle] { phone ? [.list, .blocks, .spread, .habits, .projects] : [.spread, .blocks, .list] }
+    // Day and Week name and order their views alike: Agenda, Blocks, Pages, Habits… (UX review P12).
+    private var weekViews: [WeekStyle] { phone ? [.list, .blocks, .spread, .habits, .projects] : [.list, .blocks, .spread] }
     private var monthViews: [MonthStyle] { phone ? [.grid, .due, .spread, .habits, .projects] : [.spread, .grid, .due] }
 
     private func dayStyle(_ day: LocalDay, today: LocalDay) -> DayStyle {
@@ -178,7 +179,10 @@ public struct CalendarView: View {
             }
         }
         .sheet(item: $editing) { EditorSheet(target: $0) }
-        .sheet(item: $showing) { EventSheet(event: $0, today: today, openDay: { go($0, .day) }) }
+        // No "Open the day" for the day already open (UX recheck N14).
+        .sheet(item: $showing) { e in
+            EventSheet(event: e, today: today, openDay: period == .day && e.day == day ? nil : { go($0, .day) })
+        }
         .sheet(item: $routine) { RoutineSheet(routine: $0.routine, day: $0.day) }
     }
 
@@ -192,8 +196,12 @@ public struct CalendarView: View {
         }
     }
 
+    /// A new scale swaps header and page together, at once: animated, the header lagged and Day's
+    /// page showed under Week's title for a moment (UX recheck N22).
     private func go(_ d: LocalDay, _ p: Period) {
-        withAnimation(MiraTheme.Motion.spring) {
+        var t = Transaction()
+        t.disablesAnimations = true
+        withTransaction(t) {
             remember { $0.scale = p.rawValue; $0.setAnchor(d, today: session.today) }
         }
     }
@@ -207,10 +215,10 @@ public struct CalendarView: View {
     private func views(day: LocalDay, today: LocalDay) -> (all: [(id: String, label: String)], current: String) {
         switch period {
         case .day:
-            let label = { (v: DayStyle) in v == .todo && day < today ? "Done" : v.rawValue }
+            let label = { (v: DayStyle) in v == .todo && day < today ? "Done" : CalStyleNames.label(v.rawValue) }
             return (dayViews(day, today: today).map { ($0.rawValue, label($0)) }, dayStyle(day, today: today).rawValue)
-        case .week: return (weekViews.map { ($0.rawValue, $0.rawValue) }, weekStyle.rawValue)
-        case .month: return (monthViews.map { ($0.rawValue, $0.rawValue) }, monthStyle.rawValue)
+        case .week: return (weekViews.map { ($0.rawValue, CalStyleNames.label($0.rawValue)) }, weekStyle.rawValue)
+        case .month: return (monthViews.map { ($0.rawValue, CalStyleNames.label($0.rawValue)) }, monthStyle.rawValue)
         case .year: return (YearStyle.allCases.map { ($0.rawValue, $0.rawValue) }, yearStyle.rawValue)
         }
     }
@@ -234,7 +242,11 @@ public struct CalendarView: View {
     }
 
     private var scaleBinding: Binding<Period> {
-        Binding(get: { period }, set: { p in withAnimation(MiraTheme.Motion.spring) { remember { $0.scale = p.rawValue } } })
+        Binding(get: { period }, set: { p in
+            var t = Transaction()
+            t.disablesAnimations = true
+            withTransaction(t) { remember { $0.scale = p.rawValue } }
+        })
     }
 
     private func weekLabel(_ start: LocalDay) -> String {
@@ -287,7 +299,8 @@ public struct CalendarView: View {
         switch thing {
         case .item(let item):
             // Opened from Calendar: the card offers "Open the day", and "Check off late" on a past day (UI 14).
-            editing = EditorTarget(mode: .edit(item.entry, day: item.day), openDay: { go($0, .day) })
+            editing = EditorTarget(mode: .edit(item.entry, day: item.day), openDay: { go($0, .day) },
+                                   shownDay: period == .day ? item.day : nil)
         case .event(let e): showing = e
         // A routine opens its steps for that day, as on Today (UI 2).
         case .routine(let r, let d): routine = RoutineOnDay(routine: r, day: d)
