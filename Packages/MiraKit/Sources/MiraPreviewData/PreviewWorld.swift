@@ -444,7 +444,10 @@ public enum PreviewWorld {
             .sorted { $0.order < $1.order } ?? []
         for (i, line) in pageLines.prefix(4).enumerated() {
             guard let e = line.entry else { continue }
-            let what = e.kind == EntryKind.event ? "a plan" : e.kind == EntryKind.note ? "a note" : "a task"
+            // The same answer as the page's margin and Filed today (QA: "walk" was a habit there
+            // and a task here).
+            let what = line.filedTo.lowercased().hasPrefix("habit") ? "a habit"
+                : e.kind == EntryKind.event ? "a plan" : e.kind == EntryKind.note ? "a note" : "a task"
             let place = e.project.map { " in \($0.title)" } ?? ""
             let why = e.project != nil ? "It names \(e.project!.title)"
                 : e.startMinute != nil ? "You wrote a time"

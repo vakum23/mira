@@ -63,14 +63,17 @@ public struct InboxView: View {
                     // Mac and iPad landscape: the list beside Filed today and Unsorted.
                     HStack(alignment: .top, spacing: 22) {
                         waitingList(waiting).frame(maxWidth: .infinity)
-                        VStack(spacing: 18) { FiledTodayCard(); InboxMiraDidCard(); UnsortedCard(entries: older) }.frame(width: Device.isMac ? 380 : 320)
+                        VStack(spacing: 18) {
+                            FiledTodayCard(hidesWhenEmpty: true); InboxMiraDidCard(); UnsortedCard(entries: older, hidesWhenEmpty: true)
+                        }
+                        .frame(width: Device.isMac ? 380 : 320)
                     }
                 case .portrait:
                     // iPad portrait (padP): Filed today in two columns, then what's waiting, then Unsorted.
-                    FiledTodayCard(columns: 2)
+                    FiledTodayCard(columns: 2, hidesWhenEmpty: true)
                     InboxMiraDidCard(stacked: false)
                     waitingList(waiting)
-                    UnsortedCard(entries: older)
+                    UnsortedCard(entries: older, hidesWhenEmpty: true)
                 case .phone:
                     SectionTabs([(Tab.waiting, count == 0 ? "Waiting" : "Waiting · \(count)"), (.filed, "Filed"), (.unsorted, "Unsorted")], selection: $tab)
                     switch tab {
@@ -232,15 +235,16 @@ struct InboxClear: View {
                     .rotationEffect(.degrees(-90))
                 TickShape().trim(from: 0, to: drawn || reduceMotion ? 1 : 0)
                     .stroke(MiraTheme.ink, style: StrokeStyle(lineWidth: 2.4, lineCap: .round, lineJoin: .round))
-                    .padding(30)
+                    .padding(19)
                     .animation(reduceMotion ? nil : .easeOut(duration: 0.5).delay(0.8), value: drawn)
             }
-            .frame(width: 96, height: 96)
+            .frame(width: 60, height: 60)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.9), value: drawn)
             Text("Inbox clear").font(MiraTheme.Fonts.title).foregroundStyle(MiraTheme.ink)
         }
+        // A modest card, not most of the column (QA, iPad landscape).
         .frame(maxWidth: .infinity)
-        .padding(60)
+        .padding(.vertical, 28).padding(.horizontal, 20)
         .background(MiraTheme.cardWarm, in: RoundedRectangle(cornerRadius: MiraTheme.Metrics.cardRadius))
         .miraCardShadow()
         .onAppear { drawn = true }
@@ -345,11 +349,16 @@ struct InboxCard: View {
                     drawerView
                     FlowLayout(spacing: 8) { acceptButton; changeButton; editLink }
                 } else {
+                    // Mira asks, and the answers are right under the question: one tap files it
+                    // (UX review, Dec 21: "File it" used to open choices first, then file).
                     Text(hint).font(MiraTheme.Fonts.hand(17)).wholeLetters().foregroundStyle(MiraTheme.accentInk)
                     FlowLayout(spacing: 8) {
-                        Button(action: openDrawer) { HStack(spacing: 5) { LineIcon(.pencil, size: 11); Text("File it") } }
-                            .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
-                            .accessibilityLabel("File \(entry.title)")
+                        answerButton("Task", .task)
+                        answerButton("Event", .event)
+                        answerButton("Note", .note)
+                        Button(action: openDrawer) { HStack(spacing: 5) { LineIcon(.pencil, size: 11); Text("More") } }
+                            .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
+                            .accessibilityLabel("More ways to file \(entry.title)")
                         editLink
                     }
                 }
@@ -426,15 +435,36 @@ struct InboxCard: View {
 
     @ViewBuilder
     private var guessRow: some View {
-        if let g = shownGuess { guessLine(g) }
+        // Once she changes it, it's hers, not Mira's guess.
+        if let g = shownGuess { guessLine(g, mine: drawer != nil && drawer != guessDrawer) }
     }
 
-    private func guessLine(_ g: String) -> some View {
+    private func guessLine(_ g: String, mine: Bool = false) -> some View {
         HStack(spacing: 10) {
-            Text("MIRA’S GUESS").font(MiraTheme.Fonts.inter(10).weight(.semibold)).tracking(1.3).foregroundStyle(MiraTheme.faint)
+            Text(mine ? "YOUR PICK" : "MIRA’S GUESS").font(MiraTheme.Fonts.inter(10).weight(.semibold)).tracking(1.3).foregroundStyle(MiraTheme.faint)
                 .lineLimit(1).fixedSize()
             GuessChip(g).pop(on: drawer != nil).id(g)
         }
+    }
+
+    /// One answer to "a task, an event or a note?": files it as that, on the line's day.
+    private func answerButton(_ title: String, _ kind: EntryKind) -> some View {
+        Button(title) {
+            let day: LocalDay? = kind == .note || entry.isAnytime ? nil : entry.day
+            try? session.perform { try $0.fileAs(entry, kind: kind, day: day, project: entry.project) }
+        }
+        .buttonStyle(MiraButtonStyle(kind: .soft, small: true))
+        .accessibilityLabel("File \(entry.title) as \(kind == .event ? "an event" : "a " + title.lowercased())")
+    }
+
+    /// The drawer as it opens: what Mira guessed. Anything else is her own pick.
+    private var guessDrawer: InboxDrawer? {
+        guard let s = entry.suggestion, !s.isEmpty else { return nil }
+        let g = s.lowercased()
+        let kind: InboxDrawer.As = g.hasPrefix("event") ? .event : g.hasPrefix("note") ? .note : g.hasPrefix("habit") ? .habit
+            : entry.kind == .event ? .event : entry.kind == .note ? .note : .task
+        let day: LocalDay? = entry.isAnytime || g.contains("anytime") ? nil : entry.day
+        return InboxDrawer(kind: kind, day: day, project: entry.project)
     }
 
     private var acceptButton: some View {
@@ -632,11 +662,20 @@ struct InboxScribble: Shape {
 struct FiledTodayCard: View {
     /// iPad portrait: the lines in two columns (`.dev-padP .sy-flist`).
     var columns = 1
+    /// Beside the list (Mac, iPad): nothing at all until something is filed or waiting, so a
+    /// clear Inbox is one card, not three saying nothing (UX review, Dec 21).
+    var hidesWhenEmpty = false
     @Environment(MiraSession.self) private var session
     @State private var showAll = false
     var body: some View {
-        let filed = session.queries.recentFilings(since: session.today)
+        let _ = session.revision
+        // Lines Parse filed and Inbox lines she filed herself, from one query.
+        let filed = session.queries.filedToday(today: session.today)
         let fraction = session.queries.filedTodayFraction(today: session.today)
+        if !(hidesWhenEmpty && filed.isEmpty && session.queries.waitingCount(today: session.today) == 0) { card(filed, fraction) }
+    }
+
+    private func card(_ filed: [(at: Date, text: String, filedTo: String)], _ fraction: Double) -> some View {
         Card {
             Text("Filed today").font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink)
             ZStack {
@@ -722,11 +761,17 @@ struct MiraDidRow: View {
 /// and the note's last lines on ruled paper.
 struct UnsortedCard: View {
     let entries: [Entry]
+    /// Under or beside the list: nothing when nothing older waits and there's no Unsorted note.
+    var hidesWhenEmpty = false
     @Environment(MiraSession.self) private var session
     @State private var opening: EditorTarget?
     @State private var showAll = false
     var body: some View {
         let note = session.queries.unsortedNote()
+        if !(hidesWhenEmpty && entries.isEmpty && note == nil) { card(note) }
+    }
+
+    private func card(_ note: Entry?) -> some View {
         Card {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text("Unsorted").font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink)
