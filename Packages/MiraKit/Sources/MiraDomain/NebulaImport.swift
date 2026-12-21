@@ -138,6 +138,8 @@ public final class NebulaImporter {
     }
     public private(set) var coverJobs: [CoverJob] = []
 
+    /// Everything this import made, by id, for `Preferences.nebulaMade`.
+    public private(set) var madeIDs: [UUID] = []
     private var created: [any PersistentModel] = []
     private var reverts: [() -> Void] = []
     private var areaByNebula: [String: Area] = [:]
@@ -259,11 +261,30 @@ public final class NebulaImporter {
     private func made<T: PersistentModel>(_ model: T, _ nebula: ReferenceWritableKeyPath<T, String?>, from nebulaID: String?,
                                            group: NebulaGroup?) {
         created.append(model)
+        if let id = Self.id(of: model) { madeIDs.append(id) }
         if let nebulaID {
             model[keyPath: nebula] = nebulaID
             existing[nebulaID] = model
         }
         if let group { summary.filed[group, default: 0] += 1 }
+    }
+
+    private static func id(of model: any PersistentModel) -> UUID? {
+        switch model {
+        case let m as Entry: m.id
+        case let m as Area: m.id
+        case let m as Project: m.id
+        case let m as Milestone: m.id
+        case let m as Habit: m.id
+        case let m as Routine: m.id
+        case let m as Person: m.id
+        case let m as MasterList: m.id
+        case let m as LibraryCollection: m.id
+        case let m as CollectionItem: m.id
+        case let m as Tracker: m.id
+        case let m as Page: m.id
+        default: nil
+        }
     }
 
     /// Something she already had, matched by name: it gets the Nebula id if it has none, so the
@@ -790,8 +811,17 @@ extension Queries {
             d.fetchLimit = 1
             return ((try? context.fetchCount(d)) ?? 0) > 0
         }
-        return any(#Predicate<Area> { $0.nebulaID != nil && $0.deletedAt == nil })
-            || any(#Predicate<Entry> { $0.nebulaID != nil && $0.deletedAt == nil })
-            || any(#Predicate<Project> { $0.nebulaID != nil && $0.deletedAt == nil })
+        if any(#Predicate<Area> { $0.nebulaID != nil && $0.deletedAt == nil }) { return true }
+        if any(#Predicate<Entry> { $0.nebulaID != nil && $0.deletedAt == nil }) { return true }
+        if any(#Predicate<Project> { $0.nebulaID != nil && $0.deletedAt == nil }) { return true }
+        if any(#Predicate<Habit> { $0.nebulaID != nil && $0.deletedAt == nil }) { return true }
+        if any(#Predicate<Person> { $0.nebulaID != nil && $0.deletedAt == nil }) { return true }
+        if any(#Predicate<CollectionItem> { $0.nebulaID != nil && $0.deletedAt == nil }) { return true }
+        if any(#Predicate<Page> { $0.nebulaID != nil && $0.deletedAt == nil }) { return true }
+        if any(#Predicate<Routine> { $0.nebulaID != nil && $0.deletedAt == nil }) { return true }
+        if any(#Predicate<MasterList> { $0.nebulaID != nil && $0.deletedAt == nil }) { return true }
+        if any(#Predicate<LibraryCollection> { $0.nebulaID != nil && $0.deletedAt == nil }) { return true }
+        if any(#Predicate<Tracker> { $0.nebulaID != nil && $0.deletedAt == nil }) { return true }
+        return false
     }
 }

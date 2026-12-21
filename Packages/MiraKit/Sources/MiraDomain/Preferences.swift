@@ -36,8 +36,14 @@ public struct Preferences: Codable, Equatable, Sendable {
     public var weekStart: Weekday = .monday
     public var startRitual = true
     public var closeRitual = true
-    /// When the close-out card replaces the start card, as minutes after midnight.
+    /// The Close out card's time before Q18 gave each ritual one time. Read only to carry an
+    /// older choice over (RitualTimes.swift); use `closeAt`.
     public var closeFrom = 17 * 60
+    /// The one time for each ritual, as minutes after midnight: its card on Today and its
+    /// notification both use it. Nil uses the start of the awake hours, and 9 PM. Optional so
+    /// older preferences decode. Read them through `startAt` and `closeAt`.
+    public var startMinute: Int?
+    public var closeMinute: Int?
     public var paper: Paper = .lined
     public var handedness: Handedness = .right
     public var showMarks = true
@@ -53,9 +59,16 @@ public struct Preferences: Codable, Equatable, Sendable {
         set { useClaudeKey = newValue ? true : nil }
     }
     public var finishedOnboarding = false
+    /// After Delete everything: the welcome's name step is still to be shown, on its own (Q20).
+    /// Optional so older preferences decode.
+    public var askName: Bool?
     /// What the welcome's sample made, by id, so "Clear sample" takes away only those and
     /// never anything of hers. Optional so older preferences decode; nil when there's none.
     public var sampleIDs: [UUID]?
+    /// What imports from Nebula made on this device, by id, so "Remove what came from Nebula"
+    /// tells those from things she already had that an import only matched by name (both carry
+    /// a Nebula id). Only ever added to. Optional so older preferences decode.
+    public var nebulaMade: [UUID]?
     /// She closed the sample card on Today without clearing. Optional so older preferences decode.
     public var sampleCardClosed: Bool?
     /// The name Mira greets you by and shows on the monogram, from Sign in with Apple or Settings.
@@ -102,10 +115,8 @@ public struct Preferences: Codable, Equatable, Sendable {
     /// store are moved over once, so widgets see them too.
     public static func load(_ defaults: UserDefaults = MiraDefaults.shared) -> Preferences {
         MiraDefaults.moveFromStandard([key, "mira.nudgeSettings"], to: defaults)
-        guard let data = defaults.data(forKey: key), let p = try? JSONDecoder().decode(Preferences.self, from: data) else {
-            return Preferences()
-        }
-        return p
+        let saved = defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(Preferences.self, from: $0) }
+        return (saved ?? Preferences()).carryingRitualTimes(from: NudgePreferences.saved(defaults))
     }
 
     public func save(_ defaults: UserDefaults = MiraDefaults.shared) {
@@ -127,6 +138,8 @@ extension Preferences {
         if let v = try? c.decodeIfPresent(Bool.self, forKey: .startRitual) { startRitual = v }
         if let v = try? c.decodeIfPresent(Bool.self, forKey: .closeRitual) { closeRitual = v }
         if let v = try? c.decodeIfPresent(Int.self, forKey: .closeFrom) { closeFrom = v }
+        startMinute = (try? c.decodeIfPresent(Int.self, forKey: .startMinute)) ?? nil
+        closeMinute = (try? c.decodeIfPresent(Int.self, forKey: .closeMinute)) ?? nil
         if let v = try? c.decodeIfPresent(Paper.self, forKey: .paper) { paper = v }
         if let v = try? c.decodeIfPresent(Handedness.self, forKey: .handedness) { handedness = v }
         if let v = try? c.decodeIfPresent(Bool.self, forKey: .showMarks) { showMarks = v }
@@ -136,6 +149,8 @@ extension Preferences {
         useClaudeKey = (try? c.decodeIfPresent(Bool.self, forKey: .useClaudeKey)) ?? nil
         if let v = try? c.decodeIfPresent(Bool.self, forKey: .finishedOnboarding) { finishedOnboarding = v }
         sampleIDs = (try? c.decodeIfPresent([UUID].self, forKey: .sampleIDs)) ?? nil
+        askName = (try? c.decodeIfPresent(Bool.self, forKey: .askName)) ?? nil
+        nebulaMade = (try? c.decodeIfPresent([UUID].self, forKey: .nebulaMade)) ?? nil
         sampleCardClosed = (try? c.decodeIfPresent(Bool.self, forKey: .sampleCardClosed)) ?? nil
         name = (try? c.decodeIfPresent(String.self, forKey: .name)) ?? nil
         appleUserID = (try? c.decodeIfPresent(String.self, forKey: .appleUserID)) ?? nil

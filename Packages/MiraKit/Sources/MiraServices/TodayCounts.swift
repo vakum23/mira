@@ -43,7 +43,7 @@ extension Queries {
         return "Tomorrow starts with \(first.title) at \(Labels.time(minute: start))"
     }
 
-    /// Close out comes up once it's past `closeFrom` and no event is still running or to come
+    /// Close out comes up once it's past `closeFrom` (Planner's `closeAt`, as its notification) and no event is still running or to come
     /// (sweep item 9: never in the middle of an event).
     public func closeOutDue(on day: LocalDay, minute: Int, closeFrom: Int, calendar: [CalendarEvent]) -> Bool {
         let lastEnd = scheduleEvents(on: day, calendar: calendar).map(\.end).max() ?? 0

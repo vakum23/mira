@@ -139,7 +139,7 @@ struct NebulaImportSheet: View {
                 }
                 if !mainGroups.isEmpty {
                     if wide {
-                        let half = (mainGroups.count + 1) / 2
+                        let half = NebulaGroup.firstColumn(mainGroups, pastEvents: (counts[.pastEvents] ?? 0) > 0)
                         HStack(alignment: .top, spacing: 16) {
                             groupCard(Array(mainGroups.prefix(half)))
                             groupCard(Array(mainGroups.dropFirst(half)))
@@ -425,6 +425,8 @@ struct NebulaImportSheet: View {
         do {
             let once = RevertOnce(try importer.finish())
             filed = importer.summary.total
+            // Kept so "Remove what came from Nebula" can tell these from her own (Q22).
+            session.preferences.nebulaMade = (session.preferences.nebulaMade ?? []) + importer.madeIDs
             let undo = Undo(once.message) { try once.revert() }
             self.undo = undo
             // The toast carries the Undo too, so closing the sheet never loses it. Both share one

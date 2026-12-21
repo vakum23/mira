@@ -40,7 +40,7 @@ public struct SettingsView: View {
             case .ai: return "Where Mira thinks, and how much she speaks up."
             case .privacy: return "What Mira may read when you ask her something."
             case .planner: return "When your day starts and ends, and when your week begins."
-            case .notebook: return "Paper, hand and Mira's pencil marks."
+            case .notebook: return "Paper, pages and Mira's pencil marks."
             case .notifications: return "When Mira may nudge you, and how often."
             case .connections: return "Calendars, Health and book covers."
             case .time: return "Where you are, and how times travel with you."
@@ -240,7 +240,7 @@ public struct SettingsView: View {
         case .planner:
             return "Awake \(Labels.time(minute: p.awake.start)) to \(Labels.time(minute: p.awake.end)) · week starts \(p.weekStart.fullName)"
         case .notebook:
-            return "\(p.paper.word) paper · \(p.handedness == .right ? "right" : "left") hand"
+            return "\(p.paper.word) paper" + (Device.isPad ? " · \(p.handedness == .right ? "right" : "left") hand" : "")
         case .notifications:
             return "Quiet \(Labels.time(minute: nudges.quietStart))–\(Labels.time(minute: nudges.quietEnd)) · at most \(nudges.dailyMaximum) a day"
         case .connections:
@@ -753,11 +753,19 @@ struct RitualSettings: View {
         let p = session.preferences
         SettingsCard(title: "Your day") {
             SwitchRow(title: "Start the day", detail: "A morning card to set an intention", isOn: session.pref(\.startRitual))
-            SwitchRow(title: "Close out the night", detail: "Open tasks move to tomorrow", isOn: session.pref(\.closeRitual))
-            if p.closeRitual {
-                settingRow("Close-out card shows from") { MiraTimePicker(minute: Binding(get: { session.preferences.closeFrom }, set: { session.preferences.closeFrom = $0 ?? 17 * 60 }), noneLabel: nil, style: .compact) }
+            if p.startRitual {
+                settingRow("Start at") { MiraTimePicker(minute: Binding(get: { session.preferences.startAt }, set: { session.preferences.startMinute = $0 }), noneLabel: nil, style: .compact) }
             }
-            PencilNote(p.closeRitual ? "your evening: close out \(Labels.time(minute: p.closeFrom))" : "no close-out card", size: 18)
+            SwitchRow(title: "Close out", detail: "Open tasks move to tomorrow", isOn: session.pref(\.closeRitual))
+            if p.closeRitual {
+                settingRow("Close out at") { MiraTimePicker(minute: Binding(get: { session.preferences.closeAt }, set: { session.preferences.closeMinute = $0 }), noneLabel: nil, style: .compact) }
+            }
+            PencilNote(p.closeRitual ? "your evening: close out \(Labels.time(minute: p.closeAt))" : "no close-out card", size: 18)
+        }
+        // The notifications use these too, so they're planned again.
+        .onChange(of: [p.startRitual ? p.startAt : -1, p.closeRitual ? p.closeAt : -1]) {
+            Task { await connections?.nudges?.replan() }
+            connections?.refresh()
         }
         SettingsCard(title: "When are you usually awake?", meta: "\(Labels.time(minute: p.awake.start)) to \(Labels.time(minute: p.awake.end))") {
             Text("Mira plans free time and nudges inside these hours and keeps the rest quiet. Late nights are fine: 10 PM to 4 AM works too.")
@@ -814,8 +822,11 @@ struct NotebookSettings: View {
                 MiraSegment([.init("scroll", "Scroll"), .init("flip", "Flip")],
                             selection: Binding(get: { p.pageFlow ?? "flip" }, set: { session.preferences.pageFlow = $0 }), small: true)
             }
-            settingRow("Handedness", "Tools sit on the other side") {
-                MiraSegment([.init(Preferences.Handedness.left, "Left"), .init(.right, "Right")], selection: session.pref(\.handedness), small: true)
+            // Only the iPad's notebook bar changes sides (Q32).
+            if Device.isPad {
+                settingRow("Handedness", "Tools sit on the other side") {
+                    MiraSegment([.init(Preferences.Handedness.left, "Left"), .init(.right, "Right")], selection: session.pref(\.handedness), small: true)
+                }
             }
         }
         SettingsCard(title: "Mira’s marks", meta: p.showMarks ? "shown" : "hidden") {
@@ -942,20 +953,15 @@ struct NudgeSettingsPage: View {
             .background(MiraTheme.paper2, in: RoundedRectangle(cornerRadius: 14))
             .accessibilityLabel("A nudge looks like this")
         }
-        SettingsCard(title: "Start and close") {
-            SwitchRow(title: "Start your day", detail: "How the day looks, and a line for it", isOn: $settings.startDayOn)
-            if settings.startDayOn {
-                settingRow("At") {
-                    MiraTimePicker(minute: Binding(get: { settings.startDayMinute ?? NudgePreferences.ritualPreferences().awakeStart },
-                                                   set: { settings.startDayMinute = $0 }), noneLabel: nil, style: .compact)
-                }
-            }
-            SwitchRow(title: "Close out the day", detail: "What got done, and what can move to tomorrow", isOn: $settings.closeOutOn)
-            if settings.closeOutOn {
-                settingRow("At") {
-                    MiraTimePicker(minute: Binding(get: { settings.closeOutMinute ?? NudgeSettings.standardCloseOutMinute },
-                                                   set: { settings.closeOutMinute = $0 }), noneLabel: nil, style: .compact)
-                }
+        SettingsCard(title: "Start the day and Close out") {
+            let p = session.preferences
+            let now = settings.notifiedRituals(p)
+            if p.startRitual || p.closeRitual {
+                SwitchRow(title: "Also notify me", detail: settings.ritualNotifyLine(p),
+                          isOn: Binding(get: { now.start || now.close }, set: { settings.setNotifiesRituals($0) }))
+                Text("Their times are in Settings › Planner.").settingsHelp()
+            } else {
+                Text("Start the day and Close out are off in Settings › Planner.").settingsHelp()
             }
             Text("Never in quiet hours, and not counted in the daily maximum.")
                 .settingsHelp()
@@ -1137,6 +1143,7 @@ struct DataSettings: View {
     @State private var showAllTrash = false
     @State private var choosingNebula = false
     @State private var nebulaFile: NebulaFile?
+    @State private var confirmNebula = false
 
     struct NebulaFile: Identifiable { let url: URL; var id: URL { url } }
 
@@ -1154,6 +1161,19 @@ struct DataSettings: View {
             }
             dataRow("Import from Nebula", detail: session.queries.hasNebulaImport() ? "Nebula imported" : "Your Nebula backup, filed into its places") {
                 Button("Choose a file") { choosingNebula = true }.buttonStyle(MiraButtonStyle(kind: .soft, small: true))
+            }
+            if session.queries.hasNebulaImport() {
+                let going = session.queries.nebulaRemoval(made: session.preferences.nebulaMade)
+                if !going.isEmpty {
+                    dataRow("Remove what came from Nebula", detail: "Things you added yourself stay.") {
+                        Button("Remove") { confirmNebula = true }.buttonStyle(MiraButtonStyle(kind: .danger, small: true))
+                    }
+                    .sheet(isPresented: $confirmNebula) {
+                        ConfirmSheet(title: "Remove what came from Nebula?", message: going.words, confirmLabel: "Remove") {
+                            session.perform { $0.removeNebulaImport(made: session.preferences.nebulaMade) }
+                        }
+                    }
+                }
             }
             dataRow("Import a list", detail: "A text or CSV file, one thing per line. Lines wait in Inbox for you to sort.") {
                 Button("Choose a file") { importing = true }.buttonStyle(MiraButtonStyle(kind: .soft, small: true))
