@@ -169,9 +169,8 @@ final class PhoneWordSweepTests: XCTestCase {
     /// A long message at the foot shortens, and Undo stays on screen (astrid's iPhone, Dec 21).
     func testToastFits() {
         everySize { size in
-            open(size, ["-MiraOpen", "today", "-MiraLongTitles", "YES", "-MiraToastSeconds", "30"])
-            guard tap("To do") else { return }
-            guard tap("Mark walk the long loop", scroll: 10) || tap("Mark ") else { return }
+            open(size, ["-MiraOpen", "calendar", "-MiraCalPeriod", "day", "-MiraCalStyle", "Agenda", "-MiraFullDay", "YES", "-MiraToastSeconds", "30"])
+            guard tap("Mark 🏡 clean the whole apartment", scroll: 10) else { return }
             let undo = app.buttons["Undo"].firstMatch
             guard undo.waitForExistence(timeout: 5) else { XCTFail("\(tag): no Undo after ticking"); return }
             let w = app.windows.firstMatch.frame
