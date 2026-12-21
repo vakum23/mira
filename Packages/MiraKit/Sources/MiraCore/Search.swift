@@ -7,6 +7,8 @@ public enum SearchKind: String, Sendable, CaseIterable, Codable {
     case habit
     /// A line written on a notebook page.
     case handwriting
+    /// A birthday, a deadline, or a day.
+    case date
 }
 
 /// One searchable thing, as plain values.
@@ -81,6 +83,15 @@ public enum Search {
             default: return $0.doc.title.localizedStandardCompare($1.doc.title) == .orderedAscending
             }
         }
+    }
+
+    /// The one day a query names when it is only a date ("friday", "dec 24"); nil for "this week",
+    /// or when there are other words with it.
+    public static func onlyDay(in query: String, today: LocalDay, weekStart: Weekday = .monday) -> LocalDay? {
+        var text = query.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let r = phraseRange(&text, today: today, weekStart: weekStart), r.lowerBound == r.upperBound,
+              text.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
+        return r.lowerBound
     }
 
     /// True when `word` starts a word in `text`.

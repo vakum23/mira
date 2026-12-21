@@ -161,7 +161,7 @@ extension Commands {
     /// A photo of paper, read the way the notebook reads ink: a line the recogniser could hardly
     /// read waits in Inbox as "couldn't read this" to be typed out; the rest are filed as
     /// captured lines (review 04, architect 11). One Undo for all of it.
-    public func fileCaptured(_ lines: [LineToFile], capturedOn: LocalDay? = nil) -> (FileSummary, Undo) {
+    public func fileCaptured(_ lines: [LineToFile], capturedOn: LocalDay? = nil, checked: Bool = false) -> (FileSummary, Undo) {
         var unreadable: [Entry] = []
         for line in lines where line.legibility < Legibility.threshold {
             let e = Entry(kind: .task, title: line.parsed.source, state: .inbox)
@@ -170,7 +170,8 @@ extension Commands {
             context.insert(e)
             unreadable.append(e)
         }
-        var (summary, undo) = fileCaptured(lines.filter { $0.legibility >= Legibility.threshold }.map(\.parsed), capturedOn: capturedOn)
+        var (summary, undo) = fileCaptured(lines.filter { $0.legibility >= Legibility.threshold }.map(\.parsed), capturedOn: capturedOn,
+                                           checked: checked)
         summary.inInbox += unreadable.count
         try? context.save()
         let made = unreadable
@@ -181,7 +182,7 @@ extension Commands {
         })
     }
 
-    /// Takes a line out of the Inbox quietly: the ✕ and "Let it go" both say "Deleted from Inbox".
+    /// Takes a line out of the Inbox quietly: the ✕ on a card, "Deleted from Inbox".
     public func deleteFromInbox(_ entry: Entry) -> Undo {
         let undo = delete(entry)
         return Undo("Deleted from Inbox", revert: undo.revert)

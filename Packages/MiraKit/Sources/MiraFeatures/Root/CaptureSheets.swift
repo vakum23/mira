@@ -11,34 +11,25 @@ import MiraDomain
 import MiraParse
 import MiraDesign
 
-// MARK: - What Mira heard or read, as rows
+// MARK: - What Mira heard, as rows
 
-/// One thing Mira took from a voice note or a photo, with her guess.
+/// One line heard on its way to a notebook page or to Ask, with Mira's guess. Lines filed from
+/// here are `ReviewLine`s instead, which she can change first.
 struct CapturedThing: Identifiable {
     let id = UUID()
     let parsed: ParsedLine
-    var keep = true
-    /// How sure the recogniser was; 1 for speech.
-    var legibility = 1.0
 
     /// The same glyph as the guess chip: a habit, a note or a routine reads as itself (UI 5).
     func glyph(today: LocalDay) -> KindGlyph.Kind { GuessChip.glyph(for: guess(today: today)) }
     var title: String { parsed.title.isEmpty ? parsed.source : parsed.title }
-
-    func guess(today: LocalDay) -> String {
-        legibility < Legibility.threshold ? "couldn’t read this" : parsed.suggestionLabel(today: today)
-    }
-}
-
-/// One list of her names for the parser, from Queries (review 04, architect 13).
-@MainActor private func parseContext(_ session: MiraSession, day: LocalDay?) -> ParseContext {
-    session.queries.parseContext(day: day ?? session.today)
+    func guess(today: LocalDay) -> String { parsed.suggestionLabel(today: today) }
 }
 
 // MARK: - Voice
 
 /// Say it (`capture-voice`): the orb breathes with two rings while Mira listens, the words write
-/// in as they're heard, then "Mira heard" lists what she'll file. File N items · Say it again.
+/// in as they're heard, then "Mira heard" lists what she'll file, in the same rows as Parse so each
+/// can be put right first (question 5). File N items · Say it again.
 struct VoiceCaptureSheet: View {
     /// From the notebook: the heard lines go onto the page as typed lines, for Parse to read.
     var ontoPage: (([String]) -> Void)? = nil
@@ -52,21 +43,29 @@ struct VoiceCaptureSheet: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.dismiss) private var dismiss
     @State private var listener = SpeechListener()
+    @State private var rows: [ReviewLine] = []
+
+    /// Filed from here, so she checks each line; a page or Ask only takes the words.
+    private var files: Bool { ontoPage == nil && askMira == nil }
+    private var day: LocalDay { capturedOn ?? session.today }
 
     var body: some View {
-        let things = heard
+        let things = files ? [] : heard
+        let checking = files && !listener.isListening && !rows.isEmpty
+        let going = rows.filter(\.isGoing).count
         VStack(spacing: 10) {
             ZStack {
                 if listener.isListening {
                     ListeningRing(delay: 0)
                     ListeningRing(delay: 0.9)
                 }
-                Orb(size: 84, breathes: listener.isListening)
+                // Smaller once she's checking, so the rows have the room.
+                Orb(size: checking ? 44 : 84, breathes: listener.isListening)
             }
-            .frame(width: 84, height: 84)
+            .frame(width: checking ? 44 : 84, height: checking ? 44 : 84)
             .padding(.top, 8)
-            VoiceWave(still: !listener.isListening)
-            Text(listener.isListening ? "LISTENING…" : (things.isEmpty ? "SAY IT" : "MIRA HEARD"))
+            if !checking { VoiceWave(still: !listener.isListening) }
+            Text(listener.isListening ? "LISTENING…" : (things.isEmpty && !checking ? "SAY IT" : "MIRA HEARD"))
                 .font(MiraTheme.Fonts.inter(10.5).weight(.semibold)).tracking(1.4).foregroundStyle(MiraTheme.faint)
             HStack(spacing: 2) {
                 Text(listener.text.isEmpty ? (listener.problem ?? "") : listener.text)
@@ -75,7 +74,14 @@ struct VoiceCaptureSheet: View {
                 if listener.isListening { Caret() }
             }
             .multilineTextAlignment(.center)
-            .frame(maxWidth: 420, minHeight: 52)
+            .lineLimit(checking ? 3 : nil)
+            .frame(maxWidth: 420, minHeight: checking ? 0 : 52)
+            if checking {
+                ScrollView {
+                    ReviewRows(rows: $rows, inHand: false) { session.queries.readCaptured($0, on: day) }
+                }
+                .frame(minHeight: 170, maxHeight: 360)
+            }
             if !listener.isListening, !things.isEmpty {
                 VStack(spacing: 8) {
                     ForEach(Array(things.enumerated()), id: \.element.id) { i, t in
@@ -107,10 +113,11 @@ struct VoiceCaptureSheet: View {
                                 dismiss()
                             }
                             .buttonStyle(MiraButtonStyle(kind: .dark))
-                        } else {
-                            Button(things.count == 1 ? "File 1 item" : "File \(things.count) items") { file(things) }
-                                .buttonStyle(MiraButtonStyle(kind: .dark))
                         }
+                    }
+                    if checking {
+                        Button(going == 1 ? "File 1 item" : "File \(going) items", action: file)
+                            .buttonStyle(MiraButtonStyle(kind: .dark)).disabled(going == 0)
                     }
                     // Speech turned off: the button goes to Settings; no voice here: no button (UI 15).
                     if listener.denied {
@@ -120,7 +127,7 @@ struct VoiceCaptureSheet: View {
                         #endif
                     } else if !listener.unavailable {
                         Button(listener.text.isEmpty ? "Start listening" : "Say it again") { listener.start() }
-                            .buttonStyle(MiraButtonStyle(kind: things.isEmpty ? .dark : .ghost))
+                            .buttonStyle(MiraButtonStyle(kind: things.isEmpty && !checking ? .dark : .ghost))
                     }
                 }
             }
@@ -128,19 +135,34 @@ struct VoiceCaptureSheet: View {
         }
         .frame(maxWidth: .infinity)
         .overlay(alignment: .topTrailing) { SheetClose() }
-        .miraSheet(.small)
+        .miraSheet(files ? .medium : .small)
         .sensoryFeedback(.start, trigger: listener.isListening)
+        .onChange(of: listener.isListening) { readBack() }
+        .onChange(of: listener.text) { readBack() }
         .onAppear { listener.start() }
         .onDisappear { listener.stop() }
     }
 
     private var heard: [CapturedThing] {
-        let ctx = parseContext(session, day: capturedOn)
+        let ctx = session.queries.parseContext(day: day)
         return VoiceSplitter.lines(listener.text).map { CapturedThing(parsed: RuleParser.parse($0, context: ctx)) }
     }
 
-    private func file(_ things: [CapturedThing]) {
-        let (summary, undo) = session.commands.fileCaptured(things.map(\.parsed), capturedOn: capturedOn)
+    /// Puts what was heard in rows once she stops. The last words can arrive a moment after that,
+    /// so the rows follow them until she changes one.
+    private func readBack() {
+        guard files else { return }
+        if listener.isListening || listener.text.isEmpty { rows = []; return }
+        guard !rows.contains(where: \.touched) else { return }
+        withAnimation(MiraTheme.Motion.spring) {
+            rows = VoiceSplitter.lines(listener.text).map {
+                ReviewLine(LineToFile(parsed: session.queries.readCaptured($0, on: day)), capturedOn: day)
+            }
+        }
+    }
+
+    private func file() {
+        let (summary, undo) = session.commands.fileCaptured(rows.compactMap { $0.resolved() }, capturedOn: capturedOn, checked: true)
         session.show(Undo(summary.label, revert: undo.revert))
         dismiss()
         filed?()
@@ -287,7 +309,8 @@ final class SpeechListener {
 // MARK: - Photo of paper
 
 /// Photo of paper (`capture-photo`): take or pick a photo of a page or sticky note, Mira reads it
-/// (a warm scan line passes over it), then lists what she found with ticks. File N items · Retake.
+/// (a warm scan line passes over it), then lists what she found in the same rows as Parse, so each
+/// can be put right first (question 5). File N items · Retake.
 struct PhotoCaptureSheet: View {
     /// The day Add was opened on: a line with no day lands there.
     var capturedOn: LocalDay? = nil
@@ -297,7 +320,7 @@ struct PhotoCaptureSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var image: CGImage?
     @State private var reading = false
-    @State private var things: [CapturedThing] = []
+    @State private var rows: [ReviewLine] = []
     @State private var pick: PhotosPickerItem?
     @State private var camera = false
 
@@ -307,10 +330,13 @@ struct PhotoCaptureSheet: View {
             if image == nil {
                 Text("A page or a sticky note.").font(MiraTheme.Fonts.inter(14)).foregroundStyle(MiraTheme.sub).padding(.top, 4)
             }
-            Fits {
-                HStack(alignment: .center, spacing: 18) { shot; found }
-            } narrow: {
-                VStack(alignment: .leading, spacing: 12) { shot.frame(maxWidth: .infinity); found }
+            shot.frame(maxWidth: .infinity)
+            if !rows.isEmpty {
+                ScrollView {
+                    ReviewRows(rows: $rows) { session.queries.readCaptured($0, on: day) }
+                }
+                .frame(minHeight: 170, maxHeight: 360)
+                .padding(.top, 10)
             }
             HStack(spacing: 10) {
                 if image == nil {
@@ -323,12 +349,12 @@ struct PhotoCaptureSheet: View {
                     PhotosPicker(selection: $pick, matching: .images) { Text("Choose a photo") }
                         .buttonStyle(MiraButtonStyle(kind: .ghost))
                 } else if !reading {
-                    let n = things.filter(\.keep).count
-                    if !things.isEmpty {
+                    let n = rows.filter(\.isGoing).count
+                    if !rows.isEmpty {
                         Button(n == 1 ? "File 1 item" : "File \(n) items", action: file)
                             .buttonStyle(MiraButtonStyle(kind: .dark)).disabled(n == 0)
                     }
-                    Button("Retake") { image = nil; things = []; pick = nil }
+                    Button("Retake") { image = nil; rows = []; pick = nil }
                         .buttonStyle(MiraButtonStyle(kind: .ghost))
                 }
             }
@@ -336,7 +362,7 @@ struct PhotoCaptureSheet: View {
         }
         .overlay(alignment: .topTrailing) { SheetClose() }
         .miraSheet(.medium)
-        .sensoryFeedback(.success, trigger: things.count)
+        .sensoryFeedback(.success, trigger: rows.count)
         .onChange(of: pick) {
             guard let pick else { return }
             Task {
@@ -350,11 +376,13 @@ struct PhotoCaptureSheet: View {
         #endif
     }
 
+    private var day: LocalDay { capturedOn ?? session.today }
+
     private var title: String {
         if image == nil { return "Photo of paper" }
         if reading { return "Reading your page…" }
-        if things.isEmpty { return "Mira couldn't read this one" }
-        return things.count == 1 ? "Mira found 1 thing" : "Mira found \(things.count) things"
+        if rows.isEmpty { return "Mira couldn't read this one" }
+        return rows.count == 1 ? "Mira found 1 thing" : "Mira found \(rows.count) things"
     }
 
     private var shot: some View {
@@ -377,51 +405,28 @@ struct PhotoCaptureSheet: View {
             }
             if reading { ScanLine() }
         }
-        .frame(width: 260, height: 200)
+        // Smaller once there are rows to check under it.
+        .frame(width: rows.isEmpty ? 260 : 170, height: rows.isEmpty ? 200 : 120)
         .clipShape(RoundedRectangle(cornerRadius: 16))
         .padding(.top, 16)
         .accessibilityHidden(true)
     }
 
-    @ViewBuilder
-    private var found: some View {
-        if !things.isEmpty {
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach($things) { $t in
-                    HStack(alignment: .top, spacing: 10) {
-                        Check(isDone: t.keep, size: 18, label: t.title) { t.keep.toggle() }
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack(spacing: 8) {
-                                KindGlyph(t.glyph(today: session.today), size: 10).foregroundStyle(MiraTheme.ink)
-                                Text(t.title.emojiSpaced).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
-                            }
-                            GuessChip(t.guess(today: session.today))
-                        }
-                    }
-                    .padding(.vertical, 9)
-                    .transition(.offset(y: 8).combined(with: .opacity))
-                }
-            }
-        }
-    }
-
     private func read(_ data: Data) async {
         // Upright first: a portrait phone photo was read on its side (sweep 1).
         guard let cg = PlatformImage.cgImage(data) else { return }
-        withAnimation(MiraTheme.Motion.ease) { image = cg; reading = true; things = [] }
+        withAnimation(MiraTheme.Motion.ease) { image = cg; reading = true; rows = [] }
         let lines = (try? await TextRecognizer.lines(in: cg)) ?? []
-        let ctx = parseContext(session, day: capturedOn)
-        let found = lines.filter { $0.text.trimmingCharacters(in: .whitespaces).count > 1 }
-            .map { CapturedThing(parsed: RuleParser.parse($0.text, context: ctx), legibility: $0.confidence) }
-        withAnimation(MiraTheme.Motion.spring) { reading = false; things = found }
+        let found = lines.filter { $0.text.trimmingCharacters(in: .whitespaces).count > 1 }.map {
+            ReviewLine(LineToFile(parsed: session.queries.readCaptured($0.text, on: day), legibility: $0.confidence), capturedOn: day)
+        }
+        withAnimation(MiraTheme.Motion.spring) { reading = false; rows = found }
     }
 
     private func file() {
-        let keep = things.filter(\.keep)
-        // Faint lines wait in Inbox to be typed out, as ink from the notebook does (architect 11),
-        // and the toast says what went where (UI 10).
-        let (summary, undo) = session.commands.fileCaptured(keep.map { LineToFile(parsed: $0.parsed, legibility: $0.legibility) },
-                                                            capturedOn: capturedOn)
+        // Faint lines left as they are wait in Inbox to be typed out, as ink from the notebook does
+        // (architect 11), and the toast says what went where (UI 10).
+        let (summary, undo) = session.commands.fileCaptured(rows.compactMap { $0.resolved() }, capturedOn: capturedOn, checked: true)
         session.show(Undo(summary.label, revert: undo.revert))
         dismiss()
         filed?()

@@ -13,6 +13,8 @@ public enum SearchTarget {
     case habit(Habit)
     /// A handwritten line, on its page.
     case page(Page, line: String)
+    /// A day, in Calendar.
+    case day(LocalDay)
 }
 
 extension Queries {
@@ -72,18 +74,23 @@ extension Queries {
             guard let uuid = UUID(uuidString: String(bits[0])), let p = page(id: uuid), p.deletedAt == nil else { return nil }
             return .page(p, line: doc.title)
         }
-        guard let uuid = UUID(uuidString: String(parts[1])) else { return nil }
+        // Dates: a day itself, or a project's deadline (the project's id, then the milestone's).
+        if parts[0] == "d" { return LocalDay(iso: String(parts[1])).map(SearchTarget.day) }
+        let ref = parts[0] == "x" ? parts[1].prefix { $0 != "#" } : parts[1]
+        guard let uuid = UUID(uuidString: String(ref)) else { return nil }
         switch parts[0] {
         case "e":
             return (try? context.fetch(FetchDescriptor<Entry>(predicate: #Predicate { $0.id == uuid && $0.deletedAt == nil })).first).map(SearchTarget.entry)
-        case "p":
+        case "n":
+            return trackers().first { $0.id == uuid }.flatMap { $0.config.day ?? $0.targetDay }.map(SearchTarget.day)
+        case "p", "b":
             return (try? context.fetch(FetchDescriptor<Person>(predicate: #Predicate { $0.id == uuid && $0.deletedAt == nil })).first).map(SearchTarget.person)
         case "c":
             return (try? context.fetch(FetchDescriptor<LibraryCollection>(predicate: #Predicate { $0.id == uuid && $0.deletedAt == nil })).first).map(SearchTarget.collection)
         case "i":
             guard let i = collectionItem(id: uuid), i.collection?.deletedAt == nil else { return nil }
             return .item(i)
-        case "j":
+        case "j", "x":
             return (try? context.fetch(FetchDescriptor<Project>(predicate: #Predicate { $0.id == uuid && $0.deletedAt == nil })).first).map(SearchTarget.project)
         case "h":
             return (try? context.fetch(FetchDescriptor<Habit>(predicate: #Predicate { $0.id == uuid && $0.deletedAt == nil })).first).map(SearchTarget.habit)

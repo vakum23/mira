@@ -4,6 +4,9 @@ import WidgetKit
 import MiraCore
 import MiraModel
 import MiraDomain
+#if !os(watchOS)
+import MiraServices
+#endif
 
 // Siri, Shortcuts, Spotlight and widget buttons. Each intent calls the same commands as the app.
 
@@ -33,6 +36,49 @@ struct AddItemIntent: AppIntent {
         return (c.hour ?? 0) * 60 + (c.minute ?? 0)
     }
 }
+
+#if !os(watchOS)
+/// "Ask Mira": a question about her own things, answered aloud by the same rules as Ask in the
+/// app, with her calendars and Settings › What Ask may read. It changes nothing. Not on the
+/// Watch, which can't read her calendars and would leave those events out.
+struct AskMiraIntent: AppIntent {
+    static let title: LocalizedStringResource = "Ask Mira"
+    static let description = IntentDescription("Answers a question about your day, projects, habits or people.")
+    /// Her plans are read aloud, so the device has to be unlocked.
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
+
+    @Parameter(title: "Question", requestValueDialog: "What do you want to ask?")
+    var question: String
+
+    static var parameterSummary: some ParameterSummary { Summary("Ask Mira \(\.$question)") }
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        guard SharedStore.isReady else { throw NotSetUp() }
+        let prefs = Preferences.load()
+        let commands = SharedStore.commands
+        let queries = Queries(commands.context, weekStart: prefs.weekStart)
+        let today = commands.today()
+        let minute = AddItemIntent.minuteNow()
+        let calendars = VisibleCalendarSource(EventKitCalendarSource())
+        calendars.shown = { queries.shownCalendarIDs() }
+        // Events that start on the day, as Ask and Plan my day read them in the app.
+        func events(on day: LocalDay) -> [CalendarEvent] {
+            calendars.hasAccess ? calendars.events(from: day, through: day).filter { $0.day == day } : []
+        }
+        var engine = AskEngine(queries: queries, today: today, minute: minute, weekStart: prefs.weekStart,
+                               readsNotes: prefs.askReadsNotes, readsPeople: prefs.askReadsPeople)
+        engine.calendarEvents = { day in
+            events(on: day).map { AskEvent(title: $0.title, startMinute: $0.startMinute, durationMinutes: $0.durationMinutes) }
+        }
+        engine.planToday = {
+            queries.planMyDay(on: today, now: minute, awake: prefs.awake, events: events(on: today), weekStart: prefs.weekStart)
+        }
+        let said = engine.spoken(question)
+        return .result(dialog: "\(said)")
+    }
+}
+#endif
 
 struct OpenTodayIntent: AppIntent {
     static let title: LocalizedStringResource = "Open Today"
@@ -325,6 +371,10 @@ struct MiraShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(intent: AddItemIntent(), phrases: ["Add to \(.applicationName)", "Tell \(.applicationName)"],
                     shortTitle: "Add", systemImageName: "plus.circle")
+        #if !os(watchOS)
+        AppShortcut(intent: AskMiraIntent(), phrases: ["Ask \(.applicationName)", "Ask \(.applicationName) a question"],
+                    shortTitle: "Ask Mira", systemImageName: "questionmark.bubble")
+        #endif
         AppShortcut(intent: MoveItemIntent(), phrases: ["Move \(\.$item) in \(.applicationName)"],
                     shortTitle: "Move", systemImageName: "calendar")
         AppShortcut(intent: LogHabitIntent(), phrases: ["Log \(\.$habit) in \(.applicationName)"],

@@ -42,6 +42,8 @@ public struct AskAnswer {
     public var facts: [String]
     /// "I did gym" when gym is already done today: nothing to confirm, and a toast says so.
     public var alreadyDone = false
+    /// "Plan my day" when today holds more than fits: the answer shows the Plan my day card.
+    public var plansDay = false
 
     public init(text: String, citations: [SearchDoc], action: ProposedAction?, facts: [String], alreadyDone: Bool = false) {
         self.text = text
@@ -79,6 +81,10 @@ public struct AskEngine {
     /// left out). The app passes them in; Mira's own items come from Queries.
     public var calendarEvents: (LocalDay) -> [AskEvent] = { _ in [] }
 
+    /// Today's plan, as Today's Plan my day card works it out; nil when nothing needs to move.
+    /// The app passes it in, since it counts her calendars too.
+    public var planToday: () -> DayPlanner.Plan? = { nil }
+
     public init(queries: Queries, today: LocalDay, minute: Int, weekStart: Weekday = .monday,
                 readsNotes: Bool = true, readsPeople: Bool = true) {
         self.queries = queries
@@ -103,6 +109,7 @@ public struct AskEngine {
         guard !q.isEmpty else { return AskAnswer(text: "Ask me about your day, projects, habits or people.", citations: [], action: nil, facts: []) }
 
         if let a = actionAnswer(q, original: question) { return a }
+        if Self.asksForPlan(q) { return planAnswer() }
         if q.contains("birthday") {
             return readsPeople ? birthdays()
                 : AskAnswer(text: "I don’t read People. You can let me in Settings › AI.", citations: [], action: nil, facts: [])
@@ -118,6 +125,22 @@ public struct AskEngine {
     }
 
     // MARK: Questions
+
+    static func asksForPlan(_ q: String) -> Bool {
+        ["plan my day", "plan today", "plan the day"].contains { q.contains($0) }
+    }
+
+    /// "Plan my day": the card when today is too full, else what's on today and that it can stay.
+    private func planAnswer() -> AskAnswer {
+        guard planToday() != nil else {
+            var a = day(today, name: "today")
+            if !a.facts.isEmpty { a.text = "Nothing needs to move today.\n" + a.text }
+            return a
+        }
+        var a = AskAnswer(text: "Today holds more than fits. Here’s a plan:", citations: [], action: nil, facts: [])
+        a.plansDay = true
+        return a
+    }
 
     private func day(_ d: LocalDay, name: String) -> AskAnswer {
         let items = queries.items(on: d).filter { $0.kind != .note && $0.status == .open }
@@ -347,15 +370,18 @@ public struct AskEngine {
     }
 
     /// Adds what the words say, read by the notebook's rules. Siri's "Add to Mira" uses this too.
+    /// As in Add anything, a task or event with no day goes on today, unless the words say
+    /// "someday" or "anytime" (question 6).
     public func add(_ text: String, with commands: Commands) throws -> (Entry, Undo) {
         let people = (try? queries.context.fetch(FetchDescriptor<Person>(predicate: #Predicate { $0.deletedAt == nil }))) ?? []
         let p = RuleParser.parse(text, context: ParseContext(pageDay: today, people: people.map(\.name),
                                                              projects: queries.projects().map(\.title),
                                                              habits: queries.habits().map(\.title)))
-        var d = EntryDraft(kind: p.kind == .event ? .event : p.kind == .note ? .note : .task,
-                           title: p.title.isEmpty ? text : p.title, body: p.detail ?? "", day: p.day ?? (p.isAnytime ? nil : today),
+        let kind: EntryKind = p.kind == .event ? .event : p.kind == .note ? .note : .task
+        let day = kind == .note ? p.day : CaptureDefaults.day(for: p, capturedOn: today)
+        var d = EntryDraft(kind: kind, title: p.title.isEmpty ? text : p.title, body: p.detail ?? "", day: day,
                            startMinute: p.startMinute, durationMinutes: p.durationMinutes ?? (p.startMinute == nil ? nil : 60),
-                           isAnytime: p.isAnytime, repeatRule: p.repeatRule)
+                           isAnytime: kind != .note && day == nil, repeatRule: p.repeatRule)
         d.project = queries.projects().first { $0.title == p.project }
         d.people = people.named(p.people)
         return try commands.add(d)

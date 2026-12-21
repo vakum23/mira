@@ -218,18 +218,19 @@ public struct AskView: View {
         engine.calendarEvents = { day in
             calendarEvents(connections, day).map { AskEvent(title: $0.title, startMinute: $0.startMinute, durationMinutes: $0.durationMinutes) }
         }
+        engine.planToday = { [session] in PlanMyDay.plan(session, connections) }
         let answer = engine.answer(text)
         let turn = Turn(question: text, answer: answer, text: answer.text)
         withAnimation(MiraTheme.Motion.ease) { turns.append(turn) }
         if answer.alreadyDone { session.toasts.show(message: "Already done today") }
         // Her Claude key words the answer when it's on; else the on-device model; else the rules.
-        // The wording happens while the dots show, never after the answer is on screen.
+        // The wording happens while the dots show, never after the answer is on screen. Quiet
+        // is about reminders only, so it doesn't change how answers are worded (question 16).
         let cloud = session.cloud
-        let useDevice = session.preferences.proactivity != .quiet
         Task {
             let started = ContinuousClock.now
             let w = await AskWording.text(for: answer, question: text, cloud: cloud,
-                                          onDevice: { q, f in useDevice ? await AskPhraser.phrase(question: q, facts: f) : nil })
+                                          onDevice: { q, f in await AskPhraser.phrase(question: q, facts: f) })
             let waited = ContinuousClock.now - started
             if waited < .milliseconds(900) { try? await Task.sleep(for: .milliseconds(900) - waited) }
             guard let i = turns.firstIndex(where: { $0.id == turn.id }) else { return }
@@ -268,6 +269,7 @@ public struct AskView: View {
         case .item(let i): session.opening = .item(i.id); openPlace(.library)
         case .habit(let h): session.opening = .habit(h.id); openPlace(.vision)
         case .page(let p, _): session.opening = .page(p.id); openPlace(.library)
+        case .day(let d): session.opening = .day(d); openPlace(.calendar)
         }
     }
 }
@@ -307,6 +309,7 @@ struct TurnView: View {
     let open: (SearchDoc) -> Void
     let searchInstead: (String) -> Void
     @Environment(MiraSession.self) private var session
+    @Environment(Connections.self) private var connections: Connections?
     @State private var showCards = false
     @State private var showFooter = false
 
@@ -360,8 +363,34 @@ struct TurnView: View {
                     .opacity(showCards ? 1 : 0)
                     .offset(y: showCards ? 0 : 6)
                 }
+                planCard
                 actionRow
                 footer.opacity(showFooter ? 1 : 0)
+            }
+        }
+    }
+
+    /// The same card as Today's Plan my day. It reads the day as it is now, so a turn from this
+    /// morning never offers to move something already done.
+    @ViewBuilder
+    private var planCard: some View {
+        if turn.answer.plansDay, turn.logID == nil, turn.note == nil {
+            let _ = session.revision
+            let _ = connections?.revision
+            if let plan = PlanMyDay.plan(session, connections) {
+                PlanMyDayContent(plan: plan, today: session.today, move: {
+                    let id = PlanMyDay.accept(plan, session)
+                    withAnimation(MiraTheme.Motion.ease) { turn.logID = id }
+                }, notNow: {
+                    withAnimation(MiraTheme.Motion.ease) { turn.note = "left it" }
+                })
+                .padding(16)
+                .background(MiraTheme.cardWarm, in: RoundedRectangle(cornerRadius: 16))
+                .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(MiraTheme.line))
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("Plan my day")
+            } else {
+                Text("Nothing needs to move now.").font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub)
             }
         }
     }
@@ -408,7 +437,8 @@ struct TurnView: View {
         HStack(spacing: 10) {
             Text(turn.at.formatted(date: .omitted, time: .shortened)).font(MiraTheme.Fonts.inter(11)).foregroundStyle(MiraTheme.faint)
             // Nothing found: a way on to Search, with the question filled in.
-            if turn.answer.citations.isEmpty, turn.answer.action == nil, turn.logID == nil, turn.answer.facts.isEmpty, !turn.answer.alreadyDone {
+            if turn.answer.citations.isEmpty, turn.answer.action == nil, turn.logID == nil, turn.answer.facts.isEmpty, !turn.answer.alreadyDone,
+               !turn.answer.plansDay {
                 Button { searchInstead(turn.question) } label: { HStack(spacing: 5) { LineIcon(.search, size: 11); Text("Search instead") } }
                     .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
             }
@@ -471,6 +501,7 @@ struct ItemMark: View {
                 Text(String(doc.title.prefix(1)).uppercased()).font(MiraTheme.Fonts.serifItalic(size * 0.5)).foregroundStyle(MiraTheme.sub)
             case .habit: Circle().strokeBorder(MiraTheme.ink, lineWidth: 1.5).frame(width: 10, height: 10)
             case .handwriting: LineIcon(.pencil, size: 12)
+            case .date: LineIcon(.calendar, size: 12)
             case .collection:
                 if case .item(let i)? = session.queries.target(of: doc) {
                     CoverView(item: i, width: size * 0.66)
@@ -554,7 +585,7 @@ struct MiraDidCard: View {
                 }
                 switch r {
                 case .asked(let l):
-                    row(at: l.at, text: l.message, why: "You asked", undone: l.undone) {
+                    row(at: l.at, text: l.message, why: l.why, undone: l.undone) {
                         if l.undone {
                             Text("undone").font(MiraTheme.Fonts.hand(16)).wholeLetters().foregroundStyle(MiraTheme.pencil)
                         } else {

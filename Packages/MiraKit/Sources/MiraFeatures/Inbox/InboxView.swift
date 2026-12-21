@@ -315,13 +315,20 @@ struct InboxCard: View {
                         Button("File it", action: retype).buttonStyle(MiraButtonStyle(kind: .dark, small: true))
                     }
                 } else {
+                    // As the prototype: "Yes, that" when Mira has a guess, and "Type it"; the ✕ deletes.
+                    let guess = session.queries.unreadGuess(for: entry)
+                    if let guess { guessLine(guess.label) }
                     FlowLayout(spacing: 8) {
-                        Button { typing = true } label: { HStack(spacing: 5) { LineIcon(.pencil, size: 11); Text("Type it") } }
+                        if let guess {
+                            Button { try? session.perform { try $0.acceptUnread(entry) } } label: {
+                                HStack(spacing: 5) { LineIcon(.check, size: 11); Text("Yes, that") }
+                            }
                             .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
+                            .accessibilityLabel("Yes, that: \(guess.words)")
+                        }
+                        Button { typing = true } label: { HStack(spacing: 5) { LineIcon(.pencil, size: 11); Text("Type it") } }
+                            .buttonStyle(MiraButtonStyle(kind: guess == nil ? .dark : .ghost, small: true))
                             .accessibilityLabel("Type out the line Mira couldn’t read")
-                        // "Let it go" waits on astrid (review 04, designer 11); it says what the ✕ says.
-                        Button("Let it go") { session.perform { $0.deleteFromInbox(entry) } }
-                            .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
                     }
                 }
             case .couldntFile:
@@ -411,11 +418,14 @@ struct InboxCard: View {
 
     @ViewBuilder
     private var guessRow: some View {
-        if let g = shownGuess {
-            HStack(spacing: 10) {
-                Text("MIRA’S GUESS").font(MiraTheme.Fonts.inter(10).weight(.semibold)).tracking(1.3).foregroundStyle(MiraTheme.faint)
-                GuessChip(g).pop(on: drawer != nil).id(g)
-            }
+        if let g = shownGuess { guessLine(g) }
+    }
+
+    private func guessLine(_ g: String) -> some View {
+        HStack(spacing: 10) {
+            Text("MIRA’S GUESS").font(MiraTheme.Fonts.inter(10).weight(.semibold)).tracking(1.3).foregroundStyle(MiraTheme.faint)
+                .lineLimit(1).fixedSize()
+            GuessChip(g).pop(on: drawer != nil).id(g)
         }
     }
 

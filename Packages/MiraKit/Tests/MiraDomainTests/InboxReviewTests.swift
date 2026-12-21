@@ -176,7 +176,7 @@ struct InboxReviewTests {
         #expect(abs(queries.filedTodayFraction(today: today) - Double(filed) / Double(filed + waiting)) < 0.0001)
     }
 
-    /// UI 13: the ✕ and Let it go both say "Deleted from Inbox".
+    /// UI 13: the ✕ says "Deleted from Inbox".
     @Test func deletingFromInboxReadsTheSame() throws {
         let e = try inboxLine("scribble", guess: "illegible")
         let undo = commands.deleteFromInbox(e)
