@@ -12,6 +12,8 @@ public enum Trashed: @MainActor Identifiable {
     case routine(Routine), milestone(Milestone)
     /// One thing taken out of a collection (library review, architect #4).
     case item(CollectionItem)
+    /// Dec 21: habits and areas can be deleted too.
+    case habit(Habit), area(Area)
 
     public var id: PersistentIdentifier { model.persistentModelID }
 
@@ -26,6 +28,8 @@ public enum Trashed: @MainActor Identifiable {
         case .routine(let m): m
         case .milestone(let m): m
         case .item(let m): m
+        case .habit(let m): m
+        case .area(let m): m
         }
     }
 
@@ -40,6 +44,8 @@ public enum Trashed: @MainActor Identifiable {
         case .routine(let r): r.title
         case .milestone(let m): m.project.map { "\(m.title) · \($0.title)" } ?? m.title
         case .item(let i): i.title
+        case .habit(let h): h.title
+        case .area(let a): a.name
         }
     }
 
@@ -56,6 +62,8 @@ public enum Trashed: @MainActor Identifiable {
         case .routine: "routine"
         case .milestone: "milestone"
         case .item(let i): i.collection.map { "from \($0.title)" }
+        case .habit: "habit"
+        case .area: "area"
         }
     }
 
@@ -70,6 +78,8 @@ public enum Trashed: @MainActor Identifiable {
         case .routine(let r): r.deletedAt
         case .milestone(let m): m.deletedAt
         case .item(let i): i.deletedAt
+        case .habit(let h): h.deletedAt
+        case .area(let a): a.deletedAt
         }
         return d ?? .distantPast
     }
@@ -85,6 +95,8 @@ public enum Trashed: @MainActor Identifiable {
         case .routine(let r): r.deletedAt = d
         case .milestone(let m): m.deletedAt = d
         case .item(let i): i.deletedAt = d
+        case .habit(let h): h.deletedAt = d
+        case .area(let a): a.deletedAt = d
         }
     }
 }
@@ -106,6 +118,8 @@ extension Queries {
         out += fetch(Person.self, #Predicate { $0.deletedAt != nil }).map { .person($0) }
         out += fetch(MasterList.self, #Predicate { $0.deletedAt != nil }).map { .list($0) }
         out += fetch(Routine.self, #Predicate { $0.deletedAt != nil }).map { .routine($0) }
+        out += fetch(Habit.self, #Predicate { $0.deletedAt != nil }).map { .habit($0) }
+        out += fetch(Area.self, #Predicate { $0.deletedAt != nil }).map { .area($0) }
         // A milestone whose project is in Trash too comes back with the project, so only loose ones show.
         out += fetch(Milestone.self, #Predicate { $0.deletedAt != nil }).filter { $0.project?.deletedAt == nil }.map { .milestone($0) }
         // A thing taken out of a live collection; one in a deleted collection goes with it.

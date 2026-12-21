@@ -73,6 +73,7 @@ struct HabitsList: View {
                     .background(MiraTheme.card, in: RoundedRectangle(cornerRadius: MiraTheme.Metrics.cardRadius))
                     .miraCardShadow()
                     pausedTray(paused, stats: stats)
+                    archivedFold
                 } else {
                     routines(cols: 1, today: today, heading: false)
                 }
@@ -85,6 +86,7 @@ struct HabitsList: View {
                 }
                 routines(cols: cols, today: today, heading: true)
                 pausedTray(paused, stats: stats)
+                archivedFold
             }
         }
         .sheet(isPresented: $adding) { HabitEditSheet(habit: nil) }
@@ -120,8 +122,14 @@ struct HabitsList: View {
         .fixedSize()
     }
 
+    private var archivedFold: some View {
+        ArchivedFold(rows: session.queries.archivedHabits().map { h in
+            .init(id: h.id, title: h.title, detail: h.rhythm.label(unit: h.unit)) { session.perform { $0.unarchive(h) } }
+        })
+    }
+
     /// Paused habits, out of the grid in a quiet paper-2 tray, each with Resume (prototype
-    /// "Paused and archived"; archived habits wait on astrid's call, review 05 UI 9).
+    /// "Paused and archived"; archived ones are in the fold below).
     @ViewBuilder
     private func pausedTray(_ paused: [Habit], stats: [UUID: HabitStats]) -> some View {
         if !paused.isEmpty {
@@ -654,10 +662,13 @@ struct MonthHeat: View {
 /// On iPhone the parts sit under Now | {Month} | History, and Pause and Archive go in a ⋯ menu.
 struct HabitPage: View {
     let habit: Habit
+    /// Back to Habits, once this one is archived or deleted.
+    var gone: () -> Void = {}
     @Environment(MiraSession.self) private var session
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var editing = false
     @State private var confirmArchive = false
+    @State private var confirmDelete = false
     @State private var width: CGFloat = 1100
     @State private var part: Part = .now
 
@@ -692,8 +703,15 @@ struct HabitPage: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .sheet(isPresented: $editing) { HabitEditSheet(habit: habit) }
         .sheet(isPresented: $confirmArchive) {
-            ConfirmSheet(title: "Archive \(habit.title)?", message: "Its history stays.", confirmLabel: "Archive") {
+            ConfirmSheet(title: "Archive \(habit.title)?", message: "Its history stays. You can bring it back from Archived, at the end of Habits.", confirmLabel: "Archive", danger: false) {
                 session.perform { $0.archive(habit) }
+                gone()
+            }
+        }
+        .sheet(isPresented: $confirmDelete) {
+            ConfirmSheet(title: "Delete \(habit.title)?", message: "It goes to Trash with its history, until you empty it.", confirmLabel: "Delete") {
+                session.perform { $0.delete(habit) }
+                gone()
             }
         }
     }
@@ -718,21 +736,22 @@ struct HabitPage: View {
                         .overlay(Capsule().strokeBorder(MiraTheme.line))
                 }
                 .buttonStyle(PressScale())
-                if sizeClass == .compact {
-                    Menu {
-                        Button(habit.isPaused ? "Resume" : "Pause") { session.perform { $0.setPaused(habit, !habit.isPaused) } }
-                        Button("Archive…", role: .destructive) { confirmArchive = true }
-                    } label: {
-                        LineIcon(.dots, size: 15).foregroundStyle(MiraTheme.sub).frame(minWidth: 32, minHeight: 26)
-                            .overlay(Capsule().strokeBorder(MiraTheme.line))
-                    }
-                    .accessibilityLabel("More for \(habit.title)")
-                } else {
+                if sizeClass != .compact {
                     Button(habit.isPaused ? "Resume" : "Pause") { session.perform { $0.setPaused(habit, !habit.isPaused) } }
                         .font(MiraTheme.Fonts.inter(13).weight(.semibold)).foregroundStyle(MiraTheme.accentInk).buttonStyle(.plain)
-                    Button("Archive") { confirmArchive = true }
-                        .font(MiraTheme.Fonts.inter(13).weight(.semibold)).foregroundStyle(MiraTheme.danger).buttonStyle(.plain)
                 }
+                Menu {
+                    if sizeClass == .compact {
+                        Button(habit.isPaused ? "Resume" : "Pause") { session.perform { $0.setPaused(habit, !habit.isPaused) } }
+                    }
+                    Button("Archive…") { confirmArchive = true }
+                    Button("Delete…", role: .destructive) { confirmDelete = true }
+                } label: {
+                    LineIcon(.dots, size: 15).foregroundStyle(MiraTheme.sub).frame(minWidth: 32, minHeight: 26)
+                        .overlay(Capsule().strokeBorder(MiraTheme.line))
+                        .contentShape(Capsule())
+                }
+                .accessibilityLabel("More for \(habit.title)")
             }
         }
     }
