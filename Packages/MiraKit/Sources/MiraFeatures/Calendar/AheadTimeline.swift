@@ -73,7 +73,7 @@ struct AheadTimeline: View {
                 .frame(minWidth: 36, alignment: .leading)
                 mark(item.kind).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 2 }
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(item.title.emojiSpaced).font(MiraTheme.Fonts.serif(16).weight(soon ? .medium : .regular)).foregroundStyle(MiraTheme.ink).lineLimit(2)
+                    EmojiTitle(item.title).font(MiraTheme.Fonts.serif(16).weight(soon ? .medium : .regular)).foregroundStyle(MiraTheme.ink).lineLimit(2)
                     if !item.detail.isEmpty {
                         Text(item.detail).font(MiraTheme.Fonts.serifItalic(12.5)).foregroundStyle(MiraTheme.faint).lineLimit(1)
                     }

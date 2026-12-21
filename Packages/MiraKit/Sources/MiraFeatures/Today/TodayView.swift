@@ -464,7 +464,7 @@ struct ItemDetailSheet: View {
         let late = openDay != nil && on < session.today
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(entry.title.emojiSpaced).font(MiraTheme.Fonts.sheetTitle).foregroundStyle(done ? MiraTheme.sub : MiraTheme.ink)
+                EmojiTitle(entry.title).font(MiraTheme.Fonts.sheetTitle).foregroundStyle(done ? MiraTheme.sub : MiraTheme.ink)
                     .strikethrough(done, color: MiraTheme.ink.opacity(0.5))
                 if let mark = entry.sourceLine?.marginNote, !done { PencilNote(mark, size: 18) }
             }

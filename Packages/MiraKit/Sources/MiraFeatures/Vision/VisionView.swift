@@ -410,7 +410,7 @@ struct AreaPage: View {
                 // The name on its own line, then the count and buttons (prototype `.ar-h`), so a
                 // long name never squeezes them on iPhone.
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(g.name.emojiSpaced).font(MiraTheme.Fonts.serifItalic(40)).foregroundStyle(MiraTheme.ink)
+                    EmojiTitle(g.name).font(MiraTheme.Fonts.serifItalic(40)).foregroundStyle(MiraTheme.ink)
                         .lineLimit(3).minimumScaleFactor(0.6)
                     // The count on its own line, then one row of actions, all one height (UI 34, 38).
                     Text(AreaCount.line(projects: g.projects.filter { $0.status != .done }.count, open: session.queries.openTasks(in: groups)[g.id] ?? 0))
@@ -466,7 +466,7 @@ struct AreaPage: View {
                     Text("\(Labels.shortMonthName(d.day.month)) \(d.day.day)").font(MiraTheme.Fonts.inter(11.5).weight(.semibold)).foregroundStyle(MiraTheme.sub)
                         .frame(minWidth: 48, alignment: .leading)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(d.title.emojiSpaced).font(MiraTheme.Fonts.serif(15.5)).foregroundStyle(MiraTheme.ink)
+                        EmojiTitle(d.title).font(MiraTheme.Fonts.serif(15.5)).foregroundStyle(MiraTheme.ink)
                         Text(d.milestone != nil ? d.project.title : (d.kind == .hard ? "due · hard" : "due"))
                             .font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint)
                     }
@@ -963,7 +963,7 @@ struct ProjectPage: View {
                 Check(isDone: e.isDone, size: 18, label: e.title) { session.tick(e) }
                 Button { editing = EditorTarget(mode: .edit(e, day: e.day)) } label: {
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(e.title.emojiSpaced).font(MiraTheme.Fonts.serif(16.5))
+                        EmojiTitle(e.title).font(MiraTheme.Fonts.serif(16.5))
                             .foregroundStyle(e.isDone ? MiraTheme.pencil : MiraTheme.ink).strikethrough(e.isDone, color: MiraTheme.sub)
                         if onToday {
                             Text("ON TODAY").font(MiraTheme.Fonts.inter(10).weight(.bold)).tracking(1).foregroundStyle(MiraTheme.accentInk)
@@ -1072,7 +1072,7 @@ struct ProjectPage: View {
                     Button { editing = EditorTarget(mode: .edit(e, day: e.day)) } label: {
                         HStack(spacing: 12) {
                             if e.isRepeating { LineIcon(.loop, size: 13) } else { Circle().fill(MiraTheme.ink).frame(width: 6, height: 6).frame(width: 13) }
-                            Text(e.title.emojiSpaced).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                            EmojiTitle(e.title).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink).lineLimit(1)
                             Spacer()
                             Text(when(e)).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub).lineLimit(1)
                         }

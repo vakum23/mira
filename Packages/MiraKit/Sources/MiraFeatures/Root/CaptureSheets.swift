@@ -86,7 +86,7 @@ struct VoiceCaptureSheet: View {
                     ForEach(Array(things.enumerated()), id: \.element.id) { i, t in
                         HStack(spacing: 9) {
                             KindGlyph(t.glyph(today: session.today), size: 10).foregroundStyle(MiraTheme.ink)
-                            Text(t.title.emojiSpaced).font(MiraTheme.Fonts.serif(15.5)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                            EmojiTitle(t.title).font(MiraTheme.Fonts.serif(15.5)).foregroundStyle(MiraTheme.ink).lineLimit(1)
                             Spacer(minLength: 6)
                             GuessChip(t.guess(today: session.today))
                         }

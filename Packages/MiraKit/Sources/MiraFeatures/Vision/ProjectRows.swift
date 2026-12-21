@@ -124,13 +124,13 @@ struct FocusProjectCard: View {
         let soon = project.deadline.map { (0...14).contains(session.today.days(until: $0)) } ?? false
         Button(action: open) {
             VStack(alignment: .leading, spacing: 8) {
-                Text(project.title.emojiSpaced).font(MiraTheme.Fonts.serifItalic(21)).foregroundStyle(MiraTheme.ink)
+                EmojiTitle(project.title).font(MiraTheme.Fonts.serifItalic(21)).foregroundStyle(MiraTheme.ink)
                     .lineLimit(3).multilineTextAlignment(.leading)
                 if let area = project.liveArea?.name {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         // The area's own emoji, or its dot, never both.
                         if area.leadingEmoji == nil, let dot { Circle().fill(dot).frame(width: 7, height: 7) }
-                        Text(area.emojiSpaced).font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
+                        EmojiTitle(area).font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
                             .lineLimit(2).multilineTextAlignment(.leading)
                     }
                 }

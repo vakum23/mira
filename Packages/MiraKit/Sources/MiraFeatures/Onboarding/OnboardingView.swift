@@ -771,7 +771,7 @@ private struct MiniWeek: View {
                         .font(MiraTheme.Fonts.inter(10).weight(.bold)).foregroundStyle(MiraTheme.faint)
                     Text("\(day.day)").font(MiraTheme.Fonts.serif(20)).foregroundStyle(isToday ? MiraTheme.accent : MiraTheme.ink)
                     ForEach(Array(events.filter { $0.day == day }.prefix(3).enumerated()), id: \.offset) { k, e in
-                        Text(e.title.emojiSpaced)
+                        EmojiTitle(e.title)
                             .font(MiraTheme.Fonts.inter(9.5).weight(.medium))
                             .foregroundStyle(MiraTheme.accentInk)
                             .lineLimit(2)
@@ -902,7 +902,7 @@ private struct FirstPlanner: View {
                         .lineLimit(1).minimumScaleFactor(0.7)
                         .frame(width: 44, alignment: .leading)
                         .padding(.leading, -56)
-                    Text(item.title.emojiSpaced).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                    EmojiTitle(item.title).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink).lineLimit(1)
                 }
                 .frame(height: 34)
                 .frame(maxWidth: .infinity, alignment: .leading)
