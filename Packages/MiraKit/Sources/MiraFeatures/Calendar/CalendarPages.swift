@@ -157,6 +157,7 @@ struct DayMainCard: View {
     @Environment(MiraSession.self) private var session
     @Environment(Connections.self) private var connections: Connections?
     @State private var sky: SkyReading?
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         if style == .journal {
@@ -204,6 +205,16 @@ struct DayMainCard: View {
                     .miraEntrance(delay: 0.05 * Double(min(i, 8)))
             }
             if let now, nowIndex == s.timed.count, !s.timed.isEmpty { NowRow(minute: now) }
+            untimedTail(s)
+        }
+    }
+
+    /// What can be done any time, then what is done: under the agenda, and under the hours where
+    /// there's no side card to hold them (UX final recheck F4: a narrow window's Blocks showed
+    /// none of a day's 36 untimed to-dos).
+    @ViewBuilder
+    private func untimedTail(_ s: DaySummary<CalLine>) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
             if s.foldsAnyTime {
                 FoldSection("Any time", id: "calendar.anytime", count: s.anyTime.count) { looseRows(s.anyTime) }
                     .padding(.top, 6)
@@ -230,11 +241,23 @@ struct DayMainCard: View {
     /// "work from home · 9–5", over the day. A long name ends in "…" and the hours stay whole.
     private func bandLine(_ l: CalLine) -> some View {
         Button { tap(l) } label: {
-            HStack(spacing: 6) {
-                KindGlyph(.event, size: 9)
-                Text(l.title.emojiSpaced).lineLimit(1)
-                Text("· \(hourLabel(l.start ?? 0, period: false))–\(hourLabel(l.end % (24 * 60), period: false))").lineLimit(1).fixedSize()
-            }
+            // At accessibility sizes the hours go under the name, so neither is cut (UI final recheck F4).
+            let hours = "\(hourLabel(l.start ?? 0, period: false))–\(hourLabel(l.end % (24 * 60), period: false))"
+            Group { if typeSize.isAccessibilitySize {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    KindGlyph(.event, size: 9)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(l.title.emojiSpaced).fixedSize(horizontal: false, vertical: true)
+                        Text(hours).lineLimit(1)
+                    }
+                }
+            } else {
+                HStack(spacing: 6) {
+                    KindGlyph(.event, size: 9)
+                    Text(l.title.emojiSpaced).lineLimit(1)
+                    Text("· " + hours).lineLimit(1).fixedSize()
+                }
+            } }
             .font(MiraTheme.Fonts.serifItalic(13)).foregroundStyle(workInk)
             .padding(.top, 6).padding(.bottom, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -266,9 +289,12 @@ struct DayMainCard: View {
         let margin: CGFloat = layout == .phone ? 0 : (day == today || !notes.isEmpty ? wide : 0)
         // Late items widen the page rather than fall off its foot (UI 10).
         let lastHour = min(24, max(23, Int(ceil(Double(entries.map(\.end).max() ?? 0) / 60))))
-        if entries.isEmpty {
+        // A phone (or a narrow window) has no side card, so the rest of the day sits under the hours.
+        let summary = layout == .phone ? DaySummary(lines) : nil
+        let rest = summary.map { !$0.allDay.isEmpty || !$0.anyTime.isEmpty || !$0.ticked.isEmpty } ?? false
+        if entries.isEmpty && !rest {
             empty
-        } else {
+        } else if !entries.isEmpty {
             // Things before 7 fold into "Earlier", as on Today (UI 10).
             StationerySchedule(entries: entries, now: nowMinute, to: lastHour, hourHeight: hourHeight,
                                gutter: layout == .phone ? 44 : 58, marginWidth: margin,
@@ -277,6 +303,13 @@ struct DayMainCard: View {
                                sunset: sky?.sunset, asleep: asleep, notes: notes,
                                toggle: { e in if let l = lines.first(where: { $0.id == e.id }) { toggle(l) } },
                                open: { e in if let l = lines.first(where: { $0.id == e.id }) { tap(l) } })
+        }
+        if let summary, rest {
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(summary.allDay) { l in AgendaRow(line: l, now: nil, open: { tap(l) }) }
+                untimedTail(summary)
+            }
+            .padding(.top, entries.isEmpty ? 0 : 8)
         }
     }
 
@@ -306,15 +339,42 @@ struct AgendaRow: View {
     var toggle: () -> Void = {}
     let open: () -> Void
     @ScaledMetric(relativeTo: .footnote) private var timeWidth: CGFloat = 66
+    @Environment(\.dynamicTypeSize) private var typeSize
     private let density = RowDensity.compact
 
     var body: some View {
+        let past = now.map { line.end <= $0 } ?? false
+        let showsTime = !brief && (line.start != nil || line.glyph == .event)
+        // At accessibility sizes the time column kept its width and titles wrapped a word to a
+        // line (UI final recheck F4): the time goes over the title instead.
+        if showsTime && typeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(AgendaRow.timeAbove(start: line.start, end: line.end, duration: line.duration))
+                    .font(MiraTheme.Fonts.inter(12).weight(.semibold)).monospacedDigit()
+                    .foregroundStyle(past ? MiraTheme.faint : MiraTheme.sub)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, density.vertical)
+                    .accessibilityHidden(true)
+                row(past: past, timeColumn: false)
+                    .padding(.top, -density.vertical + 2)
+            }
+        } else {
+            row(past: past, timeColumn: showsTime)
+        }
+    }
+
+    /// "9:00 PM – 10:00 PM", "9:15 PM" or "all day", on one line over the title.
+    static func timeAbove(start: Int?, end: Int, duration: Int) -> String {
+        guard let start else { return "all day" }
+        return duration >= 45 ? "\(clockLabel(start)) – \(clockLabel(end))" : clockLabel(start)
+    }
+
+    private func row(past: Bool, timeColumn: Bool) -> some View {
         let start = line.start ?? 0
         let isNow = now.map { line.start != nil && start <= $0 && line.end > $0 } ?? false
-        let past = now.map { line.end <= $0 } ?? false
-        MiraTaskRow(line.title, done: line.done, density: density, strong: isNow, open: open) {
+        return MiraTaskRow(line.title, done: line.done, density: density, strong: isNow, open: open) {
             HStack(alignment: .top, spacing: density.gap) {
-                if !brief, line.start != nil || line.glyph == .event { time(past) }
+                if timeColumn { time(past) }
                 box
             }
         } beside: {
@@ -792,19 +852,7 @@ struct WeekPage: View {
             if days.contains(today) && !(phone && (style == .habits || style == .projects)) { WeeklyResetCard(today: today, start: startReset) }
             if trayInline && style != .spread { WeekTray(open: open, inline: true, week: days) }
             switch style {
-            case .blocks where phone:
-                // Seven days don't fit a phone's hours: a strip to pick from, then three days of
-                // hours, or two where a third is too narrow for a whole short word (UI review 48).
-                let step = DynamicTypeSize.allCases.firstIndex(of: typeSize) ?? 3
-                let word = WordWidth.whole("planner", serif: PhoneWeekDays.scaled(12.5, step: step))
-                let n = pageWidth > 0 ? PhoneWeekDays.days(page: pageWidth, word: word) : 3
-                let first = min(max(0, start.days(until: selected)), 7 - n)
-                let three = Array(days[first..<(first + n)])
-                PhoneWeekStrip(days: days, today: today, shown: three, byDay: byDay, events: events) { d in
-                    picked = d   // the hours swap at once; only the strip moves
-                }
-                WeekGrid(days: three, today: today, layout: layout, byDay: byDay, events: events, open: open, openDay: openDay)
-            case .blocks: WeekGrid(days: days, today: today, layout: layout, byDay: byDay, events: events, open: open, openDay: openDay)
+            case .blocks: blocks(days: days, selected: selected, byDay: byDay, events: events)
             case .list: WeekList(days: days, today: today, layout: layout, reader: reader, byDay: byDay, events: events, open: open, openDay: openDay)
             case .spread: WeekSpread(days: days, today: today, stacked: phone, openDay: openDay)
             case .habits: WeekHabitsCard(days: days, today: today, layout: layout, limit: nil)
@@ -817,6 +865,46 @@ struct WeekPage: View {
             if floatingTray { Color.clear.frame(height: 60) }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { pageWidth = $0 }
+    }
+
+    @ViewBuilder
+    private func blocks(days: [LocalDay], selected: LocalDay, byDay: [LocalDay: [CalLine]], events: [CalendarEvent]) -> some View {
+        // Seven days don't fit a phone's hours: a strip to pick from, then three days of
+        // hours, or two where a third is too narrow for a whole short word (UI review 48).
+        // An iPad or a narrow window shows seven only while each chip keeps its first word
+        // whole, else fewer, with the same strip (UX final recheck, still open 4).
+        let n = shownDays(byDay: byDay, days: days)
+        if n >= 7 {
+            WeekGrid(days: days, today: today, layout: layout, byDay: byDay, events: events, open: open, openDay: openDay)
+        } else {
+            let first = min(max(0, start.days(until: selected)), 7 - n)
+            let shown = Array(days[first..<(first + n)])
+            PhoneWeekStrip(days: days, today: today, shown: shown, byDay: byDay, events: events) { d in
+                picked = d   // the hours swap at once; only the strip moves
+            }
+            WeekGrid(days: shown, today: today, layout: layout, byDay: byDay, events: events, open: open, openDay: openDay)
+        }
+    }
+
+    /// How many days of hours Week › Blocks shows at this width and text size.
+    private func shownDays(byDay: [LocalDay: [CalLine]], days: [LocalDay]) -> Int {
+        let step = DynamicTypeSize.allCases.firstIndex(of: typeSize) ?? 3
+        if layout == .phone {
+            let word = WordWidth.whole("planner", serif: PhoneWeekDays.scaled(12.5, step: step))
+            return pageWidth > 0 ? PhoneWeekDays.days(page: pageWidth, word: word) : 3
+        }
+        guard pageWidth > 0 else { return 7 }
+        // A block's title, its kind's glyph (16) and its insets (15 inside, 6 between columns).
+        let size = PhoneWeekDays.scaled(13, step: step)
+        var need: CGFloat = 0
+        for d in days {
+            for l in byDay[d] ?? [] where l.start != nil && !l.isBand {
+                let word: CGFloat = WordWidth.whole(PhoneWeekDays.firstWord(l.title.emojiSpaced), serif: size)
+                let glyph: CGFloat = l.glyph == .event ? 0 : 16
+                need = max(need, word + 21 + glyph)
+            }
+        }
+        return PhoneWeekDays.days(page: pageWidth, gutter: 52, need: need, most: 7, least: 3)
     }
 }
 
@@ -2352,8 +2440,11 @@ struct WholeWordsTitle: View {
     var body: some View {
         // Measured at the size it's drawn: three lines at the largest sizes (UI review 48).
         let drawn = scaled * size / 12.5
-        Text(title).font(MiraTheme.Fonts.serif(size)).foregroundStyle(MiraTheme.ink)
-            .lineLimit(width > 0 && WordWidth.fits(title, in: width, serif: drawn) ? (typeSize >= .xxLarge ? 3 : 2) : 1)
+        // Every chip the same lines; a word longer than the chip ends in "…" on its own line rather
+        // than holding the whole title to one (UI final recheck 5).
+        Text(WordWidth.clipWords(title, in: width, serif: drawn)).font(MiraTheme.Fonts.serif(size)).foregroundStyle(MiraTheme.ink)
+            .lineLimit(typeSize >= .xxLarge ? 3 : 2)
+            .accessibilityLabel(title)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }

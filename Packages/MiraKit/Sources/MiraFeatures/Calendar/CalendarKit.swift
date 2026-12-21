@@ -236,21 +236,17 @@ struct CalHabitsCard: View {
         // amount (prototype calendar.js:252). Otherwise it is a plain ring (UI 2).
         let logs = day == today && h.source == .manual && !h.rhythm.isAmount
         let ring = CalRing(progress: progress, done: done, expected: future)
-        let words = VStack(alignment: .leading, spacing: 1) {
-            // The habit's name opens the habit.
-            Button { session.opening = .habit(h.id); openPlace(.vision) } label: {
-                EmojiTitle(h.title).font(MiraTheme.Fonts.serifItalic(17)).foregroundStyle(MiraTheme.ink).lineLimit(1)
-            }
-            .buttonStyle(.plain)
-            .miraHover(.wash, radius: 6)
-            // One meta line, the same shape as Week and Month: "Every day · not yet" (UI review 3).
-            let line = sub(h, st, done: done, future: future)
-            // "0 of 1 this week" already says the rhythm: the line stays short enough for the week's
-            // letters to sit beside it, not on a third line (UI review 3).
-            let rhythm: String = { if case .timesPerWeek = h.rhythm, !line.isEmpty { return "" } else { return HabitPeriod.rhythm(h.rhythm, unit: h.unit) } }()
-            Text([rhythm, line].filter { !$0.isEmpty }.joined(separator: " · "))
-                .font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub).lineLimit(1)
+        // The habit's name opens the habit.
+        let title = Button { session.opening = .habit(h.id); openPlace(.vision) } label: {
+            EmojiTitle(h.title).font(MiraTheme.Fonts.serifItalic(17)).foregroundStyle(MiraTheme.ink).lineLimit(1)
         }
+        .buttonStyle(.plain)
+        .miraHover(.wash, radius: 6)
+        // One meta line in Week's words: "Every day · not yet", "Once a week · none yet this
+        // week" (UI review 3; final recheck: Day said "0 of 1 this week" where Week said that).
+        let meta = Text([HabitPeriod.rhythm(h.rhythm, unit: h.unit), sub(h, st, done: done, future: future)]
+                            .filter { !$0.isEmpty }.joined(separator: " · "))
+            .font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub).lineLimit(1)
         let ringView = Group {
             if logs {
                 Button { session.perform { $0.log(h, on: today) } } label: { ring }
@@ -262,14 +258,12 @@ struct CalHabitsCard: View {
             }
         }
         let pips = WeekPips(values: st.week, days: days, marked: day, today: today, small: true)
-        return Fits {
-            HStack(spacing: 12) { ringView; words.fixedSize(); Spacer(minLength: 8); pips }
-        } narrow: {
-            HStack(alignment: .top, spacing: 12) {
-                ringView
-                VStack(alignment: .leading, spacing: 6) { words; pips }
-                Spacer(minLength: 0)
-            }
+        // One layout for every row: the week's letters straight under the name, then its line,
+        // never beside one row and under the next (UI final recheck 3; astrid's dark-mode Day).
+        return HStack(alignment: .top, spacing: 12) {
+            ringView
+            VStack(alignment: .leading, spacing: 3) { title; pips; meta }
+            Spacer(minLength: 0)
         }
         .padding(.vertical, 9)
         .overlay(alignment: .bottom) { if !last { Rectangle().fill(MiraTheme.line).frame(height: 1) } }
@@ -281,8 +275,8 @@ struct CalHabitsCard: View {
         case .amountPerDay(let goal):
             let v = day == today ? st.todayValue : (h.valuesByDay[day] ?? 0)
             return v >= goal ? "done" : day == today ? "\(Int(goal - v).formatted()) to go" : "\(Int(v).formatted()) of \(Int(goal).formatted())"
-        case .timesPerWeek(let n):
-            return "\(st.countThisWeek) of \(n) this week"
+        case .timesPerWeek:
+            return HabitPeriod.week(h.rhythm, metDays: 0, dueDays: 0, times: st.countThisWeek)
         default:
             if day == today { return st.streak > 1 ? "\(st.streak) days" : done ? "done today" : "not yet" }
             return done ? "done" : "skipped"

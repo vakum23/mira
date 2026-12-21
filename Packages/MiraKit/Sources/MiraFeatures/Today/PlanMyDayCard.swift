@@ -181,7 +181,8 @@ struct PlanMyDayContent: View {
                 let list = FullDay.split(plan.moves, limit: 4)
                 ForEach(list.first, id: \.id, content: moveRow)
                 if !list.rest.isEmpty {
-                    FoldSection("More that could move", id: "today.plan.moves", count: list.rest.count) {
+                    // Folded every time it opens, with its count: a plan is new each day (UX final recheck F7).
+                    FoldSection("More that could move", id: "today.plan.moves", count: list.rest.count, remembers: false) {
                         VStack(alignment: .leading, spacing: 4) { ForEach(list.rest, id: \.id, content: moveRow) }
                     }
                 }

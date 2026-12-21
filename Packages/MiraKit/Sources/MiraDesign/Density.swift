@@ -24,6 +24,10 @@ public enum FoldMemory {
     public static func isOpen(_ id: String, startsOpen: Bool, in defaults: UserDefaults = .standard) -> Bool {
         (defaults.dictionary(forKey: key)?[id] as? Bool) ?? startsOpen
     }
+    /// How a fold starts: as last left, or as `startsOpen` says for one that doesn't remember.
+    public static func starts(_ id: String, startsOpen: Bool, remembers: Bool, in defaults: UserDefaults = .standard) -> Bool {
+        remembers ? isOpen(id, startsOpen: startsOpen, in: defaults) : startsOpen
+    }
     public static func set(_ id: String, open: Bool, in defaults: UserDefaults = .standard) {
         var all = defaults.dictionary(forKey: key) ?? [:]
         all[id] = open
@@ -44,14 +48,17 @@ public struct FoldSection<Content: View>: View {
     let meta: String?
     let dot: Color?
     let forceOpen: Bool
+    let remembers: Bool
     @ViewBuilder let content: () -> Content
     @State private var open: Bool
 
     /// - Parameter id: a stable name for remembering it, such as "anytime.area.<uuid>".
     /// - Parameter forceOpen: open whatever she last chose, while a search has matches in it. What
     ///   she chose is kept for when the search is cleared.
+    /// - Parameter remembers: false for a list made fresh each time (Plan my day's moves), which
+    ///   then always starts as `startsOpen` says (UX final recheck F7).
     public init(_ title: String, id: String, count: Int? = nil, meta: String? = nil, dot: Color? = nil, startsOpen: Bool = false,
-                forceOpen: Bool = false,
+                forceOpen: Bool = false, remembers: Bool = true,
                 @ViewBuilder content: @escaping () -> Content) {
         self.id = id
         self.title = title
@@ -59,8 +66,9 @@ public struct FoldSection<Content: View>: View {
         self.meta = meta
         self.dot = dot
         self.forceOpen = forceOpen
+        self.remembers = remembers
         self.content = content
-        _open = State(initialValue: FoldMemory.isOpen(id, startsOpen: startsOpen))
+        _open = State(initialValue: FoldMemory.starts(id, startsOpen: startsOpen, remembers: remembers))
     }
 
     public var body: some View {
@@ -69,7 +77,7 @@ public struct FoldSection<Content: View>: View {
             Button {
                 guard !forceOpen else { return }
                 self.open.toggle()
-                FoldMemory.set(id, open: self.open)
+                if remembers { FoldMemory.set(id, open: self.open) }
             } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     if let dot { Circle().fill(dot).frame(width: 8, height: 8).alignmentGuide(.firstTextBaseline) { $0[.bottom] } }
