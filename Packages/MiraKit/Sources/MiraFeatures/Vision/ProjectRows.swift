@@ -78,7 +78,7 @@ struct ProjectRow: View {
                 HStack(alignment: .firstTextBaseline, spacing: size.gap) {
                     if let dot { Circle().fill(dot).frame(width: 7, height: 7).alignmentGuide(.firstTextBaseline) { $0[.bottom] + 2 } }
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(project.title.emojiSpaced).font(MiraTheme.Fonts.serif(size.title))
+                        EmojiTitle(project.title).font(MiraTheme.Fonts.serif(size.title))
                             .foregroundStyle(done ? MiraTheme.pencil : MiraTheme.ink)
                             .strikethrough(done, color: MiraTheme.sub)
                             .lineLimit(2).multilineTextAlignment(.leading)

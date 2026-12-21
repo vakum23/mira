@@ -29,6 +29,13 @@ extension String {
         return picture.isEmpty ? nil : String(picture)
     }
 
+    /// The name without its leading emoji when `title` starts with the same one, so a task and
+    /// its project don't show one picture twice ("♟ play chess" under "♟ learn chess"; UI 41).
+    public func withoutEmoji(sharedWith title: String) -> String {
+        guard let mine = leadingEmoji, mine == title.withoutDoneMark.leadingEmoji else { return self }
+        return withoutLeadingEmoji
+    }
+
     /// The name without the emoji it starts with, for beside its avatar and inside sentences
     /// ("Delete peace"). A name that is only emoji stays whole.
     public var withoutLeadingEmoji: String {
