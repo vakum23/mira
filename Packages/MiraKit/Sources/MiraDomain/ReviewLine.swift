@@ -19,6 +19,8 @@ public struct ReviewLine: Identifiable {
     /// She picked a day (nil there is Anytime) or a project here; her pick wins over the words.
     private var pickedDay: LocalDay??
     private var pickedProject: String??
+    /// Its details came from the event form; rewording it after that changes only the title.
+    private var detailed = false
     /// She has changed something on this row.
     public private(set) var touched = false
     /// For voice and photo: the day it was captured for, where an event with no day goes. Nil for
@@ -81,7 +83,7 @@ public struct ReviewLine: Identifiable {
         guard new != text else { return }
         text = new
         touched = true
-        guard !trimmed.isEmpty, trimmed != line.parsed.source, let p = read(trimmed) else { return }
+        guard !trimmed.isEmpty, trimmed != line.parsed.source, !detailed, let p = read(trimmed) else { return }
         line.parsed = p
         // What she typed is legible, whatever the handwriting was.
         line.legibility = 1
@@ -89,6 +91,23 @@ public struct ReviewLine: Identifiable {
             let g = Self.guess(line)
             choice = g == .inbox ? .task : g
         }
+    }
+
+    /// The event form's Done: the title, day, times, repeat and notes as she set them.
+    public mutating func take(_ e: EventDraft) {
+        text = e.title
+        line.parsed.source = e.title
+        line.parsed.title = e.title
+        line.parsed.day = e.startDay
+        line.parsed.isAnytime = false
+        line.parsed.startMinute = e.startMinute
+        line.parsed.durationMinutes = e.minutes
+        line.parsed.repeatRule = e.repeatRule
+        line.parsed.detail = e.notes.isEmpty ? nil : e.notes
+        line.legibility = 1
+        pickedDay = .some(e.startDay)
+        detailed = true
+        choose(.event)
     }
 
     // MARK: Filing
