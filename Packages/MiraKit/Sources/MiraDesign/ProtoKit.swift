@@ -86,7 +86,9 @@ public struct SectionTabs<Section: Hashable>: View {
             ForEach(sections, id: \.0) { section, label in
                 let on = selection == section
                 Button {
-                    withAnimation(MiraTheme.Motion.ease) { selection = section }
+                    // The words change at once and only the highlighter moves: animating the choice
+                    // itself cross-faded two whole pages over each other (astrid, Dec 21).
+                    selection = section
                 } label: {
                     Text(label)
                         .font(MiraTheme.Fonts.serifItalic(tight ? min(size, 18) : size).weight(on ? .medium : .regular))
@@ -101,6 +103,7 @@ public struct SectionTabs<Section: Hashable>: View {
                 .id(section)
             }
         }
+        .animation(MiraTheme.Motion.ease, value: selection)
     }
 }
 
@@ -135,7 +138,8 @@ public struct MiraSegment<Value: Hashable>: View {
             ForEach(Array(options.enumerated()), id: \.offset) { _, o in
                 let on = o.value == selection
                 Button {
-                    withAnimation(MiraTheme.Motion.spring) { selection = o.value }
+                    // Only the switch itself moves; what it shows swaps at once.
+                    selection = o.value
                 } label: {
                     HStack(spacing: small ? 5 : 7) {
                         if o.orb { OrbDot(size: small ? 11 : 13) }
@@ -162,6 +166,7 @@ public struct MiraSegment<Value: Hashable>: View {
                 .accessibilityAddTraits(on ? [.isSelected, .isButton] : .isButton)
             }
         }
+        .animation(MiraTheme.Motion.spring, value: selection)
         .padding(small ? 3 : 4)
         .background(MiraTheme.paper2, in: Capsule())
         .overlay(Capsule().strokeBorder(Color(red: 60 / 255, green: 40 / 255, blue: 20 / 255).opacity(0.06)))

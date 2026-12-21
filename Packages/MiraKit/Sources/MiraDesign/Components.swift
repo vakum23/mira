@@ -88,14 +88,12 @@ public struct PageHeader<Section: Hashable, Actions: View>: View {
                 // Places with tabs show the tabs as the header, never the place's name again.
                 Group {
                     if sizeClass == .compact {
-                        // The tabs first; where the actions don't fit beside them, they go under.
-                        Fits {
-                            HStack(alignment: .center, spacing: 10) { tabs; Spacer(minLength: 0); actions.fixedSize() }
-                        } narrow: {
-                            VStack(alignment: .leading, spacing: 10) {
-                                tabs
-                                HStack { Spacer(minLength: 0); actions }
-                            }
+                        // The tabs have the whole row, always, and the buttons the row under it: a
+                        // button beside them once squeezed "Notebook" onto two lines and once hid
+                        // the button (astrid, twice). With no buttons there is no second row.
+                        VStack(alignment: .leading, spacing: 0) {
+                            tabs
+                            HStack(spacing: 10) { Spacer(minLength: 0); actions.padding(.top, 12) }
                         }
                     } else {
                         HStack(alignment: .firstTextBaseline) { tabs; Spacer(); actions }
