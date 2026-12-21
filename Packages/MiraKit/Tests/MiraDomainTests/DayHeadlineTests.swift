@@ -6,7 +6,7 @@ import MiraCore
 import MiraModel
 @testable import MiraDomain
 import MiraServices
-import MiraPreviewData
+@testable import MiraPreviewData
 
 /// Today's Schedule and Calendar's Agenda say the same count for a day (astrid's planner, Dec 21:
 /// "37 tasks" on one, "34 tasks" on the other). Both read `daySummary`.
@@ -30,6 +30,23 @@ struct DayHeadlineTests {
         #expect(s.headline == "1 event · 5 to do")
         #expect(s.anyTime.contains { $0.rowKind == .loop }, "a repeating task is a task to tick, with the others")
         #expect(s.toDo + s.done == Queries(context).taskCount(on: Self.day).total, "the same tasks Today's list counts")
+    }
+
+    /// A full real day: Agenda's "Any time" count is the open half of Today's To do list
+    /// ("21 of 32 done" leaves 11), and the headline adds the timed ones (coordinator, Dec 21).
+    @Test func aFullDayAgreesWithTodaysList() {
+        let world = PreviewWorld.makeContainer()
+        PreviewWorld.fillTheDay(world.mainContext)
+        PreviewWorld.fillTheWorld(world.mainContext)
+        try? world.mainContext.save()
+        let q = Queries(world.mainContext)
+        let s = q.daySummary(on: PreviewWorld.today, calendar: [])
+        let list = q.taskCount(on: PreviewWorld.today, scope: .untimed)
+        let all = q.taskCount(on: PreviewWorld.today, scope: .all)
+        #expect(list.total > 20, "the full day is filled")
+        #expect(s.anyTime.count == list.total - list.done)
+        #expect(s.toDo == all.total - all.done)
+        #expect(s.done == all.done)
     }
 
     /// The sample day, as the UI tests read it on Today.

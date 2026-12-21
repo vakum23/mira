@@ -80,6 +80,13 @@ struct DaySummaryTests {
         #expect(p[1].more == 2 && p[0].more == 0)
         #expect(p[0].of == 2 && p[4].of == 1)
         #expect(TimeLanes.place([600..<660, 660..<700], max: 2).allSatisfy { $0.lane == 0 && $0.of == 1 })
+        // A chain that touches through a neighbour shares one set of columns: none drawn over another.
+        let chain = TimeLanes.place([600..<720, 610..<640, 615..<645, 650..<720], max: 3)
+        #expect(chain.map(\.lane) == [0, 1, 2, 1])
+        #expect(chain.allSatisfy { $0.of == 3 })
+        // An event, a timed task and a repeating task at 9 PM, two columns wide: two side by side, "+1".
+        let nine = TimeLanes.place([1260..<1320, 1275..<1305, 1275..<1305], max: 2)
+        #expect(nine.map(\.lane) == [0, 1, nil] && nine[1].more == 1)
     }
 
     @Test func anOpenDayStartsAtTheCurrentHour() {

@@ -73,8 +73,14 @@ struct StationerySchedule: View {
     private var right: CGFloat { margin > 0 ? margin + 14 : 8 }
     private var textX: CGFloat { gut + 22 }
 
-    private func y(_ minute: Int) -> CGFloat { CGFloat(minute - firstHour * 60) / 60 * hourHeight }
-    private func y(_ minute: Double) -> CGFloat { CGFloat(minute - Double(firstHour * 60)) / 60 * hourHeight }
+    /// The ruler: long empty stretches fold into one "Free until 9 PM" band (Dec 21).
+    private var scale: HourScale {
+        HourScale(first: firstHour, last: to, hourHeight: Double(hourHeight), bandHeight: 44,
+                  busy: visible.map { $0.start..<max($0.end, $0.start + 30) },
+                  marks: (now.map { [$0] } ?? []) + notes.map(\.minute))
+    }
+    private func y(_ minute: Int) -> CGFloat { CGFloat(scale.y(Double(minute))) }
+    private func y(_ minute: Double) -> CGFloat { CGFloat(scale.y(minute)) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -82,7 +88,7 @@ struct StationerySchedule: View {
             GeometryReader { geo in
                 page(width: geo.size.width)
             }
-            .frame(height: CGFloat(to - firstHour) * hourHeight)
+            .frame(height: CGFloat(scale.height))
             .padding(.top, 14)
             .padding(.bottom, 6)
         }
@@ -118,20 +124,22 @@ struct StationerySchedule: View {
 
     @ViewBuilder
     private func page(width w: CGFloat) -> some View {
-        let lanes = laneMap()
+        let lanes = laneMap(width: w)
+        let ruler = scale
         ZStack(alignment: .topLeading) {
             hours(width: w)
+            ForEach(ruler.folds, id: \.lowerBound) { f in freeBand(f, width: w) }
             asleepMarks(width: w)
             // Behind everything written, so it never strikes through a title.
             if let now, now >= firstHour * 60, now < to * 60 { nowLine(now, width: w) }
             freeGaps(width: w)
-            if let sunset, !compact, sunset >= firstHour * 60, sunset < to * 60 {
+            if let sunset, !compact, sunset >= firstHour * 60, sunset < to * 60, ruler.fold(at: sunset) == nil {
                 Text("sunset \(Labels.time(minute: sunset, withPeriod: false))")
                     .font(MiraTheme.Fonts.hand(15)).wholeLetters().foregroundStyle(MiraTheme.faint)
                     .frame(width: w - right - 8, alignment: .trailing)
                     .offset(y: y(sunset) - 9)
             }
-            ForEach(visible) { e in
+            ForEach(visible.filter { lanes[$0.id] != nil }) { e in
                 if e.duration >= 45, !isBlock(e) {
                     Bracket(fill: fill(e), finished: isFinished(e))
                         .frame(width: 8, height: max(8, y(e.end) - y(e.start)))
@@ -139,10 +147,10 @@ struct StationerySchedule: View {
                 }
             }
             ForEach(Array(visible.enumerated()), id: \.element.id) { i, e in
-                entry(e, index: i, lanes: lanes, width: w)
+                if lanes[e.id] != nil { entry(e, index: i, lanes: lanes, width: w) }
             }
             if margin > 0 {
-                Rectangle().fill(MiraTheme.margin).frame(width: 1.5, height: CGFloat(to - firstHour) * hourHeight + 12)
+                Rectangle().fill(MiraTheme.margin).frame(width: 1.5, height: CGFloat(ruler.height) + 12)
                     .offset(x: w - margin, y: -6)
                 marginNotes(width: w)
             }
@@ -152,7 +160,8 @@ struct StationerySchedule: View {
     }
 
     private func hours(width w: CGFloat) -> some View {
-        ForEach(firstHour...to, id: \.self) { hr in
+        let ruler = scale
+        return ForEach(Array(firstHour...to).filter { !ruler.hides(hour: $0) }, id: \.self) { hr in
             ZStack(alignment: .topLeading) {
                 HStack(alignment: .firstTextBaseline, spacing: 2) {
                     Text("\((hr + 11) % 12 + 1)").font(MiraTheme.Fonts.serif(compact ? 17 : 19))
@@ -168,7 +177,7 @@ struct StationerySchedule: View {
                 .opacity(underPill(hr) ? 0 : 1)
                 .offset(y: -4)
                 Rectangle().fill(MiraTheme.rule).frame(width: max(0, w - right - gut), height: 1).offset(x: gut)
-                if hr < to {
+                if hr < to, !ruler.hidesHalf(after: hr) {
                     Line().stroke(MiraTheme.ruleDot, style: StrokeStyle(lineWidth: 1, dash: [1, 2.5]))
                         .frame(width: max(0, w - right - textX), height: 1)
                         .offset(x: textX, y: hourHeight / 2)
@@ -176,6 +185,22 @@ struct StationerySchedule: View {
             }
             .offset(y: y(hr * 60))
         }
+    }
+
+    /// Folded empty hours: one calm line, "Free until 9 PM", that opens them when tapped.
+    private func freeBand(_ f: Range<Int>, width w: CGFloat) -> some View {
+        let top = y(f.lowerBound * 60), h = y(f.upperBound * 60) - top
+        let until = f.upperBound >= 24 ? "midnight" : Labels.time(minute: f.upperBound * 60, withPeriod: true)
+        return HStack(spacing: 8) {
+            Line().stroke(MiraTheme.ruleDot, style: StrokeStyle(lineWidth: 1, dash: [1, 2.5])).frame(width: 14, height: 1)
+            Text(f.upperBound >= to ? "Free for the rest of the day" : "Free until \(until)")
+                .font(MiraTheme.Fonts.serifItalic(compact ? 14 : 15)).foregroundStyle(MiraTheme.sub)
+                .lineLimit(1).fixedSize().layoutPriority(1)
+            Line().stroke(MiraTheme.ruleDot, style: StrokeStyle(lineWidth: 1, dash: [1, 2.5])).frame(height: 1)
+        }
+        .frame(width: max(0, w - right - textX), height: h)
+        .offset(x: textX, y: top)
+        .accessibilityElement(children: .combine)
     }
 
     /// On iPhone the now pill sits in the gutter: is this hour's label under it?
@@ -223,7 +248,7 @@ struct StationerySchedule: View {
             var out: [(Int, Int)] = []
             var cur = visible.first?.start ?? 0
             for (i, e) in visible.enumerated() {
-                if i > 0, e.start - cur >= 59 { out.append((e.start, e.start - cur)) }
+                if i > 0, e.start - cur >= 59, scale.fold(at: e.start - 30) == nil { out.append((e.start, e.start - cur)) }
                 cur = max(cur, e.end)
             }
             return out
@@ -247,28 +272,26 @@ struct StationerySchedule: View {
         return 0
     }
 
-    private func laneMap() -> [String: (lane: Int, of: Int)] {
-        var out: [String: (Int, Int)] = [:]
-        var cluster: [SchedEntry] = []
-        var end = -1
-        func flush() {
-            var ends: [Int] = []
-            var lane: [String: Int] = [:]
-            for x in cluster {
-                var l = ends.firstIndex { $0 <= x.start } ?? -1
-                if l < 0 { l = ends.count; ends.append(0) }
-                ends[l] = x.start + max(x.duration, 30)
-                lane[x.id] = l
-            }
-            for x in cluster { out[x.id] = (lane[x.id] ?? 0, ends.count) }
-            cluster = []
+    /// Side by side in shared columns, as many as can be read; the rest are said as "+N" on the
+    /// last column, which lists them (Dec 21: an event and a task at 9 PM read "9:0915:00").
+    private typealias Lanes = [String: (lane: Int, of: Int, more: [SchedEntry])]
+
+    private func laneMap(width w: CGFloat) -> Lanes {
+        let full = w - (gut + 16) - right - 4
+        let spans = visible.map { $0.start..<max($0.end, $0.start + 30) }
+        let places = TimeLanes.place(spans, max: max(1, Int(full / 120)))
+        var out: [String: (lane: Int, of: Int, more: [SchedEntry])] = [:]
+        for (i, p) in places.enumerated() {
+            guard let lane = p.lane else { continue }
+            out[visible[i].id] = (lane, p.of, [])
         }
-        for x in visible {
-            if x.start >= end, !cluster.isEmpty { flush() }
-            cluster.append(x)
-            end = max(end, x.start + max(x.duration, 30))
+        // The "+N" goes on the first column, which has the room to say it beside its title.
+        for (i, p) in places.enumerated() where p.more > 0 {
+            let hidden = visible.indices.filter { places[$0].lane == nil && spans[i].contains(spans[$0].lowerBound) }
+            guard let first = hidden.first else { continue }
+            let home = visible.indices.first { places[$0].lane == 0 && spans[$0].contains(spans[first].lowerBound) } ?? i
+            out[visible[home].id]?.more += hidden.map { visible[$0] }
         }
-        if !cluster.isEmpty { flush() }
         return out
     }
 
@@ -279,7 +302,7 @@ struct StationerySchedule: View {
     }
 
     @ViewBuilder
-    private func entry(_ e: SchedEntry, index i: Int, lanes: [String: (lane: Int, of: Int)], width w: CGFloat) -> some View {
+    private func entry(_ e: SchedEntry, index i: Int, lanes: Lanes, width w: CGFloat) -> some View {
         if isBlock(e) { block(e, lanes: lanes, width: w) } else { line(e, index: i, lanes: lanes, width: w) }
     }
 
@@ -288,8 +311,8 @@ struct StationerySchedule: View {
     /// happening now is tinted with "N min left" inside; overlapping ones share the width in
     /// columns; one under 30 minutes is a slim line, still tall enough to tap.
     @ViewBuilder
-    private func block(_ e: SchedEntry, lanes: [String: (lane: Int, of: Int)], width w: CGFloat) -> some View {
-        let ln = lanes[e.id] ?? (0, 1)
+    private func block(_ e: SchedEntry, lanes: Lanes, width w: CGFloat) -> some View {
+        let ln = lanes[e.id] ?? (0, 1, [])
         let left = gut + 16
         let full = w - left - right - 4
         let gap: CGFloat = 4
@@ -317,7 +340,7 @@ struct StationerySchedule: View {
             if slim {
                 HStack(alignment: .center, spacing: 6) {
                     if e.glyph != .event && !(narrow && colW < 90) { glyph(e) }
-                    titleButton(e, lines: 1, room: colW, fin: fin)
+                    titleButton(e, lines: 1, room: colW - (ln.more.isEmpty ? 0 : 30), fin: fin)
                     if !narrow {
                         Text(Labels.time(minute: e.start, withPeriod: false))
                             .font(Font.custom("Inter", size: 11, relativeTo: .caption).weight(.semibold)).monospacedDigit()
@@ -326,6 +349,7 @@ struct StationerySchedule: View {
                     Spacer(minLength: 0)
                     // In a narrow column the note would push the title out; the tint still says now.
                     if isNow, colW >= 200 { minutesLeft(e) }
+                    if !ln.more.isEmpty { moreMenu(ln.more) }
                 }
                 .padding(.leading, 12).padding(.trailing, 6)
                 .frame(width: max(40, colW), height: h, alignment: .leading)
@@ -333,7 +357,8 @@ struct StationerySchedule: View {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         if showsGlyph { glyph(e) }
-                        titleButton(e, lines: titleLines, room: colW - 19 - (showsGlyph ? 20 : 0), fin: fin)
+                        titleButton(e, lines: titleLines, room: colW - 19 - (showsGlyph ? 20 : 0) - (ln.more.isEmpty ? 0 : 30), fin: fin)
+                        if !ln.more.isEmpty { Spacer(minLength: 0); moreMenu(ln.more) }
                     }
                     if roomy, let first = inline.first {
                         Text(first).font(MiraTheme.Fonts.hand(16)).wholeLetters().foregroundStyle(MiraTheme.accentInk).lineLimit(1)
@@ -395,6 +420,23 @@ struct StationerySchedule: View {
         .layoutPriority(2)
     }
 
+    /// "+2": the things at this time with no room beside it, listed to open.
+    private func moreMenu(_ more: [SchedEntry]) -> some View {
+        Menu {
+            ForEach(more) { m in
+                Button("\(Labels.time(minute: m.start, withPeriod: true))  \(m.title)") { open(m) }
+            }
+        } label: {
+            Text("+\(more.count)").font(Font.custom("Inter", size: 11.5, relativeTo: .caption).weight(.semibold))
+                .foregroundStyle(MiraTheme.accentInk).lineLimit(1).fixedSize()
+                .padding(.horizontal, 6).padding(.vertical, 2)
+                .background(MiraTheme.accentSoft, in: Capsule())
+                .padding(8).contentShape(Rectangle()).padding(-8)
+        }
+        .menuStyle(.button).buttonStyle(.plain)
+        .accessibilityLabel("\(more.count) more at this time: \(more.map(\.title).joined(separator: ", "))")
+    }
+
     /// The one "N min left" pencil chip (prototype .now-left), on blocks and lines alike.
     private func minutesLeft(_ e: SchedEntry) -> some View {
         let left = max(0, e.end - (now ?? e.start))
@@ -408,8 +450,8 @@ struct StationerySchedule: View {
     }
 
     @ViewBuilder
-    private func line(_ e: SchedEntry, index i: Int, lanes: [String: (lane: Int, of: Int)], width w: CGFloat) -> some View {
-        let ln = lanes[e.id] ?? (0, 1)
+    private func line(_ e: SchedEntry, index i: Int, lanes: Lanes, width w: CGFloat) -> some View {
+        let ln = lanes[e.id] ?? (0, 1, [])
         // Room before the next entry, less the "free · 2h" line when one sits above it, so
         // nothing written here runs into that pencil note (Dec 19).
         let freeAbove = i + 1 < visible.count && visible[i + 1].start - e.end >= 59
@@ -417,10 +459,12 @@ struct StationerySchedule: View {
         // Entries end before Mira's margin, always: nothing crosses the pink line (prototype
         // U.schedule: the margin is a fixed band at the right edge, entries stop at margin + 14).
         let full = w - textX - right - 6
+        // Sharing the hour: the same columns as the blocks beside it, each with its own time.
         let (x, width): (CGFloat, CGFloat) = {
             if ln.of < 2 { return (textX, full) }
-            if compact { return (textX + CGFloat(ln.lane) * 22, full - CGFloat(ln.lane) * 22) }
-            return (textX + full * CGFloat(ln.lane) / CGFloat(ln.of), full / CGFloat(ln.of) - 8)
+            let left = gut + 16, gap: CGFloat = 4
+            let colW = (w - left - right - 4 - gap * CGFloat(ln.of - 1)) / CGFloat(ln.of)
+            return (left + CGFloat(ln.lane) * (colW + gap) + 6, colW - 6)
         }()
         let isNow = now.map { e.start <= $0 && e.end > $0 } ?? false
         let nextIndex = now.flatMap { n in visible.firstIndex { $0.start > n } }
@@ -458,7 +502,8 @@ struct StationerySchedule: View {
                 .buttonStyle(.plain)
                 // The title keeps its words; the note and subtitle give way first.
                 .layoutPriority(2)
-                if !long, room < 38, inline.isEmpty { pencilNotes(e, isNow: isNow, isNext: isNext) }
+                if !long, room < 38, inline.isEmpty, ln.of < 2 { pencilNotes(e, isNow: isNow, isNext: isNext) }
+                if !ln.more.isEmpty { Spacer(minLength: 0); moreMenu(ln.more) }
                 if let first = inline.first, !compact {
                     Text(first).font(MiraTheme.Fonts.hand(17)).wholeLetters().foregroundStyle(MiraTheme.accentInk).lineLimit(2)
                 } else if let sub = e.sub, !compact, ln.of < 2, !subBelow {

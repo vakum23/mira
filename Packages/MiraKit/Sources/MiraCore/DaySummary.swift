@@ -140,7 +140,14 @@ public enum TimeLanes {
         let most = Swift.max(1, most)
         var ends: [Int] = []
         var lane = Array(repeating: 0, count: spans.count)
+        // Things that touch one another, directly or through a neighbour, share one set of
+        // columns, so no two of them are drawn over each other.
+        var group = Array(repeating: 0, count: spans.count)
+        var reach = Int.min, g = -1
         for i in spans.indices.sorted(by: { (spans[$0].lowerBound, $0) < (spans[$1].lowerBound, $1) }) {
+            if spans[i].lowerBound >= reach { g += 1; ends = [] }
+            reach = Swift.max(reach, spans[i].upperBound)
+            group[i] = g
             let l = ends.firstIndex { $0 <= spans[i].lowerBound } ?? ends.count
             if l == ends.count { ends.append(0) }
             ends[l] = spans[i].upperBound
@@ -148,7 +155,7 @@ public enum TimeLanes {
         }
         return spans.indices.map { i in
             guard lane[i] < most else { return Place(lane: nil, of: most, more: 0) }
-            let of = spans.indices.filter { spans[$0].overlaps(spans[i]) }.map { lane[$0] + 1 }.max() ?? 1
+            let of = spans.indices.filter { group[$0] == group[i] }.map { lane[$0] + 1 }.max() ?? 1
             let hidden = lane[i] == most - 1
                 ? spans.indices.filter { lane[$0] >= most && spans[i].contains(spans[$0].lowerBound) }.count : 0
             return Place(lane: lane[i], of: min(most, Swift.max(of, lane[i] + 1)), more: hidden)
