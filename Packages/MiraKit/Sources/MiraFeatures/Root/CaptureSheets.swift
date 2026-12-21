@@ -77,10 +77,9 @@ struct VoiceCaptureSheet: View {
             .lineLimit(checking ? 3 : nil)
             .frame(maxWidth: 420, minHeight: checking ? 0 : 52)
             if checking {
-                ScrollView {
+                SheetRows(besides: 330, most: 420) {
                     ReviewRows(rows: $rows, inHand: false) { session.queries.readCaptured($0, on: day) }
                 }
-                .frame(minHeight: 170, maxHeight: 360)
             }
             if !listener.isListening, !things.isEmpty {
                 VStack(spacing: 8) {
@@ -99,7 +98,8 @@ struct VoiceCaptureSheet: View {
                     }
                 }
             }
-            HStack(spacing: 10) {
+            // Wraps when large text makes two buttons wider than the sheet.
+            FlowRow(spacing: 10) {
                 if listener.isListening {
                     Button("Done") { listener.stop() }.buttonStyle(MiraButtonStyle(kind: .ghost))
                 } else {
@@ -332,13 +332,12 @@ struct PhotoCaptureSheet: View {
             }
             shot.frame(maxWidth: .infinity)
             if !rows.isEmpty {
-                ScrollView {
+                SheetRows(besides: 380, most: 420) {
                     ReviewRows(rows: $rows) { session.queries.readCaptured($0, on: day) }
                 }
-                .frame(minHeight: 170, maxHeight: 360)
                 .padding(.top, 10)
             }
-            HStack(spacing: 10) {
+            FlowRow(spacing: 10) {
                 if image == nil {
                     #if os(iOS)
                     if UIImagePickerController.isSourceTypeAvailable(.camera) {

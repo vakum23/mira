@@ -68,17 +68,21 @@ public struct InboxView: View {
                 case .portrait:
                     // iPad portrait (padP): Filed today in two columns, then what's waiting, then Unsorted.
                     FiledTodayCard(columns: 2)
-                    InboxMiraDidCard()
+                    InboxMiraDidCard(stacked: false)
                     waitingList(waiting)
                     UnsortedCard(entries: older)
                 case .phone:
                     SectionTabs([(Tab.waiting, count == 0 ? "Waiting" : "Waiting · \(count)"), (.filed, "Filed"), (.unsorted, "Unsorted")], selection: $tab)
                     switch tab {
+                    // One at a time: two tabs never fade over each other.
                     case .waiting:
-                        waitingStack(waiting)
-                        if accept.count > 1 { acceptAll(accept).frame(maxWidth: .infinity, alignment: .leading) }
-                    case .filed: FiledTodayCard(); InboxMiraDidCard()
-                    case .unsorted: UnsortedCard(entries: older)
+                        VStack(alignment: .leading, spacing: 16) {
+                            waitingStack(waiting)
+                            if accept.count > 1 { acceptAll(accept) }
+                        }
+                        .transition(.identity)
+                    case .filed: VStack(spacing: 16) { FiledTodayCard(); InboxMiraDidCard() }.transition(.identity)
+                    case .unsorted: UnsortedCard(entries: older).transition(.identity)
                     }
                 }
             }
@@ -123,7 +127,7 @@ public struct InboxView: View {
             VStack(spacing: 14) {
                 ForEach(Array(items.enumerated()), id: \.element.id) { i, entry in
                     card(entry)
-                        .miraEntrance(delay: 0.05 + Double(i) * 0.06)
+                        .miraEntrance(delay: 0.05 + Double(min(i, 6)) * 0.06)
                         .transition(InboxCard.leaving)
                 }
             }
@@ -155,7 +159,7 @@ public struct InboxView: View {
                     VStack(spacing: 0) {
                         Text("NEXT UP").font(MiraTheme.Fonts.inter(10.5).weight(.semibold)).tracking(1.4).foregroundStyle(MiraTheme.faint)
                             .frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 4)
-                        ForEach(shown) { e in NextUpRow(entry: e) { withAnimation(MiraTheme.Motion.spring) { top = e.id } } }
+                        ForEach(shown) { e in NextUpRow(entry: e) { top = e.id } }
                         if rest.count > shown.count {
                             Button("+\(rest.count - shown.count) more") { withAnimation(MiraTheme.Motion.ease) { showAllNext = true } }
                                 .font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.sub).buttonStyle(.plain)
@@ -193,14 +197,17 @@ struct NextUpRow: View {
     var body: some View {
         Button(action: bringToTop) {
             HStack(spacing: 10) {
-                Text(InboxCard.kicker(for: entry)).font(MiraTheme.Fonts.inter(9.5).weight(.semibold)).tracking(1.1).foregroundStyle(MiraTheme.accentInk)
-                    .lineLimit(1).fixedSize()
-                Group {
-                    if entry.suggestion == "illegible" { Text("(handwriting)").font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub) }
-                    else if entry.sourceLine != nil { Text(entry.sourceLine?.shownText ?? entry.title).font(MiraTheme.Fonts.hand(19)).wholeLetters().foregroundStyle(MiraTheme.handInk) }
-                    else { Text(entry.title.emojiSpaced).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink) }
+                // The line gets the row; what's wrong with it sits above.
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(InboxCard.kicker(for: entry)).font(MiraTheme.Fonts.inter(9.5).weight(.semibold)).tracking(1.1).foregroundStyle(MiraTheme.accentInk)
+                        .lineLimit(1)
+                    Group {
+                        if entry.suggestion == "illegible" { Text("(handwriting)").font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub) }
+                        else if entry.sourceLine != nil { Text(entry.sourceLine?.shownText ?? entry.title).font(MiraTheme.Fonts.hand(19)).wholeLetters().foregroundStyle(MiraTheme.handInk) }
+                        else { Text(entry.title.emojiSpaced).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink) }
+                    }
+                    .lineLimit(2).multilineTextAlignment(.leading)
                 }
-                .lineLimit(1)
                 Spacer(minLength: 4)
                 LineIcon(.chevR, size: 13).foregroundStyle(MiraTheme.faint)
             }
@@ -388,7 +395,7 @@ struct InboxCard: View {
             Text("ALREADY HAVE").font(MiraTheme.Fonts.inter(9.5).weight(.semibold)).tracking(1.2).foregroundStyle(MiraTheme.faint)
             HStack(spacing: 6) {
                 KindGlyph(GuessChip.glyph(for: twin.kind), size: 11).foregroundStyle(MiraTheme.ink)
-                Text(twin.title).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
+                Text(twin.title.emojiSpaced).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
             }
             if let p = twin.project, p.deletedAt == nil { Chip(p.title) }
         }
@@ -399,8 +406,9 @@ struct InboxCard: View {
     /// Mira's question when she has no guess: a person named in it makes it "a note about Maria, or a task?".
     private var hint: String {
         let people = session.queries.people(today: session.today)
-        if let p = people.first(where: { entry.title.lowercased().contains($0.name.lowercased()) }) {
-            return "a note about \(p.name), or a task?"
+        // By the name's words: "🌙 Dad" is written "dad" on a page.
+        if let p = people.first(where: { NameMatch.mentions(entry.title, name: ThingTitle.lookup($0.name)) }) {
+            return "a note about \(ThingTitle.lookup(p.name)), or a task?"
         }
         return "a task, an event or a note?"
     }
@@ -543,12 +551,13 @@ struct InboxCardTop: View {
     let delete: () -> Void
     let deleteLabel: () -> String
     var body: some View {
-        HStack(spacing: 8) {
-            Text(label).font(MiraTheme.Fonts.inter(10.5).weight(.bold)).tracking(1.4).foregroundStyle(MiraTheme.accentInk)
-            if let source {
-                HStack(spacing: 4) { LineIcon(.pencil, size: 10); Text(source) }.font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint)
+        HStack(alignment: .top, spacing: 8) {
+            // Side by side where both fit whole, else where it came from goes under.
+            Fits {
+                HStack(spacing: 8) { kicker; from }
+            } narrow: {
+                VStack(alignment: .leading, spacing: 3) { kicker; from }
             }
-            Spacer()
             Button(action: delete) {
                 LineIcon(.close, size: 12).foregroundStyle(MiraTheme.faint)
                     .frame(width: 44, height: 44).contentShape(Rectangle())
@@ -556,6 +565,17 @@ struct InboxCardTop: View {
             .buttonStyle(.plain)
             .padding(-14)
             .accessibilityLabel(deleteLabel())
+        }
+    }
+
+    private var kicker: some View {
+        Text(label).font(MiraTheme.Fonts.inter(10.5).weight(.bold)).tracking(1.4).foregroundStyle(MiraTheme.accentInk).lineLimit(1)
+    }
+
+    @ViewBuilder private var from: some View {
+        if let source {
+            HStack(spacing: 4) { LineIcon(.pencil, size: 10); Text(source).lineLimit(1) }
+                .font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint)
         }
     }
 }
@@ -613,6 +633,7 @@ struct FiledTodayCard: View {
     /// iPad portrait: the lines in two columns (`.dev-padP .sy-flist`).
     var columns = 1
     @Environment(MiraSession.self) private var session
+    @State private var showAll = false
     var body: some View {
         let filed = session.queries.recentFilings(since: session.today)
         let fraction = session.queries.filedTodayFraction(today: session.today)
@@ -634,11 +655,11 @@ struct FiledTodayCard: View {
                 Text("Nothing filed yet today.").font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
             }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 20, alignment: .top), count: columns), spacing: 0) {
-                ForEach(Array(filed.prefix(6).enumerated()), id: \.offset) { _, f in
+                ForEach(Array(filed.prefix(showAll ? filed.count : 6).enumerated()), id: \.offset) { _, f in
                     HStack(alignment: .top, spacing: 10) {
                         LineIcon(.check, size: 11).foregroundStyle(MiraTheme.faint).padding(.top, 3)
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(f.text).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                            Text(f.text.emojiSpaced).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink).lineLimit(1)
                             Text(f.filedTo).font(MiraTheme.Fonts.inter(11)).foregroundStyle(MiraTheme.faint).lineLimit(1)
                         }
                     }
@@ -648,7 +669,8 @@ struct FiledTodayCard: View {
                 }
             }
             if filed.count > 6 {
-                Text("+\(filed.count - 6) more").font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.sub)
+                Button(showAll ? "Show fewer" : "+\(filed.count - 6) more") { showAll.toggle() }
+                    .buttonStyle(MiraButtonStyle(kind: .link, small: true))
             }
         }
     }
@@ -657,6 +679,8 @@ struct FiledTodayCard: View {
 /// What Mira did on her own this week: what changed, why, and a "Take back" on each.
 /// Shows nothing until she has done something.
 struct InboxMiraDidCard: View {
+    /// Only iPad portrait has the width for one row each.
+    var stacked = true
     @Environment(MiraSession.self) private var session
     @State private var showAll = false
     var body: some View {
@@ -665,13 +689,14 @@ struct InboxMiraDidCard: View {
         if !did.isEmpty {
             Card {
                 HStack(alignment: .firstTextBaseline) {
+                    // The same rows as Ask's What Mira did.
                     Text("Mira did").font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink)
                     Spacer()
                     Text("this week").font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint)
                 }
-                ForEach(showAll ? did : Array(did.prefix(5))) { a in MiraDidRow(action: a) }
+                ForEach(showAll ? did : Array(did.prefix(5))) { a in MiraDidRow(action: a, stacked: stacked) }
                 if did.count > 5 {
-                    Button(showAll ? "Show fewer" : "Show all \(did.count)") { withAnimation(MiraTheme.Motion.ease) { showAll.toggle() } }
+                    Button(showAll ? "Show fewer" : "Show all \(did.count)") { showAll.toggle() }
                         .buttonStyle(MiraButtonStyle(kind: .link, small: true))
                 }
             }
@@ -682,22 +707,14 @@ struct InboxMiraDidCard: View {
 /// One thing Mira did: when, what, why, and a ghost "Take back" with the undo icon, as Ask draws it.
 struct MiraDidRow: View {
     let action: MiraAction
+    let stacked: Bool
     @Environment(MiraSession.self) private var session
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Text(action.at.formatted(date: .omitted, time: .shortened)).font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint)
-                .frame(minWidth: 52, alignment: .leading).padding(.top, 2)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(action.what).font(MiraTheme.Fonts.inter(13.5)).foregroundStyle(MiraTheme.ink).lineLimit(2)
-                Text(action.why).font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub).lineLimit(2)
-            }
-            Spacer(minLength: 8)
+        MiraDidLine(at: action.at, text: action.what, why: action.why, stacked: stacked) {
             Button { session.perform { $0.takeBack(action) } } label: { HStack(spacing: 4) { LineIcon(.undo, size: 11); Text("Take back") } }
                 .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
                 .accessibilityLabel("Take back: \(action.what)")
         }
-        .padding(.vertical, 7)
-        .overlay(alignment: .top) { Rectangle().fill(MiraTheme.line).frame(height: 1) }
     }
 }
 
@@ -707,6 +724,7 @@ struct UnsortedCard: View {
     let entries: [Entry]
     @Environment(MiraSession.self) private var session
     @State private var opening: EditorTarget?
+    @State private var showAll = false
     var body: some View {
         let note = session.queries.unsortedNote()
         Card {
@@ -718,7 +736,7 @@ struct UnsortedCard: View {
                 Text("Nothing older is waiting.").font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
             }
             VStack(spacing: 0) {
-                ForEach(entries) { e in
+                ForEach(showAll ? entries : Array(entries.prefix(6))) { e in
                     HStack {
                         if e.sourceLine != nil {
                             Text(e.sourceLine?.shownText ?? e.title).font(MiraTheme.Fonts.hand(19)).wholeLetters().foregroundStyle(MiraTheme.handInk).lineLimit(1)
@@ -726,13 +744,19 @@ struct UnsortedCard: View {
                             Text(e.title.emojiSpaced).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink).lineLimit(1)
                         }
                         Spacer()
-                        Text("\(LocalDay(e.createdAt).days(until: session.today)) days").font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub)
+                        let days = LocalDay(e.createdAt).days(until: session.today)
+                        Text(days == 1 ? "1 day" : "\(days) days").font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub)
+                            .lineLimit(1).fixedSize()
                     }
                     .padding(.vertical, 3)
                     .transition(.asymmetric(insertion: .opacity, removal: .offset(y: 12).combined(with: .opacity)))
                 }
             }
             .animation(MiraTheme.Motion.ease, value: entries.map(\.id))
+            if entries.count > 6 {
+                Button(showAll ? "Show fewer" : "+\(entries.count - 6) more") { showAll.toggle() }
+                    .buttonStyle(MiraButtonStyle(kind: .link, small: true))
+            }
             if !entries.isEmpty {
                 Button("File these") { withAnimation(MiraTheme.Motion.ease) { session.perform { $0.foldIntoUnsorted(entries) } } }
                     .buttonStyle(MiraButtonStyle(kind: .soft, small: true))

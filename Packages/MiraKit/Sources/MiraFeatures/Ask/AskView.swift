@@ -67,17 +67,18 @@ public struct AskView: View {
                     switch askLayout {
                     case .phone, .tabs:
                         SectionTabs([(Tab.ask, "Ask"), (.log, logCount > 0 && !phone ? "What Mira did · \(logCount)" : "What Mira did")], selection: $tab)
+                        // One at a time: the two never fade over each other.
                         switch tab {
-                        case .ask: conversation(card: !phone).id("conv")
-                        case .log: MiraDidCard(max: nil)
+                        case .ask: conversation(card: !phone).id("conv").transition(.identity)
+                        case .log: MiraDidCard(max: nil, stacked: phone).transition(.identity)
                         }
                     case .stacked:
                         conversation(card: true).id("conv")
-                        MiraDidCard(max: 5, seeAll: { tab = .log })
+                        MiraDidCard(max: tab == .log ? nil : 5, seeAll: { tab = .log })
                     case .columns:
                         HStack(alignment: .top, spacing: 20) {
                             conversation(card: true).id("conv").frame(maxWidth: .infinity)
-                            MiraDidCard(max: 6, seeAll: { tab = .log }).frame(width: 360)
+                            MiraDidCard(max: tab == .log ? nil : 6, stacked: true, seeAll: { tab = .log }).frame(width: 360)
                         }
                     }
                     Color.clear.frame(height: 1).id("end")
@@ -153,19 +154,27 @@ public struct AskView: View {
         }
     }
 
-    private var chips: some View {
-        FlowRow(spacing: 8) {
+    /// iPhone: one row that scrolls, so the dock leaves the conversation its room.
+    @ViewBuilder private var chips: some View {
+        if askLayout == .phone {
+            ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 8) { chipButtons } }
+                .scrollClipDisabled()
+        } else {
+            FlowRow(spacing: 8) { chipButtons }
+        }
+    }
+
+    private var chipButtons: some View {
             ForEach(AskEngine.suggestions.prefix(turns.isEmpty ? 5 : 3), id: \.self) { s in
                 Button { ask(s) } label: {
-                    HStack(spacing: 6) { Orb(size: 10, breathes: false); Text(s) }
+                    HStack(spacing: 6) { Orb(size: 10, breathes: false); Text(s).lineLimit(1) }
                         .font(MiraTheme.Fonts.inter(12.5).weight(.medium)).foregroundStyle(MiraTheme.ink)
-                        .padding(.horizontal, 11).frame(height: 30)
+                        .padding(.horizontal, 11).frame(minHeight: 30)
                         .background(MiraTheme.chip, in: Capsule())
                 }
                 .buttonStyle(PressScale())
                 .accessibilityLabel(s)
             }
-        }
     }
 
     private var composer: some View {
@@ -187,7 +196,7 @@ public struct AskView: View {
             .buttonStyle(PressScale()).accessibilityLabel("Ask")
             .accessibilityHint(empty ? "Type a question first" : "")
         }
-        .padding(.leading, 14).padding(.trailing, 6).frame(height: 48)
+        .padding(.leading, 14).padding(.trailing, 6).frame(minHeight: 48)
         .background(MiraTheme.card, in: RoundedRectangle(cornerRadius: 16))
         .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(MiraTheme.line))
         .miraCardShadow()
@@ -554,7 +563,8 @@ struct ItemMark: View {
             case .note:
                 VStack(spacing: 2) { ForEach(0..<3) { _ in Rectangle().fill(MiraTheme.ink).frame(width: 10, height: 1.3) } }
             case .person:
-                Text(String(doc.title.prefix(1)).uppercased()).font(MiraTheme.Fonts.serifItalic(size * 0.5)).foregroundStyle(MiraTheme.sub)
+                // The letter, not the emoji: her name beside it already shows that.
+                Text(ThingTitle.lookup(doc.title).first.map { String($0).uppercased() } ?? String(doc.title.prefix(1))).font(MiraTheme.Fonts.serifItalic(size * 0.5)).foregroundStyle(MiraTheme.sub)
             case .habit: Circle().strokeBorder(MiraTheme.ink, lineWidth: 1.5).frame(width: 10, height: 10)
             case .handwriting: LineIcon(.pencil, size: 12)
             case .date: LineIcon(.calendar, size: 12)
@@ -582,7 +592,7 @@ struct SourceCard: View {
         HStack(spacing: 8) {
             ItemMark(doc: doc)
             VStack(alignment: .leading, spacing: 0) {
-                Text(doc.title).font(MiraTheme.Fonts.serif(14)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                Text(doc.title.emojiSpaced).font(MiraTheme.Fonts.serif(14)).foregroundStyle(MiraTheme.ink).lineLimit(1)
                 if !doc.sub.isEmpty {
                     Text(doc.sub).font(MiraTheme.Fonts.inter(10.5)).foregroundStyle(MiraTheme.faint).lineLimit(1)
                 }
@@ -603,8 +613,12 @@ struct SourceCard: View {
 /// the same row fields as Inbox's Mira did.
 struct MiraDidCard: View {
     let max: Int?
+    /// A narrow card: the words across it, with the time and the button under them.
+    var stacked = false
     var seeAll: (() -> Void)? = nil
     @Environment(MiraSession.self) private var session
+    /// The full list shows this many at a time.
+    @State private var showing = 30
 
     private enum Row: Identifiable {
         case asked(MiraSession.LoggedAction)
@@ -626,7 +640,7 @@ struct MiraDidCard: View {
     var body: some View {
         let _ = session.revision
         let rows = (session.actionLog.map(Row.asked) + session.queries.miraDid().map(Row.filed)).sorted { $0.at > $1.at }
-        let shown = Array(rows.prefix(max ?? .max))
+        let shown = Array(rows.prefix(max ?? showing))
         Card {
             CalCardHead("What Mira did")
             if rows.isEmpty {
@@ -658,6 +672,9 @@ struct MiraDidCard: View {
                     }
                 }
             }
+            if max == nil, rows.count > showing {
+                Button("+\(rows.count - showing) more") { showing += 60 }.buttonStyle(MiraButtonStyle(kind: .link, small: true))
+            }
             if let max, rows.count > max, let seeAll {
                 Button("See all \(rows.count)", action: seeAll).buttonStyle(MiraButtonStyle(kind: .link, small: true))
             }
@@ -670,18 +687,47 @@ struct MiraDidCard: View {
         return d.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()).uppercased()
     }
 
-    private func row<T: View>(at: Date, text: String, why: String, undone: Bool, @ViewBuilder trailing: () -> T) -> some View {
-        HStack(spacing: 12) {
-            Text(at.formatted(date: .omitted, time: .shortened)).font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint).frame(width: 64, alignment: .leading)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(text).font(MiraTheme.Fonts.inter(13.5)).foregroundStyle(undone ? MiraTheme.faint : MiraTheme.ink).strikethrough(undone).lineLimit(2)
-                if !why.isEmpty { Text(why).font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub).lineLimit(2) }
+    private func row<T: View>(at: Date, text: String, why: String, undone: Bool, @ViewBuilder trailing: @escaping () -> T) -> some View {
+        MiraDidLine(at: at, text: text, why: why, undone: undone, stacked: stacked, trailing: trailing)
+    }
+}
+
+/// One thing Mira did, here and in Inbox: what, why, when, and its Undo or Take back. In a narrow
+/// card the words get the whole width and the time and button sit under them.
+struct MiraDidLine<T: View>: View {
+    let at: Date
+    let text: String
+    let why: String
+    var undone = false
+    let stacked: Bool
+    @ViewBuilder let trailing: () -> T
+
+    var body: some View {
+        Group {
+            if stacked {
+                VStack(alignment: .leading, spacing: 5) {
+                    words
+                    HStack(spacing: 8) { time; Spacer(minLength: 8); trailing() }
+                }
+            } else {
+                HStack(spacing: 12) { time.frame(minWidth: 64, alignment: .leading); words; Spacer(minLength: 8); trailing() }
             }
-            Spacer(minLength: 8)
-            trailing()
         }
-        .padding(.vertical, 7)
+        .padding(.vertical, 8)
         .overlay(alignment: .top) { Rectangle().fill(MiraTheme.line).frame(height: 1) }
+    }
+
+    private var time: some View {
+        Text(at.formatted(date: .omitted, time: .shortened)).font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint)
+            .lineLimit(1).fixedSize()
+    }
+
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(text).font(MiraTheme.Fonts.inter(13.5)).foregroundStyle(undone ? MiraTheme.faint : MiraTheme.ink).strikethrough(undone).lineLimit(3)
+            if !why.isEmpty { Text(why).font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub).lineLimit(2) }
+        }
+        .frame(maxWidth: stacked ? .infinity : nil, alignment: .leading)
     }
 }
 
