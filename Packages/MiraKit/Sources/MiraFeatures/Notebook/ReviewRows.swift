@@ -26,7 +26,7 @@ struct ReviewRows: View {
         let projects = session.queries.projects().filter { $0.status != .done }
         return VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .center, spacing: 10) {
-                Check(isDone: r.include, size: 22, label: r.text) { row.wrappedValue.toggle() }
+                IncludeBox(isOn: r.include, words: r.text) { row.wrappedValue.toggle() }
                 words(row)
                     .lineLimit(1...4)
                     .submitLabel(.done)
@@ -45,6 +45,13 @@ struct ReviewRows: View {
                     labelled("When") {
                         DayPicker(day: Binding(get: { r.day }, set: { row.wrappedValue.pick(day: $0) }),
                                   today: session.today, noneLabel: r.canBeAnytime ? "Anytime" : nil, weekStart: session.weekStart)
+                    }
+                    // The time it will be filed at, so "friday at 6pm" shows 6 PM, not just Friday.
+                    if let time = r.time {
+                        labelled("Time") {
+                            Text(time).font(MiraTheme.Fonts.inter(13.5).weight(.medium)).foregroundStyle(MiraTheme.ink)
+                                .lineLimit(1).fixedSize()
+                        }
                     }
                 }
                 if !projects.isEmpty && r.choice != .inbox && r.choice != .habit {
