@@ -168,27 +168,33 @@ public struct OnboardingView: View {
                 primary("Continue", action: nameDone)
                     .disabled(trimmedName.isEmpty)
                     .opacity(trimmedName.isEmpty ? 0.4 : 1)
+            // Each optional step can be declined on its own: "Not now" skips only this step and
+            // goes on; "Skip to Today" is the way out of the whole welcome (UX review W20).
             case .calendar:
-                if !calendarOn && connections?.calendar.wasRefused == true {
-                    primary("Continue") { next() }
-                } else if calendarOn {
+                if calendarOn {
                     let n = shownCalendars
                     primary(n == 0 ? "Not now" : n == 1 ? "Bring 1 calendar" : "Bring \(n) calendars") { next() }
+                } else if calendarAsked || connections?.calendar.wasRefused == true {
+                    // Asked and not given: declining is all that's left here.
+                    primary("Not now") { next() }
                 } else {
-                    if !calendarAsked { secondary("Not now") { next() } }
-                    primary(calendarAsked ? "Continue" : "Connect calendars") {
-                        if calendarAsked { next() } else { Task { await connectCalendar() } }
-                    }
+                    secondary("Not now") { next() }
+                    primary("Connect calendars") { Task { await connectCalendar() } }
                 }
             case .health:
-                if !healthOn && !healthAsked { secondary("Not now") { next() } }
-                primary(healthOn || healthAsked ? "Continue" : "Allow Health") {
-                    if healthOn || healthAsked { next() } else { Task { await connectHealth() } }
+                if healthOn {
+                    primary("Continue") { next() }
+                } else if healthAsked {
+                    primary("Not now") { next() }
+                } else {
+                    secondary("Not now") { next() }
+                    primary("Allow Health") { Task { await connectHealth() } }
                 }
             case .weather:
-                let on = connections?.sky?.canRead == true
-                if on || connections?.sky?.wasRefused == true {
+                if connections?.sky?.canRead == true {
                     primary("Continue") { next() }
+                } else if connections?.sky?.wasRefused == true {
+                    primary("Not now") { next() }
                 } else {
                     secondary("Not now") { next() }
                     primary("Show the weather") {
