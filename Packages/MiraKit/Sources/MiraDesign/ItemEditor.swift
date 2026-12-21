@@ -31,6 +31,8 @@ public struct ItemEditor: View {
     @State private var becomes: Becomes?
     enum Becomes { case habit, project }
     @FocusState private var titleFocused: Bool
+    /// The title as typed, read on save (a keystroke redraws only the title field).
+    @State private var live: LiveText
 
     public init(_ mode: Mode, projects: [Project] = [], areas: [Area] = [], people: [Person] = []) {
         self.mode = mode
@@ -38,7 +40,9 @@ public struct ItemEditor: View {
         self.areas = areas
         self.people = people
         switch mode {
-        case .new(let d): _draft = State(initialValue: d)
+        case .new(let d):
+            _draft = State(initialValue: d)
+            _live = State(initialValue: LiveText(d.title))
         case .edit(let e, let day):
             var d = EntryDraft(e)
             // Show the occurrence as it is on this day.
@@ -51,6 +55,7 @@ public struct ItemEditor: View {
                 d.day = day
             }
             _draft = State(initialValue: d)
+            _live = State(initialValue: LiveText(d.title))
         }
     }
 
@@ -58,6 +63,11 @@ public struct ItemEditor: View {
     private var entry: Entry? { if case .edit(let e, _) = mode { return e } else { return nil } }
     private var openedDay: LocalDay? { if case .edit(_, let d) = mode { return d } else { return nil } }
     private var today: LocalDay { session.today }
+    /// She set the day herself in the form, so the words don't move it.
+    private var dayPicked: Bool {
+        guard case .new(let start) = mode else { return false }
+        return start.day != draft.day || start.isAnytime != draft.isAnytime
+    }
 
     public var body: some View {
         ScrollView {
@@ -120,13 +130,8 @@ public struct ItemEditor: View {
     private var titleField: some View {
         VStack(alignment: .leading, spacing: 4) {
             // One line, so Return saves.
-            TextField("Title", text: $draft.title)
-                .font(MiraTheme.Fonts.title)
-                .foregroundStyle(MiraTheme.ink)
-                .textFieldStyle(.plain)
-                .focused($titleFocused)
-                .onSubmit(save)
-                .onChange(of: draft.title) { titleFlagged = false }
+            LiveTitleField(live: live, focus: $titleFocused, flagged: titleFlagged,
+                           edited: { titleFlagged = false }, submit: save)
                 .shake(when: titleFlagged)
             Rectangle().fill(titleFlagged ? MiraTheme.danger : MiraTheme.line).frame(height: 1)
             if titleFlagged {
@@ -310,7 +315,16 @@ public struct ItemEditor: View {
 
     // MARK: Saving
 
+    /// Add and Save read the title as it stands, after the field has given up the keyboard, so
+    /// the last word typed is always in it.
     private func save() {
+        Typing.commit {
+            draft.title = live.value
+            checkAndSave()
+        }
+    }
+
+    private func checkAndSave() {
         guard draft.validTitle != nil else {
             titleFlagged = true
             return
@@ -335,7 +349,10 @@ public struct ItemEditor: View {
             } else if let entry {
                 try session.perform { try $0.save(entry, draft: draft, scope: scope, day: openedDay) }
             } else {
-                try session.perform { try $0.add(draft).1 }
+                // A new item's title is read for a day and time like Quick Add's, and those
+                // words leave it: "send photos tomorrow" is "send photos", tomorrow.
+                try session.perform { try $0.add(session.queries.readWhen(draft, today: draft.day ?? session.today,
+                                                                         dayPicked: dayPicked)).1 }
             }
             dismiss()
         } catch {
