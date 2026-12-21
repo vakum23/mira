@@ -347,15 +347,18 @@ public struct AskEngine {
     }
 
     /// Adds what the words say, read by the notebook's rules. Siri's "Add to Mira" uses this too.
+    /// As in Add anything, a task or event with no day goes on today, unless the words say
+    /// "someday" or "anytime" (question 6).
     public func add(_ text: String, with commands: Commands) throws -> (Entry, Undo) {
         let people = (try? queries.context.fetch(FetchDescriptor<Person>(predicate: #Predicate { $0.deletedAt == nil }))) ?? []
         let p = RuleParser.parse(text, context: ParseContext(pageDay: today, people: people.map(\.name),
                                                              projects: queries.projects().map(\.title),
                                                              habits: queries.habits().map(\.title)))
-        var d = EntryDraft(kind: p.kind == .event ? .event : p.kind == .note ? .note : .task,
-                           title: p.title.isEmpty ? text : p.title, body: p.detail ?? "", day: p.day ?? (p.isAnytime ? nil : today),
+        let kind: EntryKind = p.kind == .event ? .event : p.kind == .note ? .note : .task
+        let day = kind == .note ? p.day : CaptureDefaults.day(for: p, capturedOn: today)
+        var d = EntryDraft(kind: kind, title: p.title.isEmpty ? text : p.title, body: p.detail ?? "", day: day,
                            startMinute: p.startMinute, durationMinutes: p.durationMinutes ?? (p.startMinute == nil ? nil : 60),
-                           isAnytime: p.isAnytime, repeatRule: p.repeatRule)
+                           isAnytime: kind != .note && day == nil, repeatRule: p.repeatRule)
         d.project = queries.projects().first { $0.title == p.project }
         d.people = people.named(p.people)
         return try commands.add(d)
