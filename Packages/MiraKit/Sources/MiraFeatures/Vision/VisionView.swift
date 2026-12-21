@@ -1001,14 +1001,19 @@ struct ProjectPage: View {
     }
 
     private func taskRow(_ e: Entry) -> some View {
-        let onToday = e.day == session.today && !e.isDone
+        // A repeating task is ticked for today, read from today's occurrence (never the series').
+        let done = session.queries.isDone(e, on: session.today)
+        let onToday = e.day == session.today && !done
         return VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 10) {
-                Check(isDone: e.isDone, size: 18, label: e.title) { session.tick(e) }
+                Check(isDone: done, size: 18, label: e.title) { session.tick(e, on: e.isRepeating ? session.today : nil) }
                 Button { editing = EditorTarget(mode: .edit(e, day: e.day)) } label: {
                     VStack(alignment: .leading, spacing: 1) {
-                        EmojiTitle(e.title).font(MiraTheme.Fonts.serif(16.5))
-                            .foregroundStyle(e.isDone ? MiraTheme.pencil : MiraTheme.ink).strikethrough(e.isDone, color: MiraTheme.sub)
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            EmojiTitle(e.title).font(MiraTheme.Fonts.serif(16.5))
+                                .foregroundStyle(done ? MiraTheme.pencil : MiraTheme.ink).strikethrough(done, color: MiraTheme.sub)
+                            if e.isRepeating { RepeatMark() }
+                        }
                         if onToday {
                             Text("ON TODAY").font(MiraTheme.Fonts.inter(10).weight(.bold)).tracking(1).foregroundStyle(MiraTheme.accentInk)
                         }
@@ -1050,8 +1055,11 @@ struct ProjectPage: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text("NEXT STEP").font(MiraTheme.Fonts.inter(10.5).weight(.semibold)).tracking(1.5).foregroundStyle(MiraTheme.faint)
                 HStack(spacing: 12) {
-                    Check(isDone: next.isDone, size: 22, label: next.title) { session.tick(next, leaves: true) }
-                    Text(next.title).font(MiraTheme.Fonts.serif(21)).foregroundStyle(MiraTheme.ink).multilineTextAlignment(.leading)
+                    Check(isDone: session.queries.isDone(next, on: session.today), size: 22, label: next.title) {
+                        session.tick(next, on: next.isRepeating ? session.today : nil, leaves: true)
+                    }
+                    EmojiTitle(next.title).font(MiraTheme.Fonts.serif(21)).foregroundStyle(MiraTheme.ink).multilineTextAlignment(.leading)
+                    if next.isRepeating { RepeatMark() }
                 }
                 if let m = next.liveMilestone {
                     Text("· \(m.title)").font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.faint)
@@ -1113,16 +1121,28 @@ struct ProjectPage: View {
             Card {
                 CalCardHead("Linked")
                 ForEach(linked) { e in
-                    Button { editing = EditorTarget(mode: .edit(e, day: e.day)) } label: {
-                        HStack(spacing: 12) {
-                            if e.isRepeating { LineIcon(.loop, size: 13) } else { Circle().fill(MiraTheme.ink).frame(width: 6, height: 6).frame(width: 13) }
-                            EmojiTitle(e.title).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink).lineLimit(1)
-                            Spacer()
-                            Text(when(e)).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub).lineLimit(1)
+                    // A repeating task gets the task's box (today's occurrence) and a ↻ badge by
+                    // its title; an event keeps its dot.
+                    let task = e.kind == .task
+                    let done = task && session.queries.isDone(e, on: session.today)
+                    HStack(spacing: 12) {
+                        if task {
+                            Check(isDone: done, size: 18, label: e.title) { session.tick(e, on: session.today) }
                         }
-                        .foregroundStyle(MiraTheme.ink).padding(.vertical, 7).contentShape(Rectangle())
+                        Button { editing = EditorTarget(mode: .edit(e, day: e.day)) } label: {
+                            HStack(spacing: 12) {
+                                if !task { Circle().fill(MiraTheme.ink).frame(width: 6, height: 6).frame(width: 13) }
+                                EmojiTitle(e.title).font(MiraTheme.Fonts.serif(16))
+                                    .foregroundStyle(done ? MiraTheme.pencil : MiraTheme.ink).strikethrough(done, color: MiraTheme.sub)
+                                    .lineLimit(1)
+                                if e.isRepeating { RepeatMark() }
+                                Spacer()
+                                Text(when(e)).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub).lineLimit(1)
+                            }
+                            .foregroundStyle(MiraTheme.ink).padding(.vertical, 7).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
                 }
                 if !project.links.isEmpty {
                     Text("LINKS AND FILES").font(MiraTheme.Fonts.inter(10.5).weight(.semibold)).tracking(1.5).foregroundStyle(MiraTheme.faint).padding(.top, 8)
