@@ -179,17 +179,26 @@ public struct InboxView: View {
 
 /// An Inbox card's change drawer: what it is, when, and which project.
 struct InboxDrawer: Equatable {
-    enum As: Hashable { case task, event, note, habit }
+    enum As: Hashable { case task, event, note, habit, collection, tracker }
     var kind: As
     /// nil is Anytime (a note has no day; an event can't be Anytime).
     var day: LocalDay?
     var project: Project?
+    /// The collection or tracker it goes into, for those two.
+    var targetID: UUID? = nil
 
-    static func == (a: InboxDrawer, b: InboxDrawer) -> Bool { a.kind == b.kind && a.day == b.day && a.project?.id == b.project?.id }
+    static func == (a: InboxDrawer, b: InboxDrawer) -> Bool {
+        a.kind == b.kind && a.day == b.day && a.project?.id == b.project?.id && a.targetID == b.targetID
+    }
 
     var entryKind: EntryKind { kind == .event ? .event : kind == .note ? .note : .task }
+    /// A collection or a tracker: no day and no project, just where it goes.
+    var goesInto: Bool { kind == .collection || kind == .tracker }
     var label: String {
-        switch kind { case .task: "task"; case .event: "event"; case .note: "note"; case .habit: "habit" }
+        switch kind {
+        case .task: "task"; case .event: "event"; case .note: "note"; case .habit: "habit"
+        case .collection: "collection"; case .tracker: "tracker"
+        }
     }
 }
 
@@ -425,6 +434,11 @@ struct InboxCard: View {
     /// The guess, or what the drawer now says, so the chip and Accept always agree (UI 7).
     private var shownGuess: String? {
         guard let d = drawer else { return entry.suggestion.flatMap { $0.isEmpty ? nil : $0 } }
+        if d.goesInto {
+            let name = d.kind == .collection ? session.queries.collections().first { $0.id == d.targetID }?.title
+                                             : session.queries.trackers().first { $0.id == d.targetID }?.name
+            return name.map { "\(d.label) · \($0)" } ?? d.label
+        }
         var parts = [d.label]
         if d.kind != .note && d.kind != .habit {
             parts.append(d.day.map { Labels.day($0, today: session.today) } ?? (d.kind == .event ? "Today" : "Anytime"))
@@ -470,8 +484,17 @@ struct InboxCard: View {
     private var acceptButton: some View {
         Button {
             if let d = drawer {
+                let collection = session.queries.collections().first { $0.id == d.targetID }
+                let tracker = session.queries.trackers().first { $0.id == d.targetID }
+                // Into a collection or a tracker needs one picked first.
+                if d.kind == .collection && collection == nil || d.kind == .tracker && tracker == nil { return }
                 try? session.perform { c in
-                    d.kind == .habit ? try c.fileAsHabit(entry) : try c.fileAs(entry, kind: d.entryKind, day: d.day, project: d.project)
+                    switch d.kind {
+                    case .habit: return try c.fileAsHabit(entry)
+                    case .collection: return try c.fileIntoCollection(entry, collection!)
+                    case .tracker: return c.logToTracker(entry, tracker!)
+                    default: return try c.fileAs(entry, kind: d.entryKind, day: d.day, project: d.project)
+                    }
                 }
                 drawer = nil
             } else {
@@ -504,22 +527,42 @@ struct InboxCard: View {
     /// shared dropdown of every project (astrid's rules; review 04, designer 6 and UI 3).
     @ViewBuilder private var drawerView: some View {
         let projects = session.queries.projects()
+        let collections = session.queries.collections()
+        let trackers = session.queries.trackers()
+        // Collection and Tracker only when she has one to put it in (UX review W8).
+        let kinds: [InboxDrawer.As] = [.task, .event, .note, .habit] + (collections.isEmpty ? [] : [.collection])
+            + (trackers.isEmpty ? [] : [.tracker])
         VStack(alignment: .leading, spacing: 10) {
             drawerRow("As") {
                 FlowLayout(spacing: 6) {
-                    ForEach([InboxDrawer.As.task, .event, .note, .habit], id: \.self) { k in
-                        ChipButton(InboxDrawer(kind: k).label.capitalized, isOn: drawer?.kind == k) { drawer?.kind = k }
+                    ForEach(kinds, id: \.self) { k in
+                        ChipButton(InboxDrawer(kind: k).label.capitalized, isOn: drawer?.kind == k) {
+                            if drawer?.kind != k { drawer?.targetID = nil }
+                            drawer?.kind = k
+                        }
                     }
                 }
             }
-            if let d = drawer, d.kind != .note && d.kind != .habit {
+            if drawer?.kind == .collection {
+                drawerRow("Into") {
+                    MiraDropdown("Pick a collection", options: collections.map { .init(id: $0.id.uuidString, label: $0.title) },
+                                 selection: Binding(get: { drawer?.targetID?.uuidString }, set: { drawer?.targetID = $0.flatMap(UUID.init(uuidString:)) }))
+                }
+            }
+            if drawer?.kind == .tracker {
+                drawerRow("Log on") {
+                    MiraDropdown("Pick a tracker", options: trackers.map { .init(id: $0.id.uuidString, label: $0.name) },
+                                 selection: Binding(get: { drawer?.targetID?.uuidString }, set: { drawer?.targetID = $0.flatMap(UUID.init(uuidString:)) }))
+                }
+            }
+            if let d = drawer, d.kind != .note && d.kind != .habit && !d.goesInto {
                 drawerRow("When") {
                     // An event can't be Anytime: no "Anytime" choice for one (UI 4).
                     DayPicker(day: Binding(get: { drawer?.day }, set: { drawer?.day = $0 }), today: session.today,
                               noneLabel: d.kind == .event ? nil : "Anytime", weekStart: session.weekStart)
                 }
             }
-            if !projects.isEmpty {
+            if !projects.isEmpty && drawer?.goesInto != true {
                 drawerRow("Project") {
                     MiraDropdown("Pick a project", options: projects.map { .init(id: $0.id.uuidString, label: $0.title) },
                                  selection: Binding(get: { drawer?.project?.id.uuidString },
