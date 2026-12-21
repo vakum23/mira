@@ -22,7 +22,6 @@ public struct NotebookView: View {
     @State private var typed = ""
     @FocusState private var typing: Bool
     @State private var parsing = false
-    @State private var chip: ParseChip?
     @State private var speaking = false
     @State private var pop: UUID?
     /// Where the line whose mark was tapped ends, in the page's own points, to hang the pop-over from.
@@ -62,11 +61,6 @@ public struct NotebookView: View {
     /// Where the typed lines sit, kept by the layout for Return, Parse and the zoom box.
     @State private var placed = PlacedRows()
 
-    struct ParseChip: Equatable {
-        let id = UUID()
-        let text: String
-        static func == (a: ParseChip, b: ParseChip) -> Bool { a.id == b.id }
-    }
 
     public init() {}
 
@@ -323,14 +317,6 @@ public struct NotebookView: View {
                     .padding(.trailing, 16)
                     .allowsHitTesting(false)
                     .environment(\.colorScheme, .light)
-            }
-        }
-        .overlay(alignment: .top) {
-            if let chip {
-                FiledChip(text: chip.text) { undoParse() }
-                    .padding(.top, 12)
-                    .id(chip.id)
-                    .transition(.offset(y: -8).combined(with: .opacity))
             }
         }
         .overlay(alignment: .bottomTrailing) {
@@ -708,7 +694,6 @@ public struct NotebookView: View {
         PageHistory.record(add(), again: add, on: undoStacks.manager(p.id), session: session)
     }
 
-    @State private var lastParse: Undo?
 
     private func parse(_ page: Page?) async {
         guard let page, page.hasUnparsedChanges else { return }
@@ -724,27 +709,11 @@ public struct NotebookView: View {
         review = await session.readForReview(page, typedTops: tops.count == page.textLines.count ? tops : nil)
     }
 
+    /// One Undo after "Add to Mira": the shared toast's, which says what was filed (UX review
+    /// W17: a second "Filed N · Undo" pill over the page showed at the same time).
     private func finishParse(_ summary: FileSummary, _ undo: Undo) {
-        // One Undo, offered on the chip and the toast, as from the Library.
-        let once = PageHistory.once(undo)
-        lastParse = once
-        session.show(once)
+        session.show(Undo(summary.label, revert: PageHistory.once(undo).revert))
         parsedTick += 1
-        let c = ParseChip(text: summary.label)
-        withAnimation(MiraTheme.Motion.spring) { chip = c }
-        Task {
-            try? await Task.sleep(for: .seconds(5.2))
-            if chip == c { withAnimation(MiraTheme.Motion.ease) { chip = nil } }
-        }
-    }
-
-    private func undoParse() {
-        guard let lastParse else { return }
-        try? lastParse.revert()
-        self.lastParse = nil
-        session.changed()
-        session.toasts.show(message: "Parse undone")
-        withAnimation(MiraTheme.Motion.ease) { chip = nil }
     }
 
     private func undoPage(_ page: Page?) {
@@ -1088,35 +1057,6 @@ struct PaperPattern: View {
     }
 }
 
-/// "Filed 6 · 1 in Inbox  Undo", over the page after Parse.
-struct FiledChip: View {
-    let text: String
-    let undo: () -> Void
-    var body: some View {
-        HStack(spacing: 8) {
-            OrbDot(size: 11)
-            Text(text)
-            Rectangle().fill(MiraTheme.accentInk.opacity(0.25)).frame(width: 1, height: 14)
-            Button("Undo", action: undo)
-                .font(MiraTheme.Fonts.meta.weight(.semibold))
-                .foregroundStyle(MiraTheme.accent)
-                .buttonStyle(.plain)
-        }
-        .font(MiraTheme.Fonts.calloutStrong)
-        .foregroundStyle(MiraTheme.accentInk)
-        .padding(.leading, 12)
-        .padding(.trailing, 16)
-        .padding(.vertical, 6)
-        .frame(minHeight: 32)
-        .background(MiraTheme.accentSoft, in: Capsule())
-        .overlay(Capsule().strokeBorder(MiraTheme.accent.opacity(0.2)))
-        .shadow(color: MiraTheme.accent.opacity(0.35), radius: 10, y: 8)
-        // "Filed 5 · 2 in Inbox", then Undo as its own button.
-        .accessibilityElement(children: .contain)
-        .accessibilityAction(named: "Undo", undo)
-    }
-}
-
 /// Tap a mark: what Mira made of the line, and how to change it. The same four choices as the
 /// review before filing (Task, Event, Note, Inbox), so a line can go back to the Inbox from here.
 struct MarkPopover: View {
@@ -1438,17 +1378,19 @@ struct NotebookBar: View {
     }
 
     private var parseButton: some View {
-        let un = page?.hasUnparsedChanges ?? false
+        let state = page?.parseState ?? .blank
+        let un = state == .new
         return Button(action: parse) {
             HStack(spacing: 7) {
                 if parsing {
                     ProgressView().controlSize(.mini)
                 } else if un {
                     Circle().fill(MiraTheme.accent2).frame(width: 8, height: 8)
-                } else {
+                } else if state == .parsed {
                     LineIcon(.check, size: 13)
                 }
-                Text(parsing ? "Parsing" : un ? "Parse" : "Parsed").lineLimit(1).fixedSize()
+                // A blank page has nothing to parse and nothing parsed: a quiet Parse, not "Parsed".
+                Text(parsing ? "Parsing" : state == .parsed ? "Parsed" : "Parse").lineLimit(1).fixedSize()
             }
             .font(un ? MiraTheme.Fonts.calloutStrong : MiraTheme.Fonts.callout.weight(.medium))
             .foregroundStyle(un ? MiraTheme.ink : MiraTheme.faint)
@@ -1463,8 +1405,8 @@ struct NotebookBar: View {
         }
         .buttonStyle(PressScale())
         .disabled(!un || parsing)
-        .accessibilityLabel(un ? "Parse" : "Parsed")
-        .accessibilityHint(un ? "Parse what is new" : "Nothing new to parse")
+        .accessibilityLabel(state == .parsed ? "Parsed" : "Parse")
+        .accessibilityHint(un ? "Parse what is new" : state == .blank ? "Nothing written yet" : "Nothing new to parse")
     }
 
     private func barButton(_ icon: MiraIcon, label: String, size: CGFloat, action: @escaping () -> Void) -> some View {
