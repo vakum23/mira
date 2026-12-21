@@ -74,9 +74,9 @@ struct VisionGroupsTests {
     }
 
     @Test func anAreasCardReadsPlainly() {
-        #expect(AreaCount.line(projects: 3, open: 12) == "3 projects · 12 open")
+        #expect(AreaCount.line(projects: 3, open: 12) == "3 projects · 12 open tasks")
         #expect(AreaCount.line(projects: 1, open: 0) == "1 project")
-        #expect(AreaCount.line(projects: 0, open: 2) == "2 open")
+        #expect(AreaCount.line(projects: 0, open: 1) == "1 open task")
         #expect(AreaCount.line(projects: 0, open: 0) == "No projects yet")
     }
 

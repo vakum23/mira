@@ -193,6 +193,8 @@ public final class NebulaImporter {
     public func finish() throws -> Undo {
         for stamp in stamps { stamp() }
         stamps = []
+        // People come in after tasks: a "Check in with …" task finds its person now.
+        for case let e as Entry in created where (e.people ?? []).isEmpty { commands.linkCheckIn(e) }
         let filed = summary.total
         let message = filed == 1 ? "Imported 1 thing from Nebula" : "Imported \(filed) things from Nebula"
         return try ledger.save(message)

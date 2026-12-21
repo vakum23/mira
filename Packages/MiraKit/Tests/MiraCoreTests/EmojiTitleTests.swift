@@ -123,3 +123,46 @@ struct CoverLookupTests {
         #expect(!CoverMisses.isRecent("b", now: now, in: d))
     }
 }
+
+@Suite("Check-ins, people's groups and progress (UX review, Dec 21)")
+struct CheckInAndProgressTests {
+    final class P { let name: String; let role: String?; init(_ n: String, _ r: String?) { name = n; role = r } }
+
+    @Test func howOftenACheckInIs() {
+        #expect(PersonAbout("Check in every 10 days.").checkInDays == 10)
+        #expect(PersonAbout("friend\nCheck in every week.").checkInDays == 7)
+        #expect(PersonAbout("Check in every 2 weeks").checkInDays == 14)
+        #expect(PersonAbout("Check in every month").checkInDays == 30)
+        #expect(PersonAbout("friend").checkInDays == nil)
+    }
+
+    @Test func aCheckInNamesItsPerson() {
+        #expect(CheckInTitle.isCheckIn("🤝 Check in with zoya"))
+        #expect(CheckInTitle.isCheckIn("catch up with Kofi"))
+        #expect(!CheckInTitle.isCheckIn("buy a gift for zoya"))
+        #expect(CheckInTitle.person(in: "Check in with zoya", among: ["🌿 zoya", "kofi"]) == "🌿 zoya")
+        #expect(CheckInTitle.person(in: "Check in with zoya and kofi", among: ["zoya", "kofi"]) == nil)
+        #expect(CheckInTitle.person(in: "Check in with sam", among: ["zoya"]) == nil)
+    }
+
+    @Test func aTextSymbolNameShowsItOnce() {
+        #expect("☺ ola".leadingEmoji == "☺")
+        #expect("☺ ola".withoutLeadingEmoji == "ola")
+    }
+
+    @Test func manyPeopleFoldByRole() {
+        let few = (0..<5).map { P("p\($0)", "friend") }
+        #expect(PeopleGroups.byRole(few, role: \.role) == nil)
+        let many = (0..<8).map { P("f\($0)", "friend") } + (0..<4).map { P("k\($0)", "family") } + [P("w", "work"), P("x", nil)]
+        let groups = PeopleGroups.byRole(many, role: \.role)
+        #expect(groups?.map(\.role) == ["Friend", "Family", "Others"])
+        #expect(groups?.last?.people.map(\.name) == ["w", "x"])
+    }
+
+    @Test func milestonesCountTowardProgress() {
+        let p = ProjectProgress.compute([], milestones: (1, 3))
+        #expect(p.percent == 33)
+        let q = ProjectProgress.compute([ProgressTask(title: "a", isDone: true), ProgressTask(title: "b", isDone: false)], milestones: (1, 2))
+        #expect(q.done == 1 && q.total == 2 && q.percent == 50)
+    }
+}

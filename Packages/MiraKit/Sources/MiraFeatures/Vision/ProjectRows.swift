@@ -19,6 +19,9 @@ enum AreaTone {
         guard let area, let n = tones[area.id] else { return nil }
         return all[n % all.count]
     }
+
+    /// Kept equal to `AreaToneCount.count`, which the domain colours by.
+    static var count: Int { all.count }
 }
 
 /// A thin bar of how far along a project is. It doesn't grow in: rows that move as they scroll into
@@ -52,7 +55,7 @@ enum ProjectWords {
     /// One label for the whole row. The title alone when there's nothing else to say.
     static func spoken(_ p: Project, _ prog: ProjectProgress, today: LocalDay) -> String {
         var parts = [p.title.withoutDoneMark]
-        if p.status != .done, prog.total > 0 { parts.append("\(Int((prog.fraction * 100).rounded())) percent done") }
+        if p.status != .done, !prog.isEmpty { parts.append("\(Int((prog.fraction * 100).rounded())) percent done") }
         let a = aside(p, today: today)
         if !a.isEmpty { parts.append(a) }
         return parts.joined(separator: ", ")
@@ -90,7 +93,8 @@ struct ProjectRow: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     LineIcon(.chevR, size: 12).foregroundStyle(MiraTheme.faint)
                 }
-                if prog.total > 0 && project.status == .active {
+                // The track only once there's some progress to show (UI review 34).
+                if prog.fraction > 0 && project.status == .active {
                     ThinBar(fraction: prog.fraction).padding(.leading, dot == nil ? 0 : 7 + size.gap)
                 }
             }
@@ -134,7 +138,7 @@ struct FocusProjectCard: View {
                     DeadlinePaceLine(due: due, kind: project.deadlineKind ?? .soft, today: session.today)
                 }
                 Spacer(minLength: 0)
-                if prog.total > 0 { ThinBar(fraction: prog.fraction) }
+                if !prog.isEmpty { ThinBar(fraction: prog.fraction) }
             }
             .padding(16)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

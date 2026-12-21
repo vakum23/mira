@@ -40,7 +40,7 @@ struct LibraryAndAskTests {
         let to = commands.topicAfterDeleting("Zzz scraps")
         #expect(to != nil && to != "Zzz scraps")
         let undo = try commands.deleteTopic("Zzz scraps")
-        #expect(undo.message == "Zzz scraps deleted")
+        #expect(undo.message == "Deleted Zzz scraps")
         #expect(a.deletedAt == nil && b.deletedAt == nil)
         #expect(a.topic == to && b.topic == to)
         try undo.revert()

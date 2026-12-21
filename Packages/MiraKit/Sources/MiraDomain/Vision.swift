@@ -76,7 +76,7 @@ extension Commands {
     public func delete(_ routine: Routine) -> Undo {
         routine.deletedAt = Date()
         commitVision()
-        return Undo("Routine deleted · in Trash") { [self] in
+        return Undo(DeletedToast.words(routine.title)) { [self] in
             routine.deletedAt = nil
             commitVision()
         }
@@ -146,12 +146,34 @@ extension Commands {
         }
     }
 
+    /// The milestone's circle: reaches it, or un-reaches it (QA Q14). One reached because every
+    /// task is done is un-reached by reopening the task done last, so it reads as open again.
+    public func toggleReached(_ milestone: Milestone) -> Undo {
+        let queries = Queries(context)
+        guard queries.isReached(milestone) else { return toggleDone(milestone) }
+        let wasMarked = milestone.isDone
+        milestone.isDone = false
+        var reopened: Undo?
+        if queries.isReached(milestone) {
+            let last = (milestone.entries ?? [])
+                .filter { $0.deletedAt == nil && $0.kind == .task && $0.status != .letGo && $0.isDone && !$0.isRepeating }
+                .max { ($0.doneAt ?? .distantPast) < ($1.doneAt ?? .distantPast) }
+            if let last { reopened = toggleDone(last) }
+        }
+        commitVision()
+        return Undo("Milestone reopened") { [self] in
+            try reopened?.revert()
+            milestone.isDone = wasMarked
+            commitVision()
+        }
+    }
+
     /// Deletes a milestone to Trash. Its tasks stay in the project as loose steps, still linked
     /// to it, so restoring the milestone from Trash puts them back under it.
     public func delete(_ milestone: Milestone) -> Undo {
         milestone.deletedAt = Date()
         commitVision()
-        return Undo("Milestone deleted · in Trash") { [self] in
+        return Undo(DeletedToast.words(milestone.title)) { [self] in
             milestone.deletedAt = nil
             commitVision()
         }
