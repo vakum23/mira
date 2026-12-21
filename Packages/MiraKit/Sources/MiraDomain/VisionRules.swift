@@ -148,7 +148,7 @@ extension Commands {
         let live = (project.entries ?? []).filter { $0.deletedAt == nil }
         let trashed = tasks == .delete ? live.filter { $0.kind == .task } : []
         let unlinked = live.filter { e in !trashed.contains { $0 === e } }
-        let milestones = unlinked.map { ($0, $0.milestone) }
+        let milestones = unlinked.map { ($0, $0.milestone, $0.area) }
         project.deletedAt = now
         for e in trashed { e.deletedAt = now }
         for e in unlinked { e.project = nil; e.milestone = nil }
@@ -159,7 +159,10 @@ extension Commands {
         return Undo(message) { [self] in
             project.deletedAt = nil
             for e in trashed { e.deletedAt = nil }
-            for (e, m) in milestones { e.project = project; e.milestone = m }
+            // Only what still points nowhere: a task moved elsewhere before Undo stays where it went.
+            for (e, m, a) in milestones where e.project == nil && e.area == a && e.deletedAt == nil {
+                e.project = project; e.milestone = m
+            }
             try? self.context.save()
         }
     }

@@ -557,7 +557,12 @@ struct RoutineCard: View {
                         Text(step.title).font(MiraTheme.Fonts.serif(15.5)).foregroundStyle(isDone ? MiraTheme.pencil : MiraTheme.ink)
                             .strikethrough(isDone, color: MiraTheme.sub)
                         Spacer()
-                        if step.habitID != nil { Text("habit").font(MiraTheme.Fonts.inter(10.5)).foregroundStyle(MiraTheme.faint) }
+                        // Only while the habit is live; the same tag as "4 steps" above.
+                        if session.queries.habit(for: step) != nil {
+                            Text("Habit").font(MiraTheme.Fonts.inter(10.5).weight(.semibold)).foregroundStyle(MiraTheme.chipInk)
+                                .lineLimit(1).fixedSize()
+                                .padding(.horizontal, 8).padding(.vertical, 2).background(MiraTheme.chip, in: Capsule())
+                        }
                     }
                     .padding(.vertical, 4)
                 }

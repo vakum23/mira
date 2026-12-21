@@ -669,7 +669,7 @@ struct ProjectPage: View {
             if open > 0 {
                 // Her tasks are hers: she says whether they stay or go too (review 05, architect 2).
                 ConfirmSheet(title: "Delete \(project.title)?",
-                             message: "It has \(open) \(open == 1 ? "task" : "tasks"). Keep them where they are, or delete them too? Either way it's in Trash.",
+                             message: DeleteWords.project(tasks: open),
                              confirmLabel: "Delete them too", secondaryLabel: "Keep its tasks",
                              secondary: { session.perform { $0.delete(project, tasks: .keep) } }) {
                     session.perform { $0.delete(project, tasks: .delete) }
