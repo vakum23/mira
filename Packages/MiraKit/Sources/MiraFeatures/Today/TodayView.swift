@@ -103,9 +103,12 @@ public struct TodayView: View {
         .sheet(item: $ui.amount) { t in
             AmountSheet(tracker: t) { v in
                 if t.mode == .thing { session.perform { $0.logThing(t, amount: v, on: today).undo } }
-                else { session.perform { $0.log(t, on: today, value: v) } }
+                else if t.kind == .sleep { session.perform { $0.log(t, on: today, value: v) } }
+                // Adds, and the toast says what and the new total (UX review W6).
+                else { session.perform { $0.add(v, to: t, on: today) } }
             }
         }
+        .sheet(item: $ui.redating) { t in NewDateSheet(tracker: t, today: today) }
         .sheet(item: $ui.stopping) { t in WhereDidYouStopSheet(tracker: t, today: today) }
         .sheet(item: $ui.findingNext) { t in
             let type = session.queries.thing(of: t)?.type ?? t.config.itemType ?? .book

@@ -20,15 +20,18 @@ public struct HabitGroup: Identifiable {
     public let id: String
     public let title: String
     public let habits: [Habit]
+    /// The routine these belong to, for "Log the whole routine".
+    public var routine: Routine? = nil
 }
 
 /// What an area's card says under its name.
 public enum AreaCount {
-    /// "3 projects · 12 open". A part that is zero is left out; an area with nothing says so.
+    /// "3 projects · 12 open tasks", finished projects left out. A part that is zero is left out; an
+    /// area with nothing says so.
     public static func line(projects: Int, open: Int) -> String {
         var parts: [String] = []
         if projects > 0 { parts.append("\(projects) \(projects == 1 ? "project" : "projects")") }
-        if open > 0 { parts.append("\(open) open") }
+        if open > 0 { parts.append("\(open) open \(open == 1 ? "task" : "tasks")") }
         return parts.isEmpty ? "No projects yet" : parts.joined(separator: " · ")
     }
 }
@@ -90,9 +93,11 @@ extension Queries {
         return out
     }
 
-    /// A number for each area, the same however she reorders them, for its colour.
+    /// Each area's colour slot, its own for good (QA Q2).
     public func areaTones() -> [UUID: Int] {
-        Dictionary(uniqueKeysWithValues: areas().map(\.id).sorted { $0.uuidString < $1.uuidString }.enumerated().map { ($1, $0) })
+        // Every area there is, archived and in Trash too: one leaving moves no one's colour.
+        let all = ((try? context.fetch(FetchDescriptor<Area>())) ?? []).map(\.id).sorted { $0.uuidString < $1.uuidString }
+        return StableTones.assign(all, count: AreaToneCount.count)
     }
 
     /// How a long list of habits folds: each routine's, then the ones due on `day`, then the rest.
@@ -108,7 +113,7 @@ extension Queries {
         }
         let home = Dictionary(uniqueKeysWithValues: habits.map { ($0.id, routine(of: $0)) })
         var out = routines.map { r in
-            HabitGroup(id: r.id.uuidString, title: r.title, habits: habits.filter { home[$0.id] == .some(r.id) })
+            HabitGroup(id: r.id.uuidString, title: r.title, habits: habits.filter { home[$0.id] == .some(r.id) }, routine: r)
         }
         let rest = habits.filter { home[$0.id] == .some(nil) }
         out.append(HabitGroup(id: "due", title: "Due today", habits: rest.filter { due.contains($0.id) }))
@@ -124,3 +129,6 @@ extension Queries {
         return top.value * 2 > n ? top.key : nil
     }
 }
+
+/// How many area colours there are (`AreaTone` in Vision).
+public enum AreaToneCount { public static let count = 8 }

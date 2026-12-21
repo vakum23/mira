@@ -45,6 +45,17 @@ struct SampleClearTests {
         #expect(hers.allSatisfy { $0.deletedAt == nil })
     }
 
+    /// UX review W21, W22: the card, the toast and the welcome count the same things: not the
+    /// page they were written on.
+    @Test func theCardAndTheToastCountTheSameThings() throws {
+        let (_container, c, q) = try setUp(); _ = _container
+        let (_, ids, _) = try seed(c)
+        #expect(q.sampleThingsLeft(ids) == 3)
+        let (_, undo) = c.clearSample(ids)
+        #expect(undo.message == "Cleared 3 sample things")
+        #expect(q.sampleThingsLeft(ids) == 0)
+    }
+
     @Test func undoBringsTheSampleBack() throws {
         let (_container, c, q) = try setUp(); _ = _container
         let (_, ids, _) = try seed(c)

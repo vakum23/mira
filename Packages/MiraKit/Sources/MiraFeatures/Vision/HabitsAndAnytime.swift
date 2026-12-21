@@ -8,7 +8,7 @@ import MiraDesign
 // MARK: - Habits
 
 /// Habits (prototype `vision.css` .hb-*): "1 of 6 today" with a small ring, Today | Week | Month,
-/// Add a tracker and New habit; a card per habit with a big ring, how it's going, the streak and a
+/// New habit (trackers live on Today); a card per habit with a big ring, how it's going, the streak and a
 /// log pill; then Routines with their steps to tick, Run it and Edit; then paused habits. On
 /// iPhone, one row per habit under an All | Routines filter (prototype phone-mid-_vision_habits).
 struct HabitsList: View {
@@ -18,7 +18,6 @@ struct HabitsList: View {
     @State private var span: Span = .today
     @State private var phoneFilter: PhoneFilter = .all
     @State private var adding = false
-    @State private var trackers = false
     @State private var routineEdit: RoutineTarget?
     @State private var running: Routine?
 
@@ -90,7 +89,6 @@ struct HabitsList: View {
             }
         }
         .sheet(isPresented: $adding) { HabitEditSheet(habit: nil) }
-        .trackerLibrary(isPresented: $trackers)
         .sheet(item: $routineEdit) { RoutineEditSheet(routine: $0.routine) }
         .sheet(item: $running) { RoutineSheet(routine: $0, day: today) }
     }
@@ -102,8 +100,22 @@ struct HabitsList: View {
         if let groups = session.queries.habitGroups(live, on: today) {
             VStack(alignment: .leading, spacing: 4) {
                 ForEach(groups) { g in
-                    FoldSection(g.title, id: "habits.\(g.id)", count: g.habits.count, startsOpen: g.id == "due") {
-                        list(g.habits).padding(.bottom, 12)
+                    // The count says what it counts: "2 of 5 done", "4 habits" (UI review 24).
+                    FoldSection(foldTitle(g, today: today), id: "habits.\(g.id)", startsOpen: g.id == "due") {
+                        if let routine = g.routine {
+                            // A routine's habits are short rows, never a card each, with one button
+                            // for all of them (UX review P20).
+                            VStack(alignment: .leading, spacing: 10) {
+                                routineRows(g.habits)
+                                Button { session.perform { $0.logRoutine(routine, on: today) } } label: {
+                                    HStack(spacing: 6) { LineIcon(.check, size: 12); Text("Log the whole routine") }
+                                }
+                                .buttonStyle(MiraButtonStyle(kind: .soft, small: true))
+                            }
+                            .padding(.bottom, 12)
+                        } else {
+                            list(g.habits).padding(.bottom, 12)
+                        }
                     }
                 }
             }
@@ -112,12 +124,33 @@ struct HabitsList: View {
         }
     }
 
+    private func routineRows(_ habits: [Habit]) -> some View {
+        let today = session.today
+        return VStack(spacing: 0) {
+            ForEach(habits) { h in
+                HabitRow(habit: h, stats: session.queries.stats(for: h, today: today, weekStart: session.weekStart), open: { open(h) })
+                    .overlay(alignment: .bottom) { if h.id != habits.last?.id { Rectangle().fill(MiraTheme.line).frame(height: 1) } }
+            }
+        }
+        .padding(.horizontal, 16)
+        .background(MiraTheme.card, in: RoundedRectangle(cornerRadius: MiraTheme.Metrics.cardRadius))
+        .miraCardShadow()
+    }
+
+    /// "Morning · 2 of 5 done" for what's due, "Other days · 4 habits" for the rest.
+    private func foldTitle(_ g: HabitGroup, today: LocalDay) -> String {
+        let n = g.habits.count
+        guard g.routine != nil || g.id == "due" else { return "\(g.title) · \(n) \(n == 1 ? "habit" : "habits")" }
+        let done = g.habits.filter { session.queries.stats(for: $0, today: today, weekStart: session.weekStart).isDoneToday }.count
+        return "\(g.title) · \(done) of \(n) done"
+    }
+
+    /// "3 of 45 done today", one plain line; the ring only once something is done (UI review 24).
     private func summary(_ done: Int, _ total: Int) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            VisionRing(fraction: total == 0 ? 0 : Double(done) / Double(total), lineWidth: 3, size: 30)
-                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 6 }
-            Text("\(done)").font(MiraTheme.Fonts.serif(26)).foregroundStyle(MiraTheme.ink)
-            Text("of \(total) today").font(MiraTheme.Fonts.inter(14)).foregroundStyle(MiraTheme.sub)
+        HStack(alignment: .center, spacing: 8) {
+            if done > 0 { VisionRing(fraction: total == 0 ? 0 : Double(done) / Double(total), lineWidth: 3, size: 22) }
+            Text(total == 0 ? "Nothing due today" : "\(done) of \(total) done today")
+                .font(MiraTheme.Fonts.inter(14).weight(.medium)).foregroundStyle(done > 0 ? MiraTheme.ink : MiraTheme.sub)
         }
         // One line; on the narrowest iPhone at large text it is drawn a little smaller.
         .lineLimit(1).minimumScaleFactor(0.7)
@@ -131,8 +164,6 @@ struct HabitsList: View {
 
     private var buttons: some View {
         HStack(spacing: 10) {
-            Button { trackers = true } label: { HStack(spacing: 6) { LineIcon(.plus, size: 13); Text("Add a tracker") } }
-                .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
             Button { adding = true } label: { HStack(spacing: 6) { LineIcon(.plus, size: 13); Text("New habit") } }
                 .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
         }
@@ -697,6 +728,9 @@ struct HabitPage: View {
 
     enum Part: Hashable { case now, month, history }
 
+    /// "3 times a week": counted by the week, not the day.
+    private var weekly: Bool { if case .timesPerWeek = habit.rhythm { return true } else { return false } }
+
     var body: some View {
         let _ = session.revision
         let today = session.today
@@ -705,7 +739,13 @@ struct HabitPage: View {
         let wide = width >= 760
         VStack(alignment: .leading, spacing: 18) {
             head(stats)
-            if wide {
+            if weekly {
+                // A few times a week: the week is the real answer, so it leads and there's no
+                // "not yet today" ring (UI review 27).
+                weekCard(stats, today)
+                if let m = months.first { monthCard(m, today) }
+                historyCard(months)
+            } else if wide {
                 HStack(alignment: .top, spacing: 18) { todayCard(stats, today); weekCard(stats, today) }
                 if let m = months.first { monthCard(m, today) }
                 HStack(alignment: .top, spacing: 18) { historyCard(months); Color.clear.frame(maxWidth: .infinity, maxHeight: 1) }
@@ -752,13 +792,9 @@ struct HabitPage: View {
                         Text(HabitWords.streak(stats)).font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub)
                     }
                 }
-                Button { editing = true } label: {
-                    HStack(spacing: 5) { LineIcon(.pencil, size: 11); Text("Edit") }
-                        .font(MiraTheme.Fonts.inter(12.5).weight(.semibold)).foregroundStyle(MiraTheme.ink)
-                        .padding(.horizontal, 11).padding(.vertical, 5).frame(minHeight: 26)
-                        .overlay(Capsule().strokeBorder(MiraTheme.line))
-                }
-                .buttonStyle(PressScale())
+                // The same header actions, at the same height, as every page (UI review 38).
+                Button { editing = true } label: { HStack(spacing: 5) { LineIcon(.pencil, size: 11); Text("Edit") } }
+                    .buttonStyle(MiraButtonStyle(kind: .ghost))
                 if sizeClass != .compact {
                     Button(habit.isPaused ? "Resume" : "Pause") { session.perform { $0.setPaused(habit, !habit.isPaused) } }
                         .font(MiraTheme.Fonts.inter(13).weight(.semibold)).foregroundStyle(MiraTheme.accentInk).buttonStyle(.plain)
@@ -770,9 +806,7 @@ struct HabitPage: View {
                     Button("Archive…") { confirmArchive = true }
                     Button("Delete…", role: .destructive) { confirmDelete = true }
                 } label: {
-                    LineIcon(.dots, size: 15).foregroundStyle(MiraTheme.sub).frame(minWidth: 32, minHeight: 26)
-                        .overlay(Capsule().strokeBorder(MiraTheme.line))
-                        .contentShape(Capsule())
+                    HeaderMore()
                 }
                 .accessibilityLabel("More for \(habit.title)")
             }
@@ -827,6 +861,8 @@ struct HabitPage: View {
                 Text("\(stats.weekMet)/\(stats.weekTarget)").font(MiraTheme.Fonts.serif(34)).foregroundStyle(MiraTheme.ink)
                 Text(stats.weekLeft == 0 ? "nothing left this week" : "\(stats.weekLeft) left this week").font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub)
             }
+            // With no today card, logging lives here.
+            if weekly { HabitLogPill(habit: habit, stats: stats, showsDoneTime: false) }
             HStack(spacing: 0) {
                 ForEach(Array(days.enumerated()), id: \.offset) { i, d in
                     let v = i < met.count ? met[i] : nil

@@ -221,8 +221,15 @@ public final class MiraSession {
         performQuietly { $0.clearLog(habit, on: day) }
     }
 
-    public func show(_ undo: Undo, onExpire: (() -> Void)? = nil) {
+    /// `open` adds "Open" beside Undo, to go to what was just added.
+    public func show(_ undo: Undo, onExpire: (() -> Void)? = nil, open: (() -> Void)? = nil) {
         changed()
+        if let open, onExpire == nil {
+            let entry = UndoEntry(tracked(undo))
+            entry.toastID = toasts.show(entry.fromToast(undoManager), open: open)
+            register(entry)
+            return
+        }
         // A toast that finishes something when it closes (emptying Trash for good) can't be undone
         // after that, so it stays off the ⌘Z stack.
         if onExpire != nil { toasts.show(tracked(undo), onExpire: onExpire) } else { showTracked(undo) }

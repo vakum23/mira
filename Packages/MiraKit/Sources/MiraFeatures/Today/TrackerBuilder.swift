@@ -254,7 +254,7 @@ struct TrackerBuilderSheet: View {
         case .count:
             HStack(spacing: 8) {
                 NumberField(placeholder: "Daily goal", text: $goal)
-                PlainField(placeholder: "Unit (glasses, pages)", text: $unit)
+                PlainField(placeholder: "Unit (glasses, pages)", text: $unit).lowercaseInput()
             }
         case .health:
             healthList
@@ -286,10 +286,10 @@ struct TrackerBuilderSheet: View {
                 HStack(spacing: 8) {
                     NumberField(placeholder: "Goal", text: $goal)
                     NumberField(placeholder: "Starting at", text: Binding(get: { config.start.map(Labels.number) ?? "" }, set: { config.start = Double($0) }))
-                    PlainField(placeholder: "Unit ($, km)", text: $unit)
+                    PlainField(placeholder: "Unit ($, km)", text: $unit).lowercaseInput()
                 }
             case .total:
-                PlainField(placeholder: "Unit (books, km, $)", text: $unit)
+                PlainField(placeholder: "Unit (books, km, $)", text: $unit).lowercaseInput()
             case .since, .until:
                 FieldLabel(config.number == .since ? "Since" : "Until")
                 DayPicker(day: $day, today: session.today, noneLabel: nil, weekStart: session.weekStart)

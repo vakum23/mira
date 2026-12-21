@@ -16,6 +16,7 @@ extension Commands {
         d.title = title
         d.apply(to: entry)
         entry.sortOrder = Date().timeIntervalSinceReferenceDate
+        if draft.people.isEmpty { linkCheckIn(entry) }
         return entry
     }
 

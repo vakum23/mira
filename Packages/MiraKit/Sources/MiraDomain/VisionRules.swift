@@ -154,8 +154,8 @@ extension Commands {
         for e in unlinked { e.project = nil; e.milestone = nil }
         try? context.save()
         let message = tasks == .delete && !trashed.isEmpty
-            ? "Deleted \(project.title) and \(trashed.count) \(trashed.count == 1 ? "task" : "tasks") · in Trash"
-            : "Project deleted · in Trash"
+            ? DeletedToast.words(project.title, with: DeletedToast.count(trashed.count, "task", "tasks"))
+            : DeletedToast.words(project.title)
         return Undo(message) { [self] in
             project.deletedAt = nil
             for e in trashed { e.deletedAt = nil }

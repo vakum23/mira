@@ -170,16 +170,19 @@ public struct RootView: View {
         .environment(\.openAdd) { adding = true }
         .sensoryFeedback(.selection, trigger: place)
         .preferredColorScheme(session.preferences.colorScheme)
-        .overlay(alignment: .bottomLeading) {
-            // Audit, Dec 18: writing on the sample day vanished when Mira closed, unannounced.
+        // Audit, Dec 18: writing on the sample day vanished when Mira closed, unannounced. A slim
+        // strip above everything, which moves the page down instead of sitting on it (QA Q12:
+        // over the bar it hid Search in the iPad's landscape sidebar).
+        .safeAreaInset(edge: .top, spacing: 0) {
             if session.onSampleDay {
                 Text("Sample day · not saved")
                     .font(MiraTheme.Fonts.inter(11.5).weight(.semibold))
                     .foregroundStyle(MiraTheme.accentInk)
-                    .padding(.horizontal, 10).frame(height: 24)
+                    .lineLimit(1)
+                    .padding(.horizontal, 10).frame(height: 22)
                     .background(MiraTheme.accentSoft, in: Capsule())
-                    // Just above the word bar on iPhone and iPad; at the foot of the Mac window, which has none.
-                    .padding(.leading, 14).padding(.bottom, Device.isMac ? 14 : 96)
+                    .padding(.vertical, 3)
+                    .frame(maxWidth: .infinity)
                     .allowsHitTesting(false)
                     .accessibilityIdentifier("Sample day badge")
             }
@@ -276,7 +279,7 @@ public struct RootView: View {
                     content
                 }
                 .safeAreaInset(edge: .bottom, spacing: 0) {
-                    if !landscape && !keyboardUp { WordBar(selection: placeBinding, size: 20, centred: true) }
+                    if !landscape && !keyboardUp { WordBar(selection: placeBinding, size: 20, centred: true, within: previous) }
                 }
             }
         }
@@ -305,7 +308,7 @@ public struct RootView: View {
             .zIndex(1)
             content
                 .safeAreaInset(edge: .bottom, spacing: 0) {
-                    if !keyboardUp { WordBar(selection: placeBinding, size: 17, centred: false) }
+                    if !keyboardUp { WordBar(selection: placeBinding, size: 17, centred: false, within: previous) }
                 }
         }
     }
@@ -504,6 +507,10 @@ struct WordBar: View {
     @Binding var selection: Place
     let size: CGFloat
     let centred: Bool
+    /// In Search, Inbox or Settings: the place she came from, which "‹ back" returns to, stays
+    /// marked, so the bar never shows nothing selected (UX review).
+    var within: Place? = nil
+
     /// Dynamic Type, as the headline style grows; the bar then takes as much of it as fits (UI 46).
     @ScaledMetric(relativeTo: .headline) private var scale: CGFloat = 1
     @State private var room: CGFloat = 0
@@ -518,6 +525,7 @@ struct WordBar: View {
         HStack(spacing: centred ? 56 : 0) {
             ForEach(Place.bar) { p in
                 let on = selection == p || (p == .today && selection == .notebook && !Device.isPad)
+                    || (Place.tools.contains(selection) && within == p)
                 Button { selection = p } label: {
                     HStack(spacing: 6) {
                         if p == .ask { Orb(size: 14) }

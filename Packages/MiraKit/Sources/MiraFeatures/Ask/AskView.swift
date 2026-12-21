@@ -564,8 +564,10 @@ struct ItemMark: View {
             case .note:
                 VStack(spacing: 2) { ForEach(0..<3) { _ in Rectangle().fill(MiraTheme.ink).frame(width: 10, height: 1.3) } }
             case .person:
-                // The letter, not the emoji: her name beside it already shows that.
-                Text(ThingTitle.lookup(doc.title).first.map { String($0).uppercased() } ?? String(doc.title.prefix(1))).font(MiraTheme.Fonts.serifItalic(size * 0.5)).foregroundStyle(MiraTheme.sub)
+                // Their avatar: the emoji their name starts with, else the initial (as in People).
+                Text(doc.title.leadingEmoji.map { String($0.prefix(1)) }
+                     ?? ThingTitle.lookup(doc.title).first.map { String($0).uppercased() } ?? String(doc.title.prefix(1)))
+                    .font(MiraTheme.Fonts.serifItalic(size * 0.5)).foregroundStyle(MiraTheme.sub)
             case .habit: Circle().strokeBorder(MiraTheme.ink, lineWidth: 1.5).frame(width: 10, height: 10)
             case .handwriting: LineIcon(.pencil, size: 12)
             case .date: LineIcon(.calendar, size: 12)
