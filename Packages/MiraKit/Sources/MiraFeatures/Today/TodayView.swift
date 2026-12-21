@@ -99,6 +99,7 @@ public struct TodayView: View {
         .sheet(item: $editing) { target in EditorSheet(target: target) }
         .sheet(item: $ui.routine) { r in RoutineSheet(routine: r, day: today) }
         .sheet(item: $ui.event) { EventSheet(event: $0, today: today) }
+        .offersNewEvent()
         .sheet(item: $ui.mood) { t in MoodSheet(tracker: t, today: today) }
         .sheet(item: $ui.amount) { t in
             AmountSheet(tracker: t) { v in
@@ -422,11 +423,16 @@ struct EditorSheet: View {
     let target: EditorTarget
     @Environment(MiraSession.self) private var session
     @State private var editing = false
+    /// From the event form, for its project, people and the rest.
+    @State private var everything = false
 
     var body: some View {
         let context = session.commands.context
         if case .edit(let entry, let day) = target.mode, !target.direct, !editing, entry.kind != .note {
             ItemDetailSheet(entry: entry, day: day, openDay: target.openDay) { withAnimation(MiraTheme.Motion.ease) { editing = true } }
+        } else if case .edit(let entry, let day) = target.mode, !everything, entry.kind == .event, entry.state == .filed, entry.isTimed {
+            EventForm(mode: .mira(entry, day: day), today: session.today, openDay: nil,
+                      more: { withAnimation(MiraTheme.Motion.ease) { everything = true } })
         } else {
             ItemEditor(target.mode,
                        projects: session.queries.projects().filter { $0.status != .done },

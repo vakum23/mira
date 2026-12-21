@@ -25,6 +25,8 @@ struct StationerySchedule: View {
     let entries: [SchedEntry]
     /// Minutes after midnight, or nil when the page isn't today.
     let now: Int?
+    /// The day shown, so holding an empty hour can add an event there; nil turns that off.
+    var day: LocalDay? = nil
     var from = 7
     var to = 23
     var hourHeight: CGFloat = 46
@@ -124,6 +126,8 @@ struct StationerySchedule: View {
                     .frame(width: w - right - 8, alignment: .trailing)
                     .offset(y: y(sunset) - 9)
             }
+            EventSlots(day: day, hours: firstHour..<to, hourHeight: hourHeight)
+                .frame(width: max(0, w - right - gut)).offset(x: gut)
             ForEach(visible) { e in
                 if e.duration >= 45, !isBlock(e) {
                     Bracket(fill: fill(e), finished: isFinished(e))

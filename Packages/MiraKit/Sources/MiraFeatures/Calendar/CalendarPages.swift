@@ -237,11 +237,11 @@ struct DayMainCard: View {
         let margin: CGFloat = layout == .phone ? 0 : (day == today || !notes.isEmpty ? wide : 0)
         // Late items widen the page rather than fall off its foot (UI 10).
         let lastHour = min(24, max(23, Int(ceil(Double(entries.map(\.end).max() ?? 0) / 60))))
-        if entries.isEmpty {
-            empty
-        } else {
+        // An empty day keeps its hours, so she can hold one to add an event.
+        if entries.isEmpty { empty }
+        Group {
             // Things before 7 fold into "Earlier", as on Today (UI 10).
-            StationerySchedule(entries: entries, now: nowMinute, to: lastHour, hourHeight: hourHeight,
+            StationerySchedule(entries: entries, now: nowMinute, day: day, to: lastHour, hourHeight: hourHeight,
                                gutter: layout == .phone ? 44 : 58, marginWidth: margin,
                                compact: layout == .phone, foldBefore: 7, sunset: sky?.sunset, asleep: asleep, notes: notes,
                                toggle: { e in if let l = lines.first(where: { $0.id == e.id }) { toggle(l) } },
@@ -964,6 +964,7 @@ struct WeekGrid: View {
                         .offset(x: 1, y: y(band.0))
                         .accessibilityHidden(true)
                 }
+                EventSlots(day: d, hours: h0..<h1, hourHeight: hpx)
                 ForEach(laned, id: \.line.id) { x in
                     let l = x.line
                     // Start to end, as on Today and Day › Blocks: a short item is a slim line (designer 10).

@@ -175,6 +175,7 @@ public struct CalendarView: View {
         .sheet(item: $editing) { EditorSheet(target: $0) }
         .sheet(item: $showing) { EventSheet(event: $0, today: today, openDay: { go($0, .day) }) }
         .sheet(item: $routine) { RoutineSheet(routine: $0.routine, day: $0.day) }
+        .offersNewEvent()
     }
 
     /// Debug launch flags, for screenshots: -MiraCalPeriod week -MiraCalStyle Blocks
@@ -217,7 +218,7 @@ public struct CalendarView: View {
         let v = views(day: day, today: today)
         CalHeader(scale: scaleBinding, scales: scales, views: v.all, view: v.current, pickView: setView,
                   kicker: n.kicker, isNow: n.isNow, title: n.title, prev: n.prev, next: n.next, phone: phone,
-                  goPrev: { step(-1, from: day) }, goNext: { step(1, from: day) }, goToday: { setAnchorAnimated(nil) },
+                  goPrev: { step(-1, from: day) }, goNext: { step(1, from: day) }, goToday: { setAnchorAnimated(nil) }, day: day,
                   jump: { sheet = .jump }, settings: { sheet = .calendars }, openViews: { sheet = .views })
     }
 

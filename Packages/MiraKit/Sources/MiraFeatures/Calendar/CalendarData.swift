@@ -80,12 +80,42 @@ extension Color {
     }
 }
 
-/// A device event's details. Events live in the Calendar app, so Mira shows them read-only.
-/// From Calendar it also opens the day, or a multi-day event's first day (UI 14). It grows with
-/// the text and scrolls at the largest sizes, never clipping its own words (UI 9).
+/// A device calendar's event: the event form when it can be changed, else its details with why not.
 struct EventSheet: View {
     let event: CalendarEvent
     let today: LocalDay
+    var openDay: ((LocalDay) -> Void)? = nil
+    @Environment(Connections.self) private var connections: Connections?
+    @State private var read = Once()
+
+    /// Read once: saving or deleting must not swap what's on screen while the sheet closes.
+    @MainActor private final class Once {
+        private var details: EventDetails??
+        func details(_ event: CalendarEvent, _ source: CalendarSource?) -> EventDetails? {
+            if let details { return details }
+            let d = source?.details(of: event)
+            details = .some(d)
+            return d
+        }
+    }
+
+    var body: some View {
+        let details = read.details(event, connections?.calendar)
+        if let details, details.readOnly == nil {
+            EventForm(mode: .calendar(event, details), today: today, openDay: openDay)
+        } else {
+            EventDetailSheet(event: event, today: today, details: details, openDay: openDay)
+        }
+    }
+}
+
+/// An event Mira can't change, read-only, with the reason.
+/// From Calendar it also opens the day, or a multi-day event's first day (UI 14). It grows with
+/// the text and scrolls at the largest sizes, never clipping its own words (UI 9).
+struct EventDetailSheet: View {
+    let event: CalendarEvent
+    let today: LocalDay
+    var details: EventDetails?
     var openDay: ((LocalDay) -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
 
@@ -101,9 +131,15 @@ struct EventSheet: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Text(when).font(MiraTheme.Fonts.body).foregroundStyle(MiraTheme.sub)
                     .fixedSize(horizontal: false, vertical: true)
-                Text("Edit this in the Calendar app.")
-                    .font(MiraTheme.Fonts.hand)
-                    .foregroundStyle(MiraTheme.pencil)
+                if let place = details?.draft.location, !place.isEmpty {
+                    Text(place).font(MiraTheme.Fonts.body).foregroundStyle(MiraTheme.sub).fixedSize(horizontal: false, vertical: true)
+                }
+                if let notes = details?.draft.notes, !notes.isEmpty {
+                    Text(notes).font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub).fixedSize(horizontal: false, vertical: true)
+                }
+                Text(details?.readOnly ?? "Mira can't find this event in your calendar any more.")
+                    .font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.faint)
+                    .fixedSize(horizontal: false, vertical: true)
                 if let openDay {
                     Button(event.extraDays > 0 ? "Open the first day" : "Open the day") { dismiss(); openDay(event.day) }
                         .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))

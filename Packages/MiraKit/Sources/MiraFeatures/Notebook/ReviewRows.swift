@@ -14,10 +14,25 @@ struct ReviewRows: View {
     /// How this place reads a line again after she changes its words.
     let read: (String) -> ParsedLine?
     @Environment(MiraSession.self) private var session
+    @State private var details: EventFormTarget?
 
     var body: some View {
         VStack(spacing: 0) {
             ForEach($rows) { $row in rowView($row) }
+        }
+        .sheet(item: $details) { EventForm(mode: $0.mode, today: session.today) }
+    }
+
+    /// The row's times, and the event form for the rest. Done there comes back here.
+    private func eventLine(_ row: Binding<ReviewLine>) -> some View {
+        let e = EventDraft(row.wrappedValue, today: session.today)
+        return FlowLayout(spacing: 10) {
+            Text("\(Labels.time(minute: e.startMinute)) to \(Labels.time(minute: e.endMinute))")
+                .font(MiraTheme.Fonts.body).foregroundStyle(MiraTheme.sub).lineLimit(1).fixedSize()
+            Button("Edit details") {
+                details = EventFormTarget(mode: .review(e) { row.wrappedValue.take($0) })
+            }
+            .buttonStyle(MiraButtonStyle(kind: .link, small: true))
         }
     }
 
@@ -47,6 +62,7 @@ struct ReviewRows: View {
                                   today: session.today, noneLabel: r.canBeAnytime ? "Anytime" : nil, weekStart: session.weekStart)
                     }
                 }
+                if r.choice == .event { labelled("Time") { eventLine(row) } }
                 if !projects.isEmpty && r.choice != .inbox && r.choice != .habit {
                     labelled("Project") {
                         MiraDropdown("Pick a project", options: projects.map { .init(id: $0.title, label: $0.title) },

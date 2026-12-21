@@ -464,7 +464,8 @@ public struct RepeatPicker: View {
 
             if showCustom || freq == .custom {
                 VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 8) {
+                    // Wraps on a small iPhone or with large text.
+                    FlowLayout(spacing: 8) {
                         Text("Every").font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub)
                         StepChip(value: rule?.every ?? 1) { n in edit { $0.every = max(1, n) } }
                         ForEach(RepeatRule.Unit.allCases, id: \.self) { u in
