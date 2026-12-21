@@ -2,6 +2,7 @@ import SwiftUI
 import MiraCore
 import MiraModel
 import MiraDomain
+import MiraParse
 import MiraServices
 import MiraDesign
 #if canImport(PencilKit) && os(iOS)
@@ -107,8 +108,9 @@ public struct OnboardingView: View {
         .task {
             calendarOn = connections?.calendar.hasAccess ?? false
             await connections?.refreshHealth()
-            healthOn = connections?.healthConnected == true
-            if healthOn { health = await healthValues() }
+            // Connected only once Health gave a value: asked isn't yes (UX review N23/W20).
+            if connections?.healthConnected == true { health = await healthValues() }
+            healthOn = connections?.healthConnected == true && !health.isEmpty
         }
     }
 
@@ -641,7 +643,9 @@ public struct OnboardingView: View {
         found = lines.map { line in
             let e = line.entry
             let source = line.text.replacingOccurrences(of: "✎ ", with: "")
-            let group = WelcomeGroup.of(e?.day, today: today)
+            // Grouped by what the shared date reader read in her words: "…this week" is This
+            // week, though it's filed from today (UX review N23).
+            let group = WelcomeGroup.of(e?.day, today: today, span: RuleParser.span(in: source, today: today))
             let title = Self.strip(e?.title ?? source)
             return (group, group == .later ? e?.day.map { "\(title) · \(Labels.monthDay($0))" } ?? title : title)
         }

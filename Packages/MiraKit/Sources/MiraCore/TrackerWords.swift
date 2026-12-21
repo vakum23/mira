@@ -32,7 +32,10 @@ extension TileStyle {
 public enum WelcomeGroup: String, CaseIterable, Sendable {
     case today = "Today", week = "This week", later = "Later", anytime = "Anytime"
 
-    public static func of(_ day: LocalDay?, today: LocalDay) -> WelcomeGroup {
+    /// `span` is what the line's words name ("this week"), which wins over the day it was
+    /// filed on, so the list says what she wrote.
+    public static func of(_ day: LocalDay?, today: LocalDay, span: WelcomeGroup? = nil) -> WelcomeGroup {
+        if let span, let day, today.days(until: day) < 7 { return span }
         guard let day else { return .anytime }
         let gap = today.days(until: day)
         if gap <= 0 { return .today }
