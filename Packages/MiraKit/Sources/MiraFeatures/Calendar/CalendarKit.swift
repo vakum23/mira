@@ -103,7 +103,8 @@ struct TaskSquare: View {
     }
 }
 
-/// A glyph for a calendar line: ● event, ☐ task, ↻ repeat, ≡ routine.
+/// A glyph for a calendar line: ● event, ☐ task (a repeating one too: its ↻ is a badge by the
+/// title, never in place of the box), ≡ routine.
 struct LineGlyph: View {
     let glyph: CalLine.Glyph
     var done = false
@@ -112,7 +113,7 @@ struct LineGlyph: View {
         switch glyph {
         case .event: Circle().fill(MiraTheme.ink).frame(width: size * 0.55, height: size * 0.55).frame(width: size + 4)
         case .task: TaskSquare(done: done, size: size + 4)
-        case .loop: LineIcon(.loop, size: size + 1).foregroundStyle(MiraTheme.ink)
+        case .loop: TaskSquare(done: done, size: size + 4)
         case .routine: KindGlyph(.routine, size: size - 1).foregroundStyle(MiraTheme.ink).frame(width: size + 4)
         }
     }

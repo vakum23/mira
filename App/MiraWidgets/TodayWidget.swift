@@ -321,6 +321,7 @@ struct TaskLine: View {
                     .foregroundStyle(row.done ? MiraTheme.faint : MiraTheme.ink)
                     .strikethrough(row.done, color: MiraTheme.faint)
                     .lineLimit(1)
+                if row.repeats { RepeatMark() }
                 Spacer(minLength: 0)
             }
             .contentShape(Rectangle())

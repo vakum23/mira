@@ -616,13 +616,20 @@ struct StationerySchedule: View {
             // One rule for ticks, as the Today list's Check: success on done, nothing on undo.
             .sensoryFeedback(trigger: e.done) { _, done in done ? .success : nil }
         case .loop:
+            // A repeating task is a task: the same box, ticking this day only; its ↻ is a small
+            // badge by the box, never in its place (astrid, build 7: "why can't I check off
+            // repeat tasks?").
             Button { toggle(e) } label: {
-                LoopGlyph(done: e.done).frame(width: 17, height: 17)
+                TaskBox(done: e.done).frame(width: 17, height: 17)
+                    .overlay(alignment: .bottomTrailing) {
+                        RepeatMark().scaleEffect(0.75).offset(x: 9, y: 5).accessibilityHidden(true)
+                    }
                     .padding(13).contentShape(Rectangle())
             }
             .buttonStyle(PressScale())
             .padding(-13)
-            .accessibilityLabel(e.done ? "Undo \(e.title)" : "Log \(e.title)")
+            .accessibilityLabel(e.done ? "Mark \(e.title) not done" : "Mark \(e.title) done")
+            .accessibilityValue("Repeats")
             .sensoryFeedback(trigger: e.done) { _, done in done ? .success : nil }
         case .routine:
             KindGlyph(.routine, size: 10).foregroundStyle(MiraTheme.ink).frame(width: 10)

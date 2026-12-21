@@ -1244,12 +1244,17 @@ struct AnytimeList: View {
         let hint = e.sourceLine?.marginNote.flatMap { $0.isEmpty ? nil : $0 }
         return HStack(alignment: .top, spacing: size.gap) {
             // The same check as an Anytime task on Today (review 05, designer 2).
-            Check(isDone: e.isDone, size: size.box, label: e.title) { session.tick(e, leaves: true) }
+            Check(isDone: session.queries.isDone(e, on: session.today), size: size.box, label: e.title) {
+                session.tick(e, on: e.isRepeating ? session.today : nil, leaves: true)
+            }
                 .padding(.top, 3)
             Button { editing = EditorTarget(mode: .edit(e, day: nil)) } label: {
                 VStack(alignment: .leading, spacing: 2) {
-                    EmojiTitle(e.title).font(MiraTheme.Fonts.serif(size.title)).foregroundStyle(MiraTheme.ink)
-                        .multilineTextAlignment(.leading)
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        EmojiTitle(e.title).font(MiraTheme.Fonts.serif(size.title)).foregroundStyle(MiraTheme.ink)
+                            .multilineTextAlignment(.leading)
+                        if e.isRepeating { RepeatMark() }
+                    }
                     if let project { Text(project).font(MiraTheme.Fonts.inter(size.note)).foregroundStyle(MiraTheme.sub).multilineTextAlignment(.leading) }
                     if let hint { Text(hint).font(MiraTheme.Fonts.hand(16)).wholeLetters().foregroundStyle(MiraTheme.accentInk) }
                 }
