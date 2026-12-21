@@ -486,8 +486,8 @@ public enum PreviewWorld {
                   "🦋 lina", "🍀 theo", "🌈 priya", "🎨 noor", "🏀 malik", "📚 june", "🐚 sade", "🚲 omar", "🧁 bea", "👩🏾‍💻 the design team"] {
             add("🤝 Check in with \(n)", done: true)
         }
-        // Repeating tasks, as astrid has them (build 7: "why can't I check off repeat tasks?").
-        for (title, start) in [("📧 email brands", nil), ("😴 rest day", nil), ("♟️ play one chess game", 21 * 60 + 15)] as [(String, Int?)] {
+        // Repeating tasks with times and without, for ticking one day of a series (build 8).
+        for (title, start) in [("📖 read 10 pages", nil), ("💧 water the plants", nil), ("♟️ solve a chess puzzle", 21 * 60 + 15)] as [(String, Int?)] {
             let e = Entry(kind: .task, title: title, day: today.adding(days: -3), startMinute: start)
             e.repeatRule = .daily
             context.insert(e)

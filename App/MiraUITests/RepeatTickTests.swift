@@ -13,7 +13,7 @@ final class RepeatTickTests: XCTestCase {
                                 "-MiraOpen", "calendar", "-MiraCalPeriod", "day", "-MiraCalStyle", "Agenda",
                                 "-MiraToastSeconds", "30"]
         app.launch()
-        let title = "♟️ play one chess game"
+        let title = "♟️ solve a chess puzzle"
         let box = app.buttons["Mark \(title) done"].firstMatch
         for _ in 0..<12 where !(box.exists && box.isHittable) { app.swipeUp(velocity: .slow) }
         XCTAssertTrue(box.waitForExistence(timeout: 10), "The repeating task has no box to tick")

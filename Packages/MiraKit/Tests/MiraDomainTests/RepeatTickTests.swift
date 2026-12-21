@@ -37,7 +37,7 @@ struct RepeatTickTests {
 
     @Test func agendaTicksOnlyThatDay() throws {
         let s = session()
-        let e = daily("play one chess game", at: 21 * 60 + 15)
+        let e = daily("solve a chess puzzle", at: 21 * 60 + 15)
         let l = try #require(line(s, e, on: today))
         #expect(l.kind == .loop && !l.done)
         // What Agenda's box does (CalendarPages `toggle`).
@@ -53,7 +53,7 @@ struct RepeatTickTests {
 
     @Test func todayTicksOnlyThatDay() throws {
         let s = session()
-        let e = daily("email brands")
+        let e = daily("read 10 pages")
         let item = try #require(s.queries.items(on: today).first { $0.entry.id == e.id })
         #expect(item.isOccurrence)
         s.tick(item.entry, on: item.day)
@@ -65,7 +65,7 @@ struct RepeatTickTests {
 
     @Test func anytimeAndProjectRowsTickToday() {
         let s = session()
-        let e = daily("rest day")
+        let e = daily("water the plants")
         // What Anytime, a project's and a person's rows do: today's occurrence, read the same way.
         s.tick(e, on: e.isRepeating ? s.today : nil, leaves: true)
         #expect(s.queries.isDone(e, on: today))
@@ -77,8 +77,8 @@ struct RepeatTickTests {
 
     @Test func theDayCountsOccurrencesAsTasks() {
         let s = session()
-        let a = daily("email brands")
-        _ = daily("rest day")
+        let a = daily("read 10 pages")
+        _ = daily("water the plants")
         s.tick(a, on: today)
         let summary = DaySummary(s.queries.timeline(on: today, events: []).lines)
         let mine = s.queries.timeline(on: today, events: []).lines.filter { $0.kind == .loop }
