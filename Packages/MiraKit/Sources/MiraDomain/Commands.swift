@@ -287,7 +287,8 @@ public final class Commands {
 
     /// Files every Inbox entry at once, with one Undo.
     public func fileAll(_ entries: [Entry]) -> Undo {
-        let parts = entries.map { file($0) }
+        // Each line as its guess says, as Accept on its card does.
+        let parts = entries.map { accept($0) }
         return Undo.combined("Filed \(entries.count)", parts)
     }
 
