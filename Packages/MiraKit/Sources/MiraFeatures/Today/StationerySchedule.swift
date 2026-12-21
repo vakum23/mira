@@ -34,6 +34,9 @@ struct StationerySchedule: View {
     var compact = false
     /// Morning entries before this hour fold into one "Earlier" line.
     var foldBefore: Int? = nil
+    /// Today: with nothing timed before now, the page starts at the current hour, so an open day
+    /// doesn't put a screen of empty hours above the list (astrid's day, Dec 21).
+    var startsNearNow = false
     var sunset: Int? = nil
     /// When you're usually asleep (outside your awake hours), shaded so plans fit around it.
     var asleep: [Range<Int>] = []
@@ -59,10 +62,12 @@ struct StationerySchedule: View {
         return sorted.filter { $0.end <= foldBefore * 60 }
     }
     private var firstHour: Int {
+        if startsNearNow, !unfold, let now, let near = ScheduleStart.hour(now: now, starts: sorted.filter { !isFolded($0) }.map(\.start), from: from, to: to) { return near }
         guard let foldBefore, !folded.isEmpty else { return from }
         let later = sorted.filter { $0.end > foldBefore * 60 }.map { $0.start / 60 }
         return ([max(from, foldBefore)] + later).min() ?? from
     }
+    private func isFolded(_ e: SchedEntry) -> Bool { foldBefore.map { e.end <= $0 * 60 } ?? false }
     private var visible: [SchedEntry] { sorted.filter { $0.start >= firstHour * 60 - 1 } }
     private var margin: CGFloat { marginWidth > 0 ? max(120, marginWidth) : 0 }
     private var right: CGFloat { margin > 0 ? margin + 14 : 8 }
@@ -117,6 +122,8 @@ struct StationerySchedule: View {
         ZStack(alignment: .topLeading) {
             hours(width: w)
             asleepMarks(width: w)
+            // Behind everything written, so it never strikes through a title.
+            if let now, now >= firstHour * 60, now < to * 60 { nowLine(now, width: w) }
             freeGaps(width: w)
             if let sunset, !compact, sunset >= firstHour * 60, sunset < to * 60 {
                 Text("sunset \(Labels.time(minute: sunset, withPeriod: false))")
@@ -157,6 +164,8 @@ struct StationerySchedule: View {
                 }
                 .frame(width: gut - 10, alignment: .trailing)
                 .minimumScaleFactor(0.7)
+                // The now pill takes the hour's place in the gutter when they meet.
+                .opacity(underPill(hr) ? 0 : 1)
                 .offset(y: -4)
                 Rectangle().fill(MiraTheme.rule).frame(width: max(0, w - right - gut), height: 1).offset(x: gut)
                 if hr < to {
@@ -167,6 +176,18 @@ struct StationerySchedule: View {
             }
             .offset(y: y(hr * 60))
         }
+    }
+
+    /// On iPhone the now pill sits in the gutter: is this hour's label under it?
+    private func underPill(_ hr: Int) -> Bool {
+        guard margin == 0, let now, now >= firstHour * 60, now < to * 60 else { return false }
+        return abs(y(now) - (y(hr * 60) + 7)) < 19
+    }
+
+    /// Does the now line cross something written from `top`, `height` tall?
+    private func nowCrosses(_ top: CGFloat, _ height: CGFloat) -> Bool {
+        guard let now, now >= firstHour * 60, now < to * 60 else { return false }
+        return y(now) >= top - 2 && y(now) <= top + height + 2
     }
 
     /// The stretches you're usually asleep, as a soft wash with a small "asleep" tag, and a
@@ -210,6 +231,7 @@ struct StationerySchedule: View {
         return ForEach(gaps, id: \.0) { at, len in
             Text("free · \(Labels.duration(minutes: len))")
                 .font(MiraTheme.Fonts.hand(compact ? 16 : 17)).wholeLetters().foregroundStyle(MiraTheme.pencil2)
+                .background { if nowCrosses(y(at) - 24, 20) { MiraTheme.card.padding(.horizontal, -4) } }
                 .frame(width: w - right - 10, alignment: .trailing)
                 .offset(y: y(at) - 24)
         }
@@ -288,6 +310,8 @@ struct StationerySchedule: View {
         let narrow = colW < 130
         let showsGlyph = e.glyph != .event && !(narrow && colW < 90)
         let titleLines = roomy ? max(1, min(3, Int((h - 44) / 19))) : (narrow && h >= 44 ? 2 : 1)
+        // Two title lines fill a short block: the time steps aside whole, never cut in half.
+        let timeFits = roomy || titleLines == 1
 
         Group {
             if slim {
@@ -300,7 +324,8 @@ struct StationerySchedule: View {
                             .foregroundStyle(MiraTheme.faint).lineLimit(1).fixedSize()
                     }
                     Spacer(minLength: 0)
-                    if isNow { minutesLeft(e) }
+                    // In a narrow column the note would push the title out; the tint still says now.
+                    if isNow, colW >= 200 { minutesLeft(e) }
                 }
                 .padding(.leading, 12).padding(.trailing, 6)
                 .frame(width: max(40, colW), height: h, alignment: .leading)
@@ -315,7 +340,7 @@ struct StationerySchedule: View {
                     } else if roomy, let sub = e.sub {
                         Text(sub).font(MiraTheme.Fonts.serifItalic(13)).foregroundStyle(MiraTheme.faint).lineLimit(1)
                     }
-                    HStack(spacing: 8) {
+                    if timeFits { HStack(spacing: 8) {
                         if !roomy, ln.of < 2, let sub = inline.first == nil ? e.sub : nil {
                             Text(sub).font(MiraTheme.Fonts.serifItalic(13)).foregroundStyle(MiraTheme.faint).lineLimit(1)
                                 .layoutPriority(-1)
@@ -323,11 +348,11 @@ struct StationerySchedule: View {
                         Text(narrow ? Labels.time(minute: e.start, withPeriod: false) : range)
                             .font(Font.custom("Inter", size: 11, relativeTo: .caption).weight(.semibold)).tracking(0.2).monospacedDigit()
                             .foregroundStyle(MiraTheme.faint).lineLimit(1).fixedSize()
-                        if isNow { minutesLeft(e) }
+                        if isNow, !narrow { minutesLeft(e) }
                         if let moved = e.movedTo {
                             Text("→ \(moved)").font(MiraTheme.Fonts.hand(16)).wholeLetters().foregroundStyle(MiraTheme.accentInk).lineLimit(1)
                         }
-                    }
+                    } }
                 }
                 .padding(.leading, 12).padding(.trailing, 6).padding(.vertical, roomy ? 5 : 3)
                 .frame(width: max(40, colW), height: h, alignment: .topLeading)
@@ -474,6 +499,8 @@ struct StationerySchedule: View {
                     .padding(.leading, 41)
             }
         }
+        // Paper behind the words where the now line passes, so it stops at them.
+        .background { if nowCrosses(y(e.start), CGFloat(titleLines) * 20 + (hasBelow ? 22 : 4)) { MiraTheme.card.padding(.horizontal, -4) } }
         .padding(.top, 3)
         .frame(width: max(40, width), alignment: .leading)
         .modifier(TaskMenu(entry: e, menu: menu))
@@ -558,17 +585,23 @@ struct StationerySchedule: View {
         }
     }
 
+    /// The amber line across the page. It is drawn first, behind the blocks and the words.
+    private func nowLine(_ now: Int, width w: CGFloat) -> some View {
+        NowLine().stroke(MiraTheme.accent, style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
+            .frame(width: max(0, (margin > 0 ? w - margin : w) - gut), height: 6)
+            .offset(x: gut, y: y(now) - 3)
+            .accessibilityHidden(true)
+    }
+
+    /// The bead at the line's start and the time at its edge: in Mira's margin, or on iPhone in
+    /// the hours' gutter. Neither is ever over a title.
     @ViewBuilder
     private func nowMarker(_ now: Int, width w: CGFloat) -> some View {
         let ny = y(now)
-        let lineEnd = margin > 0 ? w - margin : w
-        NowLine().stroke(MiraTheme.accent, style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
-            .frame(width: max(0, lineEnd - gut), height: 6)
-            .offset(x: gut, y: ny - 3)
         GlowBead().offset(x: gut + 7 - 5.5, y: ny - 5.5)
         NowTag(minute: now, inside: margin == 0)
             .fixedSize()
-            .alignmentGuide(.leading) { d in margin == 0 ? d.width - w + 4 : -(w - margin - 1) }
+            .alignmentGuide(.leading) { d in margin == 0 ? d.width - (gut - 1) : -(w - margin - 1) }
             .offset(y: ny - 9)
     }
 }
@@ -611,16 +644,18 @@ private struct NowTag: View {
     let inside: Bool
     var body: some View {
         HStack(spacing: 4) {
-            ZStack {
-                Circle().stroke(.white.opacity(0.45), lineWidth: 1.4)
-                Capsule().fill(.white).frame(width: 1.4, height: 4).offset(y: -2)
+            if !inside {
+                ZStack {
+                    Circle().stroke(.white.opacity(0.45), lineWidth: 1.4)
+                    Capsule().fill(.white).frame(width: 1.4, height: 4).offset(y: -2)
+                }
+                .frame(width: 10, height: 10)
             }
-            .frame(width: 10, height: 10)
-            Text("now \(Labels.time(minute: minute, withPeriod: false))")
+            Text("\(inside ? "" : "now ")\(Labels.time(minute: minute, withPeriod: false))")
                 .font(Font.custom("Inter", size: 11, relativeTo: .caption).weight(.bold)).monospacedDigit()
         }
         .foregroundStyle(.white)
-        .padding(.leading, 6).padding(.trailing, 8).padding(.vertical, 2)
+        .padding(.leading, inside ? 5 : 6).padding(.trailing, inside ? 5 : 8).padding(.vertical, 2)
         .background(MiraTheme.accent, in: UnevenRoundedRectangle(topLeadingRadius: inside ? 10 : 0, bottomLeadingRadius: inside ? 10 : 0,
                                                                 bottomTrailingRadius: 10, topTrailingRadius: 10))
         .shadow(color: Color(red: 160 / 255, green: 100 / 255, blue: 20 / 255).opacity(0.5), radius: 7, y: 6)

@@ -139,7 +139,7 @@ private struct StartCard: View {
         let _ = connections?.revision
         let items = session.queries.items(on: today)
         // The one count Today's headers share: the Schedule's events and the to-do list.
-        let counts = session.queries.dayCounts(on: today, calendar: calendarEvents(connections, today))
+        let counts = session.queries.daySummary(on: today, calendar: calendarEvents(connections, today))
         let events = counts.events
         let tasks = items.filter { $0.kind == .task }
         let top = tasks.filter { !$0.isDone }.prefix(3)
@@ -162,7 +162,7 @@ private struct StartCard: View {
                 if let sleep {
                     cell("Slept", Labels.duration(minutes: Int(sleep)), SleepReading(minutes: sleep, goalHours: sleepGoal).line)
                 }
-                cell("The day", "\(events) \(events == 1 ? "event" : "events")", "\(counts.tasks) \(counts.tasks == 1 ? "task" : "tasks")")
+                cell("The day", "\(events) \(events == 1 ? "event" : "events")", counts.tasksLine ?? "no tasks")
             }
             .padding(.top, 10).padding(.bottom, 12)
             if !phone && !top.isEmpty {
@@ -368,16 +368,13 @@ struct ScheduleCard: View {
         let prefs = session.preferences
         let asleep = prefs.awake.asleepSpans
         let notes = scheduleMarginNotes(session.queries, on: today, untimedAt: minute)
-        let counts = session.queries.dayCounts(on: today, calendar: events)
+        let headline = session.queries.daySummary(on: today, calendar: events).headline
 
         Card {
-            let nEvents = counts.events
-            let nTasks = counts.tasks
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text("Schedule").font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink)
-                Text([nEvents > 0 ? "\(nEvents) \(nEvents == 1 ? "event" : "events")" : nil,
-                      nTasks > 0 ? "\(nTasks) \(nTasks == 1 ? "task" : "tasks")" : nil].compactMap { $0 }.joined(separator: " · "))
-                    .font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.sub)
+                // "6 events · 15 to do", the same query and words as Calendar's Agenda.
+                Text(headline).font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.sub).lineLimit(1).fixedSize()
                 Spacer()
                 Button { openAdd() } label: {
                     LineIcon(.plus, size: 15).foregroundStyle(MiraTheme.accent).frame(width: 44, height: 44).contentShape(Rectangle())
@@ -390,7 +387,7 @@ struct ScheduleCard: View {
                 PencilNote("Nothing planned. Write it on your page and I’ll put it here.", size: 19).padding(.top, 8)
             } else {
                 StationerySchedule(entries: entries, now: minute, hourHeight: hourHeight, gutter: gutter, marginWidth: marginWidth,
-                                   compact: compact, foldBefore: foldBefore, sunset: sky?.sunset, asleep: asleep, notes: notes,
+                                   compact: compact, foldBefore: foldBefore, startsNearNow: true, sunset: sky?.sunset, asleep: asleep, notes: notes,
                                    toggle: { e in
                                        if let item = items.first(where: { $0.id == e.id }) {
                                            // One rule for ticks: quiet, the check is the feedback.
@@ -559,22 +556,16 @@ struct TasksCard: View {
             if anytimeOpen {
                 ForEach(anytime.prefix(6), id: \.id) { entry in
                     HStack(spacing: 12) {
-                        // A ticked Anytime task leaves the fold, so it gets its Undo (as in Vision).
-                        Check(isDone: entry.isDone, size: 18, label: entry.title) { session.tick(entry, leaves: true) }
-                        Text(entry.title.emojiSpaced).font(MiraTheme.Fonts.serif(15))
-                            .foregroundStyle(entry.isDone ? MiraTheme.pencil : MiraTheme.ink)
-                            .strikethrough(entry.isDone, color: MiraTheme.ink.opacity(0.55))
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .contentShape(Rectangle())
-                            .onTapGesture { edit(entry) }
-                            .accessibilityAddTraits(.isButton)
-                            .accessibilityHint("Opens it")
+                        MiraTaskRow(entry.title, done: entry.isDone, density: .comfortable, open: { edit(entry) }) {
+                            // A ticked Anytime task leaves the fold, so it gets its Undo (as in Vision).
+                            Check(isDone: entry.isDone, size: RowDensity.comfortable.box, label: entry.title) { session.tick(entry, leaves: true) }
+                                .onFirstLine(.comfortable)
+                        }
                         if !entry.isDone {
                             Button("Today") { session.perform { $0.move(entry, to: .day(today)) } }
-                                .buttonStyle(MiraButtonStyle(kind: .link, small: true))
+                                .buttonStyle(MiraButtonStyle(kind: .link, small: true)).fixedSize()
                         }
                     }
-                    .padding(.vertical, 6)
                     .overlay(alignment: .bottom) { Rectangle().fill(MiraTheme.line).frame(height: 1) }
                     .transition(.opacity.combined(with: .offset(y: -4)))
                 }
@@ -613,32 +604,22 @@ struct TodayTaskRow: View {
 
     var body: some View {
         let note = item.entry.sourceLine?.marginNote
-        HStack(alignment: .top, spacing: 12) {
-            Check(isDone: item.isDone, label: item.title, action: toggle)
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 8) {
-                    Text(item.title.emojiSpaced).font(MiraTheme.Fonts.serif(16))
-                        .foregroundStyle(item.isDone ? MiraTheme.pencil : MiraTheme.ink)
-                        .strikethrough(item.isDone, color: MiraTheme.ink.opacity(0.55))
-                    if let chip { Chip(chip.0, kind: chip.1, icon: .undo) }
-                }
-                if !item.isDone, let project = item.entry.project {
-                    Text(project.title.emojiSpaced).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.faint)
-                }
-                if !item.isDone, session.preferences.showMarks, let note { PencilNote(note, size: 17) }
-                if item.isDone, let at = item.entry.doneAt { DoneStamp(at) }
+        let density = RowDensity.comfortable
+        MiraTaskRow(item.title, done: item.isDone, density: density,
+                    actions: [MiraRowAction("Tomorrow", tomorrow), MiraRowAction("Move to", move), MiraRowAction("Let go", letGo)], open: open) {
+            Check(isDone: item.isDone, size: density.box, label: item.title, action: toggle).onFirstLine(density)
+        } beside: {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                if item.isOccurrence { RepeatMark() }
+                if let chip { Chip(chip.0, kind: chip.1, icon: .undo).fixedSize() }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
-            .onTapGesture(perform: open)
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isButton)
-            .accessibilityHint("Opens it")
-            .accessibilityAction(named: "Tomorrow", tomorrow)
-            .accessibilityAction(named: "Move to", move)
-            .accessibilityAction(named: "Let go", letGo)
+        } under: {
+            if !item.isDone, let project = item.entry.project {
+                Text(project.title.emojiSpaced).font(MiraTheme.Fonts.inter(density.note)).foregroundStyle(MiraTheme.faint).lineLimit(1)
+            }
+            if !item.isDone, session.preferences.showMarks, let note { PencilNote(note, size: 17) }
+            if item.isDone, let at = item.entry.doneAt { DoneStamp(at) }
         }
-        .padding(.vertical, 9)
         .miraHover(.wash, radius: 8)
         .overlay(alignment: .bottom) { if !last { Rectangle().fill(MiraTheme.line).frame(height: 1) } }
         .contextMenu {
