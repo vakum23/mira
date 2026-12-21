@@ -206,7 +206,9 @@ extension View {
                         .simultaneousGesture(DragGesture(minimumDistance: 0)
                             .onChanged { _ in center.hold(true) }
                             .onEnded { _ in center.hold(false) })
+                        #if !os(watchOS)
                         .onHover { center.hold($0) }
+                        #endif
                         .onAppear { center.appeared(toast.id) }
                         .padding(.bottom, 28).padding(.horizontal, 14)
                         .transition(.offset(y: 16).combined(with: .opacity))
