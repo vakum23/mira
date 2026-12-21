@@ -44,3 +44,64 @@ public struct PersonAbout: Equatable, Sendable {
         s.trimmingCharacters(in: CharacterSet(charactersIn: " .,;·").union(.whitespacesAndNewlines))
     }
 }
+
+extension PersonAbout {
+    /// How many days "Check in every 10 days" means: a day, a week, a month. Nil when it doesn't say.
+    public var checkInDays: Int? {
+        guard let c = checkIn?.lowercased(), let r = c.range(of: "every") else { return nil }
+        let words = c[r.upperBound...].split(separator: " ").map(String.init)
+        let n = words.first.flatMap(Int.init) ?? 1
+        guard let unit = words.first(where: { Int($0) == nil }) else { return nil }
+        switch unit {
+        case "day", "days": return n
+        case "week", "weeks": return n * 7
+        case "fortnight": return 14
+        case "month", "months": return n * 30
+        default: return nil
+        }
+    }
+}
+
+/// A task about keeping in touch: "Check in with zoya", "🤝 catch up with Kofi".
+public enum CheckInTitle {
+    static let openers = ["check in with", "check in on", "check-in with", "catch up with", "follow up with", "reach out to", "call", "text"]
+
+    public static func isCheckIn(_ title: String) -> Bool {
+        let t = title.withoutDoneMark.withoutLeadingEmoji.lowercased().trimmingCharacters(in: .whitespaces)
+        return openers.contains { t.hasPrefix($0 + " ") }
+    }
+
+    /// The one person a check-in names, from these names. Nil when it isn't a check-in or names
+    /// nobody, or more than one.
+    public static func person(in title: String, among names: [String]) -> String? {
+        guard isCheckIn(title) else { return nil }
+        let found = NameMatch.mentioned(in: title, among: names)
+        return found.count == 1 ? found[0] : nil
+    }
+}
+
+/// People folded by who they are to her ("friend", "family"), when there are enough to need it.
+public enum PeopleGroups {
+    /// Nil for a dozen or fewer, or when roles don't group anyone. Roles held by one person go
+    /// together under "Others", last. Each group keeps the order it was given.
+    public static func byRole<P: AnyObject>(_ people: [P], role: (P) -> String?, over limit: Int = 12) -> [(role: String, people: [P])]? {
+        guard people.count > limit else { return nil }
+        var order: [String] = []
+        var groups: [String: [P]] = [:]
+        for p in people {
+            let r = role(p).map { $0.prefix(1).uppercased() + $0.dropFirst() } ?? ""
+            if groups[r] == nil { order.append(r) }
+            groups[r, default: []].append(p)
+        }
+        var out: [(role: String, people: [P])] = []
+        var others: [P] = []
+        for r in order {
+            let ps = groups[r] ?? []
+            if r.isEmpty || ps.count < 2 { others += ps } else { out.append((r, ps)) }
+        }
+        guard !out.isEmpty else { return nil }
+        out.sort { $0.people.count > $1.people.count }
+        if !others.isEmpty { out.append(("Others", people.filter { p in others.contains { $0 === p } })) }
+        return out
+    }
+}

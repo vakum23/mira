@@ -18,6 +18,8 @@ public final class ToastCenter {
         public let undo: Undo?
         /// Runs when the toast closes without Undo, such as deleting Trash for good.
         public let onExpire: (() -> Void)?
+        /// "Open": takes her to what was just added (Quick Add's toast).
+        public var open: (() -> Void)? = nil
     }
 
     public private(set) var current: Toast?
@@ -54,8 +56,8 @@ public final class ToastCenter {
 
     /// Shows a command's Undo as a toast. Returns the toast's id.
     @discardableResult
-    public func show(_ undo: Undo, onExpire: (() -> Void)? = nil) -> UUID {
-        let toast = Toast(message: undo.message, undo: undo, onExpire: onExpire)
+    public func show(_ undo: Undo, onExpire: (() -> Void)? = nil, open: (() -> Void)? = nil) -> UUID {
+        let toast = Toast(message: undo.message, undo: undo, onExpire: onExpire, open: open)
         present(toast)
         return toast.id
     }
@@ -63,6 +65,13 @@ public final class ToastCenter {
     /// Shows a plain message with no Undo.
     public func show(message: String) {
         present(Toast(message: message, undo: nil, onExpire: nil))
+    }
+
+    /// "Open" on the toast: it closes as if it ran out, and she goes to the thing.
+    public func performOpen() {
+        guard let toast = current, let open = toast.open else { return }
+        dismiss()
+        open()
     }
 
     public func performUndo() {
@@ -128,6 +137,7 @@ public final class ToastCenter {
 public struct ToastView: View {
     let toast: ToastCenter.Toast
     let undo: () -> Void
+    var open: () -> Void = {}
     @Environment(\.colorScheme) private var scheme
 
     public var body: some View {
@@ -138,6 +148,16 @@ public struct ToastView: View {
                                                  : Color(red: 0xF6 / 255, green: 0xF0 / 255, blue: 0xE6 / 255))
                 // A long message ends in "…"; it never pushes Undo off the screen (astrid's iPhone, Dec 21).
                 .lineLimit(1).truncationMode(.middle)
+            if toast.open != nil {
+                Button("Open", action: open)
+                    .font(Font.custom("Inter", size: 12.5, relativeTo: .callout).weight(.semibold))
+                    .foregroundStyle(scheme == .dark ? Color(red: 0x2A / 255, green: 0x26 / 255, blue: 0x23 / 255)
+                                                     : Color(red: 0xF6 / 255, green: 0xF0 / 255, blue: 0xE6 / 255))
+                    .underline()
+                    .buttonStyle(PressScale())
+                    .fixedSize()
+                    .layoutPriority(2)
+            }
             if toast.undo != nil {
                 Button("Undo", action: undo)
                     .font(Font.custom("Inter", size: 12.5, relativeTo: .callout).weight(.semibold))
@@ -163,6 +183,7 @@ public struct ToastView: View {
         // The message reads first, then Undo as its own button (so it can be found and pressed).
         .accessibilityElement(children: .contain)
         .accessibilityAction(named: "Undo", undo)
+        .accessibilityAction(named: "Open") { if toast.open != nil { open() } }
     }
 }
 
@@ -181,7 +202,7 @@ extension View {
                         .padding(.bottom, 12)
                 }
                 if let toast = center.current {
-                    ToastView(toast: toast, undo: center.performUndo)
+                    ToastView(toast: toast, undo: center.performUndo, open: center.performOpen)
                         .simultaneousGesture(DragGesture(minimumDistance: 0)
                             .onChanged { _ in center.hold(true) }
                             .onEnded { _ in center.hold(false) })
@@ -210,7 +231,7 @@ public struct ConfirmSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     /// `danger: false` for a choice that loses nothing (a merge, say): the button is dark, not red.
-    /// `secondaryLabel` adds a quieter second choice on the left, e.g. "Delete the whole series".
+    /// `secondaryLabel` adds a second choice on the left, e.g. "Delete the whole series".
     public init(title: String, message: String? = nil, confirmLabel: String, danger: Bool = true,
                 secondaryLabel: String? = nil, secondary: (() -> Void)? = nil, confirm: @escaping () -> Void) {
         self.danger = danger
@@ -250,8 +271,9 @@ public struct ConfirmSheet: View {
 
     @ViewBuilder private var secondaryButton: some View {
         if let secondaryLabel, let secondary {
+            // A real choice, so a real button: as a text link it read as no choice at all (QA Q11).
             Button(secondaryLabel) { dismiss(); secondary() }
-                .buttonStyle(MiraButtonStyle(kind: .link, small: true))
+                .buttonStyle(MiraButtonStyle(kind: .ghost))
         }
     }
 

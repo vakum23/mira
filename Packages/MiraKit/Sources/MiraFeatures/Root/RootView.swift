@@ -170,17 +170,18 @@ public struct RootView: View {
         .environment(\.openAdd) { adding = true }
         .sensoryFeedback(.selection, trigger: place)
         .preferredColorScheme(session.preferences.colorScheme)
-        // Audit, Dec 18: writing on the sample day vanished when Mira closed, unannounced. It sits
-        // in its own strip at the top, so it never covers a row (UX review P23).
+        // Audit, Dec 18: writing on the sample day vanished when Mira closed, unannounced. A slim
+        // strip above everything, which moves the page down instead of sitting on it (QA Q12:
+        // over the bar it hid Search in the iPad's landscape sidebar).
         .safeAreaInset(edge: .top, spacing: 0) {
             if session.onSampleDay {
                 Text("Sample day · not saved")
                     .font(MiraTheme.Fonts.inter(11.5).weight(.semibold))
                     .foregroundStyle(MiraTheme.accentInk)
-                    .lineLimit(1).fixedSize()
-                    .padding(.horizontal, 10).frame(height: 24)
+                    .lineLimit(1)
+                    .padding(.horizontal, 10).frame(height: 22)
                     .background(MiraTheme.accentSoft, in: Capsule())
-                    .padding(.vertical, 4)
+                    .padding(.vertical, 3)
                     .frame(maxWidth: .infinity)
                     .allowsHitTesting(false)
                     .accessibilityIdentifier("Sample day badge")
@@ -276,7 +277,7 @@ public struct RootView: View {
                     content
                 }
                 .safeAreaInset(edge: .bottom, spacing: 0) {
-                    if !landscape && !keyboardUp { WordBar(selection: placeBinding, size: 20, centred: true) }
+                    if !landscape && !keyboardUp { WordBar(selection: placeBinding, size: 20, centred: true, within: previous) }
                 }
             }
         }
@@ -305,7 +306,7 @@ public struct RootView: View {
             .zIndex(1)
             content
                 .safeAreaInset(edge: .bottom, spacing: 0) {
-                    if !keyboardUp { WordBar(selection: placeBinding, size: 17, centred: false).dynamicTypeSize(...DynamicTypeSize.xLarge) }
+                    if !keyboardUp { WordBar(selection: placeBinding, size: 17, centred: false, within: previous).dynamicTypeSize(...DynamicTypeSize.xLarge) }
                 }
         }
     }
@@ -512,11 +513,15 @@ struct WordBar: View {
     @Binding var selection: Place
     let size: CGFloat
     let centred: Bool
+    /// In Search, Inbox or Settings: the place she came from, which "‹ back" returns to, stays
+    /// marked, so the bar never shows nothing selected (UX review).
+    var within: Place? = nil
 
     var body: some View {
         HStack(spacing: centred ? 56 : 0) {
             ForEach(Place.bar) { p in
                 let on = selection == p || (p == .today && selection == .notebook && !Device.isPad)
+                    || (Place.tools.contains(selection) && within == p)
                 Button { selection = p } label: {
                     HStack(spacing: 6) {
                         if p == .ask { Orb(size: 14) }

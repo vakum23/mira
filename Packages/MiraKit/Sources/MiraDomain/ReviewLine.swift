@@ -62,7 +62,17 @@ public struct ReviewLine: Identifiable {
 
     public var project: String? { pickedProject ?? line.parsed.project }
 
-    private var trimmed: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
+    /// The time it will be filed at, as a span when she said one ("6 PM", "3 – 4 PM"); nil with
+    /// no time, or once it has no day (Anytime drops the time).
+    public var time: String? {
+        guard let start = line.parsed.startMinute, day != nil else { return nil }
+        if case .some(.none) = pickedDay { return nil }
+        return Labels.timeSpan(start: start, length: line.parsed.durationMinutes)
+    }
+
+    private var trimmed: String { Self.bare(text) }
+
+    static func bare(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     // MARK: Her changes
 
@@ -81,7 +91,7 @@ public struct ReviewLine: Identifiable {
         guard new != text else { return }
         text = new
         touched = true
-        guard !trimmed.isEmpty, trimmed != line.parsed.source, let p = read(trimmed) else { return }
+        guard !trimmed.isEmpty, trimmed != Self.bare(line.parsed.source), let p = read(trimmed) else { return }
         line.parsed = p
         // What she typed is legible, whatever the handwriting was.
         line.legibility = 1
@@ -98,7 +108,10 @@ public struct ReviewLine: Identifiable {
     public func resolved(allToInbox: Bool = false) -> LineToFile? {
         guard allToInbox || include, !trimmed.isEmpty else { return nil }
         var l = line
-        if l.parsed.source != trimmed {
+        // Only words she changed and Mira couldn't read again keep every word as the title. A
+        // line read with a space or a line break at its end is the same line: its date and time
+        // words still leave the title.
+        if Self.bare(l.parsed.source) != trimmed {
             l.parsed.source = trimmed
             l.parsed.title = trimmed
             l.legibility = 1

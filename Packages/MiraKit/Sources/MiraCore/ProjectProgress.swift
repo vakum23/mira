@@ -29,17 +29,28 @@ public struct ProjectProgress: Equatable, Sendable {
     public var total: Int
     /// The first open task in milestone order.
     public var nextStep: String?
+    /// Milestones reached, and how many there are. They count as steps too (UX review W11).
+    public var reached = 0
+    public var milestones = 0
 
-    public var fraction: Double { total == 0 ? 0 : Double(done) / Double(total) }
+    public var fraction: Double { total + milestones == 0 ? 0 : Double(done + reached) / Double(total + milestones) }
     public var percent: Int { Int((fraction * 100).rounded()) }
+    /// Nothing to count yet: no tasks and no milestones. It shows no ring and no "0 of 0" (QA Q13).
+    public var isEmpty: Bool { total + milestones == 0 }
 
-    public static func compute(_ tasks: [ProgressTask]) -> ProjectProgress {
+    public init(done: Int, total: Int, nextStep: String? = nil, reached: Int = 0, milestones: Int = 0) {
+        self.done = done; self.total = total; self.nextStep = nextStep; self.reached = reached; self.milestones = milestones
+    }
+
+    /// `milestones`: how many are reached of how many, counted with the tasks.
+    public static func compute(_ tasks: [ProgressTask], milestones: (reached: Int, total: Int) = (0, 0)) -> ProjectProgress {
         let counted = tasks.filter { !$0.isLetGo }
         let next = counted
             .filter { !$0.isDone && !$0.milestoneReached }
             .sorted { ($0.milestoneOrder ?? .max, $0.order) < ($1.milestoneOrder ?? .max, $1.order) }
             .first
-        return ProjectProgress(done: counted.filter(\.isDone).count, total: counted.count, nextStep: next?.title)
+        return ProjectProgress(done: counted.filter(\.isDone).count, total: counted.count, nextStep: next?.title,
+                               reached: milestones.reached, milestones: milestones.total)
     }
 }
 

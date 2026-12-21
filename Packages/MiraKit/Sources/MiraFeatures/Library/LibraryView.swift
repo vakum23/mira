@@ -512,7 +512,12 @@ struct NotesList: View {
                     Text("\(items.count)").font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.faint)
                     Spacer()
                     if !key.isEmpty {
-                        Button { newName = key; renaming = key } label: { LineIcon(.pencil, size: 12).foregroundStyle(MiraTheme.faint) }
+                        // A whole finger's worth to tap, not the 12-point pencil alone (QA Q15).
+                        Button { newName = key; renaming = key } label: {
+                            LineIcon(.pencil, size: 12).foregroundStyle(MiraTheme.faint)
+                                .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                        }
+                        .padding(.vertical, -14)
                             .buttonStyle(.plain).accessibilityLabel("Rename \(key)")
                     }
                 }
@@ -880,6 +885,8 @@ struct NotePage: View {
                 .focused($writing)
                 .padding(.leading, 48).padding(.trailing, 22).padding(.top, 18).padding(.bottom, 18)
                 .accessibilityLabel("Note")
+                // Read line by line while she isn't typing in it (QA Q16).
+                .accessibilityValue(writing ? text : SpokenLines.read(text))
         }
         // Fills the screen below the title, like a notepad page.
         .containerRelativeFrame(.vertical, alignment: .top) { h, _ in max(h - 230, width >= 600 ? 620 : 440) }

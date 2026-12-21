@@ -116,7 +116,7 @@ struct VoiceCaptureSheet: View {
                         }
                     }
                     if checking {
-                        Button(going == 1 ? "File 1 item" : "File \(going) items", action: file)
+                        Button(going == 1 ? "File 1 item" : "File \(going) items") { Typing.commit { file() } }
                             .buttonStyle(MiraButtonStyle(kind: .dark)).disabled(going == 0)
                     }
                     // Speech turned off: the button goes to Settings; no voice here: no button (UI 15).
@@ -350,7 +350,7 @@ struct PhotoCaptureSheet: View {
                 } else if !reading {
                     let n = rows.filter(\.isGoing).count
                     if !rows.isEmpty {
-                        Button(n == 1 ? "File 1 item" : "File \(n) items", action: file)
+                        Button(n == 1 ? "File 1 item" : "File \(n) items") { Typing.commit { file() } }
                             .buttonStyle(MiraButtonStyle(kind: .dark)).disabled(n == 0)
                     }
                     Button("Retake") { image = nil; rows = []; pick = nil }
