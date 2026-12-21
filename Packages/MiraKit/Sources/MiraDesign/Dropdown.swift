@@ -57,17 +57,17 @@ public struct MiraDropdown: View {
         Button { open = true } label: {
             HStack(spacing: 8) {
                 Text(chosen?.label ?? placeholder)
-                    .font(MiraTheme.Fonts.body)
+                    .font(MiraTheme.Fonts.inter(13.5).weight(.medium))
                     .foregroundStyle(chosen == nil ? MiraTheme.faint : MiraTheme.ink)
                     .lineLimit(1)
                 Spacer(minLength: 6)
                 LineIcon(.chev, size: 14).foregroundStyle(MiraTheme.sub)
             }
-            .padding(.horizontal, 12)
-            .frame(height: 36)
+            .padding(.horizontal, 13)
+            .frame(minHeight: MiraTheme.Metrics.controlHeight)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(MiraTheme.paper2, in: RoundedRectangle(cornerRadius: MiraTheme.Metrics.smallRadius))
-            .overlay(RoundedRectangle(cornerRadius: MiraTheme.Metrics.smallRadius).stroke(MiraTheme.line))
+            .background(MiraTheme.paper2, in: Capsule())
+            .overlay(Capsule().strokeBorder(MiraTheme.line))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

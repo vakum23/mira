@@ -76,6 +76,7 @@ public struct ItemEditor: View {
                 }
             }
             .padding(24)
+            .formControls()
         }
         // Add and Cancel stay above the keyboard, so saving never needs a scroll.
         .safeAreaInset(edge: .bottom) {
