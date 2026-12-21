@@ -136,6 +136,12 @@ struct TrackerFlowSheet: View {
         }
     }
 
+    /// Return on the keyboard does what Next or Add does, so a typed field needs no reach for
+    /// the header (UX review N10).
+    private func goOn() {
+        if canGoOn { next() }
+    }
+
     private func next() {
         switch step {
         case .name:
@@ -162,14 +168,15 @@ struct TrackerFlowSheet: View {
         FieldLabel("What will you track?")
         VStack(spacing: 8) {
             ForEach(TrackerChoice.allCases, id: \.self) { c in
-                choiceRow(c.title, c.about, on: choice == c, suggested: suggestion?.choice == c) {
+                // "Suggested" only while the name is choosing: never on a kind she picked (N10).
+                choiceRow(c.title, c.about, on: choice == c, suggested: !pickedByHand && suggestion?.choice == c) {
                     choice = c
                     if name.isEmpty { nameFocused = true }
                 }
             }
         }
         FieldLabel("Its name")
-        PlainField(placeholder: "Reading, energy, water…", text: $name, failed: failed)
+        PlainField(placeholder: "Reading, energy, water…", text: $name, failed: failed, submit: goOn)
             .focused($nameFocused)
             .onChange(of: name) { _, n in suggest(n) }
             .accessibilityIdentifier("Tracker name")
@@ -179,13 +186,14 @@ struct TrackerFlowSheet: View {
 
     /// The name picks for her until she picks herself.
     @State private var pickedByHand = false
+    @State private var lookupByHand = false
     @FocusState private var nameFocused: Bool
     private func suggest(_ n: String) {
         failed = false
         suggestion = TrackerSuggest.from(name: n)
         guard let s = suggestion else { return }
         if !pickedByHand { choice = s.choice }
-        if let t = s.itemType { lookup = TrackerSuggest.lookupRow(for: t) }
+        if let t = s.itemType, !lookupByHand { lookup = TrackerSuggest.lookupRow(for: t) }
         if let c = s.check { check = c }
         if let k = s.kind {
             switch k {
@@ -235,7 +243,10 @@ struct TrackerFlowSheet: View {
         VStack(spacing: 8) {
             ForEach(TrackerSuggest.lookups, id: \.title) { row in
                 choiceRow(row.title, about(row), on: lookup == row.type,
-                          suggested: suggestion?.itemType.map(TrackerSuggest.lookupRow) == row.type) { lookup = row.type }
+                          suggested: !lookupByHand && suggestion?.itemType.map(TrackerSuggest.lookupRow) == row.type) {
+                    lookup = row.type
+                    lookupByHand = true
+                }
             }
         }
         if let lookup, let c = session.queries.collection(for: lookup) {
@@ -258,11 +269,11 @@ struct TrackerFlowSheet: View {
         case .number: numberSetup
         case .words:
             FieldLabel("The words")
-            PlainField(placeholder: "One breath at a time", text: $words)
+            PlainField(placeholder: "One breath at a time", text: $words, submit: goOn)
             Text("They sit on Today as you wrote them.").font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.faint)
         case .place:
             FieldLabel("Where")
-            PlainField(placeholder: "Lisbon", text: $words)
+            PlainField(placeholder: "Lisbon", text: $words, submit: goOn)
             FieldLabel("Until (optional)")
             DayPicker(day: $day, today: session.today, noneLabel: "None", weekStart: session.weekStart)
         case nil: EmptyView()
@@ -335,14 +346,14 @@ struct TrackerFlowSheet: View {
             }
         }
         if check == .scale {
-            HStack(spacing: 8) {
-                PlainField(placeholder: "1 means… (low)", text: $low)
-                PlainField(placeholder: "5 means… (high)", text: $high)
+            HStack(alignment: .top, spacing: 8) {
+                LabeledField("1 means") { PlainField(placeholder: "Low", text: $low) }
+                LabeledField("5 means") { PlainField(placeholder: "High", text: $high) }
             }
         } else if check == .count {
-            HStack(spacing: 8) {
-                NumberField(placeholder: "Daily goal", text: $goal)
-                PlainField(placeholder: "Unit (glasses)", text: $unit).lowercaseInput()
+            HStack(alignment: .top, spacing: 8) {
+                LabeledField("Daily goal") { NumberField(placeholder: "8", text: $goal) }
+                LabeledField("Unit") { PlainField(placeholder: "glasses", text: $unit, submit: goOn).lowercaseInput() }
             }
         }
         Text("One tap a day. Close out the day asks if you haven't.").font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.faint)
@@ -381,9 +392,13 @@ struct TrackerFlowSheet: View {
         }
         switch from {
         case .typed:
-            HStack(spacing: 8) {
-                NumberField(placeholder: suggestion?.kind == .water ? "8" : "Goal (optional)", text: $goal)
-                PlainField(placeholder: suggestion?.kind == .water ? "glasses" : "Unit ($, km, books)", text: $unit).lowercaseInput()
+            HStack(alignment: .top, spacing: 8) {
+                LabeledField(suggestion?.kind == .water ? "Goal" : "Goal (optional)") {
+                    NumberField(placeholder: suggestion?.kind == .water ? "8" : "20", text: $goal)
+                }
+                LabeledField("Unit") {
+                    PlainField(placeholder: suggestion?.kind == .water ? "glasses" : "$, km, books", text: $unit, submit: goOn).lowercaseInput()
+                }
             }
         case .health:
             FlowLayout(spacing: 6) {
@@ -395,7 +410,7 @@ struct TrackerFlowSheet: View {
                 .font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.faint)
             if connections?.healthConnected != true { SourceNote(source: .health) }
         case .calendar:
-            PlainField(placeholder: "Events called… (date night)", text: $phrase)
+            LabeledField("Events called") { PlainField(placeholder: "date night", text: $phrase) }
             FlowLayout(spacing: 6) {
                 ForEach(CountPeriod.allCases, id: \.self) { p in ChipButton(p.label.capitalizedFirst, isOn: period == p) { period = p } }
             }
