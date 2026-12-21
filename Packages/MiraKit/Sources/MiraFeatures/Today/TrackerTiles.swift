@@ -57,8 +57,8 @@ struct CustomTile: View {
                 }
                 .padding(.top, 6)
                 if c.scaleLow != nil || c.scaleHigh != nil {
-                    HStack { Text(c.scaleLow ?? ""); Spacer(); Text(c.scaleHigh ?? "") }
-                        .font(MiraTheme.Fonts.inter(10.5)).foregroundStyle(MiraTheme.faint).frame(width: 190)
+                    HStack { Text(c.scaleLow ?? ""); Spacer(minLength: 8); Text(c.scaleHigh ?? "") }
+                        .font(MiraTheme.Fonts.inter(10.5)).foregroundStyle(MiraTheme.faint).lineLimit(1).frame(maxWidth: 190)
                 }
             }
         case .yesNo:
@@ -69,6 +69,7 @@ struct CustomTile: View {
                         let on = latest?.value == v
                         Button { answer(v) } label: {
                             Text(label).font(MiraTheme.Fonts.inter(13).weight(.semibold)).foregroundStyle(on ? .white : MiraTheme.ink)
+                                .lineLimit(1).fixedSize()
                                 .padding(.horizontal, 16).frame(height: 32)
                                 .background(on ? tint : MiraTheme.paper2, in: Capsule())
                         }
@@ -221,7 +222,8 @@ struct FinishAsk: View {
     @Environment(MiraSession.self) private var session
     var body: some View {
         let item = session.queries.item(of: tracker)
-        HStack(spacing: 8) {
+        // Wraps in a narrow tile, so the question and its answers are never squeezed.
+        FlowLayout(spacing: 8) {
             Text("Mark as finished?").font(MiraTheme.Fonts.inter(12).weight(.semibold)).foregroundStyle(MiraTheme.ink)
             TileButton("Yes", color: color) {
                 session.perform { $0.answerFinish(tracker, finished: true) }

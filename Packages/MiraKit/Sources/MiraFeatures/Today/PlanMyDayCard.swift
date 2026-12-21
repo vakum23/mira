@@ -58,6 +58,15 @@ struct PlanMyDayContent: View {
     /// Her Claude key's one-line lead, when it's on; every number in it is Mira's own.
     @State private var lead: String?
 
+    private func moveRow(_ m: DayPlanner.Move) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(m.title).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink).lineLimit(2)
+            Spacer(minLength: 4)
+            Text("→ \(Labels.day(m.to, today: today))").font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub)
+                .fixedSize()
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             FlowLayout(spacing: 10) {
@@ -72,17 +81,16 @@ struct PlanMyDayContent: View {
             VStack(alignment: .leading, spacing: 4) {
                 Kicker("Do these first")
                 ForEach(Array(plan.keep.enumerated()), id: \.element.id) { i, t in
-                    Text("\(i + 1). \(t.title)").font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                    Text("\(i + 1). \(t.title)").font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink).lineLimit(2)
                 }
             }
             VStack(alignment: .leading, spacing: 4) {
                 Kicker("Could move")
-                ForEach(plan.moves, id: \.id) { m in
-                    HStack(spacing: 6) {
-                        Text(m.title).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink).lineLimit(1)
-                        Spacer(minLength: 4)
-                        Text("→ \(Labels.day(m.to, today: today))").font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub)
-                            .fixedSize()
+                let list = FullDay.split(plan.moves, limit: 4)
+                ForEach(list.first, id: \.id, content: moveRow)
+                if !list.rest.isEmpty {
+                    FoldSection("More that could move", id: "today.plan.moves", count: list.rest.count) {
+                        VStack(alignment: .leading, spacing: 4) { ForEach(list.rest, id: \.id, content: moveRow) }
                     }
                 }
             }

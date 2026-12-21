@@ -147,10 +147,8 @@ private struct StartCard: View {
         let phone = !Device.isPad && !Device.isMac
         RitualShell(colors: [MiraTheme.Today.ritualStart, MiraTheme.card], ring: MiraTheme.Today.warmRing,
                     glow: Color(red: 209 / 255, green: 138 / 255, blue: 38 / 255).opacity(0.25)) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text("Start the day").font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink)
-                Text("\(Weekday.name(today.weekday)) · \(Labels.time(minute: minute, withPeriod: false))").font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.sub)
-                Spacer()
+            HStack(alignment: .top, spacing: 10) {
+                RitualTitle("Start the day", "\(Weekday.name(today.weekday)) · \(Labels.time(minute: minute, withPeriod: false))")
                 Button { session.perform { $0.dismissStart(today) } } label: {
                     LineIcon(.close, size: 15).foregroundStyle(MiraTheme.faint).frame(width: 44, height: 44).contentShape(Rectangle())
                 }
@@ -182,7 +180,7 @@ private struct StartCard: View {
             if !phone && !carried.isEmpty {
                 HStack(spacing: 8) {
                     Chip("from yesterday", kind: .neutral, icon: .undo)
-                    Text(carried.map(\.title).joined(separator: ", ")).font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub).lineLimit(1)
+                    Text(FullDay.names(carried.map(\.title))).font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub).lineLimit(2)
                 }
                 .padding(.bottom, 10)
             }
@@ -232,43 +230,24 @@ private struct CloseCard: View {
         let habitsDone = metHabits.count
         // A plain warm card, as the prototype's final .ritual-close.
         RitualShell(colors: [MiraTheme.cardWarm, MiraTheme.cardWarm], ring: .clear, glow: .clear) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text("Close out").font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink)
-                Text("\(count.done) of \(count.total) done\(habits.isEmpty ? "" : " · \(habitsDone) of \(habits.count) habits")")
-                    .font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.sub)
-            }
-            if !done.isEmpty {
-                FlowRow(spacing: 6) {
-                    ForEach(done, id: \.id) { t in
-                        HStack(spacing: 5) {
-                            LineIcon(.check, size: 12).foregroundStyle(MiraTheme.accent)
-                            Text(t.title.emojiSpaced).lineLimit(1)
-                        }
-                        .font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
-                        .padding(.horizontal, 9).padding(.vertical, 3)
-                        .background(MiraTheme.Today.ritualCell, in: Capsule())
-                        .overlay(Capsule().strokeBorder(MiraTheme.line))
-                    }
-                }
-                .padding(.top, 8).padding(.bottom, 12)
+            RitualTitle("Close out", "\(count.done) of \(count.total) done\(habits.isEmpty ? "" : " · \(habitsDone) of \(habits.count) habits")")
+            if done.count > 8 {
+                FoldSection("Done today", id: "today.close.done", count: done.count) { doneChips(done).padding(.bottom, 8) }
+            } else if !done.isEmpty {
+                doneChips(done).padding(.top, 8).padding(.bottom, 12)
             }
             VStack(alignment: .leading, spacing: 6) {
                 Kicker("Moves to tomorrow")
                 if open.isEmpty {
                     Text("Nothing left open.").font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub)
                 }
-                ForEach(open, id: \.id) { t in
-                    HStack(spacing: 8) {
-                        Text(t.title.emojiSpaced).font(MiraTheme.Fonts.serif(15.5)).foregroundStyle(MiraTheme.ink).lineLimit(1)
-                        Spacer()
-                        Button("Tomorrow") {
-                            session.perform { $0.move(t.entry, to: .day(today.adding(days: 1)), scope: t.isOccurrence ? .thisDayOnly : .everyTime, from: t.day) }
-                        }
-                        .buttonStyle(MiraButtonStyle(kind: .soft, small: true))
-                        Button("Let go") { session.perform { $0.letGo(t.entry, on: t.day) } }
-                            .buttonStyle(MiraButtonStyle(kind: .link, small: true))
+                // Everything still open moves when the day closes, so a long list can stay folded.
+                let list = FullDay.split(open, limit: 5)
+                ForEach(list.first, id: \.id, content: openRow)
+                if !list.rest.isEmpty {
+                    FoldSection("More to move", id: "today.close.open", count: list.rest.count) {
+                        VStack(alignment: .leading, spacing: 6) { ForEach(list.rest, id: \.id, content: openRow) }
                     }
-                    .padding(.vertical, 2)
                 }
             }
             .padding(.top, done.isEmpty ? 10 : 0)
@@ -282,12 +261,17 @@ private struct CloseCard: View {
                         Button("File it") { openPlace(.notebook) }.buttonStyle(MiraButtonStyle(kind: .link, small: true))
                     }
                 }
-                HStack(spacing: 6) {
-                    LineIcon(.chevR, size: 13).foregroundStyle(MiraTheme.sub)
-                    Text(session.queries.tomorrowLine(after: today, calendar: calendarEvents(connections, today.adding(days: 1))))
-                        .font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub).lineLimit(1)
-                    Button("Plan tomorrow") { session.opening = .day(today.adding(days: 1)); openPlace(.calendar) }
-                        .buttonStyle(MiraButtonStyle(kind: .link, small: true))
+                let tomorrow = Text(session.queries.tomorrowLine(after: today, calendar: calendarEvents(connections, today.adding(days: 1))))
+                    .font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
+                let plan = Button("Plan tomorrow") { session.opening = .day(today.adding(days: 1)); openPlace(.calendar) }
+                    .buttonStyle(MiraButtonStyle(kind: .link, small: true))
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    LineIcon(.chevR, size: 13).foregroundStyle(MiraTheme.sub).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 2 }
+                    Fits {
+                        HStack(spacing: 6) { tomorrow.lineLimit(1); plan }
+                    } narrow: {
+                        VStack(alignment: .leading, spacing: 4) { tomorrow.fixedSize(horizontal: false, vertical: true); plan }
+                    }
                 }
             }
             .padding(.bottom, 12)
@@ -297,6 +281,57 @@ private struct CloseCard: View {
         }
         .miraCardShadow()
         .sensoryFeedback(.success, trigger: session.queries.dayRecord(on: today)?.closedAt)
+    }
+
+    private func doneChips(_ done: [DayItem]) -> some View {
+        FlowRow(spacing: 6) {
+            ForEach(done, id: \.id) { t in
+                HStack(spacing: 5) {
+                    LineIcon(.check, size: 12).foregroundStyle(MiraTheme.accent)
+                    Text(t.title.emojiSpaced).lineLimit(1)
+                }
+                .font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
+                .padding(.horizontal, 9).padding(.vertical, 3)
+                .background(MiraTheme.Today.ritualCell, in: Capsule())
+                .overlay(Capsule().strokeBorder(MiraTheme.line))
+            }
+        }
+    }
+
+    /// One open task: its answers beside it, or under it where the title needs the room.
+    private func openRow(_ t: DayItem) -> some View {
+        let title = Text(t.title.emojiSpaced).font(MiraTheme.Fonts.serif(15.5)).foregroundStyle(MiraTheme.ink)
+        let answers = HStack(spacing: 8) {
+            Button("Tomorrow") {
+                session.perform { $0.move(t.entry, to: .day(today.adding(days: 1)), scope: t.isOccurrence ? .thisDayOnly : .everyTime, from: t.day) }
+            }
+            .buttonStyle(MiraButtonStyle(kind: .soft, small: true))
+            Button("Let go") { session.perform { $0.letGo(t.entry, on: t.day) } }
+                .buttonStyle(MiraButtonStyle(kind: .link, small: true))
+        }
+        .fixedSize()
+        return Fits {
+            HStack(spacing: 8) { title.lineLimit(1); Spacer(minLength: 8); answers }
+        } narrow: {
+            VStack(alignment: .leading, spacing: 4) { title.lineLimit(2); answers }
+        }
+        .padding(.vertical, 2)
+    }
+}
+
+/// A ritual card's title with its line beside it, or under it where there's no room.
+private struct RitualTitle: View {
+    let title: String
+    let line: String
+    init(_ title: String, _ line: String) { self.title = title; self.line = line }
+    var body: some View {
+        let name = Text(title).font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink)
+        let meta = Text(line).font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.sub)
+        Fits {
+            HStack(alignment: .firstTextBaseline, spacing: 10) { name.lineLimit(1); meta.lineLimit(1) }
+        } narrow: {
+            VStack(alignment: .leading, spacing: 2) { name; meta }
+        }
     }
 }
 
@@ -318,7 +353,7 @@ private struct ClosedCard: View {
                 .padding(.vertical, 4)
             let moved = session.queries.movedOn(from: today)
             if !moved.isEmpty {
-                PencilNote("\(moved.count) moved to \(today.adding(days: 1).weekday.short): \(moved.map(\.title).joined(separator: ", "))", size: 18)
+                PencilNote("\(moved.count) moved to \(today.adding(days: 1).weekday.short): \(FullDay.names(moved.map(\.title)))", size: 18)
             }
             HStack(spacing: 8) {
                 Button("Plan tomorrow →") { session.opening = .day(today.adding(days: 1)); openPlace(.calendar) }.buttonStyle(MiraButtonStyle(kind: .soft, small: true))
@@ -653,71 +688,82 @@ struct TodayTaskRow: View {
 
 // MARK: - Habits
 
-/// "Habits · 2 of 5 today · All": rings that fill as you log; one column beside the schedule,
-/// two where there's room.
+/// "Habits · 2 of 5 today · All": rings that fill as you log. With many due, the next few to do
+/// are in sight and the rest fold under them.
 struct HabitsCard: View {
     let today: LocalDay
-    var columns = 1
     @Environment(MiraSession.self) private var session
     @Environment(\.openPlace) private var openPlace
     @State private var logged = 0
+    /// The rows in sight, so a ticked one stays where it is.
+    @State private var holding: [UUID] = []
+
+    private struct Due: Identifiable {
+        let habit: Habit
+        let stats: HabitStats
+        var id: UUID { habit.id }
+    }
 
     var body: some View {
         let _ = session.revision
-        let habits = session.queries.habitsDue(on: today)
-        let stats = habits.map { session.queries.stats(for: $0, today: today, weekStart: session.weekStart) }
+        let due = session.queries.habitsDue(on: today).map { Due(habit: $0, stats: session.queries.stats(for: $0, today: today, weekStart: session.weekStart)) }
+        let inSight = FullDay.inSight(due.map(\.id), done: Set(due.filter(\.stats.isDoneToday).map(\.id)), holding: holding)
+        let first = due.filter { inSight.contains($0.id) }
+        let rest = due.filter { !inSight.contains($0.id) }
         Card {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text("Habits").font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink)
-                if !habits.isEmpty {
-                    Text("\(stats.filter(\.isDoneToday).count) of \(habits.count) today").font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.sub)
+                Text("Habits").font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                if !due.isEmpty {
+                    Text("\(due.filter(\.stats.isDoneToday).count) of \(due.count) today").font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.sub).lineLimit(1)
                 }
-                Spacer()
+                Spacer(minLength: 0)
                 Button("All") { session.opening = .habits; openPlace(.vision) }.buttonStyle(MiraButtonStyle(kind: .link, small: true))
             }
-            if habits.isEmpty {
+            if due.isEmpty {
                 Text(session.queries.habits().isEmpty ? "No habits yet." : "Nothing due today.").font(MiraTheme.Fonts.inter(13.5)).foregroundStyle(MiraTheme.sub).padding(.vertical, 6)
             }
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14, alignment: .leading), count: columns),
-                      alignment: .leading, spacing: columns == 1 ? 0 : 6) {
-                ForEach(Array(zip(habits, stats)), id: \.0.id) { h, st in
-                    Button {
-                        // A habit Mira reads (Health) opens its page; an amount habit logs its
-                        // quick step (as Vision and the Watch do); the rest tick.
-                        guard h.source == .manual else { session.opening = .habit(h.id); openPlace(.vision); return }
-                        if !st.isDoneToday { logged += 1 }
-                        // A tick is quiet (the ring is the feedback); an amount adds up, so it offers Undo.
-                        if let step = h.rhythm.quickStep { session.perform { $0.log(h, on: today, value: step) } }
-                        else { session.performQuietly { $0.log(h, on: today) } }
-                    } label: {
-                        HStack(spacing: 10) {
-                            ring(st, auto: h.source != .manual).frame(width: columns == 1 ? 32 : 38, height: columns == 1 ? 32 : 38)
-                            if columns == 1 {
-                                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                                    Text(h.title.emojiSpaced).font(MiraTheme.Fonts.serif(15.5)).foregroundStyle(MiraTheme.ink).lineLimit(1)
-                                    Spacer(minLength: 0)
-                                    Text(sub(h, st)).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.faint).lineLimit(1).fixedSize()
-                                }
-                            } else {
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Text(h.title.emojiSpaced).font(MiraTheme.Fonts.serif(15.5)).foregroundStyle(MiraTheme.ink).lineLimit(1)
-                                    Text(sub(h, st)).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub).lineLimit(1)
-                                }
-                            }
-                        }
-                        .padding(.vertical, 5).padding(.horizontal, columns == 1 ? 6 : 0)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(PressScale())
-                    .accessibilityLabel("\(h.title), \(sub(h, st))")
-                    .accessibilityHint(h.source != .manual ? "Opens the habit" : h.rhythm.quickStep.map { "Logs \(Labels.number($0))\(h.unit.map { " \($0)" } ?? "")" } ?? "Logs it for today")
-                    .accessibilityAddTraits(st.isDoneToday ? .isSelected : [])
+            VStack(spacing: 0) { ForEach(first) { row($0.habit, $0.stats) } }
+                .padding(.top, 6)
+            if !rest.isEmpty {
+                FoldSection("More habits", id: "today.habits.more", count: rest.count) {
+                    VStack(spacing: 0) { ForEach(rest) { row($0.habit, $0.stats) } }
                 }
             }
-            .padding(.top, 6)
         }
+        .onChange(of: inSight, initial: true) { _, ids in holding = ids }
         .sensoryFeedback(.success, trigger: logged)
         .miraEntrance(delay: 0.1)
+    }
+
+    private func row(_ h: Habit, _ st: HabitStats) -> some View {
+        Button {
+            // A habit Mira reads (Health) opens its page; an amount habit logs its
+            // quick step (as Vision and the Watch do); the rest tick.
+            guard h.source == .manual else { session.opening = .habit(h.id); openPlace(.vision); return }
+            if !st.isDoneToday { logged += 1 }
+            // A tick is quiet (the ring is the feedback); an amount adds up, so it offers Undo.
+            if let step = h.rhythm.quickStep { session.perform { $0.log(h, on: today, value: step) } }
+            else { session.performQuietly { $0.log(h, on: today) } }
+        } label: {
+            let title = Text(h.title.emojiSpaced).font(MiraTheme.Fonts.serif(15.5)).foregroundStyle(MiraTheme.ink)
+            let note = Text(sub(h, st)).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub).lineLimit(1)
+            HStack(spacing: 10) {
+                ring(st, auto: h.source != .manual).frame(width: 32, height: 32)
+                // The name is never cut short by its count: the count goes under it instead.
+                Fits {
+                    HStack(alignment: .firstTextBaseline, spacing: 10) { title.lineLimit(1); Spacer(minLength: 0); note }
+                } narrow: {
+                    VStack(alignment: .leading, spacing: 1) { title.lineLimit(2).multilineTextAlignment(.leading); note }
+                }
+            }
+            .padding(.vertical, 6).padding(.horizontal, 6)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressScale())
+        .accessibilityLabel("\(h.title), \(sub(h, st))")
+        .accessibilityHint(h.source != .manual ? "Opens the habit" : h.rhythm.quickStep.map { "Logs \(Labels.number($0))\(h.unit.map { " \($0)" } ?? "")" } ?? "Logs it for today")
+        .accessibilityAddTraits(st.isDoneToday ? .isSelected : [])
     }
 
     private func sub(_ h: Habit, _ st: HabitStats) -> String {
@@ -875,18 +921,25 @@ extension FromYourPage {
 struct TrackersCard: View {
     let today: LocalDay
     let columns: Int
-    @Environment(TodayState.self) private var ui
 
     var body: some View {
         Card {
-            HStack(alignment: .firstTextBaseline) {
-                Text("Trackers").font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink)
-                Spacer()
-                Button("Edit") { ui.library = true }.buttonStyle(MiraButtonStyle(kind: .link, small: true))
-            }
+            TrackersHeader()
             TrackersGrid(today: today, columns: columns)
         }
         .miraEntrance(delay: 0.14)
+    }
+}
+
+/// "Trackers · Edit", over the tiles on every device.
+struct TrackersHeader: View {
+    @Environment(TodayState.self) private var ui
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text("Trackers").font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink)
+            Spacer()
+            Button("Edit") { ui.library = true }.buttonStyle(MiraButtonStyle(kind: .link, small: true))
+        }
     }
 }
 
