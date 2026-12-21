@@ -132,6 +132,7 @@ public struct MiraSegment<Value: Hashable>: View {
     }
 
     @Namespace private var ns
+    @Environment(\.colorScheme) private var scheme
 
     public var body: some View {
         HStack(spacing: 2) {
@@ -153,9 +154,13 @@ public struct MiraSegment<Value: Hashable>: View {
                     .frame(height: small ? 28 : 34)
                     .background {
                         if on {
+                            // In dark mode the card is barely lighter than the well, so the chosen
+                            // half is lifted with the ink and edged (UI review 45).
                             Capsule().fill(MiraTheme.card)
+                                .overlay(Capsule().fill(MiraTheme.ink.opacity(scheme == .dark ? 0.12 : 0)))
                                 .shadow(color: Color(red: 60 / 255, green: 40 / 255, blue: 20 / 255).opacity(0.18), radius: 4, y: 2)
-                                .overlay(Capsule().strokeBorder(Color(red: 60 / 255, green: 40 / 255, blue: 20 / 255).opacity(0.05)))
+                                .overlay(Capsule().strokeBorder(scheme == .dark ? MiraTheme.ink.opacity(0.22)
+                                                                : Color(red: 60 / 255, green: 40 / 255, blue: 20 / 255).opacity(0.05)))
                                 .matchedGeometryEffect(id: "seg", in: ns)
                         }
                     }

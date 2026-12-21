@@ -188,7 +188,7 @@ struct HabitsList: View {
                     HStack(spacing: 10) {
                         Button { open(h) } label: {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(h.title.emojiSpaced).font(MiraTheme.Fonts.serifItalic(17)).foregroundStyle(MiraTheme.sub)
+                                EmojiTitle(h.title).font(MiraTheme.Fonts.serifItalic(17)).foregroundStyle(MiraTheme.sub)
                                 Text(h.rhythm.label(unit: h.unit)).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.faint)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -355,7 +355,7 @@ struct HabitRow: View {
                     }
                     .frame(width: ring, height: ring)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(h.title.emojiSpaced).font(MiraTheme.Fonts.serifItalic(19)).foregroundStyle(MiraTheme.ink).lineLimit(2)
+                        EmojiTitle(h.title).font(MiraTheme.Fonts.serifItalic(19)).foregroundStyle(MiraTheme.ink).lineLimit(2)
                         Text(HabitWords.sub(h, stats: stats, today: today)).font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub).lineLimit(2)
                     }
                     Spacer(minLength: 0)
@@ -463,7 +463,7 @@ struct HabitCard: View {
                     .opacity(restDay ? 0.5 : 1)
                     .animation(MiraTheme.Motion.pop, value: done)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(h.title.emojiSpaced).font(MiraTheme.Fonts.serifItalic(23)).foregroundStyle(restDay ? MiraTheme.sub : MiraTheme.ink).lineLimit(2)
+                        EmojiTitle(h.title).font(MiraTheme.Fonts.serifItalic(23)).foregroundStyle(restDay ? MiraTheme.sub : MiraTheme.ink).lineLimit(2)
                         Text(HabitWords.sub(h, stats: stats, today: today)).font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub).lineLimit(2)
                         if stats.streak > 0 {
                             HStack(alignment: .firstTextBaseline, spacing: 4) {
@@ -1231,7 +1231,7 @@ struct AnytimeList: View {
                 .padding(.top, 3)
             Button { editing = EditorTarget(mode: .edit(e, day: nil)) } label: {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(e.title.emojiSpaced).font(MiraTheme.Fonts.serif(size.title)).foregroundStyle(MiraTheme.ink)
+                    EmojiTitle(e.title).font(MiraTheme.Fonts.serif(size.title)).foregroundStyle(MiraTheme.ink)
                         .multilineTextAlignment(.leading)
                     if let project { Text(project).font(MiraTheme.Fonts.inter(size.note)).foregroundStyle(MiraTheme.sub).multilineTextAlignment(.leading) }
                     if let hint { Text(hint).font(MiraTheme.Fonts.hand(16)).wholeLetters().foregroundStyle(MiraTheme.accentInk) }

@@ -178,13 +178,15 @@ public enum MiraTheme {
         public static let rail = Font.custom("Fraunces", size: 17, relativeTo: .headline).italic()
         /// The word bar: 17 on iPhone, 20 on iPad.
         public static func wordBar(_ size: CGFloat) -> Font { Font.custom("Fraunces", size: size, relativeTo: .headline).italic() }
+        /// The word bar at a size already fitted to Dynamic Type and the width (`WordBarFit`).
+        public static func wordBar(fixed size: CGFloat) -> Font { Font.custom("Fraunces", fixedSize: size).italic() }
         /// An italic serif line at any size, for titles inside rows and cards.
-        public static func serifItalic(_ size: CGFloat) -> Font { Font.custom("Fraunces", size: size, relativeTo: .body).italic() }
+        public static func serifItalic(_ size: CGFloat) -> Font { Font.custom("Fraunces", size: size, relativeTo: TypeStep.style(for: size)).italic() }
         /// Upright serif at any size, for entry titles and numbers.
-        public static func serif(_ size: CGFloat) -> Font { Font.custom("Fraunces", size: size, relativeTo: .body) }
+        public static func serif(_ size: CGFloat) -> Font { Font.custom("Fraunces", size: size, relativeTo: TypeStep.style(for: size)) }
         /// Small caps over a page or card: "THURSDAY · DECEMBER 17". Use with tracking(1.5).
         /// Inter at any size, for the small numbers and labels the prototype sizes by hand.
-        public static func inter(_ size: CGFloat) -> Font { Font.custom("Inter", size: size, relativeTo: .footnote) }
+        public static func inter(_ size: CGFloat) -> Font { Font.custom("Inter", size: size, relativeTo: TypeStep.style(for: size)) }
         public static let kicker = Font.custom("Inter", size: 11, relativeTo: .caption).weight(.semibold)
         /// Quiet card meta: "1 of 5 done".
         public static let meta = Font.custom("Inter", size: 12.5, relativeTo: .footnote)
@@ -204,7 +206,7 @@ public enum MiraTheme {
         /// Mira's pencil notes. Never for the user's own words.
         public static let hand = Font.custom("Caveat", size: 18, relativeTo: .body).weight(.medium)
         /// Caveat at any size: the user's handwriting on the page, or Mira's pencil.
-        public static func hand(_ size: CGFloat) -> Font { Font.custom("Caveat", size: size, relativeTo: .body).weight(.medium) }
+        public static func hand(_ size: CGFloat) -> Font { Font.custom("Caveat", size: size, relativeTo: TypeStep.style(for: size)).weight(.medium) }
     }
 
     // MARK: Shape and motion
@@ -214,6 +216,8 @@ public enum MiraTheme {
         public static let smallRadius: CGFloat = 12
         public static let cardPadding = EdgeInsets(top: 18, leading: 20, bottom: 18, trailing: 20)
         public static let chipHeight: CGFloat = 21
+        /// Every control in a form: chips, the date button, dropdowns, the time field.
+        public static let controlHeight: CGFloat = 34
     }
 
     public enum Motion {

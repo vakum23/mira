@@ -87,7 +87,7 @@ struct CollectionsList: View {
                         .frame(height: 124).clipped()
                         .allowsHitTesting(false)
                 }
-                Text(c.title.emojiSpaced).font(MiraTheme.Fonts.serifItalic(18)).foregroundStyle(MiraTheme.ink)
+                EmojiTitle(c.title).font(MiraTheme.Fonts.serifItalic(18)).foregroundStyle(MiraTheme.ink)
                     .lineLimit(2).multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
                 if !ordered.isEmpty { CollectionNowLine(collection: c, items: ordered).lineLimit(1) }
@@ -110,7 +110,7 @@ struct CollectionsList: View {
         let ordered = CollectionStage.ordered(items)
         return VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
-                Button { open(c) } label: { Text(c.title.emojiSpaced).font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink).multilineTextAlignment(.leading) }.buttonStyle(.plain)
+                Button { open(c) } label: { EmojiTitle(c.title).font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink).multilineTextAlignment(.leading) }.buttonStyle(.plain)
                 Spacer()
                 Button { adding = c } label: { LineIcon(.plus, size: 13) }.buttonStyle(.plain).foregroundStyle(MiraTheme.accentInk)
                     .accessibilityLabel("Add to \(c.title)")
@@ -164,7 +164,7 @@ struct CollectionPage: View {
         let usual = session.queries.usualTag(in: collection)
         VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 10) {
-                Text(collection.title.emojiSpaced).font(MiraTheme.Fonts.serifItalic(34)).foregroundStyle(MiraTheme.ink)
+                EmojiTitle(collection.title).font(MiraTheme.Fonts.serifItalic(34)).foregroundStyle(MiraTheme.ink)
                     .lineLimit(3).minimumScaleFactor(0.6)
                 // The name has the whole width; the count and buttons wrap under it.
                 FlowRow(spacing: 10) {
@@ -272,7 +272,7 @@ struct CollectionPage: View {
             // title below says what it is.
             .accessibilityHidden(true)
             if item.photo == nil && collection.source != .photoList {
-                Text(item.title.emojiSpaced).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink).lineLimit(2).multilineTextAlignment(.leading).padding(.top, 8)
+                EmojiTitle(item.title).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink).lineLimit(2).multilineTextAlignment(.leading).padding(.top, 8)
             }
             if let c = item.creator, !c.isEmpty { Text(c).font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub).lineLimit(1) }
             // Tags on their own line, so a long one never squeezes the stars. The one most of the
@@ -324,7 +324,7 @@ struct CollectionPage: View {
                         if !done.isEmpty { Text(done).font(MiraTheme.Fonts.inter(11.5).weight(.semibold)).foregroundStyle(color) }
                     }
                 }
-                Text(item.title.emojiSpaced).font(MiraTheme.Fonts.serifItalic(16)).foregroundStyle(MiraTheme.ink)
+                EmojiTitle(item.title).font(MiraTheme.Fonts.serifItalic(16)).foregroundStyle(MiraTheme.ink)
                 if let t = tracker {
                     // The same numbers and words as the tile on Today: what this item reached (not
                     // the tracker's total across swaps), its real length, and words for its type
@@ -807,7 +807,7 @@ struct PersonPage: View {
                     // Each project opens in Vision (prototype library.js:1127).
                     ForEach(projects) { p in
                         Button { session.opening = .project(p.id); openPlace(.vision) } label: {
-                            Text(p.title.emojiSpaced).font(MiraTheme.Fonts.inter(11).weight(.semibold)).foregroundStyle(MiraTheme.chipInk)
+                            EmojiTitle(p.title).font(MiraTheme.Fonts.inter(11).weight(.semibold)).foregroundStyle(MiraTheme.chipInk)
                                 .lineLimit(1)
                                 .padding(.horizontal, 9).padding(.vertical, 3).background(MiraTheme.chip, in: Capsule())
                         }
@@ -928,7 +928,7 @@ struct PersonPage: View {
                     .buttonStyle(PressScale()).padding(.top, 2)
                     Button { openEntry = EditorTarget(mode: .edit(e, day: e.day)) } label: {
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(e.title.emojiSpaced).font(MiraTheme.Fonts.serif(16)).foregroundStyle(e.isDone ? MiraTheme.pencil : MiraTheme.ink).strikethrough(e.isDone, color: MiraTheme.sub)
+                            EmojiTitle(e.title).font(MiraTheme.Fonts.serif(16)).foregroundStyle(e.isDone ? MiraTheme.pencil : MiraTheme.ink).strikethrough(e.isDone, color: MiraTheme.sub)
                             if e.isDone, let at = e.doneAt {
                                 Text("done at \(at.formatted(date: .omitted, time: .shortened))").font(MiraTheme.Fonts.hand(15)).wholeLetters().foregroundStyle(MiraTheme.pencil)
                             } else if let d = e.day {

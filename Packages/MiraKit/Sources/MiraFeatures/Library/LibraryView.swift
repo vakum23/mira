@@ -180,15 +180,9 @@ public struct LibraryView: View {
 
     private func backBar(_ label: String) -> some View {
         HStack {
-            Button { detail = nil } label: {
-                HStack(spacing: 4) {
-                    LineIcon(.chevL, size: 12)
-                    Text(label).font(MiraTheme.Fonts.inter(13.5))
-                }
-                .foregroundStyle(MiraTheme.accentInk)
-            }
-            .buttonStyle(.plain)
-            .keyboardShortcut(.cancelAction)
+            MiraBackLink(label) { detail = nil }
+                .keyboardShortcut(.cancelAction)
+                .padding(.vertical, -10)
             Spacer()
         }
     }
@@ -260,7 +254,7 @@ struct NotebookOverview: View {
                 if let d = LocalDay(iso: group[0].dayISO) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(Labels.monthName(d.month)).font(MiraTheme.Fonts.serifItalic(30)).foregroundStyle(MiraTheme.ink)
-                        Text("\(String(d.year)) · \(group.count) \(group.count == 1 ? "page" : "pages")").font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub)
+                        Text(CountRules.section(group.count, page: all.count).map { "\(String(d.year)) · \($0) \($0 == 1 ? "page" : "pages")" } ?? String(d.year)).font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub)
                     }
                     .padding(.top, 6)
                 }
@@ -302,8 +296,8 @@ struct NotebookOverview: View {
                 }
                 Spacer()
                 if p.hasUnparsedChanges {
-                    HStack(spacing: 5) { Circle().fill(MiraTheme.accent).frame(width: 6, height: 6); Text("Not parsed").font(MiraTheme.Fonts.hand(17)).wholeLetters() }
-                        .foregroundStyle(MiraTheme.accentInk)
+                    // The header says how many aren't parsed; each row only marks it (UI review 11).
+                    Circle().fill(MiraTheme.accent).frame(width: 7, height: 7)
                 }
             }
             .padding(.vertical, 8)
@@ -392,6 +386,8 @@ struct PageThumbnail: View {
                 .environment(\.colorScheme, .light)
             }
         }
+        // Dimmed in dark mode, so a list of pages isn't a column of bright sheets (UI review 44).
+        .overlay { if scheme == .dark { MiraTheme.paper.opacity(0.38).allowsHitTesting(false) } }
         .clipShape(RoundedRectangle(cornerRadius: 4))
         .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(MiraTheme.line))
         .shadow(color: Color(red: 0.35, green: 0.24, blue: 0.08).opacity(0.12), radius: 6, y: 4)
@@ -509,7 +505,9 @@ struct NotesList: View {
             } else {
                 HStack(alignment: .firstTextBaseline) {
                     Text(key.isEmpty ? "No topic" : key).font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink)
-                    Text("\(items.count)").font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.faint)
+                    if let n = CountRules.section(items.count, page: session.queries.notes().count) {
+                        Text("\(n)").font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.faint)
+                    }
                     Spacer()
                     if !key.isEmpty {
                         // A whole finger's worth to tap, not the 12-point pencil alone (QA Q15).
@@ -525,7 +523,7 @@ struct NotesList: View {
                 .overlay(alignment: .bottom) { Rectangle().fill(MiraTheme.line).frame(height: 1).offset(y: 6) }
             }
             // Five, then "+N more" (prototype library.js:672).
-            let shown = expanded.contains(key) ? items : Array(items.prefix(5))
+            let shown = expanded.contains(key) ? items : Array(items.prefix(CountRules.shown(items.count, limit: 5)))
             ForEach(Array(shown.enumerated()), id: \.element.id) { i, n in
                 Button { open(n) } label: { NoteRow(note: n) }
                     .buttonStyle(.plain)
@@ -597,7 +595,8 @@ struct NoteRow: View {
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(note.title).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                // Titles get the room: two lines before "…" (adaptive layout rule 3; UI review 28).
+                Text(note.title).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink).lineLimit(2).multilineTextAlignment(.leading)
                 if let first = note.body.split(separator: "\n").first {
                     Text(String(first)).font(MiraTheme.Fonts.hand(19)).wholeLetters().foregroundStyle(MiraTheme.handInk).lineLimit(1)
                 }

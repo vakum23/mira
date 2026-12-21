@@ -445,7 +445,7 @@ struct AddItemSheet: View {
             HStack(spacing: 12) {
                 CoverView(item: i, width: 40)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(i.title.emojiSpaced).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink).lineLimit(2)
+                    EmojiTitle(i.title).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink).lineLimit(2)
                     if let c = i.creator, !c.isEmpty { Text(c).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub).lineLimit(1) }
                 }
                 Spacer(minLength: 8)

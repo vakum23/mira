@@ -70,7 +70,7 @@ public struct FoldSection<Content: View>: View {
             } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     if let dot { Circle().fill(dot).frame(width: 8, height: 8).alignmentGuide(.firstTextBaseline) { $0[.bottom] } }
-                    Text(title.emojiSpaced).font(MiraTheme.Fonts.serifItalic(19)).foregroundStyle(MiraTheme.ink)
+                    EmojiTitle(title).font(MiraTheme.Fonts.serifItalic(19)).foregroundStyle(MiraTheme.ink)
                         .multilineTextAlignment(.leading)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     if let count {
