@@ -8,7 +8,7 @@ import MiraDesign
 // MARK: - Habits
 
 /// Habits (prototype `vision.css` .hb-*): "1 of 6 today" with a small ring, Today | Week | Month,
-/// Add a tracker and New habit; a card per habit with a big ring, how it's going, the streak and a
+/// New habit (trackers live on Today); a card per habit with a big ring, how it's going, the streak and a
 /// log pill; then Routines with their steps to tick, Run it and Edit; then paused habits. On
 /// iPhone, one row per habit under an All | Routines filter (prototype phone-mid-_vision_habits).
 struct HabitsList: View {
@@ -18,7 +18,6 @@ struct HabitsList: View {
     @State private var span: Span = .today
     @State private var phoneFilter: PhoneFilter = .all
     @State private var adding = false
-    @State private var trackers = false
     @State private var routineEdit: RoutineTarget?
     @State private var running: Routine?
 
@@ -90,7 +89,6 @@ struct HabitsList: View {
             }
         }
         .sheet(isPresented: $adding) { HabitEditSheet(habit: nil) }
-        .trackerLibrary(isPresented: $trackers)
         .sheet(item: $routineEdit) { RoutineEditSheet(routine: $0.routine) }
         .sheet(item: $running) { RoutineSheet(routine: $0, day: today) }
     }
@@ -103,13 +101,39 @@ struct HabitsList: View {
             VStack(alignment: .leading, spacing: 4) {
                 ForEach(groups) { g in
                     FoldSection(g.title, id: "habits.\(g.id)", count: g.habits.count, startsOpen: g.id == "due") {
-                        list(g.habits).padding(.bottom, 12)
+                        if let routine = g.routine {
+                            // A routine's habits are short rows, never a card each, with one button
+                            // for all of them (UX review P20).
+                            VStack(alignment: .leading, spacing: 10) {
+                                routineRows(g.habits)
+                                Button { session.perform { $0.logRoutine(routine, on: today) } } label: {
+                                    HStack(spacing: 6) { LineIcon(.check, size: 12); Text("Log the whole routine") }
+                                }
+                                .buttonStyle(MiraButtonStyle(kind: .soft, small: true))
+                            }
+                            .padding(.bottom, 12)
+                        } else {
+                            list(g.habits).padding(.bottom, 12)
+                        }
                     }
                 }
             }
         } else if !live.isEmpty {
             list(live)
         }
+    }
+
+    private func routineRows(_ habits: [Habit]) -> some View {
+        let today = session.today
+        return VStack(spacing: 0) {
+            ForEach(habits) { h in
+                HabitRow(habit: h, stats: session.queries.stats(for: h, today: today, weekStart: session.weekStart), open: { open(h) })
+                    .overlay(alignment: .bottom) { if h.id != habits.last?.id { Rectangle().fill(MiraTheme.line).frame(height: 1) } }
+            }
+        }
+        .padding(.horizontal, 16)
+        .background(MiraTheme.card, in: RoundedRectangle(cornerRadius: MiraTheme.Metrics.cardRadius))
+        .miraCardShadow()
     }
 
     private func summary(_ done: Int, _ total: Int) -> some View {
@@ -131,8 +155,6 @@ struct HabitsList: View {
 
     private var buttons: some View {
         HStack(spacing: 10) {
-            Button { trackers = true } label: { HStack(spacing: 6) { LineIcon(.plus, size: 13); Text("Add a tracker") } }
-                .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
             Button { adding = true } label: { HStack(spacing: 6) { LineIcon(.plus, size: 13); Text("New habit") } }
                 .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
         }

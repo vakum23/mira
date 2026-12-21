@@ -20,15 +20,18 @@ public struct HabitGroup: Identifiable {
     public let id: String
     public let title: String
     public let habits: [Habit]
+    /// The routine these belong to, for "Log the whole routine".
+    public var routine: Routine? = nil
 }
 
 /// What an area's card says under its name.
 public enum AreaCount {
-    /// "3 projects · 12 open". A part that is zero is left out; an area with nothing says so.
+    /// "3 projects · 12 open tasks", finished projects left out. A part that is zero is left out; an
+    /// area with nothing says so.
     public static func line(projects: Int, open: Int) -> String {
         var parts: [String] = []
         if projects > 0 { parts.append("\(projects) \(projects == 1 ? "project" : "projects")") }
-        if open > 0 { parts.append("\(open) open") }
+        if open > 0 { parts.append("\(open) open \(open == 1 ? "task" : "tasks")") }
         return parts.isEmpty ? "No projects yet" : parts.joined(separator: " · ")
     }
 }
@@ -108,7 +111,7 @@ extension Queries {
         }
         let home = Dictionary(uniqueKeysWithValues: habits.map { ($0.id, routine(of: $0)) })
         var out = routines.map { r in
-            HabitGroup(id: r.id.uuidString, title: r.title, habits: habits.filter { home[$0.id] == .some(r.id) })
+            HabitGroup(id: r.id.uuidString, title: r.title, habits: habits.filter { home[$0.id] == .some(r.id) }, routine: r)
         }
         let rest = habits.filter { home[$0.id] == .some(nil) }
         out.append(HabitGroup(id: "due", title: "Due today", habits: rest.filter { due.contains($0.id) }))

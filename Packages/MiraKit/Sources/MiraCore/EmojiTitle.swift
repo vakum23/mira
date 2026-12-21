@@ -25,20 +25,26 @@ extension String {
 
     /// The emoji a name starts with ("🌿" of "🌿 peace"), for the one place that shows it.
     public var leadingEmoji: String? {
-        let picture = drop { $0.isWhitespace }.prefix { $0.isPicture }
+        let picture = drop { $0.isWhitespace }.prefix { $0.isPicture || $0.isTextSymbol }
         return picture.isEmpty ? nil : String(picture)
     }
 
     /// The name without the emoji it starts with, for beside its avatar and inside sentences
     /// ("Delete peace"). A name that is only emoji stays whole.
     public var withoutLeadingEmoji: String {
-        let rest = drop { $0.isWhitespace || $0.isPicture }
+        let rest = drop { $0.isWhitespace || $0.isPicture || $0.isTextSymbol }
         guard leadingEmoji != nil, !rest.isEmpty else { return self }
         return String(rest)
     }
 }
 
 extension Character {
+    /// A symbol drawn as text ("☺", "♥"), which a name can start with like an emoji.
+    fileprivate var isTextSymbol: Bool {
+        guard !isLetter, !isNumber, let first = unicodeScalars.first else { return false }
+        return first.properties.isEmoji && first.value > 0x7F
+    }
+
     /// ✅ or ☑, with or without the mark that makes it a picture.
     fileprivate var isDoneMark: Bool { ["\u{2705}", "\u{2611}"].contains(unicodeScalars.first.map { String($0) }) }
 

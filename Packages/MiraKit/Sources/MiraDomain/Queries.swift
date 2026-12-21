@@ -209,7 +209,7 @@ public struct Queries {
             ProgressTask(title: e.title, isDone: e.isDone, milestoneOrder: e.liveMilestone?.order,
                          order: Int(e.sortOrder), isLetGo: e.status == .letGo,
                          milestoneReached: e.liveMilestone.map { isReached($0) } ?? false)
-        })
+        }, milestones: milestoneProgress(of: project))
         // One next step everywhere: the same task nextTask names (review 05, architect 4).
         p.nextStep = nextTask(of: project)?.title
         return p

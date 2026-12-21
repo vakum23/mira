@@ -70,12 +70,12 @@ public struct VisionView: View {
             VStack(alignment: .leading, spacing: 16) {
                 if let project, project.deletedAt == nil {
                     PageHeader("Vision", sections: tabs,
-                               selection: Binding<Section>(get: { .projects }, set: { s in self.project = nil; section = s }))
+                               selection: Binding<Section>(get: { .projects }, set: { s in self.project = nil; area = nil; section = s }))
                     backLink(area != nil ? "Area" : "Projects") { self.project = nil }
                     ProjectPage(project: project)
                 } else if let habit, habit.deletedAt == nil, habit.archivedAt == nil {
                     PageHeader("Vision", sections: tabs,
-                               selection: Binding<Section>(get: { .habits }, set: { s in self.habit = nil; section = s }))
+                               selection: Binding<Section>(get: { .habits }, set: { s in self.habit = nil; area = nil; section = s }))
                     backLink("Habits") { self.habit = nil }
                     HabitPage(habit: habit, gone: { self.habit = nil })
                 } else if let area {
@@ -285,6 +285,7 @@ struct AreaCards: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @ScaledMetric(relativeTo: .body) private var narrow: CGFloat = 140
     @ScaledMetric(relativeTo: .body) private var roomy: CGFloat = 220
+    @State private var acting: (group: AreaGroup, action: AreaAction)?
 
     var body: some View {
         let groups = session.queries.areaGroups(projects, includeEmpty: true)
@@ -295,16 +296,25 @@ struct AreaCards: View {
                 AreaDropTarget(group: g) {
                     // Drag an area onto another to put it first (prototype vision.js:577-581).
                     card(g, open: open[g.id] ?? 0, dot: AreaTone.color(g.area, tones)).modifier(DraggableArea(area: g.area))
+                        // Press and hold for the same as the area's ⋯ (UX review P18).
+                        .contextMenu {
+                            if g.area != nil {
+                                Button("Rename…") { acting = (g, .rename) }
+                                Button("Archive…") { acting = (g, .archive) }
+                                Button("Delete…", role: .destructive) { acting = (g, .delete) }
+                            }
+                        }
                 }
             }
         }
+        .areaActions(Binding(get: { acting }, set: { acting = $0 }))
         ArchivedFold(rows: session.queries.archivedAreas().map { g in
             .init(id: g.areas[0].id, title: g.name) { session.perform { $0.unarchive(g.areas) } }
         })
     }
 
     private func card(_ g: AreaGroup, open n: Int, dot: Color?) -> some View {
-        let line = AreaCount.line(projects: g.projects.count, open: n)
+        let line = AreaCount.line(projects: g.projects.filter { $0.status != .done }.count, open: n)
         return Button { openArea(g.id) } label: {
             VStack(alignment: .leading, spacing: 6) {
                 if let e = g.name.leadingEmoji {
@@ -403,7 +413,7 @@ struct AreaPage: View {
                     Text(g.name.emojiSpaced).font(MiraTheme.Fonts.serifItalic(40)).foregroundStyle(MiraTheme.ink)
                         .lineLimit(3).minimumScaleFactor(0.6)
                     FlowRow(spacing: 12) {
-                        Text(AreaCount.line(projects: g.projects.count, open: session.queries.openTasks(in: groups)[g.id] ?? 0))
+                        Text(AreaCount.line(projects: g.projects.filter { $0.status != .done }.count, open: session.queries.openTasks(in: groups)[g.id] ?? 0))
                             .font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.sub)
                         Button { adding = true } label: { HStack(spacing: 6) { LineIcon(.plus, size: 13); Text("New project") } }
                             .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
@@ -618,6 +628,7 @@ struct ProjectPage: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var editing: EditorTarget?
     @State private var confirmDelete = false
+    @State private var confirmFinish = false
     @State private var editingProject = false
     @State private var editingMilestone: Milestone?
     /// Reached milestones she unfolded with their "n of n ⌄".
@@ -664,6 +675,16 @@ struct ProjectPage: View {
         .sheet(item: $editing) { EditorSheet(target: $0) }
         .sheet(isPresented: $editingProject) { ProjectEditSheet(project: project) }
         .sheet(item: $editingMilestone) { MilestoneSheet(milestone: $0) }
+        .sheet(isPresented: $confirmFinish) {
+            let open = session.queries.stillOpen(in: project)
+            ConfirmSheet(title: "Finish \(project.title.withoutDoneMark)?",
+                         message: FinishWordsProject.stillOpen(milestones: open.milestones, tasks: open.tasks),
+                         confirmLabel: open.tasks > 0 ? "Finish, let them go" : "Finish", danger: false,
+                         secondaryLabel: open.tasks > 0 ? "Finish, keep tasks open" : nil,
+                         secondary: open.tasks > 0 ? { session.perform { $0.finish(project, letGo: false) } } : nil) {
+                session.perform { $0.finish(project, letGo: open.tasks > 0) }
+            }
+        }
         .sheet(isPresented: $confirmDelete) {
             let open = session.queries.tasks(of: project).count
             if open > 0 {
@@ -695,7 +716,9 @@ struct ProjectPage: View {
                 FlowRow(spacing: 8) {
                     Menu {
                         ForEach(ProjectStatus.allCases, id: \.self) { s in
-                            Button(s.label) { session.perform { $0.update(project) { $0.status = s } } }
+                            Button(s.label) {
+                                if s == .done { askFinish() } else { session.perform { $0.update(project) { $0.status = s } } }
+                            }
                         }
                         Divider()
                         Button("Delete project…", role: .destructive) { confirmDelete = true }
@@ -737,11 +760,28 @@ struct ProjectPage: View {
                         pill { HStack(spacing: 5) { LineIcon(.pencil, size: 12); Text("Edit") } }
                     }
                     .buttonStyle(PressScale())
+                    // Finishing is its own act, not a status in a list (UX review W10).
+                    if project.status != .done {
+                        Button(action: askFinish) {
+                            HStack(spacing: 6) { LineIcon(.check, size: 12); Text("Finish project") }
+                        }
+                        .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
+                    }
                 }
                 .padding(.top, 4)
             }
             Spacer(minLength: 12)
             BigProjectRing(progress: prog)
+        }
+    }
+
+    /// With nothing open it finishes at once, with Undo; otherwise it asks what happens to the rest.
+    private func askFinish() {
+        let open = session.queries.stillOpen(in: project)
+        if open.milestones + open.tasks == 0 {
+            session.perform { $0.finish(project, letGo: false) }
+        } else {
+            confirmFinish = true
         }
     }
 
@@ -819,7 +859,8 @@ struct ProjectPage: View {
         let folded = reached && !unfolded.contains(m.id)
         return HStack(alignment: .top, spacing: 14) {
             VStack(spacing: 0) {
-                Button { session.performQuietly { $0.toggleDone(m) } } label: {
+                // A milestone is a big step: it says so, with Undo (UX review W11).
+                Button { session.perform { $0.toggleDone(m) } } label: {
                     ZStack {
                         Circle().fill(MiraTheme.card)
                         Circle().strokeBorder(reached ? MiraTheme.sub : isCurrent ? MiraTheme.accent : MiraTheme.faint, lineWidth: 1.5)
@@ -875,7 +916,7 @@ struct ProjectPage: View {
                 .contextMenu {
                     Button("Edit milestone…") { editingMilestone = m }
                     if !(reached && !m.isDone) {
-                        Button(m.isDone ? "Not reached" : "Mark reached") { session.performQuietly { $0.toggleDone(m) } }
+                        Button(m.isDone ? "Not reached" : "Mark reached") { session.perform { $0.toggleDone(m) } }
                     }
                     Button("Delete milestone", role: .destructive) { session.perform { $0.delete(m) } }
                 }
@@ -1063,16 +1104,25 @@ struct BigProjectRing: View {
                     Text("\(progress.percent)").font(MiraTheme.Fonts.serif(34))
                     Text("%").font(MiraTheme.Fonts.inter(15)).foregroundStyle(MiraTheme.accent)
                 }
-                Text("\(progress.done) of \(progress.total) \(progress.total == 1 ? "task" : "tasks")").font(MiraTheme.Fonts.inter(10.5)).foregroundStyle(MiraTheme.sub)
+                Text(BigProjectRing.words(progress)).font(MiraTheme.Fonts.inter(10.5)).foregroundStyle(MiraTheme.sub)
+                    .multilineTextAlignment(.center)
             }
             .foregroundStyle(MiraTheme.ink)
-            .lineLimit(1).minimumScaleFactor(0.5)
+            .lineLimit(2).minimumScaleFactor(0.5)
             .padding(18)
         }
         .frame(width: size, height: size)
         .onAppear { withAnimation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 1.3).delay(0.15)) { shown = true } }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(progress.percent) percent, \(progress.done) of \(progress.total) tasks done")
+        .accessibilityLabel("\(progress.percent) percent, \(BigProjectRing.words(progress).replacingOccurrences(of: "\n", with: ", "))")
+    }
+
+    /// "1 of 3 milestones" over "4 of 9 tasks"; what there is of each.
+    static func words(_ p: ProjectProgress) -> String {
+        var lines: [String] = []
+        if p.milestones > 0 { lines.append("\(p.reached) of \(p.milestones) \(p.milestones == 1 ? "milestone" : "milestones")") }
+        if p.total > 0 || p.milestones == 0 { lines.append("\(p.done) of \(p.total) \(p.total == 1 ? "task" : "tasks")") }
+        return lines.joined(separator: "\n")
     }
 }
 
