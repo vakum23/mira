@@ -51,14 +51,33 @@ public struct AllLink: View {
 extension View {
     /// A row that scrolls sideways fades out at its trailing edge, so a chip cut by the edge
     /// reads as "more this way", not as clipped (UI review 12). The mask only uses alpha.
-    public func trailingFade(_ width: CGFloat = 28) -> some View {
+    /// `when`: only while there is more than shows (a row that fits has nothing to hint at).
+    public func trailingFade(_ width: CGFloat = 28, when: Bool = true) -> some View {
         mask {
             HStack(spacing: 0) {
                 Rectangle()
-                LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .clear, location: 1)],
+                LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black.opacity(when ? 0 : 1), location: 1)],
                                startPoint: .leading, endPoint: .trailing)
                     .frame(width: width)
             }
         }
+    }
+}
+
+/// How far off a day is, in the one style every list uses (UI recheck R8): small Inter, the
+/// accent's ink when it is within a week, quiet otherwise. The words are `RelativeDay`'s.
+public struct RelativeDate: View {
+    let words: String
+    let soon: Bool
+
+    public init(_ words: String, soon: Bool) {
+        self.words = words
+        self.soon = soon
+    }
+
+    public var body: some View {
+        Text(words).font(MiraTheme.Fonts.inter(12).weight(.semibold))
+            .foregroundStyle(soon ? MiraTheme.accentInk : MiraTheme.sub)
+            .lineLimit(1).fixedSize()
     }
 }

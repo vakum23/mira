@@ -52,6 +52,7 @@ public struct SectionTabs<Section: Hashable>: View {
 
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var wide: CGFloat = 0
+    @State private var shown: CGFloat = 0
 
     /// iPhone with four words or more: the prototype's smaller words, closer together
     /// (library.css:552, 18 px and 14 px apart).
@@ -67,6 +68,10 @@ public struct SectionTabs<Section: Hashable>: View {
                         words.onGeometryChange(for: CGFloat.self) { $0.size.width } action: { wide = $0 }
                     }
                     .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+                    // When the words run past the edge (the largest text), the edge fades, so the
+                    // row reads as one that scrolls, not as cut off (UI recheck R5).
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { shown = $0 }
+                    .trailingFade(32, when: shown > 0 && wide > shown + 1)
                     .frame(maxWidth: wide > 0 ? wide : .infinity)
                     .fixedSize(horizontal: false, vertical: true)
                     .alignmentGuide(.firstTextBaseline) { $0.height * 0.76 }
@@ -349,10 +354,19 @@ extension View {
     }
 }
 
+/// A phone sheet's own height: what it holds, and a little room under it.
+enum SheetFit {
+    static func detent(content height: CGFloat) -> PresentationDetent { .height(height + 12) }
+}
+
 private struct MiraSheetModifier: ViewModifier {
     let size: SheetSize
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var fitted: CGFloat = 0
+    /// The detent it shows at. Held here so it opens at its own height, not at full height while
+    /// it is measured, and stays there when the keyboard comes up (UI 37, QA N4); a drag to the
+    /// top is kept.
+    @State private var detent: PresentationDetent = .medium
 
     func body(content: Content) -> some View {
         #if os(macOS)
@@ -367,9 +381,12 @@ private struct MiraSheetModifier: ViewModifier {
             content
                 .padding(EdgeInsets(top: 26, leading: 22, bottom: 40, trailing: 22))
                 .fixedSize(horizontal: false, vertical: true)
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { fitted = $0 }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { h in
+                    fitted = h
+                    if detent != .large { detent = SheetFit.detent(content: h) }
+                }
                 .frame(maxHeight: .infinity, alignment: .top)
-                .presentationDetents(fitted > 0 ? [.height(fitted + 12), .large] : [.large])
+                .presentationDetents(fitted > 0 ? [SheetFit.detent(content: fitted), .large] : [.medium, .large], selection: $detent)
                 .presentationBackground(MiraTheme.cardWarm)
                 .presentationCornerRadius(28)
                 .presentationDragIndicator(.visible)

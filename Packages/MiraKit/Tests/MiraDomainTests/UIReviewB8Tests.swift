@@ -94,4 +94,22 @@ struct UIReviewB8Tests {
         #expect(!ConfirmOnce.take(&acted))
         #expect(acted)
     }
+
+    @Test("R8: one set of words for how far off a day is, on every screen")
+    func relativeDays() {
+        #expect(RelativeDay.words(days: 0) == "today")
+        #expect(RelativeDay.words(days: 1) == "tomorrow")
+        #expect(RelativeDay.words(days: 7) == "in 7 days")
+        #expect(RelativeDay.words(days: 26) == "in 3 weeks")
+        #expect(RelativeDay.words(days: 31) == "in 4 weeks")
+        #expect(RelativeDay.words(days: 61) == "in 2 months")
+        #expect(RelativeDay.words(days: -1) == "yesterday")
+        #expect(RelativeDay.words(days: -5) == "5 days ago")
+        let today = LocalDay(year: 2026, month: 12, day: 21)!
+        let day = today.adding(days: 9)
+        // Due, Year › Ahead and the area's Coming up all say the same thing.
+        #expect(Ahead.relative(day, today: today) == "in 9 days")
+        #expect(DeadlinePace.label(due: day, today: today) == "in 9 days")
+        #expect(RelativeDay.words(day, today: today) == "in 9 days")
+    }
 }

@@ -406,20 +406,14 @@ struct ScheduleCard: View {
 
         Card {
             HStack(alignment: .top, spacing: 10) {
-                // "1 event · 1 at a set time": what the hours hold, in the day's words (UX recheck
-                // P1). Under the title when the row can't hold both, never breaking the title
-                // letter by letter (UI recheck R1).
+                let title = Text("Schedule").font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink).lineLimit(1).fixedSize()
+                // "1 event · 1 at a set time": what the hours hold, in the day's words (UX recheck P1). Under the
+                // title when they don't fit beside it: the title once broke letter by letter (R1).
+                let count = Text(headline).font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.sub)
                 Fits {
-                    HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        Text("Schedule").font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink).fixedSize()
-                        Text(headline).font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.sub).lineLimit(1).fixedSize()
-                    }
+                    HStack(alignment: .firstTextBaseline, spacing: 10) { title; count.lineLimit(1).fixedSize() }
                 } narrow: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Schedule").font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink).fixedSize()
-                        Text(headline).font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.sub)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
+                    VStack(alignment: .leading, spacing: 2) { title; count.fixedSize(horizontal: false, vertical: true) }
                 }
                 Spacer(minLength: 0)
                 Button { openAdd() } label: {
@@ -429,6 +423,8 @@ struct ScheduleCard: View {
                 .padding(-8)
                 .accessibilityLabel("Add to the schedule")
             }
+            // Past AX3 "Schedule" and + no longer fit a 320-point row (measured: SmallPhoneFitTests).
+            .dynamicTypeSize(...DynamicTypeSize.accessibility3)
             if entries.isEmpty {
                 PencilNote("Nothing planned. Write it on your page and I’ll put it here.", size: 19).padding(.top, 8)
             } else {

@@ -28,14 +28,29 @@ struct WeeklyResetCard: View {
                 }
                 .font(MiraTheme.Fonts.serifItalic(14)).foregroundStyle(MiraTheme.sub)
             } else if !reached || p.resetDismissedWeek == week.iso {
-                HStack(spacing: 8) {
-                    LineIcon(.loop, size: 13)
-                    Text("Weekly reset · \(day.fullName)")
-                    Button("Start early", action: start).buttonStyle(MiraButtonStyle(kind: .link, small: true))
+                // A pill where it fits on one line; at the largest sizes, two plain lines in a
+                // rounded box instead of a pill three lines tall (UI recheck R5).
+                Fits {
+                    HStack(spacing: 8) {
+                        LineIcon(.loop, size: 13)
+                        Text("Weekly reset · \(day.fullName)").lineLimit(1)
+                        Button("Start early", action: start).buttonStyle(MiraButtonStyle(kind: .link, small: true)).fixedSize()
+                    }
+                    .fixedSize()
+                    .padding(.horizontal, 14).padding(.vertical, 6)
+                    .background(MiraTheme.paper2, in: Capsule())
+                } narrow: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            LineIcon(.loop, size: 13)
+                            Text("Weekly reset · \(day.fullName)").fixedSize(horizontal: false, vertical: true)
+                        }
+                        Button("Start early", action: start).buttonStyle(MiraButtonStyle(kind: .link, small: true))
+                    }
+                    .padding(.horizontal, 14).padding(.vertical, 8)
+                    .background(MiraTheme.paper2, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
                 .font(MiraTheme.Fonts.serifItalic(14)).foregroundStyle(MiraTheme.sub)
-                .padding(.horizontal, 14).padding(.vertical, 6)
-                .background(MiraTheme.paper2, in: Capsule())
             } else {
                 Card {
                     HStack(alignment: .firstTextBaseline) {

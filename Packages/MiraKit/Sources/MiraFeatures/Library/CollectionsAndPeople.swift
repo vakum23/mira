@@ -649,7 +649,7 @@ struct PeopleList: View {
     }
 }
 
-func relativeDays(_ n: Int) -> String { n == 0 ? "today" : n == 1 ? "tomorrow" : "in \(n) days" }
+func relativeDays(_ n: Int) -> String { RelativeDay.words(days: n) }
 
 /// A round avatar with the emoji the person's name starts with, else their initial in italic serif. `arc` (0…1) draws how close her
 /// birthday is as an amber arc around it.

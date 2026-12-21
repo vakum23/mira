@@ -45,7 +45,8 @@ struct AddAnythingSheet: View {
                                   lineWidth: focused || invalid ? 1.5 : 1))
                 .shake(when: invalid)
                 .focused($focused)
-                .submitLabel(.done)
+                // The plain return key, not the system's blue Done, which is off the palette (UI 37).
+                .submitLabel(.return)
                 .onSubmit(save)
                 .onChange(of: text) { invalid = false; if text.isEmpty { kindOverride = nil } }
                 .padding(.top, 16)
@@ -66,14 +67,16 @@ struct AddAnythingSheet: View {
             .padding(.top, 12)
         }
         .miraSheet(.medium)
-        // The field is ready the moment the sheet shows, before anything else is loaded, so the
-        // first keystrokes after + land (recheck N6: focus came 1–2 s late). Her names are read
-        // a moment later, off the way of the keyboard.
+        // The field is ready the moment the sheet shows, and again once the sheet has settled,
+        // so the first keystrokes after + land (recheck N6, QA N4). Her names are read a moment
+        // later, off the way of the keyboard.
         .defaultFocus($focused, true)
         .onAppear { focused = true }
         .task {
             await Task.yield()
             if names == nil { names = session.queries.parseContext(day: day ?? session.today) }
+            try? await Task.sleep(for: .milliseconds(350))
+            if !focused { focused = true }
         }
         .sheet(item: $capture) { mode in
             switch mode {

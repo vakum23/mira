@@ -79,9 +79,7 @@ struct AheadTimeline: View {
                     }
                 }
                 Spacer(minLength: 8)
-                Text(rel).font(MiraTheme.Fonts.inter(11).weight(.semibold))
-                    .foregroundStyle(soon ? MiraTheme.accent : MiraTheme.faint)
-                    .fixedSize()
+                RelativeDate(rel, soon: today.days(until: item.day) <= 7)
             }
             .padding(.vertical, 8)
             .contentShape(Rectangle())
