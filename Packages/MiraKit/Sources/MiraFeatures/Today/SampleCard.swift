@@ -14,7 +14,7 @@ struct SampleCard: View {
         if session.preferences.sampleCardClosed != true, session.queries.sampleLeft(session.preferences.sampleIDs) > 0 {
             let words = Text("These are sample things so you can see how Mira works.")
                 .font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
-            let clear = Button("Clear sample") { SampleCard.clear(session) }
+            let clear = Button("Clear the sample") { SampleCard.clear(session) }
                 .buttonStyle(MiraButtonStyle(kind: .dark, small: true)).fixedSize()
             HStack(alignment: .top, spacing: 12) {
                 Fits {

@@ -178,7 +178,7 @@ public struct ConfirmSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     /// `danger: false` for a choice that loses nothing (a merge, say): the button is dark, not red.
-    /// `secondaryLabel` adds a quieter second choice on the left, e.g. "Delete the whole series".
+    /// `secondaryLabel` adds a second choice on the left, e.g. "Delete the whole series".
     public init(title: String, message: String? = nil, confirmLabel: String, danger: Bool = true,
                 secondaryLabel: String? = nil, secondary: (() -> Void)? = nil, confirm: @escaping () -> Void) {
         self.danger = danger
@@ -218,8 +218,9 @@ public struct ConfirmSheet: View {
 
     @ViewBuilder private var secondaryButton: some View {
         if let secondaryLabel, let secondary {
+            // A real choice, so a real button: as a text link it read as no choice at all (QA Q11).
             Button(secondaryLabel) { dismiss(); secondary() }
-                .buttonStyle(MiraButtonStyle(kind: .link, small: true))
+                .buttonStyle(MiraButtonStyle(kind: .ghost))
         }
     }
 

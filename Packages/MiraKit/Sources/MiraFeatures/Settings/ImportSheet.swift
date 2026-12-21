@@ -5,10 +5,11 @@ import MiraDomain
 import MiraServices
 import MiraDesign
 
-/// Settings › Data › Import from Nebula (Design/nebula-import/importer-spec.md and its mock):
-/// read the backup, review where it all goes, file it with "x of N filed", then "All in." with
-/// one Undo, which the toast carries too.
-struct NebulaImportSheet: View {
+/// Settings › Data › Import from Nebula and Import a Mira file (Design/nebula-import/importer-spec.md
+/// and its mock): read the file, review where it all goes, file it with "x of N filed", then
+/// "All in." with one Undo, which the toast carries too. Nothing changes until Import is tapped.
+struct ImportSheet: View {
+    let kind: ImportJob.Kind
     let url: URL
     /// "Choose another file": opens the picker again (a wrong file is never a dead end).
     var chooseAgain: () -> Void = {}
@@ -18,20 +19,12 @@ struct NebulaImportSheet: View {
     enum Phase: Equatable { case reading, review, importing, done, failed(String) }
     @State private var phase: Phase = .reading
     @State private var readStage = 0
-    @State private var importer: NebulaImporter?
-    @State private var counts: [NebulaGroup: Int] = [:]
-    @State private var on: Set<NebulaGroup> = Set(NebulaGroup.allCases.filter(\.onByDefault))
+    @State private var job: ImportJob?
+    @State private var on: Set<String> = []
     @State private var filed = 0
     @State private var total = 0
     @State private var undo: Undo?
-    @State private var backupDate: Date?
     @State private var width: CGFloat = 400
-
-    /// Nebula id → Mira id that older builds kept on this device. Read once, so what they
-    /// imported counts as already in; records now carry their Nebula id themselves.
-    static let legacyMapKey = "mira.nebulaImportMap"
-    /// The most Mira reads in one go.
-    nonisolated static let largest = 300 * 1024 * 1024
 
     private var wide: Bool { width >= 620 }
 
@@ -39,7 +32,9 @@ struct NebulaImportSheet: View {
         VStack(alignment: .leading, spacing: 14) {
             header
             switch phase {
-            case .reading: progress(readStage == 0 ? 0.3 : 0.75, readStage == 0 ? "Finding your areas and goals" : "Matching tasks to projects")
+            case .reading:
+                progress(readStage == 0 ? 0.3 : 0.75, readStage == 0 ? (kind == .nebula ? "Finding your areas and goals" : "Reading the file")
+                         : kind == .nebula ? "Matching tasks to projects" : "Matching it to what's in Mira")
             case .review: review
             case .importing: progress(total == 0 ? 0 : Double(filed) / Double(total), "\(filed) of \(total) filed")
             case .done: summary
@@ -66,16 +61,19 @@ struct NebulaImportSheet: View {
         case .done:
             VStack(alignment: .leading, spacing: 6) {
                 Text("All in.").font(MiraTheme.Fonts.serifItalic(46)).foregroundStyle(MiraTheme.ink)
-                let inbox = importer?.summary.inbox ?? 0
-                Text(inbox == 0 ? "Your Nebula is now in Mira."
-                     : "Your Nebula is now in Mira. You have \(inbox) \(inbox == 1 ? "thing" : "things") to sort.")
+                let allIn = job?.allIn ?? ""
+                let inbox = job?.inbox().count ?? 0
+                Text(inbox == 0 ? allIn : "\(allIn) You have \(inbox) \(inbox == 1 ? "thing" : "things") to sort.")
                     .font(MiraTheme.Fonts.inter(14)).foregroundStyle(MiraTheme.sub)
             }
         default:
             VStack(alignment: .leading, spacing: 6) {
-                Text(phase == .importing ? "Importing" : "From Nebula").font(MiraTheme.Fonts.sheetTitle).foregroundStyle(MiraTheme.ink)
-                if phase == .review, let backupDate {
-                    Text("Backup from \(Self.when(backupDate)). Here's where it all goes.")
+                Text(phase == .importing ? "Importing" : job?.title ?? (kind == .nebula ? "From Nebula" : "From a Mira file")).font(MiraTheme.Fonts.sheetTitle).foregroundStyle(MiraTheme.ink)
+                if phase == .review, let made = job?.madeAt {
+                    Text("Backup from \(Self.when(made)). Here's where it all goes.")
+                        .font(MiraTheme.Fonts.inter(14)).foregroundStyle(MiraTheme.sub)
+                } else if phase == .review {
+                    Text("Here's where it all goes.")
                         .font(MiraTheme.Fonts.inter(14)).foregroundStyle(MiraTheme.sub)
                 } else if phase == .importing {
                     Text("This takes a moment. You can undo it after.").font(MiraTheme.Fonts.inter(14)).foregroundStyle(MiraTheme.sub)
@@ -119,44 +117,46 @@ struct NebulaImportSheet: View {
 
     // MARK: Review
 
+    private var rows: [ImportJob.Row] { job?.rows ?? [] }
     /// Groups with something to bring in: an empty one shows nothing (CLAUDE.md copy rule).
-    private var mainGroups: [NebulaGroup] { NebulaGroup.allCases.filter { $0.onByDefault && (counts[$0] ?? 0) > 0 } }
-    /// Past events sit under Events, so they're not in the "left out" group.
-    private var extraGroups: [NebulaGroup] {
-        NebulaGroup.allCases.filter { !$0.onByDefault && $0 != .pastEvents && (counts[$0] ?? 0) > 0 }
-    }
-    private var leftovers: [String] { importer?.inboxLeftovers ?? [] }
-    private var chosen: Int { on.reduce(0) { $0 + (counts[$1] ?? 0) } + leftovers.count }
+    private var mainRows: [ImportJob.Row] { rows.filter { $0.onByDefault && $0.under == nil && $0.count > 0 } }
+    /// The rows shown under another, by the row they sit under.
+    private func nested(_ id: String) -> [ImportJob.Row] { rows.filter { $0.under == id && $0.count > 0 } }
+    /// Left out unless she turns them on.
+    private var extraRows: [ImportJob.Row] { rows.filter { !$0.onByDefault && $0.under == nil && $0.count > 0 } }
+    private var leftovers: [String] { job?.always ?? [] }
+    private var chosen: Int { rows.filter { on.contains($0.id) }.reduce(0) { $0 + $1.count } + leftovers.count }
 
     private var review: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                if importer?.everythingAlreadyIn == true {
-                    Text("Everything in this backup is already in Mira from your last import.")
+                if let already = job?.alreadyIn {
+                    Text(already)
                         .font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.accentInk)
                         .padding(12).frame(maxWidth: .infinity, alignment: .leading)
                         .background(MiraTheme.accentSoft, in: RoundedRectangle(cornerRadius: 12))
                 }
-                if !mainGroups.isEmpty {
+                if !mainRows.isEmpty {
                     if wide {
-                        let half = NebulaGroup.firstColumn(mainGroups, pastEvents: (counts[.pastEvents] ?? 0) > 0)
+                        let half = ImportColumns.first(mainRows.map { 1 + nested($0.id).count })
                         HStack(alignment: .top, spacing: 16) {
-                            groupCard(Array(mainGroups.prefix(half)))
-                            groupCard(Array(mainGroups.dropFirst(half)))
+                            groupCard(Array(mainRows.prefix(half)))
+                            groupCard(Array(mainRows.dropFirst(half)))
                         }
                     } else {
-                        groupCard(mainGroups)
+                        groupCard(mainRows)
                     }
                 }
                 if wide {
                     HStack(alignment: .top, spacing: 16) {
                         extras.frame(maxWidth: .infinity, alignment: .topLeading)
-                        VStack(alignment: .leading, spacing: 12) { inboxNote; importButtons }
+                        VStack(alignment: .leading, spacing: 12) { inboxNote; notices; importButtons }
                             .frame(maxWidth: .infinity, alignment: .topLeading)
                     }
                 } else {
                     extras
                     inboxNote
+                    notices
                     importButtons
                 }
             }
@@ -166,12 +166,18 @@ struct NebulaImportSheet: View {
 
     @ViewBuilder
     private var extras: some View {
-        if !extraGroups.isEmpty {
+        if !extraRows.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
                 Kicker("Left out unless you want them")
-                groupCard(extraGroups)
+                groupCard(extraRows)
             }
         }
+    }
+
+    /// What didn't come through, and why, so nothing is left out silently.
+    @ViewBuilder
+    private var notices: some View {
+        ForEach(job?.heads ?? []) { h in NoticeCard(heads: h) }
     }
 
     @ViewBuilder
@@ -198,9 +204,9 @@ struct NebulaImportSheet: View {
         }
     }
 
-    private func groupCard(_ groups: [NebulaGroup]) -> some View {
+    private func groupCard(_ groups: [ImportJob.Row]) -> some View {
         VStack(spacing: 0) {
-            ForEach(Array(groups.enumerated()), id: \.element) { i, g in
+            ForEach(Array(groups.enumerated()), id: \.element.id) { i, g in
                 row(g)
                 if i < groups.count - 1 { Rectangle().fill(MiraTheme.line).frame(height: 1) }
             }
@@ -211,107 +217,29 @@ struct NebulaImportSheet: View {
         .frame(maxWidth: .infinity, alignment: .top)
     }
 
+    private func toggle(_ id: String) -> Binding<Bool> {
+        Binding(get: { on.contains(id) }, set: { v in if v { on.insert(id) } else { on.remove(id) } })
+    }
+
     @ViewBuilder
-    private func row(_ g: NebulaGroup) -> some View {
-        let n = counts[g] ?? 0
-        ReviewRow(icon: Self.icon(g), title: "\(Self.label(g)) · \(n)", detail: importer.map { Self.subtitle(g, $0) } ?? g.destination,
-                  isOn: Binding(get: { on.contains(g) }, set: { v in if v { on.insert(g) } else { on.remove(g) } }))
-        // Events that are over: their own switch under Events, off to start.
-        if g == .events, let past = counts[.pastEvents], past > 0 {
-            ReviewRow(icon: .calendar, title: past == 1 ? "+1 past event" : "+\(past) past events", detail: "Brought in as they were",
-                      isOn: Binding(get: { on.contains(.pastEvents) },
-                                    set: { v in if v { on.insert(.pastEvents) } else { on.remove(.pastEvents) } }))
-                .padding(.leading, 16)
-        }
-    }
-
-    static func label(_ g: NebulaGroup) -> String {
-        switch g {
-        case .chats: "Old chats with Nebula"
-        default: g.label
-        }
-    }
-
-    static func icon(_ g: NebulaGroup) -> MiraIcon {
-        switch g {
-        case .areas, .projects: .spark
-        case .openTasks, .doneTasks: .check
-        case .events, .pastEvents: .calendar
-        case .habits, .routines: .loop
-        case .people: .person
-        case .lists: .text
-        case .collections: .book
-        case .trackers: .data
-        case .notes: .notebook
-        case .chats: .globe
-        }
-    }
-
-    /// The mock's subtitles carry the numbers that matter, read from the backup.
-    static func subtitle(_ g: NebulaGroup, _ i: NebulaImporter) -> String {
-        let b = i.backup
-        func plural(_ n: Int, _ one: String, _ many: String) -> String { n == 1 ? "1 \(one)" : "\(n) \(many)" }
-        switch g {
-        case .projects:
-            let n = (b.milestones ?? []).count
-            return n == 0 ? g.destination : "With their \(plural(n, "milestone", "milestones"))"
-        case .habits:
-            let n = b.habitList.reduce(0) { $0 + ($1.completedDates ?? []).count }
-            return n == 0 ? g.destination : "With \(plural(n, "done day", "done days")), so streaks carry over"
-        case .routines:
-            let n = (b.routineSteps ?? []).count
-            return n == 0 ? g.destination : "With their \(plural(n, "step", "steps"))"
-        case .notes:
-            let n = b.noteList.filter { !($0.drawingData ?? Data()).isEmpty }.count
-            return n == 0 ? "Library notes" : "\(n) handwritten go to Notebook"
-        case .people: return "With how often to check in"
-        case .doneTasks: return "History, for your stats"
-        case .chats: return "Mira starts fresh"
-        default: return g.destination
+    private func row(_ g: ImportJob.Row) -> some View {
+        ReviewRow(icon: g.icon, title: "\(g.title) · \(g.count)", detail: g.detail, isOn: toggle(g.id))
+        // Past events: their own switch under Events, off to start.
+        ForEach(nested(g.id)) { n in
+            ReviewRow(icon: n.icon, title: n.title, detail: n.detail, isOn: toggle(n.id)).padding(.leading, 16)
         }
     }
 
     // MARK: Summary
 
-    /// Each row is named for where things landed, with what came.
-    private var landed: [(icon: MiraIcon, place: String, what: String)] {
-        guard let s = importer?.summary else { return [] }
-        func n(_ g: NebulaGroup) -> Int { s.filed[g] ?? 0 }
-        func plural(_ n: Int, _ one: String, _ many: String) -> String { n == 1 ? "1 \(one)" : "\(n) \(many)" }
-        var out: [(MiraIcon, String, String)] = []
-        if n(.areas) > 0 { out.append((.spark, "Vision", plural(n(.areas), "area", "areas"))) }
-        if n(.projects) > 0 {
-            out.append((.spark, "Projects", plural(n(.projects), "project", "projects")
-                        + (s.milestones > 0 ? ", " + plural(s.milestones, "milestone", "milestones") : "")))
-        }
-        let tasks = n(.openTasks) + n(.doneTasks)
-        if tasks > 0 { out.append((.check, "Tasks", plural(tasks, "task", "tasks") + (n(.doneTasks) > 0 ? ", \(n(.doneTasks)) of them done" : ""))) }
-        let events = n(.events) + n(.pastEvents)
-        if events > 0 { out.append((.calendar, "Calendar", plural(events, "event", "events"))) }
-        if n(.habits) + n(.routines) > 0 {
-            var parts: [String] = []
-            if n(.habits) > 0 { parts.append(plural(n(.habits), "habit", "habits") + (s.habitDays > 0 ? " with \(plural(s.habitDays, "done day", "done days"))" : "")) }
-            if n(.routines) > 0 { parts.append(plural(n(.routines), "routine", "routines")) }
-            out.append((.loop, "Habits", parts.joined(separator: ", ")))
-        }
-        if n(.people) > 0 { out.append((.person, "People", plural(n(.people), "person", "people"))) }
-        if n(.lists) > 0 { out.append((.text, "Lists", plural(n(.lists), "list", "lists"))) }
-        if n(.collections) > 0 { out.append((.book, "Collections", plural(n(.collections), "list or book", "lists and books"))) }
-        if n(.trackers) > 0 { out.append((.data, "Trackers", plural(n(.trackers), "tracker", "trackers") + (s.trackerLogs > 0 ? ", " + plural(s.trackerLogs, "log", "logs") : ""))) }
-        if n(.notes) > 0 {
-            out.append((.notebook, "Notebook and notes", plural(n(.notes), "note", "notes") + (s.handwritten > 0 ? ", \(s.handwritten) handwritten" : "")))
-        }
-        if n(.chats) > 0 { out.append((.globe, "Library notes", plural(n(.chats), "old chat", "old chats"))) }
-        return out
-    }
-
     private var summary: some View {
-        let s = importer?.summary ?? .init()
-        let rows = landed
+        let rows = job?.landed() ?? []
+        let inbox: (count: Int, names: [String]) = job?.inbox() ?? (0, [])
+        let filed = job?.filed() ?? 0
         return ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 if !rows.isEmpty {
-                    let card = { (part: ArraySlice<(icon: MiraIcon, place: String, what: String)>) in
+                    let card = { (part: ArraySlice<ImportJob.Landed>) in
                         VStack(spacing: 0) {
                             ForEach(Array(part.enumerated()), id: \.offset) { i, r in
                                 landedRow(r.icon, r.place, r.what)
@@ -330,14 +258,14 @@ struct NebulaImportSheet: View {
                         card(rows[...])
                     }
                 }
-                if s.inbox > 0, let leftovers = importer?.backup.inboxCards.map(NebulaBackup.inboxTitle) {
-                    landedRow(.inbox, "Inbox · \(s.inbox)", ListFormatter.localizedString(byJoining: leftovers))
+                if inbox.count > 0 {
+                    landedRow(.inbox, "Inbox · \(inbox.count)", ListFormatter.localizedString(byJoining: inbox.names))
                         .padding(.horizontal, 14)
                         .background(MiraTheme.accentSoft, in: RoundedRectangle(cornerRadius: 16))
                 }
                 VStack(spacing: 8) {
-                    if s.inbox > 0 {
-                        Button(s.inbox == 1 ? "Sort the 1 in Inbox" : "Sort the \(s.inbox) in Inbox") {
+                    if inbox.count > 0 {
+                        Button(inbox.count == 1 ? "Sort the 1 in Inbox" : "Sort the \(inbox.count) in Inbox") {
                             dismiss()
                             Place.open(.inbox)
                         }
@@ -345,7 +273,7 @@ struct NebulaImportSheet: View {
                     } else {
                         Button("Done") { dismiss() }.buttonStyle(MiraButtonStyle(kind: .dark)).frame(maxWidth: .infinity)
                     }
-                    if undo != nil, s.total > 0 {
+                    if undo != nil, filed > 0 {
                         Button("Undo the import", action: undoImport)
                             .buttonStyle(MiraButtonStyle(kind: .ghost)).frame(maxWidth: .infinity)
                     }
@@ -371,46 +299,58 @@ struct NebulaImportSheet: View {
 
     private func read() async {
         guard phase == .reading else { return }
-        let url = url
-        // The file is read and decoded off the main thread, so a large backup never freezes the sheet.
-        let result: Result<(NebulaBackup, Date?), ReadFailure> = await Task.detached(priority: .userInitiated) {
+        let url = url, kind = kind
+        // The file is read and decoded off the main thread, so a large one never freezes the sheet.
+        let result: Result<Read, ReadFailure> = await Task.detached(priority: .userInitiated) {
             let access = url.startAccessingSecurityScopedResource()
             defer { if access { url.stopAccessingSecurityScopedResource() } }
             let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
-            if let size = values?.fileSize, size > Self.largest { return .failure(.tooBig) }
+            if let size = values?.fileSize, size > ImportJob.largest { return .failure(.tooBig) }
             guard let data = try? Data(contentsOf: url) else { return .failure(.unreadable) }
-            guard let backup = try? NebulaBackup.read(data) else { return .failure(.notNebula) }
-            return .success((backup, values?.contentModificationDate))
+            switch kind {
+            case .nebula:
+                guard let backup = try? NebulaBackup.read(data) else { return .failure(.notNebula) }
+                return .success(.nebula(backup, values?.contentModificationDate))
+            case .mira:
+                do { return .success(.mira(try MiraFile.read(data))) } catch let e as MiraFileError { return .failure(.notMira(e)) } catch { return .failure(.unreadable) }
+            }
         }.value
         switch result {
         case .failure(let why):
             withAnimation(MiraTheme.Motion.spring) { phase = .failed(why.words) }
-        case .success(let (backup, date)):
+        case .success(let read):
             withAnimation { readStage = 1 }
-            backupDate = date
-            let legacy = (UserDefaults.standard.dictionary(forKey: Self.legacyMapKey) as? [String: String]) ?? [:]
-            let importer = NebulaImporter(backup: backup, commands: session.commands, today: session.today, legacyMap: legacy)
-            counts = importer.counts()
-            self.importer = importer
+            let job = switch read {
+            case .nebula(let backup, let date): ImportJob.nebula(backup, madeAt: date, session: session)
+            case .mira(let reading): ImportJob.mira(reading, session: session)
+            }
+            on = job.allOn
+            self.job = job
             try? await Task.sleep(for: .milliseconds(250))
             withAnimation(MiraTheme.Motion.spring) { phase = .review }
         }
     }
 
+    enum Read: Sendable {
+        case nebula(NebulaBackup, Date?)
+        case mira(MiraReading)
+    }
+
     enum ReadFailure: Error {
-        case tooBig, unreadable, notNebula
+        case tooBig, unreadable, notNebula, notMira(MiraFileError)
         var words: String {
             switch self {
-            case .tooBig: "That file is too big for Mira to read. In Nebula, make a new backup and pick the .json file it saves."
+            case .tooBig: "That file is too big for Mira to read."
             case .unreadable: "Mira couldn't open that file. Try choosing it again."
             case .notNebula: "That isn't a Nebula backup. In Nebula, make a backup in Settings and pick the .json file it saves."
+            case .notMira(let e): e.words
             }
         }
     }
 
     private func runImport() async {
-        guard let importer else { return }
-        let steps = importer.steps(for: on)
+        guard let job else { return }
+        let steps = job.steps(on)
         total = chosen
         filed = 0
         withAnimation(MiraTheme.Motion.spring) { phase = .importing }
@@ -418,15 +358,14 @@ struct NebulaImportSheet: View {
         for (i, step) in steps.enumerated() {
             step.run()
             if i % 25 == 24 {
-                filed = min(total, importer.summary.total)
+                filed = min(total, job.filed())
                 await Task.yield()
             }
         }
         do {
-            let once = RevertOnce(try importer.finish())
-            filed = importer.summary.total
-            // Kept so "Remove what came from Nebula" can tell these from her own (Q22).
-            session.preferences.nebulaMade = (session.preferences.nebulaMade ?? []) + importer.madeIDs
+            let once = RevertOnce(try job.finish())
+            filed = job.filed()
+            job.keep(session)
             let undo = Undo(once.message) { try once.revert() }
             self.undo = undo
             // The toast carries the Undo too, so closing the sheet never loses it. Both share one
@@ -443,8 +382,8 @@ struct NebulaImportSheet: View {
         // Covers for the things that came without one, as adding them by hand does.
         let catalogues = Catalogues()
         Task {
-            if await importer.fetchCovers({ job in
-                await catalogues.lookUp(job.title, in: job.source, type: job.type).matches.first?.coverRef
+            if await job.covers({ want in
+                await catalogues.lookUp(want.title, in: want.source, type: want.type).matches.first?.coverRef
             }) > 0 { session.changed() }
         }
     }
@@ -500,5 +439,28 @@ private struct IconTile: View {
             .frame(width: 34, height: 34)
             .background(MiraTheme.paper2, in: RoundedRectangle(cornerRadius: 10))
             .accessibilityHidden(true)
+    }
+}
+
+/// A short list of what the review wants her to know, folded after a few lines.
+private struct NoticeCard: View {
+    let heads: ImportJob.Heads
+    @State private var all = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(heads.title).font(MiraTheme.Fonts.inter(13).weight(.semibold)).foregroundStyle(MiraTheme.ink)
+                .fixedSize(horizontal: false, vertical: true)
+            ForEach(Array((all ? heads.lines : Array(heads.lines.prefix(4))).enumerated()), id: \.offset) { _, line in
+                Text(line).font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if heads.lines.count > 4 && !all {
+                Button("+\(heads.lines.count - 4) more") { withAnimation(MiraTheme.Motion.ease) { all = true } }
+                    .buttonStyle(MiraButtonStyle(kind: .link, small: true))
+            }
+        }
+        .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+        .background(MiraTheme.paper2, in: RoundedRectangle(cornerRadius: 12))
     }
 }

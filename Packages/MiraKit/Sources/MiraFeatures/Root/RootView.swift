@@ -170,16 +170,19 @@ public struct RootView: View {
         .environment(\.openAdd) { adding = true }
         .sensoryFeedback(.selection, trigger: place)
         .preferredColorScheme(session.preferences.colorScheme)
-        .overlay(alignment: .bottomLeading) {
-            // Audit, Dec 18: writing on the sample day vanished when Mira closed, unannounced.
+        // Audit, Dec 18: writing on the sample day vanished when Mira closed, unannounced. A slim
+        // strip above everything, which moves the page down instead of sitting on it (QA Q12:
+        // over the bar it hid Search in the iPad's landscape sidebar).
+        .safeAreaInset(edge: .top, spacing: 0) {
             if session.onSampleDay {
                 Text("Sample day · not saved")
                     .font(MiraTheme.Fonts.inter(11.5).weight(.semibold))
                     .foregroundStyle(MiraTheme.accentInk)
-                    .padding(.horizontal, 10).frame(height: 24)
+                    .lineLimit(1)
+                    .padding(.horizontal, 10).frame(height: 22)
                     .background(MiraTheme.accentSoft, in: Capsule())
-                    // Just above the word bar on iPhone and iPad; at the foot of the Mac window, which has none.
-                    .padding(.leading, 14).padding(.bottom, Device.isMac ? 14 : 96)
+                    .padding(.vertical, 3)
+                    .frame(maxWidth: .infinity)
                     .allowsHitTesting(false)
                     .accessibilityIdentifier("Sample day badge")
             }

@@ -123,9 +123,12 @@ struct TrackersGrid: View {
             ThingTile(tracker: t, today: today)
         } else if t.config.resolvedTile != .widget, t.mode == .number || t.config.check == .count {
             let fromElsewhere = t.config.from == .health || t.config.from == .calendar
+            // One tap adds the usual amount; a tap on the tile types an exact one (UX review W6).
+            let step = session.queries.quickStep(for: t)
             GoalTile(name: t.name, value: t.config.from == .calendar ? Double(counts[t.id] ?? 0) : value, goal: t.goal,
                      unit: t.unit ?? "", style: t.config.resolvedTile, color: MiraTheme.accent,
-                     tap: fromElsewhere ? nil : { ui.amount = t })
+                     tap: fromElsewhere ? nil : { ui.amount = t },
+                     add: fromElsewhere ? nil : (TrackerWords.step(step), { session.perform { $0.add(step, to: t, on: today) } }))
         } else {
             kindTile(t, value: value)
         }
@@ -227,6 +230,7 @@ struct TrackersGrid: View {
                     TileKicker(t.name, color: MiraTheme.accent)
                     Text(words.big).font(MiraTheme.Fonts.serif(44)).foregroundStyle(MiraTheme.ink).monospacedDigit()
                     Text(words.line).font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub).lineLimit(1)
+                    if DayCount.hasPassed(t.targetDay, today: today) { PassedActions(tracker: t) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }

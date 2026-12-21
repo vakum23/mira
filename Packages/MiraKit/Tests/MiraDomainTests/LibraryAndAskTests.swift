@@ -40,7 +40,7 @@ struct LibraryAndAskTests {
         let to = commands.topicAfterDeleting("Zzz scraps")
         #expect(to != nil && to != "Zzz scraps")
         let undo = try commands.deleteTopic("Zzz scraps")
-        #expect(undo.message == "Zzz scraps deleted")
+        #expect(undo.message == "Deleted Zzz scraps")
         #expect(a.deletedAt == nil && b.deletedAt == nil)
         #expect(a.topic == to && b.topic == to)
         try undo.revert()
@@ -147,18 +147,20 @@ struct LibraryAndAskTests {
         #expect(queries.inbox().count == before)
     }
 
-    @Test func exportHasEverything() {
-        let export = queries.export(today: today)
-        #expect(!export.items.isEmpty)
+    @Test func exportHasEverything() throws {
+        let export = try MiraFile(everythingIn: context)
+        #expect(!(export.tasks + export.events + export.notes).isEmpty)
         #expect(!export.projects.isEmpty)
         #expect(!export.habits.isEmpty)
         // Audit, Dec 18: an export is a backup, so trackers, pages and what she wrote on items are in it.
         #expect(!export.trackers.isEmpty)
-        #expect(export.trackers.contains { !$0.logs.isEmpty })
+        #expect(export.trackers.contains { !$0.log.isEmpty })
         #expect(!export.pages.isEmpty)
-        #expect(export.collections.flatMap(\.items).contains { $0.rating != nil || $0.note != nil || !$0.tags.isEmpty })
-        let json = try? JSONEncoder().encode(export)
-        #expect(json.flatMap { try? JSONDecoder().decode(MiraExport.self, from: $0) } != nil)
+        let things = export.collections.flatMap(\.items).compactMap { if case .full(let t) = $0 { t } else { nil } }
+        #expect(things.contains { $0.rating != nil || $0.note != nil || !($0.tags ?? []).isEmpty })
+        // And Mira reads it back, whole.
+        let back = try MiraFile.read(export.data())
+        #expect(back.file == export && back.unreadable.isEmpty && back.unknown.isEmpty)
     }
 }
 #endif

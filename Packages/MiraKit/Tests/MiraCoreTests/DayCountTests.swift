@@ -1,7 +1,7 @@
 import Testing
 @testable import MiraCore
 
-/// Sweep 7: a countdown says how long to go, "Today" on the day, and "since" after; never
+/// Sweep 7: a countdown says how long to go, "Today" on the day, and "Passed" after; never
 /// "0 days until" for ever.
 struct DayCountTests {
     let today = LocalDay(year: 2026, month: 12, day: 18)!
@@ -11,8 +11,12 @@ struct DayCountTests {
         #expect(DayCount.words(today.adding(days: 1), since: false, today: today) == .init(big: "1", line: "day to go"))
         #expect(DayCount.words(today, since: false, today: today).big == "Today")
         let past = DayCount.words(today.adding(days: -3), since: false, today: today)
-        #expect(past.big == "3")
-        #expect(past.line.hasPrefix("days since "))
+        // UX review W5: a countdown gone by says so, not "3 · days since".
+        #expect(past.big == "Passed")
+        #expect(past.line.hasSuffix(" · 3 days ago"))
+        #expect(DayCount.words(today.adding(days: -1), since: false, today: today).line.hasSuffix("yesterday"))
+        #expect(DayCount.hasPassed(today.adding(days: -1), today: today))
+        #expect(!DayCount.hasPassed(today, today: today) && !DayCount.hasPassed(nil, today: today))
     }
 
     @Test func daysSince() {
