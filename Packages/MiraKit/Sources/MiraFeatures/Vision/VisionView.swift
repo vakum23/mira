@@ -146,9 +146,8 @@ public struct VisionView: View {
     }
 
     private func backLink(_ label: String, action: @escaping () -> Void) -> some View {
-        MiraBackLink(label, action: action)
+        MiraBackLink(label, trim: 10, action: action)
             .keyboardShortcut(.cancelAction)
-            .padding(.vertical, -10)
     }
 }
 
@@ -202,7 +201,17 @@ struct ProjectsList: View {
                 ScrollView(.horizontal, showsIndicators: false) { statusSwitch(all, counts: false) }
                     .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
             } else {
-                HStack(spacing: 12) { Spacer(minLength: 0); modeSwitch; statusSwitch(all, counts: true) }
+                // At the largest sizes the switch and the five statuses are wider than the iPad:
+                // the statuses go under the switch and scroll, so the page stays on screen (UI 7).
+                Fits {
+                    HStack(spacing: 12) { Spacer(minLength: 0); modeSwitch; statusSwitch(all, counts: true) }
+                } narrow: {
+                    VStack(alignment: .leading, spacing: 10) {
+                        modeSwitch
+                        ScrollView(.horizontal, showsIndicators: false) { statusSwitch(all, counts: true) }
+                            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+                    }
+                }
             }
             if !compact && mode == .areas {
                 AreaCards(projects: shown, openArea: openArea)
@@ -1411,10 +1420,16 @@ struct ProjectMoreFields: View {
 }
 
 /// The "···" at the end of a page's header actions: as tall as the pills beside it (UI review 38).
+/// It grows with the text as the pills do, so it never sits small beside a large "Edit" (final
+/// recheck F5): a hidden word in the pills' own font sets its height.
 struct HeaderMore: View {
+    @ScaledMetric(relativeTo: .callout) private var scale: CGFloat = 1
+
     var body: some View {
-        LineIcon(.dots, size: 15).foregroundStyle(MiraTheme.sub)
-            .frame(minWidth: 44, minHeight: 34)
+        Text("Edit").font(Font.custom("Inter", size: 13, relativeTo: .callout).weight(.semibold))
+            .hidden()
+            .frame(minWidth: 44 * max(1, scale * 0.8), minHeight: 34)
+            .overlay { LineIcon(.dots, size: 15 * max(1, scale * 0.8)).foregroundStyle(MiraTheme.sub) }
             .overlay(Capsule().strokeBorder(MiraTheme.line))
             .contentShape(Capsule())
     }

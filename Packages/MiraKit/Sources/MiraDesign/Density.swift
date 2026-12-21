@@ -46,6 +46,7 @@ public struct FoldSection<Content: View>: View {
     let forceOpen: Bool
     @ViewBuilder let content: () -> Content
     @State private var open: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     /// - Parameter id: a stable name for remembering it, such as "anytime.area.<uuid>".
     /// - Parameter forceOpen: open whatever she last chose, while a search has matches in it. What
@@ -73,10 +74,23 @@ public struct FoldSection<Content: View>: View {
             } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     if let dot { Circle().fill(dot).frame(width: 8, height: 8).alignmentGuide(.firstTextBaseline) { $0[.bottom] } }
-                    EmojiTitle(title).font(MiraTheme.Fonts.serifItalic(19)).foregroundStyle(MiraTheme.ink)
-                        .multilineTextAlignment(.leading)
+                    if let meta, typeSize.isAccessibilitySize {
+                        // At the accessibility sizes the words go under the name: beside it they
+                        // squeezed it until it broke mid-word ("exfoliatin / g", final recheck F2).
+                        VStack(alignment: .leading, spacing: 2) {
+                            EmojiTitle(title).font(MiraTheme.Fonts.serifItalic(19)).foregroundStyle(MiraTheme.ink)
+                                .multilineTextAlignment(.leading)
+                            Text(meta).font(MiraTheme.Fonts.inter(12.5).weight(.semibold)).foregroundStyle(MiraTheme.sub)
+                        }
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    if let meta {
+                    } else {
+                        EmojiTitle(title).font(MiraTheme.Fonts.serifItalic(19)).foregroundStyle(MiraTheme.ink)
+                            .multilineTextAlignment(.leading)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    if let meta, typeSize.isAccessibilitySize {
+                        EmptyView()
+                    } else if let meta {
                         Text(meta).font(MiraTheme.Fonts.inter(12.5).weight(.semibold)).foregroundStyle(MiraTheme.sub)
                             .lineLimit(1).fixedSize()
                     } else if let count {

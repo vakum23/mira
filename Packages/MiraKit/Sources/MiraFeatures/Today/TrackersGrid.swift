@@ -229,6 +229,8 @@ struct TrackersGrid: View {
                     // never repeats it.
                     TileKicker(t.name, color: MiraTheme.accent)
                     Text(words.big).font(MiraTheme.Fonts.serif(44)).foregroundStyle(MiraTheme.ink).monospacedDigit()
+                        // One word ("Passed", "Today", a number): it shrinks to fit, never breaks (F3).
+                        .lineLimit(1).minimumScaleFactor(0.45).allowsTightening(true)
                     Text(words.line).font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub).lineLimit(1)
                     if DayCount.hasPassed(t.targetDay, today: today) { PassedActions(tracker: t) }
                 }

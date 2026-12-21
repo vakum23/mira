@@ -123,6 +123,8 @@ struct CustomTile: View {
                     VStack(alignment: .leading, spacing: 3) {
                         TileKicker(tracker.name, color: tint)
                         Text(words.big).font(MiraTheme.Fonts.serif(40)).foregroundStyle(MiraTheme.ink).monospacedDigit()
+                        // One word ("Passed", "Today", a number): it shrinks to fit, never breaks (F3).
+                        .lineLimit(1).minimumScaleFactor(0.45).allowsTightening(true)
                         Text(words.line)
                             .font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub)
                         if c.number == .until, DayCount.hasPassed(c.day ?? tracker.targetDay, today: today) { PassedActions(tracker: tracker) }

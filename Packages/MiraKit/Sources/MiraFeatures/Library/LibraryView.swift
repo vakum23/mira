@@ -180,9 +180,8 @@ public struct LibraryView: View {
 
     private func backBar(_ label: String) -> some View {
         HStack {
-            MiraBackLink(label) { detail = nil }
+            MiraBackLink(label, trim: 10) { detail = nil }
                 .keyboardShortcut(.cancelAction)
-                .padding(.vertical, -10)
             Spacer()
         }
     }

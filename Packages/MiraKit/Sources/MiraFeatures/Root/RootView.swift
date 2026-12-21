@@ -146,10 +146,12 @@ public struct RootView: View {
                             content
                         }
                     }
-                } else if Device.isPad {
-                    padShell(landscape: landscape && sizeClass != .compact)
+                } else if Device.isPad && sizeClass != .compact {
+                    padShell(landscape: landscape, corner: geo.containerCornerInsets.topLeading.width)
                 } else {
-                    phoneShell
+                    // A narrow iPad window (Slide Over, Split View, a resized window) is laid out
+                    // as the iPhone, words, switch and all (final recheck F1).
+                    phoneShell(corner: geo.containerCornerInsets.topLeading.width)
                 }
             }
             // A new theme or accent redraws everything in its colours; the place you are on stays.
@@ -261,10 +263,12 @@ public struct RootView: View {
     // MARK: Shells
 
     @ViewBuilder
-    private func padShell(landscape: Bool) -> some View {
+    private func padShell(landscape: Bool, corner: CGFloat) -> some View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
                 MonogramButton(name: session.preferences.name, size: 34, isOn: place == .settings) { go(.settings) }
+                    // A window's own controls sit in its top corner; the monogram steps past them.
+                    .padding(.leading, max(0, corner - 12))
                 Spacer()
                 if landscape && place != .notebook {
                     PlusButton(size: 40, solo: true) { adding = true }
@@ -297,16 +301,26 @@ public struct RootView: View {
         }
     }
 
-    private var phoneShell: some View {
+    /// The iPhone's frame, and a narrow iPad window's. `corner` is the room a window's own
+    /// controls take in its top-leading corner (none on an iPhone).
+    private func phoneShell(corner: CGFloat) -> some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
                 MonogramButton(name: session.preferences.name, size: 32, isOn: place == .settings) { go(.settings) }
+                    .padding(.leading, max(0, corner - 6))
                 Spacer(minLength: 0)
                 if place == .today || place == .notebook {
-                    MiraSegment([.init(true, "Planner", icon: .pencil), .init(false, "Mira", orb: true)],
-                                selection: Binding(get: { place == .notebook },
-                                                   set: { $0 ? go(.notebook) : go(.today) }),
-                                small: true)
+                    let pad = Device.isPad
+                    let half = Binding(get: { place == .notebook },
+                                       set: { n in pad ? switchHalf(toNotebook: n) : (n ? go(.notebook) : go(.today)) })
+                    let options: [MiraSegment<Bool>.Option] = [.init(true, pad ? "Notebook" : "Planner", icon: .pencil),
+                                                               .init(false, "Mira", orb: true)]
+                    // Where the words don't fit beside the tools, the switch shows its icons only,
+                    // so it never sits on Search and Inbox (final recheck F1).
+                    ViewThatFits(in: .horizontal) {
+                        MiraSegment(options, selection: half, small: true)
+                        MiraSegment(options, selection: half, small: true, iconsOnly: true)
+                    }
                     Spacer(minLength: 0)
                 }
                 ToolsPill(place: place, inboxCount: inboxCount, size: 32, go: go, add: { adding = true })
@@ -385,11 +399,10 @@ public struct RootView: View {
         VStack(alignment: .leading, spacing: 0) {
             if Place.tools.contains(place) && !innerBack && !Device.isMac {
                 // "‹ Today": where you came from (`U.pageHead`).
-                MiraBackLink(previous.word, spoken: "Back to \(previous.word)") { go(previous) }
+                MiraBackLink(previous.word, spoken: "Back to \(previous.word)", trim: 10) { go(previous) }
                     .keyboardShortcut(.escape, modifiers: [])
                     .padding(.horizontal, 20)
                     .padding(.top, 8)
-                    .padding(.vertical, -10)
             }
             if fromSearch && place != .search {
                 Button { go(.search) } label: {

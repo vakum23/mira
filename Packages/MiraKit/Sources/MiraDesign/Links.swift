@@ -5,12 +5,19 @@ import SwiftUI
 public struct MiraBackLink: View {
     let label: String
     let spoken: String?
+    let trim: CGFloat
     let action: () -> Void
+    /// The word's own height, so trimming never cuts into it.
+    @State private var lineHeight: CGFloat = 0
 
     /// - Parameter spoken: what VoiceOver reads, when not the word itself ("Back to Today").
-    public init(_ label: String, spoken: String? = nil, action: @escaping () -> Void) {
+    /// - Parameter trim: how much of the 44-point tap height may tuck under its neighbours above
+    ///   and below. Only the empty part is trimmed: at the largest sizes the word fills the
+    ///   height, and "Today" was cut to "Todav" by the page under it (final recheck F6).
+    public init(_ label: String, spoken: String? = nil, trim: CGFloat = 0, action: @escaping () -> Void) {
         self.label = label
         self.spoken = spoken
+        self.trim = trim
         self.action = action
     }
 
@@ -19,6 +26,8 @@ public struct MiraBackLink: View {
             HStack(spacing: 3) {
                 LineIcon(.chevL, size: 14)
                 Text(label).font(MiraTheme.Fonts.inter(14).weight(.medium)).lineLimit(1)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { lineHeight = $0 }
             }
             .foregroundStyle(MiraTheme.accentInk)
             .frame(minHeight: 44)
@@ -26,6 +35,12 @@ public struct MiraBackLink: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(spoken ?? label)
+        .padding(.vertical, -MiraBackLink.trimmed(trim, lineHeight: lineHeight))
+    }
+
+    /// The part of the trim that falls in the empty space above and below the word.
+    public static func trimmed(_ trim: CGFloat, lineHeight: CGFloat) -> CGFloat {
+        max(0, min(trim, (44 - lineHeight) / 2))
     }
 }
 
@@ -57,6 +72,22 @@ extension View {
             HStack(spacing: 0) {
                 Rectangle()
                 LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black.opacity(when ? 0 : 1), location: 1)],
+                               startPoint: .leading, endPoint: .trailing)
+                    .frame(width: width)
+            }
+        }
+    }
+
+    /// Both edges of a sideways row fade where there is more past them: the leading one once it
+    /// has scrolled, the trailing one until its end shows.
+    public func edgeFade(_ width: CGFloat = 28, leading: Bool, trailing: Bool) -> some View {
+        mask {
+            HStack(spacing: 0) {
+                LinearGradient(stops: [.init(color: .black.opacity(leading ? 0 : 1), location: 0), .init(color: .black, location: 1)],
+                               startPoint: .leading, endPoint: .trailing)
+                    .frame(width: width)
+                Rectangle()
+                LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black.opacity(trailing ? 0 : 1), location: 1)],
                                startPoint: .leading, endPoint: .trailing)
                     .frame(width: width)
             }
