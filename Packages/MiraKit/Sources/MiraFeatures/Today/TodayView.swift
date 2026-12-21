@@ -255,12 +255,15 @@ public struct TodayView: View {
                 FromYourPage(today: today, max: 3)
             case .habits:
                 HabitsCard(today: today)
-                TrackersGrid(today: today, columns: 2)
+                VStack(alignment: .leading, spacing: 0) {
+                    TrackersHeader()
+                    TrackersGrid(today: today, columns: 2)
+                }
             }
         }
+        // One tab at a time: they swap at once, so two never show over each other.
         .id(section)
-        .transition(.opacity.combined(with: .offset(y: 8)))
-        .animation(MiraTheme.Motion.ease, value: section)
+        .transition(.identity)
     }
 
     private func open(_ item: DayItem) {

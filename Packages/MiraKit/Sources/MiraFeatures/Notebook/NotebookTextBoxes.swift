@@ -16,13 +16,11 @@ import PencilKit
 struct TypedRows: Layout {
     /// One ruled line.
     let step: CGFloat
-    /// The first row's top on the page, for the ink, which is in page points.
-    let top: CGFloat
     /// The typed column, in from the row's edges: ink wholly outside it is in a margin.
     let leading: CGFloat
     let trailing: CGFloat
     /// The writing on the page, in this device's page points.
-    let ink: [LineBounds]
+    let ink: TextBoxes.Ink
     var typing: TextBoxes.Typing = .end
     /// The page is at least this many rows, with `spare` free ones under the typing.
     var minRows = 0
@@ -47,23 +45,31 @@ struct TypedRows: Layout {
     }
 
     private func arrange(_ subviews: Subviews, width: CGFloat) -> Arranged {
-        let heights = subviews.map { Double($0.sizeThatFits(ProposedViewSize(width: width, height: nil)).height / step) }
+        let left = Double(leading), right = Double(max(leading + 1, width - trailing))
         var heading: TextBoxes.Box?
         var headingRows = 1
         var lines: [TextBoxes.Box] = []
         var field: TextBoxes.Box?
-        for (view, height) in zip(subviews, heights) {
+        for view in subviews {
+            let size = view.dimensions(in: ProposedViewSize(width: width, height: nil))
+            // How far across the words really go, with a little room; the whole column if unsaid.
+            let end = size[explicit: .wordsEnd].map { min(right, Double($0) + 8) } ?? right
+            var box = TextBoxes.Box(height: Double(size.height / step), left: left, right: end)
             switch view[PartKey.self] {
             case .heading(let words):
-                let box = TextBoxes.Box(height: height, ascender: TextBoxes.headingAscender)
+                box.ascender = TextBoxes.headingAscender
                 headingRows = box.rows
                 if words { heading = box }
-            case .line(let minRow): lines.append(TextBoxes.Box(height: height, minRow: minRow))
-            case .field: field = TextBoxes.Box(height: height)
+            case .line(let minRow):
+                box.minRow = minRow
+                lines.append(box)
+            case .field:
+                box.right = right
+                box.avoidsMarks = true
+                field = box
             }
         }
-        let bands = TextBoxes.bands(ink, lineHeight: step, top: top, left: leading, right: max(leading + 1, width - trailing))
-        let p = TextBoxes.place(heading: heading, lines: lines, field: field, typing: typing, ink: bands)
+        let p = TextBoxes.place(heading: heading, lines: lines, field: field, typing: typing, left: left, right: right, ink: ink)
         var next = 0
         let spots = subviews.map { view -> (row: Int, rows: Int) in
             switch view[PartKey.self] {
@@ -93,7 +99,17 @@ struct TypedRows: Layout {
     }
 }
 
+extension HorizontalAlignment {
+    private enum WordsEnd: AlignmentID {
+        static func defaultValue(in context: ViewDimensions) -> CGFloat { context.width }
+    }
+    /// Where a typed line's words end across its row, for `TypedRows`.
+    static let wordsEnd = HorizontalAlignment(WordsEnd.self)
+}
+
 extension View {
+    /// Marks the words of a typed line, whose real width decides which ink is under them.
+    func typedWords() -> some View { alignmentGuide(.wordsEnd) { $0.width } }
     func typedPart(_ part: TypedRows.Part) -> some View { layoutValue(key: TypedRows.PartKey.self, value: part) }
 }
 
@@ -107,37 +123,49 @@ final class PlacedRows: @unchecked Sendable {
 }
 
 extension PageInk {
-    private static var writing: [UUID: (Date, [LineBounds])] = [:]
+    private static var writing: [UUID: (Date, [InkStroke])] = [:]
 
     /// The writing on a page that typed lines keep clear of: every stroke but the highlighter,
-    /// which is meant to go over words. Cached like the strokes' bounds.
-    static func writingBounds(_ page: Page?) -> [LineBounds] {
+    /// which is meant to go over words. Read once after each save, like the strokes' bounds.
+    static func writing(_ page: Page?) -> [InkStroke] {
         guard let page, let data = page.drawing, !data.isEmpty else { return [] }
         if let c = writing[page.id], c.0 == page.updatedAt { return c.1 }
-        var out: [LineBounds] = []
+        var out: [InkStroke] = []
         #if canImport(PencilKit)
-        out = writingBounds(try? PKDrawing(data: data))
+        out = writing(try? PKDrawing(data: data))
         #endif
         writing[page.id] = (page.updatedAt, out)
         return out
     }
 
     #if canImport(PencilKit)
-    static func writingBounds(_ drawing: PKDrawing?) -> [LineBounds] {
-        (drawing?.strokes ?? []).filter { $0.ink.inkType != .marker }.map { s in
+    static func writing(_ drawing: PKDrawing?) -> [InkStroke] {
+        let lh = Double(NotebookView.Layout.inkLineHeight)
+        return (drawing?.strokes ?? []).filter { $0.ink.inkType != .marker }.map { s in
             let r = s.renderBounds
-            return LineBounds(x: r.minX, y: r.minY, width: r.width, height: r.height)
+            let b = LineBounds(x: r.minX, y: r.minY, width: r.width, height: r.height)
+            // Letters are most of a page and their box is enough. A partly erased stroke's points
+            // include what's gone, so its box is used too.
+            guard s.mask == nil, InkStroke.needsPoints(b, lineHeight: lh) else { return InkStroke(bounds: b) }
+            return InkStroke(bounds: b, points: s.path.map { p in
+                let at = p.location.applying(s.transform)
+                return InkStroke.Point(at.x, at.y)
+            }, lineHeight: lh)
         }
     }
     #endif
 
     /// Where each typed line starts in the ink's points when the page isn't on screen (Parse from
-    /// the Library): each line counted as one row, which is enough to put them in order.
+    /// the Library): each line counted as one row of about its length, enough to put them in order.
     static func typedTops(_ page: Page) -> [Double] {
         let lh = Double(NotebookView.Layout.inkLineHeight), top = Double(NotebookView.Layout.top)
-        let p = TextBoxes.place(heading: page.heading.map { _ in TextBoxes.Box(ascender: TextBoxes.headingAscender) },
-                                lines: page.textLineRows.map { TextBoxes.Box(minRow: $0) },
-                                ink: TextBoxes.bands(writingBounds(page), lineHeight: lh, top: top))
+        let left = Double(NotebookView.Layout.inkGutter)
+        func box(_ words: String, _ minRow: Int, _ point: Double) -> TextBoxes.Box {
+            TextBoxes.Box(height: 0.6, minRow: minRow, left: left, right: left + min(560, Double(words.count) * point + 12))
+        }
+        let p = TextBoxes.place(heading: page.heading.map { box($0, 0, 15) },
+                                lines: zip(page.textLines, page.textLineRows).map { box($0.text, $1, 9) },
+                                ink: TextBoxes.Ink(writing(page), lineHeight: lh, top: top))
         return p.lines.map { top + Double($0) * lh }
     }
 }

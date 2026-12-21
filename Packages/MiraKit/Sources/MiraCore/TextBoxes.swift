@@ -17,20 +17,67 @@ public enum TextBoxes {
     /// The heading has only its underline there, so it gives way less easily.
     public static let headingAscender = 0.3
 
-    /// A stretch of the page with writing on it.
-    public struct Band: Equatable, Sendable {
-        public var top: Double
-        public var bottom: Double
-        public init(top: Double, bottom: Double) { self.top = top; self.bottom = bottom }
+    /// A tick or a dot at the start of a typed line is a mark on it: this far into the words, in lines.
+    public static let tickReach = 0.5
+
+    /// The ink on a page, in ruled lines up and down and page points across, kept by line so each
+    /// box only looks at the ink near it.
+    public struct Ink: Equatable, Sendable {
+        struct Piece: Equatable, Sendable {
+            var left: Double, right: Double, top: Double, bottom: Double
+            /// An underline, a line through, or a loop.
+            var isMark: Bool
+            /// No bigger than a tick.
+            var isSmall: Bool
+        }
+
+        private var rows: [Int: [Piece]] = [:]
+        /// The foot of the lowest ink, marks included.
+        private(set) var bottom = 0.0
+        let lineHeight: Double
+
+        public init(_ strokes: [InkStroke] = [], lineHeight: Double = 1, top: Double = 0) {
+            self.lineHeight = lineHeight
+            guard lineHeight > 0 else { return }
+            for s in strokes {
+                let small = s.bounds.height <= lineHeight * 1.2 && s.bounds.width <= lineHeight * 0.9
+                for b in s.parts where b.x.isFinite && b.y.isFinite && b.width.isFinite && b.height.isFinite {
+                    let p = Piece(left: b.x, right: b.x + b.width, top: (b.y - top) / lineHeight,
+                                  bottom: (b.y + b.height - top) / lineHeight, isMark: s.isMark, isSmall: small)
+                    guard p.bottom > 0, p.top < 100_000 else { continue }
+                    for r in Int(max(0, p.top).rounded(.down))...Int(min(100_000, p.bottom).rounded(.down)) { rows[r, default: []].append(p) }
+                    bottom = max(bottom, p.bottom)
+                }
+            }
+        }
+
+        func contains(in range: Range<Int>, where hit: (Piece) -> Bool) -> Bool {
+            range.contains { rows[$0]?.contains(where: hit) ?? false }
+        }
+
+        /// The foot of the lowest ink that is at all inside `left` to `right`.
+        func bottom(left: Double, right: Double) -> Double {
+            rows.values.reduce(0) { m, row in row.reduce(m) { $1.right > left && $1.left < right ? max($0, $1.bottom) : $0 } }
+        }
     }
 
-    /// One typed line: its real height once wrapped, and the first line it may sit on.
+    /// One typed line: its real height once wrapped, how far across its words go, and the first
+    /// line it may sit on.
     public struct Box: Equatable, Sendable {
         public var height: Double
         public var minRow: Int
         public var ascender: Double
+        /// Where its words start and end across the page. Ink beside them isn't under them.
+        public var left: Double
+        public var right: Double
+        /// For a line not typed yet: it keeps clear of marks too, which aren't about it.
+        public var avoidsMarks: Bool
 
-        public init(height: Double = 1, minRow: Int = 0, ascender: Double = TextBoxes.ascender) {
+        public init(height: Double = 1, minRow: Int = 0, ascender: Double = TextBoxes.ascender,
+                    left: Double = -.infinity, right: Double = .infinity, avoidsMarks: Bool = false) {
+            self.left = left
+            self.right = right
+            self.avoidsMarks = avoidsMarks
             self.height = height.isFinite ? height : 1
             self.minRow = max(0, minRow)
             self.ascender = ascender
@@ -41,16 +88,20 @@ public enum TextBoxes {
 
         /// Whether the box can sit at `row`. Its words sit at the foot of their lines, so
         /// descenders may only use the empty part above them.
-        public func isClear(at row: Int, of ink: [Band]) -> Bool {
+        public func isClear(at row: Int, of ink: Ink) -> Bool {
             let top = Double(row) + min(TextBoxes.descender, max(0, Double(rows) - height))
             let bottom = Double(row + rows) - ascender
-            return !ink.contains { $0.bottom > top && $0.top < bottom }
+            let start = left + TextBoxes.tickReach * ink.lineHeight
+            return !ink.contains(in: row..<(row + rows)) { p in
+                guard p.bottom > top, p.top < bottom, p.right > left, p.left < right else { return false }
+                return avoidsMarks || !(p.isMark || p.isSmall && p.right <= start)
+            }
         }
 
         /// The first clear place at or below `row`.
-        public func firstClear(from row: Int, of ink: [Band]) -> Int {
+        public func firstClear(from row: Int, of ink: Ink) -> Int {
             // Below the last ink every line is clear, so this always ends.
-            let last = max(row, Int((ink.map(\.bottom).max() ?? 0).rounded(.up)))
+            let last = max(row, Int(ink.bottom.rounded(.up)))
             var r = row
             while r < last && !isClear(at: r, of: ink) { r += 1 }
             return r
@@ -92,34 +143,15 @@ public enum TextBoxes {
         public init() {}
     }
 
-    /// The ink over the typed column (`left` to `right`) as bands of ruled lines, joined where
-    /// they meet. Ink wholly in the margins can't be under a typed line, so it's left out.
-    public static func bands(_ ink: [LineBounds], lineHeight: Double, top: Double,
-                             left: Double = -.infinity, right: Double = .infinity) -> [Band] {
-        guard lineHeight > 0 else { return [] }
-        let all = ink.compactMap { b -> Band? in
-            guard b.x.isFinite, b.y.isFinite, b.width.isFinite, b.height.isFinite,
-                  b.x < right, b.x + b.width > left else { return nil }
-            return Band(top: (b.y - top) / lineHeight, bottom: (b.y + b.height - top) / lineHeight)
-        }.sorted { $0.top < $1.top }
-        var out: [Band] = []
-        for b in all {
-            if let last = out.last, b.top <= last.bottom { out[out.count - 1].bottom = max(last.bottom, b.bottom) }
-            else { out.append(b) }
-        }
-        return out
-    }
-
-    /// The first line below the last ink.
-    public static func rowAfter(_ ink: [Band]) -> Int {
-        guard let bottom = ink.map(\.bottom).max() else { return 0 }
-        return max(0, Int((bottom - descender).rounded(.up)))
+    /// The first line below the last ink, leaving out ink wholly outside `left` to `right`.
+    public static func rowAfter(_ ink: Ink, left: Double = -.infinity, right: Double = .infinity) -> Int {
+        max(0, Int((ink.bottom(left: left, right: right) - descender).rounded(.up)))
     }
 
     /// Places the heading, the typed lines and the type field. With no `heading` the first line
-    /// is kept for it, as on the paper.
+    /// is kept for it, as on the paper. `left` to `right` is the whole typed column.
     public static func place(heading: Box? = nil, lines: [Box], field: Box? = nil, typing: Typing = .end,
-                             ink: [Band]) -> Placed {
+                             left: Double = -.infinity, right: Double = .infinity, ink: Ink) -> Placed {
         var out = Placed()
         out.heading = heading.map { $0.firstClear(from: 0, of: ink) } ?? 0
         let headingEnd = out.heading + (heading?.rows ?? 1)
@@ -138,7 +170,7 @@ public enum TextBoxes {
         let alone = flow(from: headingEnd, lines[...])
         out.lines = alone.rows
         out.linesEnd = alone.end
-        out.nextRow = max(alone.end, rowAfter(ink))
+        out.nextRow = max(alone.end, rowAfter(ink, left: left, right: right))
         out.end = alone.end
         out.fieldIndex = lines.count
         out.endPlace = out.nextRow > alone.end ? out.nextRow : nil
