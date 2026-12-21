@@ -514,7 +514,10 @@ struct StationerySchedule: View {
         // the subtitle stays one line, cut with "…" at the column edge, and goes below only
         // when there's a whole line free under the title (Dec 19: the 5:30 walk's two-line
         // subtitle ran into the 6:15 row).
-        let titleLines = ln.of < 2 ? min(3, max(1, Int((room - 4) / lineH))) : 1
+        // Beside another entry, a title that would cut to a word takes a second line when the
+        // hour has room under it (UI recheck R10: "play…").
+        let titleLines = ln.of < 2 ? min(3, max(1, Int((room - 4) / lineH)))
+            : (room >= 2 * lineH + 4 && WordWidth.fits(e.title.emojiSpaced, in: width - timeWidth - 34, serif: titleSize) ? 2 : 1)
         let subBelow = e.sub != nil && !compact && ln.of < 2 && inline.isEmpty && hasBelow && !lineFits
             && room >= CGFloat(min(titleLines, lineFits ? 1 : 2)) * lineH + subH
 

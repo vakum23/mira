@@ -13,6 +13,7 @@ public struct MoveToSheet: View {
     /// The days on screen, as one-tap chips: from the week's tray a move is one tap, not four
     /// (UX review W9). Empty elsewhere, where a date is "None" or a date (Dec 19).
     let quickDays: [LocalDay]
+    let weekStart: Weekday
     @Environment(\.dismiss) private var dismiss
 
     @State private var day: LocalDay?
@@ -20,8 +21,9 @@ public struct MoveToSheet: View {
     @State private var duration: Int?
 
     public init(title: String, today: LocalDay, current: LocalDay?, startMinute: Int?, durationMinutes: Int?,
-                quickDays: [LocalDay] = [], move: @escaping (MoveTarget) -> Void) {
+                quickDays: [LocalDay] = [], weekStart: Weekday = .monday, move: @escaping (MoveTarget) -> Void) {
         self.quickDays = quickDays
+        self.weekStart = weekStart
         self.title = title
         self.today = today
         self.current = current
@@ -42,10 +44,10 @@ public struct MoveToSheet: View {
                 }
                 if !quickDays.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
-                        FieldLabel("This week")
+                        FieldLabel(TrayDays.title(quickDays, today: today, weekStart: weekStart))
                         FlowLayout(spacing: 6, rowSpacing: 6) {
                             ForEach(quickDays, id: \.self) { d in
-                                ChipButton(Labels.day(d, today: today), isOn: false) {
+                                ChipButton(TrayDays.chip(d, today: today), isOn: false) {
                                     move(.day(d)); dismiss()
                                 }
                                 .accessibilityHint("Moves it there now")

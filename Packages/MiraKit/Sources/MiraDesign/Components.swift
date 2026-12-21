@@ -280,8 +280,16 @@ public struct DoneStamp: View {
 
     public init(_ time: Date?) { self.time = time }
 
+    public static func words(_ date: Date, calendar: Calendar = .current) -> String {
+        let c = calendar.dateComponents([.hour, .minute], from: date)
+        let m = (c.hour ?? 0) * 60 + (c.minute ?? 0)
+        let h12 = ((c.hour ?? 0) + 11) % 12 + 1
+        return String(format: "%d:%02d %@", h12, c.minute ?? 0, m < 720 ? "AM" : "PM")
+    }
+
     public var body: some View {
-        Text(time.map { "done at " + $0.formatted(.dateTime.hour(.defaultDigits(amPM: .omitted)).minute()) } ?? "done")
+        // 12-hour, as every other time in Mira: "done at 2:12 AM", never "02:12" (UX review N11).
+        Text(time.map { "done at " + DoneStamp.words($0) } ?? "done")
             .font(MiraTheme.Fonts.hand(16)).wholeLetters()
             .foregroundStyle(MiraTheme.pencil)
             .writeIn(duration: 0.8)

@@ -28,6 +28,36 @@ public enum WordWidth {
         return w
     }
 
+    /// The whole title's width on one line, remembered the same way.
+    public static func whole(_ title: String, serif size: CGFloat) -> CGFloat {
+        let key = Key(title: "\u{1}" + title, size: size)
+        lock.lock()
+        if let hit = cache[key] { lock.unlock(); return hit }
+        lock.unlock()
+        let font = CTFontCreateWithName("Fraunces" as CFString, size, nil)
+        let s = NSAttributedString(string: title, attributes: [NSAttributedString.Key(kCTFontAttributeName as String): font])
+        let w = CGFloat(CTLineGetTypographicBounds(CTLineCreateWithAttributedString(s), nil, nil, nil))
+        lock.lock()
+        if cache.count > 4000 { cache.removeAll() }
+        cache[key] = w
+        lock.unlock()
+        return w
+    }
+
+    /// How a short title sits in a block of `height`: lines of whole words, and whether the time
+    /// line still fits under it. The title comes first: a cut title loses its time line before it
+    /// loses its words (UX recheck P11: a 1-hour event in a narrow week column read "Check…").
+    public static func blockLines(title: String, width: CGFloat, height: CGFloat, serif size: CGFloat,
+                                  wantsTime: Bool, most: Int = 3) -> (lines: Int, time: Bool) {
+        let lineH = size * 1.25, timeH: CGFloat = 14, pad: CGFloat = 6
+        let wordsFit = fits(title, in: width, serif: size)
+        let needed = wordsFit ? max(1, Int((whole(title, serif: size) / max(1, width)).rounded(.up))) : 1
+        let room = max(1, Int((height - pad) / lineH))
+        let lines = min(most, needed, room)
+        let time = wantsTime && CGFloat(lines) * lineH + timeH + pad <= height
+        return (max(1, lines), time)
+    }
+
     private struct Key: Hashable { let title: String; let size: CGFloat }
     nonisolated(unsafe) private static var cache: [Key: CGFloat] = [:]
     private static let lock = NSLock()

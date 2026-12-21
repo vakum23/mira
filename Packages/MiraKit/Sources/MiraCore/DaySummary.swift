@@ -66,7 +66,9 @@ public struct DaySummary<Row: DayRow> {
     public var scheduleLine: String {
         let open = timed.filter { Self.isTask($0) && !$0.done }.count
         let ticked = timed.filter { Self.isTask($0) && $0.done }.count
-        let tasks = open > 0 ? "\(open) to do" : ticked > 0 ? "\(ticked) done" : nil
+        // "to do" is the whole day's count everywhere (Calendar's Day, Plan my day); the hours
+        // count only what has a time, and say so (UX recheck P1, UI recheck R11).
+        let tasks = open > 0 ? "\(open) at a set time" : ticked > 0 ? "\(ticked) done" : nil
         return [events > 0 ? "\(events) event\(events == 1 ? "" : "s")" : nil, tasks].compactMap { $0 }.joined(separator: " · ")
     }
 

@@ -107,7 +107,7 @@ struct ScheduleLineTests {
         rows += (0..<36).map { _ in R(rowKind: .task, start: nil) }
         let s = DaySummary(rows)
         #expect(s.headline == "1 event · 37 to do")
-        #expect(s.scheduleLine == "1 event · 1 to do")
+        #expect(s.scheduleLine == "1 event · 1 at a set time")
         #expect(DaySummary([R(rowKind: .task, start: 700, done: true)]).scheduleLine == "1 done")
     }
 }

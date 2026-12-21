@@ -47,15 +47,29 @@ struct TickToastTests {
 
     @Test func theToastWaitsAndHolds() {
         let s = session()
-        #expect(ToastCenter.seconds == 6)
-        #expect(ToastCenter.seconds(for: "Ama deleted · in Trash") == 12, "a delete waits longer (QA Q3)")
-        #expect(ToastCenter.seconds(for: "Moved 2 things") == 6)
+        #expect(ToastCenter.seconds == 8, "everyday toasts stay 8 s (UX recheck W3)")
+        #expect(ToastCenter.seconds(for: "Ama deleted · in Trash") == 16, "a delete waits longer (QA Q3)")
+        #expect(ToastCenter.seconds(for: "Moved 2 things") == 8)
         s.toasts.show(message: "Saved")
         s.toasts.hold(true)
         #expect(s.toasts.held)
         s.toasts.hold(false)
         #expect(!s.toasts.held)
         #expect(s.toasts.current?.message == "Saved")
+    }
+}
+#endif
+
+#if canImport(SwiftData)
+/// UX recheck N11: "done at" is 12-hour, as the rest of Mira.
+struct DoneStampWordsTests {
+    @Test func twelveHour() {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "UTC")!
+        let at = cal.date(from: DateComponents(year: 2026, month: 12, day: 21, hour: 2, minute: 12))!
+        #expect(DoneStamp.words(at, calendar: cal) == "2:12 AM")
+        let pm = cal.date(from: DateComponents(year: 2026, month: 12, day: 21, hour: 14, minute: 5))!
+        #expect(DoneStamp.words(pm, calendar: cal) == "2:05 PM")
     }
 }
 #endif

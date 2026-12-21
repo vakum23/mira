@@ -23,10 +23,10 @@ public final class ToastCenter {
     }
 
     public private(set) var current: Toast?
-    /// Seconds a toast stays up: 6, and twice that with VoiceOver on, so Undo can be reached
+    /// Seconds a toast stays up: 8 (UX recheck W3: 6 still went before a thumb on the iPad), and twice that with VoiceOver on, so Undo can be reached
     /// (UX review W3: 4.2 was gone before a thumb got there). It stays up while touched.
     /// Debug builds take -MiraToastSeconds N (UI tests, which are slow to tap).
-    public static let seconds: Double = 6
+    public static let seconds: Double = 8
     /// A delete's Undo is the only way back short of Trash: it stays twice as long (QA Q3).
     public static func seconds(for message: String) -> Double {
         let m = message.lowercased()

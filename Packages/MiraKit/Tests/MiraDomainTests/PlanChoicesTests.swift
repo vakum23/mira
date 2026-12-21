@@ -40,3 +40,20 @@ struct PlanChoicesTests {
     }
 }
 #endif
+
+#if canImport(SwiftData)
+/// UX recheck W4: the button says what a tap does.
+struct PlanButtonWordsTests {
+    @Test func saysWhatHappens() {
+        let d = LocalDay(iso: "2026-12-22")!
+        let moves = (0..<32).map { DayPlanner.Move(id: UUID(), title: "t\($0)", to: d) }
+        #expect(PlanChoices.button(moves, [:]) == "Move all 32")
+        var c: [UUID: PlanChoice] = [moves[0].id: .keep, moves[1].id: .letGo]
+        #expect(PlanChoices.button(moves, c) == "Move 30 · let go of 1")
+        #expect(PlanChoices.done(moves, c) == "Moved 30 things to later this week · let go of 1")
+        c = Dictionary(uniqueKeysWithValues: moves.map { ($0.id, PlanChoice.keep) })
+        #expect(PlanChoices.button(moves, c) == "Nothing to move")
+        #expect(PlanChoices.button([moves[0]], [:]) == "Move it")
+    }
+}
+#endif

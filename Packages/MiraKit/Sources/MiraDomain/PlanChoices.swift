@@ -42,6 +42,34 @@ public enum PlanChoices {
         return parts.isEmpty ? "Nothing moved" : parts.joined(separator: " · ")
     }
 
+    /// The button, saying what a tap will do: "Move all 32", "Move 30 · let go of 1", "Let go of 2".
+    public static func button(_ moves: [DayPlanner.Move], _ choices: [UUID: PlanChoice]) -> String {
+        let (moved, letGo) = tally(moves, choices)
+        if moved == 0 && letGo == 0 { return "Nothing to move" }
+        var parts: [String] = []
+        if moved > 0 { parts.append(moved == moves.count ? (moved == 1 ? "Move it" : "Move all \(moved)") : "Move \(moved)") }
+        if letGo > 0 { parts.append(parts.isEmpty ? "Let go of \(letGo)" : "let go of \(letGo)") }
+        return parts.joined(separator: " · ")
+    }
+
+    /// The folded card's line once it's done: "Moved 30 things to later this week · let go of 1".
+    public static func done(_ moves: [DayPlanner.Move], _ choices: [UUID: PlanChoice]) -> String {
+        let (moved, letGo) = tally(moves, choices)
+        return message(moved: moved, letGo: letGo)
+    }
+
+    static func tally(_ moves: [DayPlanner.Move], _ choices: [UUID: PlanChoice]) -> (Int, Int) {
+        var moved = 0, letGo = 0
+        for m in moves {
+            switch choices[m.id] ?? .move(m.to) {
+            case .move: moved += 1
+            case .letGo: letGo += 1
+            case .keep: break
+            }
+        }
+        return (moved, letGo)
+    }
+
     /// How many rows will change, for the button: "Move 3".
     public static func changes(_ moves: [DayPlanner.Move], _ choices: [UUID: PlanChoice]) -> Int {
         moves.filter { (choices[$0.id] ?? .move($0.to)) != .keep }.count
