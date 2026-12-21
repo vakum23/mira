@@ -223,13 +223,13 @@ public struct AskView: View {
         withAnimation(MiraTheme.Motion.ease) { turns.append(turn) }
         if answer.alreadyDone { session.toasts.show(message: "Already done today") }
         // Her Claude key words the answer when it's on; else the on-device model; else the rules.
-        // The wording happens while the dots show, never after the answer is on screen.
+        // The wording happens while the dots show, never after the answer is on screen. Quiet
+        // is about reminders only, so it doesn't change how answers are worded (question 16).
         let cloud = session.cloud
-        let useDevice = session.preferences.proactivity != .quiet
         Task {
             let started = ContinuousClock.now
             let w = await AskWording.text(for: answer, question: text, cloud: cloud,
-                                          onDevice: { q, f in useDevice ? await AskPhraser.phrase(question: q, facts: f) : nil })
+                                          onDevice: { q, f in await AskPhraser.phrase(question: q, facts: f) })
             let waited = ContinuousClock.now - started
             if waited < .milliseconds(900) { try? await Task.sleep(for: .milliseconds(900) - waited) }
             guard let i = turns.firstIndex(where: { $0.id == turn.id }) else { return }
