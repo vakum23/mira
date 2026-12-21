@@ -157,8 +157,8 @@ public struct AskView: View {
     /// iPhone: one row that scrolls, so the dock leaves the conversation its room.
     @ViewBuilder private var chips: some View {
         if askLayout == .phone {
-            ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 8) { chipButtons } }
-                .scrollClipDisabled()
+            ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 8) { chipButtons }.padding(.trailing, 24) }
+                .trailingFade()
         } else {
             FlowRow(spacing: 8) { chipButtons }
         }

@@ -392,14 +392,7 @@ struct BackLink: View {
     let label: String
     let action: () -> Void
     init(_ label: String, action: @escaping () -> Void) { self.label = label; self.action = action }
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 4) { LineIcon(.chevL, size: 13); Text(label) }
-                .font(MiraTheme.Fonts.inter(13).weight(.semibold)).foregroundStyle(MiraTheme.accent)
-                .frame(minHeight: 44).contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
+    var body: some View { MiraBackLink(label, action: action) }
 }
 
 /// The one style for a card's explanation line (the prototype's `.sy-help`: 12.5 sub), and a
@@ -436,10 +429,10 @@ struct ThemeSettings: View {
             MiraSegment([.init(Preferences.Appearance.light, "Light", icon: .sun), .init(.dark, "Dark", icon: .moon), .init(.auto, "Match your device")],
                         selection: session.pref(\.appearance))
         }
-        SettingsCard(title: "Light", meta: MiraPalette.theme(p.lightTheme ?? "studio")?.name ?? "") {
+        SettingsCard(title: "Light") {
             swatches(dark: false, chosen: p.lightTheme ?? "studio")
         }
-        SettingsCard(title: "Dark", meta: MiraPalette.theme(p.darkTheme ?? "ink")?.name ?? "") {
+        SettingsCard(title: "Dark") {
             swatches(dark: true, chosen: p.darkTheme ?? "ink")
         }
         SettingsCard(title: "Make it yours") {
@@ -895,6 +888,7 @@ struct NudgeSettingsPage: View {
     }
     @State private var settings = NudgePreferences.load()
     @State private var access: NudgeAccess?
+    private var nudgesAllowed: Bool { if case .on = access { true } else { access == nil } }
 
     var body: some View {
         let quiet = NudgePreferences.effective(settings, session.preferences)
@@ -917,9 +911,22 @@ struct NudgeSettingsPage: View {
             .sensoryFeedback(.selection, trigger: settings.dailyMaximum)
         }
         SettingsCard(title: "Nudges") {
-            SwitchRow(title: "Reminders", detail: "Before timed tasks and events", isOn: kind(.reminder))
-            SwitchRow(title: "Pacing", detail: "When a project with a deadline falls behind", isOn: kind(.pacing))
-            SwitchRow(title: "Resurfacing", detail: "Old things in Anytime", isOn: kind(.resurfacing))
+            // The ask comes first, and the switches wait, dimmed, until nudges are allowed (UI review 33).
+            if case .notAsked = access {
+                Button("Allow nudges") {
+                    Task {
+                        _ = await connections?.nudges?.scheduler.requestAccess()
+                        access = await connections?.nudges?.scheduler.access()
+                    }
+                }
+                .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
+            }
+            Group {
+                SwitchRow(title: "Reminders", detail: "Before timed tasks and events", isOn: kind(.reminder))
+                SwitchRow(title: "Pacing", detail: "When a project with a deadline falls behind", isOn: kind(.pacing))
+                SwitchRow(title: "Resurfacing", detail: "Old things in Anytime", isOn: kind(.resurfacing))
+            }
+            .opacity(nudgesAllowed ? 1 : 0.45)
             // The real answer, read from iOS each time the page shows or Mira comes back.
             switch access {
             case .on:
@@ -930,15 +937,7 @@ struct NudgeSettingsPage: View {
                 OffInSettings(text: "Notifications are off for Mira. Turn them on in Settings › Mira › Notifications.",
                               mac: "Notifications are off for Mira. Turn them on in System Settings › Notifications › Mira.",
                               macURL: OffInSettings.notificationsPage)
-            case .notAsked:
-                Button("Allow nudges") {
-                    Task {
-                        _ = await connections?.nudges?.scheduler.requestAccess()
-                        access = await connections?.nudges?.scheduler.access()
-                    }
-                }
-                .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
-            case nil:
+            case .notAsked, nil:
                 EmptyView()
             }
             HStack(alignment: .top, spacing: 10) {
@@ -1097,7 +1096,7 @@ struct AskSettings: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(MiraTheme.accentSoft.opacity(0.6), in: RoundedRectangle(cornerRadius: 14))
         }
-        SettingsCard(title: "Proactivity", meta: p.proactivity.word) {
+        SettingsCard(title: "Proactivity") {
             MiraSegment([.init(Preferences.Proactivity.quiet, "Quiet"), .init(.gentle, "Helpful"), .init(.chatty, "Hands-on")],
                         selection: Binding(get: { session.preferences.proactivity }, set: { level in
                             session.preferences.proactivity = level

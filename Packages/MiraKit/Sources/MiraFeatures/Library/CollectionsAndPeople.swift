@@ -529,7 +529,7 @@ struct PeopleList: View {
             }
             if !people.isEmpty {
                 Card {
-                    CalCardHead("Everyone", meta: "\(people.count)")
+                    CalCardHead("Everyone")
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 28, alignment: .top), count: compact ? 1 : 2), spacing: 0) {
                         ForEach(people) { p in row(p, today: today) }
                     }

@@ -198,12 +198,12 @@ public struct SearchView: View {
         return Card {
             Text("Jump to").font(MiraTheme.Fonts.serifItalic(21)).foregroundStyle(MiraTheme.ink)
             jumpRow(.sun, "Today", "\(today.weekdayName), \(Labels.shortMonthName(today.month)) \(today.day)") { openPlace(.today) }
-            jumpRow(.chevR, "This week", week.month == end.month
+            jumpRow(.calendar, "This week", week.month == end.month
                     ? "\(Labels.shortMonthName(week.month)) \(week.day) to \(end.day)"
                     : "\(Labels.shortMonthName(week.month)) \(week.day) to \(Labels.shortMonthName(end.month)) \(end.day)") {
                 session.opening = .week(today); openPlace(.calendar)
             }
-            jumpRow(.dots, "People", people == 1 ? "1 person · birthdays" : "\(people) people · birthdays") { session.opening = .people; openPlace(.library) }
+            jumpRow(.person, "People", people == 1 ? "1 person · birthdays" : "\(people) people · birthdays") { session.opening = .people; openPlace(.library) }
             jumpRow(.book, "Collections", collections == 1 ? "1 collection" : "\(collections) collections") { session.opening = .collections; openPlace(.library) }
         }
     }

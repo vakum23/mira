@@ -174,11 +174,11 @@ struct WeekPips: View {
         let met = (v ?? 0) > 0
         let off = v == nil
         let edge: Color? = d == marked ? MiraTheme.accent
-            : (!off && !met && d <= today) ? MiraTheme.line
-            : (!off && !met) ? MiraTheme.line.opacity(0.7) : nil
+            : (!off && !met && d <= today) ? MiraTheme.faint.opacity(0.55)
+            : (!off && !met) ? MiraTheme.faint.opacity(0.35) : nil
         return Text(d.weekday.initial)
             .font(MiraTheme.Fonts.inter(9.5).weight(.semibold))
-            .foregroundStyle(met ? MiraTheme.paper : off ? MiraTheme.pencil2 : MiraTheme.faint)
+            .foregroundStyle(met ? MiraTheme.paper : off ? MiraTheme.pencil2 : MiraTheme.sub)
             .frame(width: small ? 14 : 18, height: small ? 18 : 22)
             .background(met ? MiraTheme.ink : .clear, in: RoundedRectangle(cornerRadius: 5))
             .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(edge ?? .clear, lineWidth: d == marked ? 1.5 : 1))

@@ -139,15 +139,9 @@ public struct VisionView: View {
     }
 
     private func backLink(_ label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 4) {
-                LineIcon(.chevL, size: 12)
-                Text(label).font(MiraTheme.Fonts.inter(13.5))
-            }
-            .foregroundStyle(MiraTheme.sub)
-        }
-        .buttonStyle(.plain)
-        .keyboardShortcut(.cancelAction)
+        MiraBackLink(label, action: action)
+            .keyboardShortcut(.cancelAction)
+            .padding(.vertical, -10)
     }
 }
 
@@ -230,7 +224,7 @@ struct ProjectsList: View {
                 }
             }
             if !rest.isEmpty {
-                sectionTitle(focus.isEmpty ? "Projects" : "Everything else", count: rest.count)
+                sectionTitle(focus.isEmpty ? "Projects" : "Everything else", count: CountRules.section(rest.count, page: shown.count))
                 ProjectFolds(projects: rest, columns: compact || width < 1000 ? 1 : 2, filter: filter, searching: searching, open: open)
             }
         }

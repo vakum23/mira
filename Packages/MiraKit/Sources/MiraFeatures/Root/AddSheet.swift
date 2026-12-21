@@ -101,18 +101,23 @@ struct AddAnythingSheet: View {
     @ViewBuilder
     private var heard: some View {
         if let p = parsed {
-            HStack(alignment: .center, spacing: 10) {
-                Text("MIRA HEARD").font(Font.custom("Inter", size: 10.5, relativeTo: .caption2).weight(.bold))
-                    .tracking(1.4).foregroundStyle(MiraTheme.faint).lineLimit(1).fixedSize()
-                FlowLayout(spacing: 6) {
-                    ForEach(AddKind.allCases) { k in
-                        Button { kindOverride = k } label: {
-                            Chip(k.label, kind: k == kind(for: p) ? .on : .suggested)
+            // What it is, as a switch; what Mira heard, on its own line (UI review 37).
+            VStack(alignment: .leading, spacing: 8) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    MiraSegment(AddKind.allCases.map { .init($0, $0.label) },
+                                selection: Binding(get: { kind(for: p) }, set: { kindOverride = $0 }), small: true)
+                        .padding(.trailing, 24)
+                }
+                .trailingFade()
+                let bits = details(p)
+                if !bits.isEmpty {
+                    HStack(alignment: .center, spacing: 10) {
+                        Text("MIRA HEARD").font(Font.custom("Inter", size: 10.5, relativeTo: .caption2).weight(.bold))
+                            .tracking(1.4).foregroundStyle(MiraTheme.faint).lineLimit(1).fixedSize()
+                        FlowLayout(spacing: 6) {
+                            ForEach(bits, id: \.self) { Chip($0, kind: .suggested).pop(on: true) }
                         }
-                        .buttonStyle(PressScale())
-                        .accessibilityAddTraits(k == kind(for: p) ? .isSelected : [])
                     }
-                    ForEach(details(p), id: \.self) { Chip($0, kind: .suggested).pop(on: true) }
                 }
             }
         } else {
@@ -149,6 +154,7 @@ struct AddAnythingSheet: View {
     private func details(_ p: ParsedLine) -> [String] {
         var out: [String] = []
         if let m = p.startMinute { out.append(Labels.time(minute: m)) }
+        if let len = p.durationMinutes, len > 0 { out.append("for " + Labels.duration(minutes: len)) }
         if let d = p.day { out.append(Labels.day(d, today: session.today).lowercasedFirstIfRelative) }
         if let project = p.project { out.append(project) }
         out += p.people
