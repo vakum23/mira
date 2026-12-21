@@ -20,14 +20,16 @@ public enum SearchTarget {
 extension Queries {
     /// Everything searchable, as plain docs. Things let go, deleted, or in a deleted collection
     /// stay out, by the same rules as the lists (`items(on:)`).
-    public func searchDocs() -> [SearchDoc] {
+    public func searchDocs(today: LocalDay = .today()) -> [SearchDoc] {
         var docs: [SearchDoc] = []
         let letGo = EntryStatus.letGo.rawValue
         let entries = (try? context.fetch(FetchDescriptor<Entry>(predicate: #Predicate { $0.deletedAt == nil && $0.statusRaw != letGo }))) ?? []
         for e in entries {
+            // A repeating thing is shown on when it's next due, not the day it started.
+            let day = SearchWords.shownDay(e, today: today)
             docs.append(SearchDoc(id: "e:\(e.id.uuidString)", kind: e.kind == .note ? .note : .item,
                                   title: e.title, body: [e.body, e.topic ?? "", e.project?.title ?? ""].joined(separator: " "),
-                                  day: e.day, sub: SearchWords.sub(entry: e), isEvent: e.kind == .event))
+                                  day: day, sub: SearchWords.sub(entry: e, day: day), isEvent: e.kind == .event))
         }
         for h in habits() {
             docs.append(SearchDoc(id: "h:\(h.id.uuidString)", kind: .habit, title: h.title,
@@ -50,7 +52,7 @@ extension Queries {
             let pr = progress(of: p)
             let due = p.deadline.map { " · \(Labels.shortMonthName($0.month)) \($0.day)" } ?? ""
             docs.append(SearchDoc(id: "j:\(p.id.uuidString)", kind: .project, title: p.title, body: p.why, day: p.deadline,
-                                  sub: "\(pr.done) of \(pr.total)\(due)"))
+                                  sub: "project · \(pr.done) of \(pr.total) done\(due)"))
         }
         // Handwriting: every line on her pages, matched by the same rule as everything else.
         for page in pages() {
@@ -119,10 +121,19 @@ public enum SearchWords {
 
     /// "task · social club · Dec 18", "note · Dec 16", "event · Dec 17".
     @MainActor
-    public static func sub(entry e: Entry) -> String {
+    public static func sub(entry e: Entry, day: LocalDay? = nil) -> String {
         var parts = [kindWord(e)]
         if let p = e.project?.title, e.kind != .note { parts.append(p) }
-        if let d = e.day { parts.append("\(Labels.shortMonthName(d.month)) \(d.day)") }
+        if let d = day ?? e.day { parts.append("\(Labels.shortMonthName(d.month)) \(d.day)") }
         return parts.joined(separator: " · ")
+    }
+
+    /// The day a thing is shown on in results: a repeating one's next due day (today, if it's
+    /// due today), anything else its own day.
+    @MainActor
+    public static func shownDay(_ e: Entry, today: LocalDay) -> LocalDay? {
+        guard let start = e.day, e.isRepeating, start < today else { return e.day }
+        if RecurrenceEngine.occurs(e.repeatRule, start: start, on: today) { return today }
+        return RecurrenceEngine.next(e.repeatRule, start: start, after: today) ?? e.day
     }
 }

@@ -274,7 +274,7 @@ public struct RootView: View {
                     content
                 }
                 .safeAreaInset(edge: .bottom, spacing: 0) {
-                    if !landscape && !keyboardUp { WordBar(selection: placeBinding, size: 20, centred: true) }
+                    if !landscape && !keyboardUp { WordBar(selection: placeBinding, size: 20, centred: true, within: previous) }
                 }
             }
         }
@@ -303,7 +303,7 @@ public struct RootView: View {
             .zIndex(1)
             content
                 .safeAreaInset(edge: .bottom, spacing: 0) {
-                    if !keyboardUp { WordBar(selection: placeBinding, size: 17, centred: false).dynamicTypeSize(...DynamicTypeSize.xLarge) }
+                    if !keyboardUp { WordBar(selection: placeBinding, size: 17, centred: false, within: previous).dynamicTypeSize(...DynamicTypeSize.xLarge) }
                 }
         }
     }
@@ -510,11 +510,15 @@ struct WordBar: View {
     @Binding var selection: Place
     let size: CGFloat
     let centred: Bool
+    /// In Search, Inbox or Settings: the place she came from, which "‹ back" returns to, stays
+    /// marked, so the bar never shows nothing selected (UX review).
+    var within: Place? = nil
 
     var body: some View {
         HStack(spacing: centred ? 56 : 0) {
             ForEach(Place.bar) { p in
                 let on = selection == p || (p == .today && selection == .notebook && !Device.isPad)
+                    || (Place.tools.contains(selection) && within == p)
                 Button { selection = p } label: {
                     HStack(spacing: 6) {
                         if p == .ask { Orb(size: 14) }

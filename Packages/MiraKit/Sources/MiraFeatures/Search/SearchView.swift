@@ -12,7 +12,9 @@ public struct SearchView: View {
     @Environment(MiraSession.self) private var session
     @Environment(\.miraLayout) private var miraLayout
     @Environment(\.openPlace) private var openPlace
-    @State private var text = ""
+    /// Kept across visits: back from a result, Search still holds the query and its results.
+    @State private var text = SearchView.lastQuery
+    @MainActor static var lastQuery = ""
     @State private var filter: Group?
     @State private var editing: EditorTarget?
     @State private var recent: [String] = SearchView.loadRecent()
@@ -25,12 +27,13 @@ public struct SearchView: View {
     public init() {}
 
     /// The result groups and the filter's choices (prototype `group()`).
+    /// People first, then her plans (UX review: a person came after the tasks).
     enum Group: String, CaseIterable, Hashable {
-        case items, handwriting, notes, people, collections, dates
+        case people, items, notes, collections, handwriting, dates
 
         var label: String {
             switch self {
-            case .items: return "Items"
+            case .items: return "Plans"
             case .handwriting: return "Handwriting"
             case .notes: return "Notes"
             case .people: return "People"
@@ -91,11 +94,11 @@ public struct SearchView: View {
         .background(MiraTheme.paper)
         .task {
             if let pending = session.pendingSearch { session.pendingSearch = nil; text = pending }
-            // Only the Mac opens with the keyboard (⌘K); on iPhone and iPad it would cover Jump to.
-            guard Device.isMac else { return }
+            // Ready to type the moment it opens (UX review: typing went nowhere).
             try? await Task.sleep(for: .milliseconds(200))
             focused = true
         }
+        .onChange(of: text) { SearchView.lastQuery = text }
         .onChange(of: session.pendingSearch) {
             if let pending = session.pendingSearch { session.pendingSearch = nil; text = pending }
         }
@@ -121,7 +124,7 @@ public struct SearchView: View {
     /// The index for the current revision.
     private func index() -> [SearchDoc] {
         if cache.revision != session.revision {
-            cache.docs = session.queries.searchDocs() + session.queries.dateDocs(today: session.today)
+            cache.docs = session.queries.searchDocs(today: session.today) + session.queries.dateDocs(today: session.today)
             cache.revision = session.revision
         }
         return cache.docs
@@ -139,9 +142,14 @@ public struct SearchView: View {
             TextField("Search everything", text: $text)
                 .font(MiraTheme.Fonts.serif(18)).foregroundStyle(MiraTheme.ink).textFieldStyle(.plain)
                 .focused($focused).submitLabel(.search)
+                // A name is searched as typed: no capitals, no "zoya" turned into "Soya".
+                .autocorrectionDisabled()
+                #if os(iOS)
+                .textInputAutocapitalization(.never)
+                #endif
                 .onSubmit { remember(text) }
             if !text.isEmpty {
-                Button { text = ""; filter = nil; focused = true } label: {
+                Button { text = ""; SearchView.lastQuery = ""; filter = nil; focused = true } label: {
                     LineIcon(.close, size: 11).foregroundStyle(MiraTheme.sub)
                         .frame(width: 28, height: 28).background(MiraTheme.paper2, in: Circle())
                         .frame(width: 44, height: 44).contentShape(Rectangle())
@@ -198,12 +206,12 @@ public struct SearchView: View {
         return Card {
             Text("Jump to").font(MiraTheme.Fonts.serifItalic(21)).foregroundStyle(MiraTheme.ink)
             jumpRow(.sun, "Today", "\(today.weekdayName), \(Labels.shortMonthName(today.month)) \(today.day)") { openPlace(.today) }
-            jumpRow(.chevR, "This week", week.month == end.month
+            jumpRow(.calendar, "This week", week.month == end.month
                     ? "\(Labels.shortMonthName(week.month)) \(week.day) to \(end.day)"
                     : "\(Labels.shortMonthName(week.month)) \(week.day) to \(Labels.shortMonthName(end.month)) \(end.day)") {
                 session.opening = .week(today); openPlace(.calendar)
             }
-            jumpRow(.dots, "People", people == 1 ? "1 person · birthdays" : "\(people) people · birthdays") { session.opening = .people; openPlace(.library) }
+            jumpRow(.person, "People", people == 1 ? "1 person · birthdays" : "\(people) people · birthdays") { session.opening = .people; openPlace(.library) }
             jumpRow(.book, "Collections", collections == 1 ? "1 collection" : "\(collections) collections") { session.opening = .collections; openPlace(.library) }
         }
     }
@@ -280,10 +288,14 @@ public struct SearchView: View {
         let byGroup = Dictionary(grouping: hits, by: { Group($0.doc.kind) })
         let shownGroups = Group.allCases.filter { byGroup[$0]?.isEmpty == false && (filter == nil || filter == $0) }
         // One choice at a time: All, then each group with its count; empty groups are hidden.
-        FlowLayout(spacing: 6) {
-            ChipButton("All \(hits.count)", isOn: filter == nil) { filter = nil }
-            ForEach(Group.allCases.filter { byGroup[$0]?.isEmpty == false }, id: \.self) { g in
-                ChipButton("\(g.label) \(byGroup[g]?.count ?? 0)", isOn: filter == g) { filter = filter == g ? nil : g }
+        // Only when there's more than one kind to choose between.
+        let groups = Group.allCases.filter { byGroup[$0]?.isEmpty == false }
+        if groups.count > 1 {
+            FlowLayout(spacing: 6) {
+                ChipButton("All \(hits.count)", isOn: filter == nil) { filter = nil }
+                ForEach(groups, id: \.self) { g in
+                    ChipButton("\(g.label) \(byGroup[g]?.count ?? 0)", isOn: filter == g) { filter = filter == g ? nil : g }
+                }
             }
         }
         if !phone, !hits.isEmpty {
@@ -334,13 +346,16 @@ public struct SearchView: View {
             HStack(spacing: 10) {
                 ItemMark(doc: doc, size: doc.kind == .collection ? 30 : 24)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(highlight(doc.title.emojiSpaced, searched)).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
+                    // A person's emoji is their avatar beside the name, so it isn't said twice.
+                    Text(highlight(doc.kind == .person ? doc.title.withoutLeadingEmoji : doc.title.emojiSpaced, searched))
+                        .font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
                         .lineLimit(2).multilineTextAlignment(.leading)
                     if doc.kind == .note, let snippet = snippet(doc.body, searched) {
                         Text(highlight(snippet, searched)).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub).lineLimit(2)
                     }
-                    if !doc.sub.isEmpty {
-                        Text(doc.sub).font(MiraTheme.Fonts.inter(11)).foregroundStyle(MiraTheme.faint).lineLimit(1)
+                    let sub = subWithoutDay(doc)
+                    if !sub.isEmpty {
+                        Text(sub).font(MiraTheme.Fonts.inter(11)).foregroundStyle(MiraTheme.faint).lineLimit(1)
                     }
                 }
                 Spacer(minLength: 6)
@@ -359,6 +374,15 @@ public struct SearchView: View {
         .accessibilityLabel([doc.title, doc.sub].filter { !$0.isEmpty }.joined(separator: ", "))
         .accessibilityHint("Opens \(doc.title)")
         .accessibilityAddTraits(.isButton)
+    }
+
+    /// The sub line without the date the row already shows on its right ("task · Dec 21" and
+    /// "Today" said the same thing twice).
+    private func subWithoutDay(_ doc: SearchDoc) -> String {
+        guard let d = doc.day, doc.kind != .note else { return doc.sub }
+        let date = "\(Labels.shortMonthName(d.month)) \(d.day)"
+        for tail in [" · " + date] where doc.sub.hasSuffix(tail) { return String(doc.sub.dropLast(tail.count)) }
+        return doc.sub
     }
 
     /// A birthday, a deadline or a day: the date on a small stamp, then what it is (`.sy-sr-date`).
@@ -455,6 +479,12 @@ public struct SearchView: View {
     private func open(_ doc: SearchDoc) {
         guard let target = session.queries.target(of: doc) else {
             session.toasts.show(message: "That's gone now")
+            return
+        }
+        // A note opens over Search, so closing it is back at the results (QA: "‹ Notes" led to
+        // the Notes list, and the search was gone).
+        if case .entry(let e) = target, e.kind == .note {
+            editing = EditorTarget(mode: .edit(e, day: nil))
             return
         }
         AskView.open(target, session: session, openPlace: openPlace, edit: { editing = EditorTarget(mode: .edit($0, day: $0.day)) })
