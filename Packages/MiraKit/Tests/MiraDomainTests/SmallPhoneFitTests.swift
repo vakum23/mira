@@ -85,20 +85,18 @@ struct SmallPhoneFitTests {
         }
     }
 
-    @Test("48: Week › Blocks' No time chips fit a whole short word in each of the three columns")
+    @Test("48: Week › Blocks' No time chips fit a whole short word in each column the phone shows")
     func noTimeChips() {
-        func check(_ w: CGFloat) {
-            let column = (w - 32 - 40 - 40) / 3 - 6 - 14 // card, hour gutter; column and chip insets
+        for w in Self.widths {
+            let page = w - 32
             for step in Self.steps {
                 let word = TextMeasure.width("planner", .serif, size: Self.scaled(12.5, step: step, cap: Self.xLarge))
+                // Three days of hours, or two where a third is too narrow (CalendarPages, PhoneWeekDays).
+                let days = PhoneWeekDays.days(page: page, word: word)
+                let column = PhoneWeekDays.column(page: page, days: days)
                 #expect(word <= column, "\(w) wide, step \(step): \(word) in \(column)")
+                if w >= 375 { #expect(days == 3, "a 375-point phone keeps three days") }
             }
-        }
-        check(375)
-        // At 320 (an iPad Slide Over window; no iOS 26 iPhone is this narrow) a column holds about
-        // 49 points, and a 7-letter word at xLarge needs 53: Calendar's three-column No time.
-        withKnownIssue("No time column too narrow at 320 points from xLarge up (Calendar, CalendarPages.swift)") {
-            check(320)
         }
     }
 

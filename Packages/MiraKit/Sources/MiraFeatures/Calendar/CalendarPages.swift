@@ -778,6 +778,10 @@ struct WeekPage: View {
     /// The phone's picked day in the strip; nil follows today (or the week's first day).
     @State private var picked: LocalDay?
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// The page's width, for how many days of hours fit on a phone.
+    @State private var pageWidth: CGFloat = 0
+
     var body: some View {
         let days = (0..<7).map { start.adding(days: $0) }
         let events = reader.events(from: start, through: start.adding(days: 6))
@@ -789,9 +793,13 @@ struct WeekPage: View {
             if trayInline && style != .spread { WeekTray(open: open, inline: true, week: days) }
             switch style {
             case .blocks where phone:
-                // Seven days don't fit a phone's hours: a strip to pick from, then three days of hours.
-                let first = min(max(0, start.days(until: selected)), 4)
-                let three = Array(days[first..<(first + 3)])
+                // Seven days don't fit a phone's hours: a strip to pick from, then three days of
+                // hours, or two where a third is too narrow for a whole short word (UI review 48).
+                let step = DynamicTypeSize.allCases.firstIndex(of: typeSize) ?? 3
+                let word = WordWidth.whole("planner", serif: PhoneWeekDays.scaled(12.5, step: step))
+                let n = pageWidth > 0 ? PhoneWeekDays.days(page: pageWidth, word: word) : 3
+                let first = min(max(0, start.days(until: selected)), 7 - n)
+                let three = Array(days[first..<(first + n)])
                 PhoneWeekStrip(days: days, today: today, shown: three, byDay: byDay, events: events) { d in
                     picked = d   // the hours swap at once; only the strip moves
                 }
@@ -808,6 +816,7 @@ struct WeekPage: View {
             }
             if floatingTray { Color.clear.frame(height: 60) }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { pageWidth = $0 }
     }
 }
 

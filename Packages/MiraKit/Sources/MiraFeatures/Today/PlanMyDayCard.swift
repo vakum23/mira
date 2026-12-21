@@ -18,12 +18,14 @@ struct PlanMyDayCard: View {
     /// open again for the rest of the day (UX recheck W4: after moving it vanished for good).
     @AppStorage("MiraPlanDoneISO") private var doneISO = ""
     @AppStorage("MiraPlanDoneWords") private var doneWords = ""
+    /// The move's row in What Mira did: once it's undone, the plan opens again (UX recheck W4).
+    @AppStorage("MiraPlanDoneID") private var doneID = ""
 
     var body: some View {
         let _ = session.revision
         let _ = connections?.revision
         if today == session.today, session.preferences.proactivity != .quiet, dismissedISO != today.iso {
-            if doneISO == today.iso {
+            if PlanMyDay.folded(doneISO: doneISO, doneID: doneID, today: today, session) {
                 Card(warm: true) {
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
                         Text("Plan my day").font(MiraTheme.Fonts.serifItalic(19)).foregroundStyle(MiraTheme.ink).fixedSize()
@@ -44,8 +46,9 @@ struct PlanMyDayCard: View {
                 let timed = session.queries.items(on: today).filter { $0.kind == .task && !$0.isDone && $0.startMinute != nil }.count
                 Card(warm: true) {
                     PlanMyDayContent(plan: plan, today: today, timed: timed, move: { choices in
-                        PlanMyDay.accept(plan, choices, session)
+                        let id = PlanMyDay.accept(plan, choices, session)
                         withAnimation(MiraTheme.Motion.ease) {
+                            doneID = id.uuidString
                             doneWords = PlanChoices.done(plan.moves, choices)
                             doneISO = today.iso
                         }
@@ -64,6 +67,11 @@ struct PlanMyDayCard: View {
 /// The plan Today's card and Ask share, and what saying yes to it does.
 @MainActor
 enum PlanMyDay {
+    /// The card stays folded to its one line on the day she moved things, until that move is undone.
+    static func folded(doneISO: String, doneID: String, today: LocalDay, _ session: MiraSession) -> Bool {
+        doneISO == today.iso && !(UUID(uuidString: doneID).map(session.isUndone) ?? false)
+    }
+
     static func plan(_ session: MiraSession, _ connections: Connections?) -> DayPlanner.Plan? {
         session.queries.planMyDay(on: session.today, now: session.minuteNow(), awake: session.preferences.awake,
                                   events: calendarEvents(connections, session.today), weekStart: session.weekStart)
