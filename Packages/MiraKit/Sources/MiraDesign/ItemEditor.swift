@@ -31,6 +31,9 @@ public struct ItemEditor: View {
     @State private var becomes: Becomes?
     enum Becomes { case habit, project }
     @FocusState private var titleFocused: Bool
+    /// A field low in the form (steps, notes) has the keyboard: the button bar steps aside, as it
+    /// rode up on the keyboard over the Notes being typed (QA N2).
+    @FocusState private var lowField: Int?
     /// The title as typed, read on save (a keystroke redraws only the title field).
     @State private var live: LiveText
 
@@ -88,14 +91,19 @@ public struct ItemEditor: View {
             .padding(24)
             .formControls()
         }
-        // Add and Cancel stay above the keyboard, so saving never needs a scroll.
+        // Add and Cancel stay above the keyboard while the title is typed, so Return or Save
+        // never needs a scroll. While steps or notes are typed the bar steps aside, so it never
+        // covers the lines being written (QA N2); it is back as soon as the keyboard goes.
         .safeAreaInset(edge: .bottom) {
-            buttons
-                .padding(.horizontal, 24)
-                .padding(.vertical, 10)
-                .background(MiraTheme.paper)
-                .overlay(alignment: .top) { Divider().overlay(MiraTheme.line) }
+            if lowField == nil {
+                buttons
+                    .padding(.horizontal, 24)
+                    .padding(.vertical, 10)
+                    .background(MiraTheme.paper)
+                    .overlay(alignment: .top) { Divider().overlay(MiraTheme.line) }
+            }
         }
+        .scrollDismissesKeyboard(.interactively)
         .background(MiraTheme.paper)
         .onAppear { if isNew { titleFocused = true } }
         .confirmationDialog("Change “\(entry?.title ?? draft.title)”", isPresented: $askScope, titleVisibility: .visible) {
@@ -249,6 +257,7 @@ public struct ItemEditor: View {
                 HStack(spacing: 10) {
                     Check(isDone: sub.isDone, size: 18) { sub.isDone.toggle() }
                     TextField("Step", text: $sub.title)
+                        .focused($lowField, equals: 1)
                         .font(MiraTheme.Fonts.body)
                         .textFieldStyle(.plain)
                         .foregroundStyle(sub.isDone ? MiraTheme.pencil : MiraTheme.ink)
@@ -262,6 +271,7 @@ public struct ItemEditor: View {
                 }
             }
             TextField("Add a step", text: $newSubtask)
+                .focused($lowField, equals: 2)
                 .font(MiraTheme.Fonts.body)
                 .textFieldStyle(.plain)
                 .onSubmit {
@@ -277,6 +287,7 @@ public struct ItemEditor: View {
         VStack(alignment: .leading, spacing: 6) {
             FieldLabel("Notes")
             TextField("", text: $draft.body, axis: .vertical)
+                .focused($lowField, equals: 3)
                 .font(MiraTheme.Fonts.body)
                 .textFieldStyle(.plain)
                 .lineLimit(3...12)

@@ -340,6 +340,7 @@ struct AddItemSheet: View {
     @State private var problem: CatalogueProblem?
     @State private var adding: String?
     @State private var searchesOff = false
+    @FocusState private var typing: Bool
     private let catalogues = Catalogues()
 
     private var source: CollectionSource { collection.source }
@@ -362,11 +363,10 @@ struct AddItemSheet: View {
                 OwnItemForm(collection: collection, byLink: byLink, added: finish)
             }
             if searches {
-                // The prototype's order: the main way on first, then Cancel.
+                // The other way in. Closing is the "×" alone, not a Cancel beside it (UI recheck R12).
                 HStack(spacing: 10) {
                     Button { searchesOff = true } label: { HStack(spacing: 6) { LineIcon(.camera, size: 14); Text("Add your own") } }
                         .buttonStyle(MiraButtonStyle(kind: .ghost))
-                    Button("Cancel") { dismiss() }.buttonStyle(MiraButtonStyle(kind: .link)).keyboardShortcut(.cancelAction)
                     Spacer()
                 }
             }
@@ -390,6 +390,10 @@ struct AddItemSheet: View {
             TextField(collection.itemType == .book ? "Title or author" : "Title", text: $query)
                 .font(MiraTheme.Fonts.body).textFieldStyle(.plain)
                 .autocorrectionDisabled()
+                #if os(iOS)
+                .textInputAutocapitalization(.never)
+                #endif
+                .focused($typing)
                 .onSubmit { Task { await search() } }
             if searching { ProgressView().controlSize(.small) }
         }
@@ -428,7 +432,8 @@ struct AddItemSheet: View {
                     ForEach(matches.filter { m in mine(m).map { i in !own.contains { $0.id == i.id } } ?? true }) { m in resultRow(m) }
                 }
             }
-            .frame(maxHeight: 420)
+            // Shorter while the keyboard is up, so the sheet's title stays on screen (QA N3).
+            .frame(maxHeight: typing ? 200 : 420)
         }
         if let problem, !searching {
             // One line in the sheet, not a toast on every pause, and never "Nothing found".

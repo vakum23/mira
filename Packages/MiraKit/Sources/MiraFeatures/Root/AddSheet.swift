@@ -45,7 +45,8 @@ struct AddAnythingSheet: View {
                                   lineWidth: focused || invalid ? 1.5 : 1))
                 .shake(when: invalid)
                 .focused($focused)
-                .submitLabel(.done)
+                // The plain return key, not the system's blue Done, which is off the palette (UI 37).
+                .submitLabel(.return)
                 .onSubmit(save)
                 .onChange(of: text) { invalid = false; if text.isEmpty { kindOverride = nil } }
                 .padding(.top, 16)
@@ -66,6 +67,13 @@ struct AddAnythingSheet: View {
             .padding(.top, 12)
         }
         .miraSheet(.medium)
+        // Focused as it opens, and again once the sheet has settled: set only on appear, the
+        // field sometimes wasn't focused and the first letters typed were lost (QA N4).
+        .defaultFocus($focused, true)
+        .task {
+            try? await Task.sleep(for: .milliseconds(350))
+            if !focused { focused = true }
+        }
         .onAppear {
             focused = true
             if names == nil { names = session.queries.parseContext(day: day ?? session.today) }

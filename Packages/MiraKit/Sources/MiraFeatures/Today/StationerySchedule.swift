@@ -443,7 +443,7 @@ struct StationerySchedule: View {
 
     private func titleText(_ e: SchedEntry, lines: Int, fin: Bool) -> some View {
         Button { open(e) } label: {
-            Text(e.title.emojiSpaced).font(MiraTheme.Fonts.serif(compact ? 15 : 15.5))
+            EmojiTitle(e.title).font(MiraTheme.Fonts.serif(compact ? 15 : 15.5))
                 .foregroundStyle(e.done ? MiraTheme.sub : MiraTheme.ink)
                 .strikethrough(e.done, color: MiraTheme.ink.opacity(0.55))
                 .lineLimit(lines)
@@ -527,7 +527,7 @@ struct StationerySchedule: View {
                     .frame(minWidth: timeWidth, alignment: .leading)
                 glyph(e)
                 Button { open(e) } label: {
-                    Text(e.title.emojiSpaced).font(MiraTheme.Fonts.serif(compact ? 15 : 15.5))
+                    EmojiTitle(e.title).font(MiraTheme.Fonts.serif(compact ? 15 : 15.5))
                         .foregroundStyle(e.done ? MiraTheme.sub : MiraTheme.ink)
                         .strikethrough(e.done, color: MiraTheme.ink.opacity(0.55))
                         // Wraps rather than cuts; only side-by-side lanes keep to one line.
