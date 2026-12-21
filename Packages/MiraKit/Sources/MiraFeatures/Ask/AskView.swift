@@ -157,8 +157,8 @@ public struct AskView: View {
     /// iPhone: one row that scrolls, so the dock leaves the conversation its room.
     @ViewBuilder private var chips: some View {
         if askLayout == .phone {
-            ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 8) { chipButtons } }
-                .scrollClipDisabled()
+            ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 8) { chipButtons }.padding(.trailing, 24) }
+                .trailingFade()
         } else {
             FlowRow(spacing: 8) { chipButtons }
         }
@@ -413,7 +413,7 @@ struct TurnView: View {
     private func line(_ row: AskRow) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Circle().fill(MiraTheme.faint).frame(width: 4, height: 4).alignmentGuide(.firstTextBaseline) { $0[.bottom] + 4 }
-            Text(row.text.emojiSpaced).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
+            EmojiTitle(row.text).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
                 .lineLimit(2).multilineTextAlignment(.leading)
         }
         .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
@@ -595,7 +595,7 @@ struct SourceCard: View {
         HStack(spacing: 8) {
             ItemMark(doc: doc)
             VStack(alignment: .leading, spacing: 0) {
-                Text(doc.title.emojiSpaced).font(MiraTheme.Fonts.serif(14)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                EmojiTitle(doc.title).font(MiraTheme.Fonts.serif(14)).foregroundStyle(MiraTheme.ink).lineLimit(1)
                 if !doc.sub.isEmpty {
                     Text(doc.sub).font(MiraTheme.Fonts.inter(10.5)).foregroundStyle(MiraTheme.faint).lineLimit(1)
                 }

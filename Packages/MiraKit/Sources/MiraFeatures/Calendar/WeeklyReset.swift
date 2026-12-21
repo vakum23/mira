@@ -178,7 +178,7 @@ struct WeeklyResetSheet: View {
         }
         ForEach(open) { e in
             VStack(alignment: .leading, spacing: 6) {
-                Text(e.title.emojiSpaced).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
+                EmojiTitle(e.title).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
                 HStack(spacing: 6) {
                     Button("Next week") { session.perform { $0.move(e, to: .day(next)) } }
                         .buttonStyle(MiraButtonStyle(kind: .soft, small: true))
@@ -209,7 +209,7 @@ struct WeeklyResetSheet: View {
             let prog = session.queries.progress(of: p)
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(p.title.emojiSpaced).font(MiraTheme.Fonts.serifItalic(17)).foregroundStyle(MiraTheme.ink)
+                    EmojiTitle(p.title).font(MiraTheme.Fonts.serifItalic(17)).foregroundStyle(MiraTheme.ink)
                     Text("\(prog.done) of \(prog.total)").font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub)
                 }
                 Spacer()
@@ -229,7 +229,7 @@ struct WeeklyResetSheet: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("\(d.weekday.short) \(d.day)").font(MiraTheme.Fonts.inter(11).weight(.semibold)).foregroundStyle(MiraTheme.sub)
                     ForEach(session.queries.items(on: d).filter { !$0.isOccurrence }.prefix(2)) { item in
-                        Text(item.title.emojiSpaced).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                        EmojiTitle(item.title).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.ink).lineLimit(1)
                     }
                 }
                 .padding(8).frame(maxWidth: .infinity, minHeight: 56, alignment: .topLeading)

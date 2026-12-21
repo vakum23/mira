@@ -81,7 +81,7 @@ struct ProjectRow: View {
                 HStack(alignment: .firstTextBaseline, spacing: size.gap) {
                     if let dot { Circle().fill(dot).frame(width: 7, height: 7).alignmentGuide(.firstTextBaseline) { $0[.bottom] + 2 } }
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(project.title.emojiSpaced).font(MiraTheme.Fonts.serif(size.title))
+                        EmojiTitle(project.title).font(MiraTheme.Fonts.serif(size.title))
                             .foregroundStyle(done ? MiraTheme.pencil : MiraTheme.ink)
                             .strikethrough(done, color: MiraTheme.sub)
                             .lineLimit(2).multilineTextAlignment(.leading)
@@ -124,13 +124,13 @@ struct FocusProjectCard: View {
         let soon = project.deadline.map { (0...14).contains(session.today.days(until: $0)) } ?? false
         Button(action: open) {
             VStack(alignment: .leading, spacing: 8) {
-                Text(project.title.emojiSpaced).font(MiraTheme.Fonts.serifItalic(21)).foregroundStyle(MiraTheme.ink)
+                EmojiTitle(project.title).font(MiraTheme.Fonts.serifItalic(21)).foregroundStyle(MiraTheme.ink)
                     .lineLimit(3).multilineTextAlignment(.leading)
                 if let area = project.liveArea?.name {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         // The area's own emoji, or its dot, never both.
                         if area.leadingEmoji == nil, let dot { Circle().fill(dot).frame(width: 7, height: 7) }
-                        Text(area.emojiSpaced).font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
+                        EmojiTitle(area).font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
                             .lineLimit(2).multilineTextAlignment(.leading)
                     }
                 }

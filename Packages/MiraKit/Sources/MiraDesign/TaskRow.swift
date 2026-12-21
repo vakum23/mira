@@ -74,7 +74,7 @@ public struct MiraTaskRow<Box: View, Beside: View, Under: View>: View {
     }
 
     private var words: some View {
-        Text(title.emojiSpaced).font(MiraTheme.Fonts.serif(density.title).weight(strong ? .medium : .regular))
+        EmojiTitle(title).font(MiraTheme.Fonts.serif(density.title).weight(strong ? .medium : .regular))
             .foregroundStyle(done ? MiraTheme.pencil : MiraTheme.ink)
             .strikethrough(done, color: MiraTheme.ink.opacity(0.55))
             .multilineTextAlignment(.leading)

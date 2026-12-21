@@ -321,7 +321,7 @@ struct TodayHeader: View {
             if !line.isEmpty {
                 HStack(alignment: phone ? .top : .center, spacing: 9) {
                     Orb(size: 13).padding(.top, phone ? 3 : 0)
-                    Text(line).font(MiraTheme.Fonts.serifItalic(phone ? 14 : 16)).foregroundStyle(MiraTheme.accentInk)
+                    EmojiTitle(line, spaced: false).font(MiraTheme.Fonts.serifItalic(phone ? 14 : 16)).foregroundStyle(MiraTheme.accentInk)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -464,7 +464,7 @@ struct ItemDetailSheet: View {
         let late = openDay != nil && on < session.today
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(entry.title.emojiSpaced).font(MiraTheme.Fonts.sheetTitle).foregroundStyle(done ? MiraTheme.sub : MiraTheme.ink)
+                EmojiTitle(entry.title).font(MiraTheme.Fonts.sheetTitle).foregroundStyle(done ? MiraTheme.sub : MiraTheme.ink)
                     .strikethrough(done, color: MiraTheme.ink.opacity(0.5))
                 if let mark = entry.sourceLine?.marginNote, !done { PencilNote(mark, size: 18) }
             }
@@ -472,7 +472,7 @@ struct ItemDetailSheet: View {
                 if let when = whenLine(on) { row("When", Text(when).font(MiraTheme.Fonts.inter(14)).foregroundStyle(MiraTheme.ink)) }
                 if let p = entry.project {
                     row("Project", Button { dismiss(); session.opening = .project(p.id); openPlace(.vision) } label: {
-                        Text("\(p.title) →").font(MiraTheme.Fonts.inter(14).weight(.semibold)).foregroundStyle(MiraTheme.accentInk)
+                        Text("\(p.title.withoutEmoji(sharedWith: entry.title)) →").font(MiraTheme.Fonts.inter(14).weight(.semibold)).foregroundStyle(MiraTheme.accentInk)
                     }.buttonStyle(.plain))
                 }
                 if !entry.livePeople.isEmpty {

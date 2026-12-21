@@ -266,6 +266,8 @@ public struct RootView: View {
             }
             .padding(.horizontal, 20)
             .frame(height: 58)
+            // One row of fixed height, as on the iPhone: its words stop growing where they'd collide.
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             if place == .notebook {
                 NotebookView()
                     .toastHost(session.toasts)
@@ -306,7 +308,7 @@ public struct RootView: View {
             .zIndex(1)
             content
                 .safeAreaInset(edge: .bottom, spacing: 0) {
-                    if !keyboardUp { WordBar(selection: placeBinding, size: 17, centred: false, within: previous).dynamicTypeSize(...DynamicTypeSize.xLarge) }
+                    if !keyboardUp { WordBar(selection: placeBinding, size: 17, centred: false, within: previous) }
                 }
         }
     }
@@ -368,19 +370,11 @@ public struct RootView: View {
         VStack(alignment: .leading, spacing: 0) {
             if Place.tools.contains(place) && !innerBack && !Device.isMac {
                 // "‹ Today": where you came from (`U.pageHead`).
-                Button { go(previous) } label: {
-                    HStack(spacing: 3) {
-                        LineIcon(.chevL, size: 15)
-                        Text(previous.word).font(MiraTheme.Fonts.inter(14).weight(.medium))
-                    }
-                    .foregroundStyle(MiraTheme.accentInk)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .keyboardShortcut(.escape, modifiers: [])
-                .padding(.horizontal, 20)
-                .padding(.top, 8)
-                .accessibilityLabel("Back to \(previous.word)")
+                MiraBackLink(previous.word, spoken: "Back to \(previous.word)") { go(previous) }
+                    .keyboardShortcut(.escape, modifiers: [])
+                    .padding(.horizontal, 20)
+                    .padding(.top, 8)
+                    .padding(.vertical, -10)
             }
             screen.frame(maxWidth: .infinity, maxHeight: .infinity)
                 .onPreferenceChange(HasOwnBackLink.self) { innerBack = $0 }
@@ -517,6 +511,16 @@ struct WordBar: View {
     /// marked, so the bar never shows nothing selected (UX review).
     var within: Place? = nil
 
+    /// Dynamic Type, as the headline style grows; the bar then takes as much of it as fits (UI 46).
+    @ScaledMetric(relativeTo: .headline) private var scale: CGFloat = 1
+    @State private var room: CGFloat = 0
+
+    /// The size that fits: Dynamic Type's, unless five words and their gaps would no longer fit.
+    private var fitted: CGFloat {
+        WordBarFit.size(words: Place.bar.map(\.word), width: room - (centred ? 0 : 28), wanted: size * scale,
+                        gap: centred ? 56 : WordBarFit.minimumGap)
+    }
+
     var body: some View {
         HStack(spacing: centred ? 56 : 0) {
             ForEach(Place.bar) { p in
@@ -526,12 +530,13 @@ struct WordBar: View {
                     HStack(spacing: 6) {
                         if p == .ask { Orb(size: 14) }
                         Text(p.word)
-                            .font(MiraTheme.Fonts.wordBar(size).weight(on ? .semibold : .regular))
+                            .font(MiraTheme.Fonts.wordBar(fixed: fitted).weight(on ? .semibold : .regular))
                             .foregroundStyle(on ? MiraTheme.ink : MiraTheme.sub)
                             .padding(.horizontal, 3)
                             .highlighter(on, opacity: 0.6)
+                            // Not fixedSize: five words wider than the screen made every page wider
+                            // than the screen at the largest sizes (QA Q1). The size above fits them.
                             .lineLimit(1)
-                            .fixedSize()
                     }
                     .padding(.vertical, 4)
                     .frame(maxWidth: centred ? nil : .infinity)
@@ -540,12 +545,15 @@ struct WordBar: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(p == .ask ? "Ask Mira" : p.word)
                 .accessibilityAddTraits(on ? [.isSelected, .isButton] : .isButton)
+                // At the largest sizes the words stop growing; a long press shows them big.
+                .accessibilityShowsLargeContentViewer()
             }
         }
         .padding(.horizontal, centred ? 0 : 14)
         .padding(.top, centred ? 12 : 10)
         .padding(.bottom, centred ? 8 : 4)
         .frame(maxWidth: .infinity)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { room = $0 }
         .background {
             LinearGradient(stops: [.init(color: MiraTheme.paper.opacity(0.7), location: 0),
                                    .init(color: MiraTheme.paper.opacity(0.96), location: 0.4)],

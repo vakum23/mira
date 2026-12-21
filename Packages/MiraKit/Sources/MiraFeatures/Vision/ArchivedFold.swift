@@ -36,7 +36,7 @@ struct ArchivedFold: View {
                     ForEach(rows) { r in
                         HStack(spacing: 10) {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(r.title.emojiSpaced).font(MiraTheme.Fonts.serifItalic(17)).foregroundStyle(MiraTheme.sub)
+                                EmojiTitle(r.title).font(MiraTheme.Fonts.serifItalic(17)).foregroundStyle(MiraTheme.sub)
                                 if let d = r.detail { Text(d).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.faint) }
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)

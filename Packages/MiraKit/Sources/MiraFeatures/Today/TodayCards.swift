@@ -168,7 +168,7 @@ private struct StartCard: View {
                     ForEach(Array(top), id: \.id) { t in
                         HStack(spacing: 9) {
                             KindGlyph(.task)
-                            Text(t.title.emojiSpaced).font(MiraTheme.Fonts.serif(15.5)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                            EmojiTitle(t.title).font(MiraTheme.Fonts.serif(15.5)).foregroundStyle(MiraTheme.ink).lineLimit(1)
                         }
                     }
                 }
@@ -287,7 +287,7 @@ private struct CloseCard: View {
             ForEach(done, id: \.id) { t in
                 HStack(spacing: 5) {
                     LineIcon(.check, size: 12).foregroundStyle(MiraTheme.accent)
-                    Text(t.title.emojiSpaced).lineLimit(1)
+                    EmojiTitle(t.title).lineLimit(1)
                 }
                 .font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
                 .padding(.horizontal, 9).padding(.vertical, 3)
@@ -299,7 +299,7 @@ private struct CloseCard: View {
 
     /// One open task: its answers beside it, or under it where the title needs the room.
     private func openRow(_ t: DayItem) -> some View {
-        let title = Text(t.title.emojiSpaced).font(MiraTheme.Fonts.serif(15.5)).foregroundStyle(MiraTheme.ink)
+        let title = EmojiTitle(t.title).font(MiraTheme.Fonts.serif(15.5)).foregroundStyle(MiraTheme.ink)
         let answers = HStack(spacing: 8) {
             Button("Tomorrow") {
                 session.perform { $0.move(t.entry, to: .day(today.adding(days: 1)), scope: t.isOccurrence ? .thisDayOnly : .everyTime, from: t.day) }
@@ -649,7 +649,7 @@ struct TodayTaskRow: View {
             }
         } under: {
             if !item.isDone, let project = item.entry.project {
-                Text(project.title.emojiSpaced).font(MiraTheme.Fonts.inter(density.note)).foregroundStyle(MiraTheme.faint).lineLimit(1)
+                EmojiTitle(project.title).font(MiraTheme.Fonts.inter(density.note)).foregroundStyle(MiraTheme.faint).lineLimit(1)
             }
             if !item.isDone, session.preferences.showMarks, let note { PencilNote(note, size: 17) }
             if item.isDone, let at = item.entry.doneAt { DoneStamp(at) }
@@ -725,7 +725,7 @@ struct HabitsCard: View {
             if let step = h.rhythm.quickStep { session.perform { $0.log(h, on: today, value: step) } }
             else { session.performQuietly { $0.log(h, on: today) } }
         } label: {
-            let title = Text(h.title.emojiSpaced).font(MiraTheme.Fonts.serif(15.5)).foregroundStyle(MiraTheme.ink)
+            let title = EmojiTitle(h.title).font(MiraTheme.Fonts.serif(15.5)).foregroundStyle(MiraTheme.ink)
             let note = Text(sub(h, st)).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub).lineLimit(1)
             HStack(spacing: 10) {
                 ring(st, auto: h.source != .manual).frame(width: 32, height: 32)

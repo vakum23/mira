@@ -101,7 +101,7 @@ extension Queries {
         let items = all.filter { $0.kind != .note }
         var lines: [TimelineLine] = items.map { i in
             let kind: TimelineLine.Kind = i.kind == .event ? .event : i.isOccurrence ? .loop : .task
-            var sub = i.entry.project?.title
+            var sub = i.entry.project.map { $0.title.withoutEmoji(sharedWith: i.title) }
             if sub == nil, !i.entry.body.isEmpty { sub = i.entry.body.components(separatedBy: "\n").first }
             let d = TimelineRules.duration(i.durationMinutes, isEvent: i.kind == .event)
             return TimelineLine(id: i.id, title: i.title.emojiSpaced, sub: sub, start: i.startMinute, duration: d, kind: kind,

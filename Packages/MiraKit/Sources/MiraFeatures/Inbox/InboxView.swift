@@ -216,7 +216,7 @@ struct NextUpRow: View {
                     Group {
                         if entry.suggestion == "illegible" { Text("(handwriting)").font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub) }
                         else if entry.sourceLine != nil { Text(entry.sourceLine?.shownText ?? entry.title).font(MiraTheme.Fonts.hand(19)).wholeLetters().foregroundStyle(MiraTheme.handInk) }
-                        else { Text(entry.title.emojiSpaced).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink) }
+                        else { EmojiTitle(entry.title).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink) }
                     }
                     .lineLimit(2).multilineTextAlignment(.leading)
                 }
@@ -391,7 +391,7 @@ struct InboxCard: View {
         if let line = entry.sourceLine {
             Text(line.shownText ?? entry.title).font(MiraTheme.Fonts.hand(23)).wholeLetters().foregroundStyle(MiraTheme.handInk)
         } else {
-            Text(entry.title.emojiSpaced).font(MiraTheme.Fonts.serif(18)).foregroundStyle(MiraTheme.ink)
+            EmojiTitle(entry.title).font(MiraTheme.Fonts.serif(18)).foregroundStyle(MiraTheme.ink)
         }
     }
 
@@ -401,7 +401,7 @@ struct InboxCard: View {
             if entry.sourceLine != nil {
                 Text(entry.title.emojiSpaced).font(MiraTheme.Fonts.hand(19)).wholeLetters().foregroundStyle(MiraTheme.handInk)
             } else {
-                Text(entry.title.emojiSpaced).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
+                EmojiTitle(entry.title).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
             }
         }
         .padding(12).frame(maxWidth: .infinity, alignment: .leading)
@@ -413,7 +413,7 @@ struct InboxCard: View {
             Text("ALREADY HAVE").font(MiraTheme.Fonts.inter(9.5).weight(.semibold)).tracking(1.2).foregroundStyle(MiraTheme.faint)
             HStack(spacing: 6) {
                 KindGlyph(GuessChip.glyph(for: twin.kind), size: 11).foregroundStyle(MiraTheme.ink)
-                Text(twin.title.emojiSpaced).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
+                EmojiTitle(twin.title).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
             }
             if let p = twin.project, p.deletedAt == nil { Chip(p.title) }
         }
@@ -741,7 +741,7 @@ struct FiledTodayCard: View {
                     HStack(alignment: .top, spacing: 10) {
                         LineIcon(.check, size: 11).foregroundStyle(MiraTheme.faint).padding(.top, 3)
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(f.text.emojiSpaced).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                            EmojiTitle(f.text).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink).lineLimit(1)
                             Text(f.filedTo).font(MiraTheme.Fonts.inter(11)).foregroundStyle(MiraTheme.faint).lineLimit(1)
                         }
                     }
@@ -829,7 +829,7 @@ struct UnsortedCard: View {
                         if e.sourceLine != nil {
                             Text(e.sourceLine?.shownText ?? e.title).font(MiraTheme.Fonts.hand(19)).wholeLetters().foregroundStyle(MiraTheme.handInk).lineLimit(1)
                         } else {
-                            Text(e.title.emojiSpaced).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                            EmojiTitle(e.title).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink).lineLimit(1)
                         }
                         Spacer()
                         let days = LocalDay(e.createdAt).days(until: session.today)

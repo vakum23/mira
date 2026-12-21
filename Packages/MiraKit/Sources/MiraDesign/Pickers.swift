@@ -13,42 +13,70 @@ import UIKit
 public struct FlowLayout: Layout {
     var spacing: CGFloat
     var rowSpacing: CGFloat
+    var balanced: Bool
 
-    public init(spacing: CGFloat = 6, rowSpacing: CGFloat = 6) {
+    /// `balanced`: when the chips take more than one row, they are shared out evenly, so the last
+    /// row never holds one chip on its own ("Edit" or "Ends…" stranded; UI review 40, 41).
+    public init(spacing: CGFloat = 6, rowSpacing: CGFloat = 6, balanced: Bool = true) {
         self.spacing = spacing
         self.rowSpacing = rowSpacing
+        self.balanced = balanced
     }
 
     public func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let width = proposal.width ?? .infinity
-        var x: CGFloat = 0, y: CGFloat = 0, rowHeight: CGFloat = 0, maxX: CGFloat = 0
-        for v in subviews {
-            let s = Self.fit(v, width)
-            if x > 0 && x + s.width > width {
-                y += rowHeight + rowSpacing
-                x = 0
-                rowHeight = 0
-            }
-            x += s.width + spacing
-            maxX = max(maxX, x - spacing)
-            rowHeight = max(rowHeight, s.height)
+        let sizes = subviews.map { Self.fit($0, width) }
+        let rows = Self.rows(widths: sizes.map(\.width), spacing: spacing, width: width, balanced: balanced)
+        var maxX: CGFloat = 0, height: CGFloat = 0
+        for r in rows {
+            let w = sizes[r].reduce(0) { $0 + $1.width } + spacing * CGFloat(max(r.count - 1, 0))
+            maxX = max(maxX, w)
+            height += sizes[r].map(\.height).max() ?? 0
         }
-        return CGSize(width: proposal.width ?? maxX, height: y + rowHeight)
+        height += rowSpacing * CGFloat(max(rows.count - 1, 0))
+        return CGSize(width: proposal.width ?? maxX, height: height)
     }
 
     public func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        var x = bounds.minX, y = bounds.minY, rowHeight: CGFloat = 0
-        for v in subviews {
-            let s = Self.fit(v, bounds.width)
-            if x > bounds.minX && x + s.width > bounds.maxX {
-                y += rowHeight + rowSpacing
-                x = bounds.minX
-                rowHeight = 0
+        let sizes = subviews.map { Self.fit($0, bounds.width) }
+        var y = bounds.minY
+        for r in Self.rows(widths: sizes.map(\.width), spacing: spacing, width: bounds.width, balanced: balanced) {
+            var x = bounds.minX
+            for i in r {
+                subviews[i].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(sizes[i]))
+                x += sizes[i].width + spacing
             }
-            v.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(s))
-            x += s.width + spacing
-            rowHeight = max(rowHeight, s.height)
+            y += (sizes[r].map(\.height).max() ?? 0) + rowSpacing
         }
+    }
+
+    /// Which chips go on which row. Greedy, then, when `balanced`, the narrowest width that still
+    /// needs no more rows, so the rows come out even.
+    public static func rows(widths: [CGFloat], spacing: CGFloat, width: CGFloat, balanced: Bool) -> [Range<Int>] {
+        let first = greedy(widths, spacing, width)
+        guard balanced, first.count > 1, width.isFinite else { return first }
+        var lo = widths.max() ?? 0, hi = width
+        while hi - lo > 1 {
+            let mid = (lo + hi) / 2
+            if greedy(widths, spacing, mid).count <= first.count { hi = mid } else { lo = mid }
+        }
+        let even = greedy(widths, spacing, hi)
+        return even.count <= first.count ? even : first
+    }
+
+    private static func greedy(_ widths: [CGFloat], _ spacing: CGFloat, _ width: CGFloat) -> [Range<Int>] {
+        var rows: [Range<Int>] = []
+        var start = 0, x: CGFloat = 0
+        for (i, w) in widths.enumerated() {
+            if i > start && x + w > width {
+                rows.append(start..<i)
+                start = i
+                x = 0
+            }
+            x += w + spacing
+        }
+        if start < widths.count { rows.append(start..<widths.count) }
+        return rows
     }
 
     /// A chip is never wider than the row: a long project name ends in "…" instead of running off.
@@ -137,15 +165,15 @@ public struct DayPicker: View {
                     HStack(spacing: 8) {
                         LineIcon(.calendar, size: 14).foregroundStyle(MiraTheme.sub)
                         Text(day.map { Labels.day($0, today: today) } ?? "Pick a date")
-                            .font(MiraTheme.Fonts.body)
+                            .font(MiraTheme.Fonts.inter(13.5).weight(.medium))
                             .foregroundStyle(day == nil ? MiraTheme.faint : MiraTheme.ink)
                             .lineLimit(1)
                         LineIcon(.chev, size: 12).foregroundStyle(MiraTheme.sub)
                             .rotationEffect(.degrees(showMonth ? 180 : 0))
                     }
-                    .padding(.horizontal, 12).frame(height: 34)
-                    .background(MiraTheme.paper2, in: RoundedRectangle(cornerRadius: MiraTheme.Metrics.smallRadius))
-                    .overlay(RoundedRectangle(cornerRadius: MiraTheme.Metrics.smallRadius).stroke(day != nil || showMonth ? MiraTheme.ink.opacity(0.5) : MiraTheme.line))
+                    .padding(.horizontal, 13).frame(minHeight: MiraTheme.Metrics.controlHeight)
+                    .background(MiraTheme.paper2, in: Capsule())
+                    .overlay(Capsule().strokeBorder(day != nil || showMonth ? MiraTheme.ink.opacity(0.5) : MiraTheme.line))
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -437,9 +465,16 @@ public struct DurationPicker: View {
 
     public init(minutes: Binding<Int?>) { self._minutes = minutes }
 
+    /// The chips offered: the presets, and the length it already has when that isn't one of
+    /// them, in order, so a 20-minute task shows "20m" chosen instead of nothing (UI review 39).
+    public static func choices(current: Int?) -> [Int] {
+        guard let current, current > 0, !options.contains(current) else { return options }
+        return (options + [current]).sorted()
+    }
+
     public var body: some View {
         FlowLayout {
-            ForEach(Self.options, id: \.self) { m in
+            ForEach(Self.choices(current: minutes), id: \.self) { m in
                 ChipButton(Labels.duration(minutes: m), isOn: minutes == m) { minutes = m }
             }
         }
@@ -490,12 +525,23 @@ public struct RepeatPicker: View {
                         if showCustom && freq != .custom { edit { _ in } }
                     }
                 }
+                // With the choices, not alone on a line under them (UI review 40).
+                if freq != .none {
+                    ChipButton(rule?.until.map { "Until " + Labels.day($0, today: today) } ?? "Ends…",
+                               isOn: rule?.until != nil || showUntil) {
+                        withAnimation(MiraTheme.Motion.spring) { showUntil.toggle() }
+                    }
+                    if rule?.until != nil {
+                        ChipButton("Never ends") { rule?.until = nil; showUntil = false }
+                    }
+                }
             }
 
             if showCustom || freq == .custom {
                 VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 8) {
+                    FlowLayout(spacing: 8) {
                         Text("Every").font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub)
+                            .frame(minHeight: MiraTheme.Metrics.controlHeight)
                         StepChip(value: rule?.every ?? 1) { n in edit { $0.every = max(1, n) } }
                         ForEach(RepeatRule.Unit.allCases, id: \.self) { u in
                             ChipButton((rule?.every ?? 1) > 1 ? u.rawValue + "s" : u.rawValue,
@@ -531,22 +577,14 @@ public struct RepeatPicker: View {
             }
 
             if freq != .none {
-                HStack(spacing: 6) {
-                    ChipButton(rule?.until.map { "Until " + Labels.day($0, today: today) } ?? "Ends…",
-                               isOn: rule?.until != nil || showUntil) {
-                        withAnimation(MiraTheme.Motion.spring) { showUntil.toggle() }
-                    }
-                    if rule?.until != nil {
-                        ChipButton("Never ends") { rule?.until = nil; showUntil = false }
-                    }
-                }
                 if showUntil {
                     DayPicker(day: Binding(get: { rule?.until }, set: { rule?.until = $0 }),
                               today: today, noneLabel: nil)
                 }
             }
 
-            if rule?.repeats == true {
+            // Only where the chips don't already say it: "Daily" needs no "Every day" under it.
+            if rule?.repeats == true, freq == .custom {
                 Text(Labels.repeatRule(rule, today: today))
                     .font(MiraTheme.Fonts.caption)
                     .foregroundStyle(MiraTheme.sub)
@@ -562,12 +600,12 @@ struct StepChip: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            Button { change(value - 1) } label: { Image(systemName: "minus").frame(width: 26, height: 26) }
+            Button { change(value - 1) } label: { Image(systemName: "minus").frame(width: 30, height: MiraTheme.Metrics.controlHeight) }
                 .disabled(value <= 1)
                 .accessibilityLabel("Fewer")
             Text("\(value)").font(MiraTheme.Fonts.bodyStrong).frame(minWidth: 22)
                 .contentTransition(.numericText())
-            Button { change(value + 1) } label: { Image(systemName: "plus").frame(width: 26, height: 26) }
+            Button { change(value + 1) } label: { Image(systemName: "plus").frame(width: 30, height: MiraTheme.Metrics.controlHeight) }
                 .accessibilityLabel("More")
         }
         .buttonStyle(.plain)

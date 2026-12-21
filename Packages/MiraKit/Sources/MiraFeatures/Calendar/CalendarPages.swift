@@ -1480,7 +1480,7 @@ struct FocusCard: View {
         if !projects.isEmpty {
             Card {
                 CalCardHead(title) {
-                    Button("Projects") { openPlace(.vision) }.buttonStyle(MiraButtonStyle(kind: .link, small: true))
+                    AllLink("projects") { openPlace(.vision) }
                 }
                 ForEach(Array(projects)) { p in
                     let prog = session.queries.progress(of: p)
