@@ -761,7 +761,11 @@ extension Commands {
     /// No day said means the day it was captured for (today, or the day Add was opened on),
     /// unless it says "anytime" or "someday", as in Add anything. Anything Mira isn't sure of
     /// waits in Inbox with her guess and everything she read, so Accept files what the guess says.
-    public func fileCaptured(_ parsed: [ParsedLine], capturedOn: LocalDay? = nil, gate: Double = 0.7) -> (FileSummary, Undo) {
+    ///
+    /// `checked`: she has been through the rows, so each line is filed as it stands: Anytime stays
+    /// Anytime, and a learned rule doesn't change what she set.
+    public func fileCaptured(_ parsed: [ParsedLine], capturedOn: LocalDay? = nil, gate: Double = 0.7,
+                             checked: Bool = false) -> (FileSummary, Undo) {
         var created: [any PersistentModel] = []
         var reverts: [() -> Void] = []
         var summary = FileSummary(filed: 0, inInbox: 0, skipped: 0)
@@ -773,11 +777,12 @@ extension Commands {
         let trackers = queries.trackers()
         let people = (try? context.fetch(FetchDescriptor<Person>(predicate: #Predicate { $0.deletedAt == nil }))) ?? []
         for var p in parsed {
-            let rule = applyRule(to: &p, projects: projects)
+            let rule = !checked ? applyRule(to: &p, projects: projects)
+                : p.confidence >= gate ? creditRule(for: p, projects: projects) : nil
             if let rule { reverts.append { rule.uses -= 1 } }
             let title = (p.title.isEmpty ? p.source : p.title).trimmingCharacters(in: .whitespacesAndNewlines)
             guard !title.isEmpty else { summary.skipped += 1; continue }
-            if p.kind == .task || p.kind == .event { p.day = CaptureDefaults.day(for: p, capturedOn: onDay) }
+            if !checked, p.kind == .task || p.kind == .event { p.day = CaptureDefaults.day(for: p, capturedOn: onDay) }
 
             if p.kind == .habit, let habit = habits.first(where: { $0.title == p.habit }) {
                 let day = p.day ?? onDay

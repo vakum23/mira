@@ -35,24 +35,7 @@ struct ParseReviewSheet: View {
     let batch: ReviewBatch
     let file: ([LineToFile]) -> Void
     @Environment(\.dismiss) private var dismiss
-    @Environment(MiraSession.self) private var session
-    @State private var rows: [Row] = []
-
-    struct Row: Identifiable {
-        let id = UUID()
-        var line: LineToFile
-        var text: String
-        var include = true
-        var choice: Choice
-        var choiceSet = false
-        /// She picked a day (nil there is Anytime) or a project here; her pick wins over the words.
-        var day: LocalDay??
-        var project: String??
-    }
-
-    enum Choice: String, CaseIterable {
-        case task = "Task", event = "Event", note = "Note", habit = "Habit", inbox = "Inbox"
-    }
+    @State private var rows: [ReviewLine] = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -61,13 +44,11 @@ struct ParseReviewSheet: View {
                 Text("Edit as you please, then add it to Mira.").font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub)
             }
             ScrollView {
-                VStack(spacing: 0) {
-                    ForEach($rows) { $row in rowView($row) }
-                }
+                ReviewRows(rows: $rows) { text in batch.context.map { RuleParser.parse(text, context: $0) } }
             }
             .frame(minHeight: 260, maxHeight: 520)
             HStack(spacing: 10) {
-                let n = rows.filter { $0.include && !$0.text.trimmingCharacters(in: .whitespaces).isEmpty }.count
+                let n = rows.filter(\.isGoing).count
                 Button("Add to Mira") { finish(allToInbox: false) }
                     .buttonStyle(MiraButtonStyle(kind: .dark))
                     .disabled(n == 0)
@@ -83,148 +64,13 @@ struct ParseReviewSheet: View {
         .miraSheet(.medium)
         .onAppear {
             guard rows.isEmpty else { return }
-            rows = batch.lines.map { l in Row(line: l, text: l.parsed.source, choice: Self.guess(l)) }
+            rows = batch.lines.map { ReviewLine($0) }
         }
-    }
-
-    static func guess(_ l: LineToFile) -> Choice {
-        if l.legibility < Legibility.threshold || l.parsed.confidence < 0.7 { return .inbox }
-        switch l.parsed.kind {
-        case .event: return .event
-        case .note: return .note
-        case .habit, .mood: return .habit
-        case .task: return .task
-        }
-    }
-
-    /// The choices for a line: the line pop-over's four, and Habit only when Mira read a habit
-    /// or a mood (for anything else it would make nothing).
-    static func choices(_ l: LineToFile) -> [Choice] {
-        l.parsed.kind == .habit || l.parsed.kind == .mood ? Choice.allCases : [.task, .event, .note, .inbox]
-    }
-
-    private func rowView(_ row: Binding<Row>) -> some View {
-        let r = row.wrappedValue
-        let projects = session.queries.projects().filter { $0.status != .done }
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .center, spacing: 10) {
-                Check(isDone: r.include, size: 22, label: r.text) { row.wrappedValue.include.toggle() }
-                TextField("", text: row.text, axis: .vertical)
-                    .font(MiraTheme.Fonts.hand(21)).wholeLetters().foregroundStyle(Color.miraNavy)
-                    .lineLimit(1...4)
-                    .submitLabel(.done)
-                    .onChange(of: r.text) { _, new in reread(row, new) }
-                    .opacity(r.include ? 1 : 0.45)
-                    .accessibilityLabel("What Mira read")
-            }
-            if r.include {
-                FlowLayout(spacing: 6) {
-                    ForEach(Self.choices(r.line), id: \.self) { c in
-                        ChipButton(c.rawValue, isOn: r.choice == c) {
-                            row.wrappedValue.choice = c
-                            row.wrappedValue.choiceSet = true
-                        }
-                    }
-                }
-                .padding(.leading, 32)
-                if r.choice == .task || r.choice == .event {
-                    // When: the shared day picker, with Anytime as no day (the dates rule).
-                    labelled("When") {
-                        DayPicker(day: Binding(get: { Self.day(r) }, set: { row.wrappedValue.day = .some($0) }),
-                                  today: session.today, noneLabel: "Anytime", weekStart: session.weekStart)
-                    }
-                }
-                if !projects.isEmpty && r.choice != .inbox && r.choice != .habit {
-                    labelled("Project") {
-                        MiraDropdown("Pick a project", options: projects.map { .init(id: $0.title, label: $0.title) },
-                                     selection: Binding(get: { Self.project(r) }, set: { row.wrappedValue.project = .some($0) }),
-                                     noneLabel: "No project")
-                            .frame(minWidth: 160, alignment: .leading)
-                    }
-                }
-            }
-        }
-        .padding(.vertical, 10)
-        .overlay(alignment: .bottom) { Rectangle().fill(MiraTheme.line).frame(height: 1) }
-        .animation(MiraTheme.Motion.ease, value: r.include)
-    }
-
-    private func labelled<C: View>(_ label: String, @ViewBuilder content: () -> C) -> some View {
-        HStack(alignment: .center, spacing: 10) {
-            Text(label.uppercased())
-                .font(MiraTheme.Fonts.inter(10.5).weight(.bold))
-                .tracking(1.4).foregroundStyle(MiraTheme.faint)
-                .frame(width: 58, alignment: .leading)
-            content()
-        }
-        .padding(.leading, 32)
-    }
-
-    /// The row's day: hers if she picked one, else what Mira read (nil is Anytime).
-    static func day(_ r: Row) -> LocalDay? {
-        if let picked = r.day { return picked }
-        return r.line.parsed.isAnytime ? nil : r.line.parsed.day
-    }
-
-    static func project(_ r: Row) -> String? {
-        if let picked = r.project { return picked }
-        return r.line.parsed.project
-    }
-
-    /// Her words win: read them again for the day, time and project, and Mira's guess of what
-    /// it is, unless she has already picked one.
-    private func reread(_ row: Binding<Row>, _ text: String) {
-        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let context = batch.context, !t.isEmpty, t != row.wrappedValue.line.parsed.source else { return }
-        var l = row.wrappedValue.line
-        l.parsed = RuleParser.parse(t, context: context)
-        // What she typed is legible, whatever the handwriting was.
-        l.legibility = 1
-        row.wrappedValue.line = l
-        if !row.wrappedValue.choiceSet { row.wrappedValue.choice = Self.guess(l) == .inbox ? .task : Self.guess(l) }
     }
 
     private func finish(allToInbox: Bool) {
-        let lines: [LineToFile] = rows.compactMap { r in
-            let text = r.text.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard (allToInbox || r.include), !text.isEmpty else { return nil }
-            var l = r.line
-            if l.parsed.source != text {
-                if let context = batch.context { l.parsed = RuleParser.parse(text, context: context) }
-                else { l.parsed.source = text; l.parsed.title = text }
-                l.legibility = 1
-            }
-            let choice = allToInbox ? .inbox : r.choice
-            switch choice {
-            case .task: l.parsed.kind = .task
-            case .event: l.parsed.kind = .event
-            case .note: l.parsed.kind = .note
-            case .habit: if l.parsed.kind != .mood { l.parsed.kind = .habit }
-            case .inbox: break
-            }
-            Self.apply(r, to: &l.parsed)
-            // Her say-so is the confidence: what she set is filed, Inbox waits there.
-            l.parsed.confidence = choice == .inbox ? 0 : 1
-            if choice != .inbox && l.legibility < Legibility.threshold { l.legibility = 1 }
-            return l
-        }
-        file(lines)
+        file(rows.compactMap { $0.resolved(allToInbox: allToInbox) })
         dismiss()
-    }
-
-    /// The day and project she picked in the review, over what Mira read.
-    static func apply(_ r: Row, to p: inout ParsedLine) {
-        if let picked = r.day {
-            if let d = picked {
-                if p.day != d { p.day = d; p.repeatRule = nil }
-                p.isAnytime = false
-            } else {
-                p.day = nil
-                p.startMinute = nil
-                p.isAnytime = true
-            }
-        }
-        if let picked = r.project { p.project = picked }
     }
 }
 

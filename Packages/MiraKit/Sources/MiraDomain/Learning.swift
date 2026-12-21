@@ -82,6 +82,13 @@ extension Commands {
     func applyRule(to p: inout ParsedLine, projects: [Project]) -> FilingRule? {
         guard p.kind == .task || p.kind == .event || p.kind == .note,
               let rule = Queries(context).rule(for: p.source) else { return nil }
+        Self.follow(rule, on: &p, projects: projects)
+        rule.uses += 1
+        return rule
+    }
+
+    /// Sets a line the way the rule says to file it.
+    static func follow(_ rule: FilingRule, on p: inout ParsedLine, projects: [Project]) {
         if let raw = rule.kindRaw, let kind = EntryKind(rawValue: raw) {
             switch kind {
             case .event where p.startMinute != nil: p.kind = .event
@@ -93,6 +100,16 @@ extension Commands {
         if let pid = rule.projectID, let project = projects.first(where: { $0.id == pid }) { p.project = project.title }
         if let topic = rule.topic { p.topic = topic }
         p.confidence = max(p.confidence, 0.9)
+    }
+
+    /// The rule behind a line she has already checked, when she left it as the rule had it. Her
+    /// own changes win, so nothing about the line changes here.
+    func creditRule(for p: ParsedLine, projects: [Project]) -> FilingRule? {
+        guard p.kind == .task || p.kind == .event || p.kind == .note,
+              let rule = Queries(context).rule(for: p.source) else { return nil }
+        var ruled = p
+        Self.follow(rule, on: &ruled, projects: projects)
+        guard ruled.kind == p.kind, ruled.project == p.project, ruled.topic == p.topic else { return nil }
         rule.uses += 1
         return rule
     }
