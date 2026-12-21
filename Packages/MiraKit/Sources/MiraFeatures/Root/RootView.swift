@@ -523,7 +523,10 @@ struct WordBar: View {
 
     var body: some View {
         HStack(spacing: centred ? 56 : 0) {
-            ForEach(Place.bar) { p in
+            ForEach(Array(Place.bar.enumerated()), id: \.element) { i, p in
+                // Room shared between the words, not five equal slots: "Calendar" is wider than a
+                // fifth of the bar and was cut to "Calen…" (UI recheck R4).
+                if i > 0 && !centred { Spacer(minLength: WordBarFit.minimumGap) }
                 let on = selection == p || (p == .today && selection == .notebook && !Device.isPad)
                     || (Place.tools.contains(selection) && within == p)
                 Button { selection = p } label: {
@@ -539,8 +542,7 @@ struct WordBar: View {
                             .lineLimit(1)
                     }
                     .padding(.vertical, 4)
-                    .frame(maxWidth: centred ? nil : .infinity)
-                    .contentShape(Rectangle())
+                    .contentShape(Rectangle().inset(by: -6))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(p == .ask ? "Ask Mira" : p.word)

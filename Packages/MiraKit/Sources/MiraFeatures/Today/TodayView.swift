@@ -305,7 +305,8 @@ struct TodayHeader: View {
             HStack(spacing: 10) {
                 Text("\(Weekday.name(today.weekday)) · \(Labels.monthName(today.month)) \(today.day) · \(Labels.time(minute: minute))".uppercased())
                     .font(MiraTheme.Fonts.kicker).tracking(1.5).foregroundStyle(MiraTheme.sub)
-                    .lineLimit(1).minimumScaleFactor(0.7)
+                    // Wraps at the largest sizes rather than "MONDAY · DECEMBE…" (UI recheck R5).
+                    .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 Button { session.opening = .day(tomorrow); openPlace(.calendar) } label: {
                     Text("\(Weekday.name(tomorrow.weekday).prefix(3)) ›").font(MiraTheme.Fonts.inter(11).weight(.semibold)).tracking(1.1)
                         .foregroundStyle(MiraTheme.accent)
@@ -369,16 +370,18 @@ struct SkyChip: View {
             if !short, let d = sky.summary {
                 Text(night && sky.symbol == .sun ? "Clear evening" : d)
             }
-            if light != nil {
+            if let light {
                 Rectangle().fill(MiraTheme.line).frame(width: 1, height: 18)
-                light
+                // Two lines at the largest sizes, not "Sunset 4:53 ·…" (UI recheck R5).
+                light.lineLimit(2).fixedSize(horizontal: false, vertical: true)
             }
         }
         .font(MiraTheme.Fonts.inter(short ? 12 : 13))
         .foregroundStyle(MiraTheme.sub)
         .lineLimit(1)
         .padding(.horizontal, short ? 12 : 18)
-        .frame(height: short ? 38 : 44)
+        .padding(.vertical, 6)
+        .frame(minHeight: short ? 38 : 44)
         .background(
             LinearGradient(colors: night ? [MiraTheme.Today.skyNightA, MiraTheme.Today.skyNightB]
                                          : [MiraTheme.Today.skyA, MiraTheme.Today.skyB, MiraTheme.Today.skyC],

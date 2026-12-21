@@ -321,42 +321,59 @@ struct CalHeader: View {
 
     private var phoneHead: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 0) {
-                arrow(.chevL, action: goPrev).accessibilityLabel("Previous: \(prev)")
-                Button(action: jump) {
-                    HStack(spacing: 6) {
-                        if isNow { BreathDot(size: 6, color: MiraTheme.accent) }
-                        Text(title).font(MiraTheme.Fonts.serifItalic(23)).foregroundStyle(MiraTheme.ink)
-                            .lineLimit(1).minimumScaleFactor(0.7)
-                        LineIcon(.chev, size: 15).foregroundStyle(MiraTheme.faint)
-                    }
-                    .padding(.horizontal, 2).frame(minHeight: 36).contentShape(Rectangle())
+            // One row where it fits; at the largest sizes the view switch goes under the title,
+            // which keeps "Dec 21–27" whole instead of "Dec 21…" (UI recheck R5).
+            Fits {
+                HStack(spacing: 0) { periodTitle; Spacer(minLength: 4); periodControls }
+            } narrow: {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 0) { periodTitle; Spacer(minLength: 0) }
+                    HStack(spacing: 0) { Spacer(minLength: 0); periodControls }
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(kicker.isEmpty ? title : "\(title), \(kicker)")
-                .accessibilityHint("Jump to a date")
-                arrow(.chevR, action: goNext).accessibilityLabel("Next: \(next)")
-                Spacer(minLength: 4)
-                if !isNow {
-                    Button("Today", action: goToday).buttonStyle(MiraButtonStyle(kind: .link, small: true))
-                        .padding(.trailing, 6).fixedSize()
-                }
-                Button(action: openViews) {
-                    HStack(spacing: 4) {
-                        Text(viewLabel).font(MiraTheme.Fonts.inter(13).weight(.semibold)).lineLimit(1)
-                        LineIcon(.chev, size: 12)
-                    }
-                    .foregroundStyle(MiraTheme.ink)
-                    .padding(.horizontal, 12).frame(minHeight: 32)
-                    .background(MiraTheme.paper2, in: Capsule())
-                    .fixedSize()
-                }
-                .buttonStyle(PressScale())
-                .accessibilityLabel("View: \(viewLabel)")
             }
             SectionTabs(scales, selection: $scale, size: 19)
         }
         .padding(.bottom, 14)
+    }
+
+    private var periodTitle: some View {
+        HStack(spacing: 0) {
+            arrow(.chevL, action: goPrev).accessibilityLabel("Previous: \(prev)")
+            Button(action: jump) {
+                HStack(spacing: 6) {
+                    if isNow { BreathDot(size: 6, color: MiraTheme.accent) }
+                    Text(title).font(MiraTheme.Fonts.serifItalic(23)).foregroundStyle(MiraTheme.ink)
+                        .lineLimit(1).minimumScaleFactor(0.7)
+                    LineIcon(.chev, size: 15).foregroundStyle(MiraTheme.faint)
+                }
+                .padding(.horizontal, 2).frame(minHeight: 36).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(kicker.isEmpty ? title : "\(title), \(kicker)")
+            .accessibilityHint("Jump to a date")
+            arrow(.chevR, action: goNext).accessibilityLabel("Next: \(next)")
+        }
+    }
+
+    private var periodControls: some View {
+        HStack(spacing: 0) {
+            if !isNow {
+                Button("Today", action: goToday).buttonStyle(MiraButtonStyle(kind: .link, small: true))
+                    .padding(.trailing, 6).fixedSize()
+            }
+            Button(action: openViews) {
+                HStack(spacing: 4) {
+                    Text(viewLabel).font(MiraTheme.Fonts.inter(13).weight(.semibold)).lineLimit(1)
+                    LineIcon(.chev, size: 12)
+                }
+                .foregroundStyle(MiraTheme.ink)
+                .padding(.horizontal, 12).frame(minHeight: 32)
+                .background(MiraTheme.paper2, in: Capsule())
+                .fixedSize()
+            }
+            .buttonStyle(PressScale())
+            .accessibilityLabel("View: \(viewLabel)")
+        }
     }
 
     private func arrow(_ icon: MiraIcon, action: @escaping () -> Void) -> some View {
@@ -470,20 +487,8 @@ extension LocalDay {
     var longLabel: String { "\(Weekday.name(weekday)), \(Labels.monthName(month)) \(day)" }
 }
 
-/// "today", "tomorrow", "in 4 days", "2 weeks ago", as the calendar kicker says it.
-func relativeWords(_ day: LocalDay, today: LocalDay) -> String {
-    let n = today.days(until: day)
-    switch n {
-    case 0: return "today"
-    case 1: return "tomorrow"
-    case -1: return "yesterday"
-    case 2..<14: return "in \(n) days"
-    case 14..<60: return "in \(Int((Double(n) / 7).rounded())) weeks"
-    case 60...: return "in \(Int((Double(n) / 30.4).rounded())) months"
-    case -13 ... -2: return "\(-n) days ago"
-    default: return "\(Int((Double(-n) / 7).rounded())) weeks ago"
-    }
-}
+/// "today", "tomorrow", "in 4 days", "2 weeks ago": the shared words (`RelativeDay`).
+func relativeWords(_ day: LocalDay, today: LocalDay) -> String { RelativeDay.words(day, today: today) }
 
 /// The calendars gear: which device calendars show, and the week's first day.
 struct CalendarsSheet: View {

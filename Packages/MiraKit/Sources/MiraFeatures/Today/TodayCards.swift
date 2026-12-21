@@ -406,10 +406,16 @@ struct ScheduleCard: View {
 
         Card {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text("Schedule").font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink)
-                // "6 events · 15 to do", the same query and words as Calendar's Agenda.
-                Text(headline).font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.sub).lineLimit(1).fixedSize()
-                Spacer()
+                let title = Text("Schedule").font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink).lineLimit(1).fixedSize()
+                // "6 events · 15 to do", the same query and words as Calendar's Agenda. Under the
+                // title when they don't fit beside it: the title once broke letter by letter (R1).
+                let count = Text(headline).font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.sub)
+                Fits {
+                    HStack(alignment: .firstTextBaseline, spacing: 10) { title; count.lineLimit(1).fixedSize() }
+                } narrow: {
+                    VStack(alignment: .leading, spacing: 2) { title; count.fixedSize(horizontal: false, vertical: true) }
+                }
+                Spacer(minLength: 0)
                 Button { openAdd() } label: {
                     LineIcon(.plus, size: 15).foregroundStyle(MiraTheme.accent).frame(width: 44, height: 44).contentShape(Rectangle())
                 }
@@ -417,6 +423,8 @@ struct ScheduleCard: View {
                 .padding(-8)
                 .accessibilityLabel("Add to the schedule")
             }
+            // Past AX3 "Schedule" and + no longer fit a 320-point row (measured: SmallPhoneFitTests).
+            .dynamicTypeSize(...DynamicTypeSize.accessibility3)
             if entries.isEmpty {
                 PencilNote("Nothing planned. Write it on your page and I’ll put it here.", size: 19).padding(.top, 8)
             } else {
