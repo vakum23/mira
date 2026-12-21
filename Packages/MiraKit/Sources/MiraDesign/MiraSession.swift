@@ -65,6 +65,8 @@ public final class MiraSession {
         case page(UUID)
         /// A tracker on Today, from its widget: its sheet, or "Mark as finished?" (`finish`).
         case tracker(UUID, finish: Bool)
+        /// One task or event, over whatever page she's on (Quick Add's toast "Open").
+        case entry(UUID)
     }
     public var opening: Opening?
 

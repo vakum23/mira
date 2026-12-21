@@ -186,9 +186,12 @@ struct InboxDrawer: Equatable {
     var project: Project?
     /// The collection or tracker it goes into, for those two.
     var targetID: UUID? = nil
+    /// "New collection…": the name she types for it.
+    var newCollection: String? = nil
 
     static func == (a: InboxDrawer, b: InboxDrawer) -> Bool {
         a.kind == b.kind && a.day == b.day && a.project?.id == b.project?.id && a.targetID == b.targetID
+            && a.newCollection == b.newCollection
     }
 
     var entryKind: EntryKind { kind == .event ? .event : kind == .note ? .note : .task }
@@ -289,7 +292,8 @@ struct InboxCard: View {
 
     static func kicker(for entry: Entry) -> String {
         if entry.suggestion == "illegible" { return "COULDN’T READ THIS" }
-        if entry.suggestion == nil || entry.suggestion?.isEmpty == true { return "COULDN’T FILE" }
+        // A question for her, not an error (recheck N15).
+        if entry.suggestion == nil || entry.suggestion?.isEmpty == true { return "WHERE DOES THIS GO?" }
         return "NOT SURE HOW TO FILE"
     }
 
@@ -382,7 +386,7 @@ struct InboxCard: View {
         case .notSure: return "NOT SURE HOW TO FILE"
         case .duplicate: return "POSSIBLE DUPLICATE"
         case .illegible: return "COULDN’T READ THIS"
-        case .couldntFile: return "COULDN’T FILE"
+        case .couldntFile: return "WHERE DOES THIS GO?"
         }
     }
 
@@ -435,7 +439,8 @@ struct InboxCard: View {
     private var shownGuess: String? {
         guard let d = drawer else { return entry.suggestion.flatMap { $0.isEmpty ? nil : $0 } }
         if d.goesInto {
-            let name = d.kind == .collection ? session.queries.collections().first { $0.id == d.targetID }?.title
+            let name = d.kind == .collection ? (d.newCollection.flatMap { $0.isEmpty ? nil : $0 }
+                                                ?? session.queries.collections().first { $0.id == d.targetID }?.title)
                                              : session.queries.trackers().first { $0.id == d.targetID }?.name
             return name.map { "\(d.label) · \($0)" } ?? d.label
         }
@@ -487,18 +492,21 @@ struct InboxCard: View {
                 let collection = session.queries.collections().first { $0.id == d.targetID }
                 let tracker = session.queries.trackers().first { $0.id == d.targetID }
                 // Into a collection or a tracker needs one picked first.
-                if d.kind == .collection && collection == nil || d.kind == .tracker && tracker == nil { return }
+                let newName = d.newCollection?.trimmingCharacters(in: .whitespaces) ?? ""
+                if d.kind == .collection && collection == nil && newName.isEmpty || d.kind == .tracker && tracker == nil { return }
                 try? session.perform { c in
                     switch d.kind {
                     case .habit: return try c.fileAsHabit(entry)
-                    case .collection: return try c.fileIntoCollection(entry, collection!)
+                    case .collection:
+                        if let collection { return try c.fileIntoCollection(entry, collection) }
+                        return try c.fileIntoNewCollection(entry, title: newName)
                     case .tracker: return c.logToTracker(entry, tracker!)
                     default: return try c.fileAs(entry, kind: d.entryKind, day: d.day, project: d.project)
                     }
                 }
                 drawer = nil
             } else {
-                session.perform { $0.file(entry) }
+                session.perform { $0.accept(entry) }
             }
         } label: { HStack(spacing: 5) { LineIcon(.check, size: 11); Text(drawer == nil ? "Accept" : "File it") } }
             .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
@@ -530,14 +538,15 @@ struct InboxCard: View {
         let collections = session.queries.collections()
         let trackers = session.queries.trackers()
         // Collection and Tracker only when she has one to put it in (UX review W8).
-        let kinds: [InboxDrawer.As] = [.task, .event, .note, .habit] + (collections.isEmpty ? [] : [.collection])
+        // Collection always (a new one can be made here); Tracker when she has one.
+        let kinds: [InboxDrawer.As] = [.task, .event, .note, .habit, .collection]
             + (trackers.isEmpty ? [] : [.tracker])
         VStack(alignment: .leading, spacing: 10) {
             drawerRow("As") {
                 FlowLayout(spacing: 6) {
                     ForEach(kinds, id: \.self) { k in
                         ChipButton(InboxDrawer(kind: k).label.capitalized, isOn: drawer?.kind == k) {
-                            if drawer?.kind != k { drawer?.targetID = nil }
+                            if drawer?.kind != k { drawer?.targetID = nil; drawer?.newCollection = nil }
                             drawer?.kind = k
                         }
                     }
@@ -545,8 +554,21 @@ struct InboxCard: View {
             }
             if drawer?.kind == .collection {
                 drawerRow("Into") {
-                    MiraDropdown("Pick a collection", options: collections.map { .init(id: $0.id.uuidString, label: $0.title) },
-                                 selection: Binding(get: { drawer?.targetID?.uuidString }, set: { drawer?.targetID = $0.flatMap(UUID.init(uuidString:)) }))
+                    MiraDropdown("Pick a collection",
+                                 options: collections.map { .init(id: $0.id.uuidString, label: $0.title) } + [.init(id: "new", label: "New collection…")],
+                                 selection: Binding(get: { drawer?.newCollection != nil ? "new" : drawer?.targetID?.uuidString },
+                                                    set: { id in
+                                                        if id == "new" { drawer?.targetID = nil; drawer?.newCollection = drawer?.newCollection ?? "" }
+                                                        else { drawer?.newCollection = nil; drawer?.targetID = id.flatMap(UUID.init(uuidString:)) }
+                                                    }))
+                }
+                if drawer?.newCollection != nil {
+                    drawerRow("Name") {
+                        TextField("Albums, Recipes, Places…", text: Binding(get: { drawer?.newCollection ?? "" }, set: { drawer?.newCollection = $0 }))
+                            .font(MiraTheme.Fonts.inter(14)).textFieldStyle(.plain)
+                            .padding(.horizontal, 10).frame(minHeight: 34)
+                            .background(MiraTheme.card, in: RoundedRectangle(cornerRadius: 8))
+                    }
                 }
             }
             if drawer?.kind == .tracker {

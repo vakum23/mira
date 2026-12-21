@@ -41,6 +41,15 @@ extension Commands {
         }
     }
 
+    /// Makes a collection named `title` and files the line into it. One Undo takes both back.
+    public func fileIntoNewCollection(_ entry: Entry, title: String) throws -> Undo {
+        let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { throw DomainError.emptyTitle }
+        let (collection, made) = try addCollection(title: name, style: .shelf)
+        let filed = try fileIntoCollection(entry, collection)
+        return Undo.combined("Added to \(collection.title), a new collection", [made, filed])
+    }
+
     /// Logs an Inbox line on a tracker, on the line's day (or today): its number, or one. Undo
     /// brings the line back and takes the log away.
     public func logToTracker(_ entry: Entry, _ tracker: Tracker) -> Undo {

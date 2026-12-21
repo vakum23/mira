@@ -66,8 +66,13 @@ struct AddAnythingSheet: View {
             .padding(.top, 12)
         }
         .miraSheet(.medium)
-        .onAppear {
-            focused = true
+        // The field is ready the moment the sheet shows, before anything else is loaded, so the
+        // first keystrokes after + land (recheck N6: focus came 1–2 s late). Her names are read
+        // a moment later, off the way of the keyboard.
+        .defaultFocus($focused, true)
+        .onAppear { focused = true }
+        .task {
+            await Task.yield()
             if names == nil { names = session.queries.parseContext(day: day ?? session.today) }
         }
         .sheet(item: $capture) { mode in
@@ -220,23 +225,16 @@ struct AddAnythingSheet: View {
                                    isAnytime: onDay == nil, repeatRule: p.repeatRule)
                 d.project = session.queries.projects().first { $0.title == p.project }
                 d.people = session.queries.people(named: p.people)
-                let (_, undo) = try session.commands.add(d)
-                let landed = d.day
+                let (made, undo) = try session.commands.add(d)
+                let id = made.id
+                // "Open" opens the thing itself, over the page she's on (recheck N14).
                 session.show(Undo(message(for: d, eventWithoutTime: k == .event && p.startMinute == nil), revert: undo.revert),
-                             open: { [session] in Self.go(to: landed, session: session) })
+                             open: { [session] in session.opening = .entry(id) })
             }
             dismiss()
         } catch {
             invalid = true
         }
-    }
-
-    /// "Open" on the toast: the day it landed on (Today, or that day in Calendar), or Anytime.
-    static func go(to day: LocalDay?, session: MiraSession) {
-        guard let day else { session.opening = .anytime; Place.open(.vision); return }
-        if day == session.today { Place.open(.today); return }
-        session.opening = .day(day)
-        Place.open(.calendar)
     }
 
     private func message(for d: EntryDraft, eventWithoutTime: Bool) -> String {

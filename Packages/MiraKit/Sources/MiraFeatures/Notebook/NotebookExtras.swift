@@ -42,7 +42,8 @@ struct ParseReviewSheet: View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Here's what I found").font(MiraTheme.Fonts.sheetTitle).foregroundStyle(MiraTheme.ink)
-                Text("Edit as you please, then add it to Mira.").font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub)
+                // How many, so a line below the fold is never a surprise (recheck N4).
+                Text(rows.count > 3 ? "\(rows.count) lines. Edit as you please, then add them to Mira." : "Edit as you please, then add it to Mira.").font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub)
             }
             SheetRows(besides: 270, most: 520) {
                 ReviewRows(rows: $rows) { text in batch.context.map { session.queries.asLearned(RuleParser.parse(text, context: $0)) } }
@@ -64,11 +65,11 @@ struct ParseReviewSheet: View {
         .miraSheet(.medium)
         .onAppear {
             guard rows.isEmpty else { return }
-            rows = batch.lines.map { line in
+            rows = ReviewLine.markingRepeats(batch.lines.map { line in
                 var line = line
                 line.parsed = session.queries.asLearned(line.parsed)
                 return ReviewLine(line)
-            }
+            })
         }
     }
 
