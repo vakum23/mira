@@ -243,10 +243,7 @@ public struct NotebookView: View {
         // go on: in Scroll mode the page grows as you write near its foot.
         let inkRows = inkBottom > 0 ? Int(((inkBottom - Layout.top) / lh).rounded(.up)) + (scrolls ? 3 : 1) : 0
         let base = scrolls ? (layout == .phone ? 18 : 22) : (layout == .phone ? 14 : 20)
-        let writing = PageInk.writingBounds(page).map { b -> LineBounds in
-            let r = placement.rect(b)
-            return LineBounds(x: r.minX, y: r.minY, width: r.width, height: r.height)
-        }
+        let writing = TextBoxes.Ink(PageInk.writing(page).map { placement.stroke($0) }, lineHeight: Double(lh), top: Double(Layout.top))
         let parsed = page?.parsedAt != nil
         ZStack(alignment: .topLeading) {
             if layout != .phone {
@@ -272,7 +269,7 @@ public struct NotebookView: View {
             // The rows sit over the ink: their words don't take touches, so the Pencil writes
             // through them, but Mira's marks do, so they open their pop-over with the pen in hand.
             // Typed lines are boxes that keep clear of the ink, on whole ruled lines.
-            TypedRows(step: lh, top: Layout.top, leading: layout.gutter, trailing: layout.marginWidth, ink: writing,
+            TypedRows(step: lh, leading: layout.gutter, trailing: layout.marginWidth, ink: writing,
                       typing: typingPlace(page),
                       minRows: max(base, inkRows), spare: layout == .phone ? 6 : 12, placed: placed) {
                 headRow(page).typedPart(.heading(words: page?.heading != nil))
@@ -424,6 +421,7 @@ public struct NotebookView: View {
             if let head = page?.heading {
                 Text(head)
                     .font(MiraTheme.Fonts.hand(layout.headingSize)).wholeLetters()
+                    .typedWords()
                     .foregroundStyle(MiraTheme.accentInk)
                     .padding(.horizontal, 4)
                     .lineLimit(layout == .phone ? nil : 1)
@@ -458,6 +456,7 @@ public struct NotebookView: View {
                             .font(line.inHand ? MiraTheme.Fonts.hand(layout.handSize) : TypedFont.font(session.preferences.typedFont, size: layout.typedSize))
                             .foregroundStyle(Color.miraNavy)
                             .fixedSize(horizontal: false, vertical: true)
+                            .typedWords()
                             .padding(.horizontal, 4)
                             .highlighter(marks && filed && !inbox, opacity: 0.58)
                             .layoutPriority(1)
@@ -842,6 +841,15 @@ struct InkPlacement: Equatable {
     var to: CGPoint
 
     static let identity = InkPlacement(scale: 1, from: .zero, to: .zero)
+
+    func stroke(_ s: InkStroke) -> InkStroke {
+        if self == .identity { return s }
+        func box(_ b: LineBounds) -> LineBounds {
+            let r = rect(b)
+            return LineBounds(x: r.minX, y: r.minY, width: r.width, height: r.height)
+        }
+        return InkStroke(bounds: box(s.bounds), parts: s.parts.map(box), isMark: s.isMark)
+    }
 
     func rect(_ b: LineBounds) -> CGRect {
         CGRect(x: to.x + (b.x - from.x) * scale, y: to.y + (b.y - from.y) * scale, width: b.width * scale, height: b.height * scale)
