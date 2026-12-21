@@ -16,6 +16,7 @@ struct AheadTimeline: View {
     @State private var all = false
     /// Bumped when the year ahead's events arrive from the background read (architect 4).
     @State private var loaded = 0
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let _ = session.revision
@@ -62,6 +63,9 @@ struct AheadTimeline: View {
     private func row(_ item: AheadItem) -> some View {
         let soon = today.days(until: item.day) <= 30
         let rel = Ahead.relative(item.day, today: today)
+        // At accessibility sizes the "in 7 days" column took half the row (UI final recheck F1):
+        // it goes under the title, as Due has it, and the date keeps its letters whole.
+        let stacked = typeSize.isAccessibilitySize
         return Button { openDay(item.day) } label: {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 // The date in serif over its weekday in small caps (`.tl-d`).
@@ -70,16 +74,18 @@ struct AheadTimeline: View {
                     Text(item.day.weekday.short.uppercased()).font(MiraTheme.Fonts.inter(9.5).weight(.semibold)).tracking(1)
                         .foregroundStyle(MiraTheme.faint)
                 }
+                .fixedSize()
                 .frame(minWidth: 36, alignment: .leading)
                 mark(item.kind).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 2 }
                 VStack(alignment: .leading, spacing: 2) {
-                    EmojiTitle(item.title).font(MiraTheme.Fonts.serif(16).weight(soon ? .medium : .regular)).foregroundStyle(MiraTheme.ink).lineLimit(2)
+                    EmojiTitle(item.title).font(MiraTheme.Fonts.serif(16).weight(soon ? .medium : .regular)).foregroundStyle(MiraTheme.ink).lineLimit(stacked ? 3 : 2)
                     if !item.detail.isEmpty {
-                        Text(item.detail).font(MiraTheme.Fonts.serifItalic(12.5)).foregroundStyle(MiraTheme.faint).lineLimit(1)
+                        Text(item.detail).font(MiraTheme.Fonts.serifItalic(12.5)).foregroundStyle(MiraTheme.faint).lineLimit(stacked ? 2 : 1)
                     }
+                    if stacked { RelativeDate(rel, soon: today.days(until: item.day) <= 7) }
                 }
-                Spacer(minLength: 8)
-                RelativeDate(rel, soon: today.days(until: item.day) <= 7)
+                Spacer(minLength: stacked ? 0 : 8)
+                if !stacked { RelativeDate(rel, soon: today.days(until: item.day) <= 7) }
             }
             .padding(.vertical, 8)
             .contentShape(Rectangle())
