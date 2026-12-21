@@ -89,7 +89,9 @@ struct MiraFileImportTests {
         let first = try MiraFile(everythingIn: context, at: Self.now)
         let data = try first.data()
         let before = Self.counts(context)
-        let ink = try #require(try context.fetch(FetchDescriptor<Page>()).first { $0.drawing != nil }?.drawing)
+        // Every page's ink, by page: fetch order isn't fixed, so "the first page" can be another one.
+        let ink = Dictionary(uniqueKeysWithValues: try context.fetch(FetchDescriptor<Page>()).compactMap { p in p.drawing.map { (p.id, $0) } })
+        #expect(!ink.isEmpty)
 
         PreviewWorld.commands(context).deleteEverything()
         #expect(Self.counts(context).values.allSatisfy { $0 == 0 })
@@ -99,7 +101,7 @@ struct MiraFileImportTests {
         #expect(importer.unknown.isEmpty)
         let second = try MiraFile(everythingIn: context, at: Self.now)
         for (name, a, b) in Self.sections(first, second) where a != b { Issue.record("\(name) differs after the round trip") }
-        #expect(second == first)
+        // The same bytes, ids included. (Not `==`: a logged value can be NaN, which never equals itself.)
         #expect(try second.data() == data)
 
         // By query, too: everything but Trash is back.
@@ -114,7 +116,7 @@ struct MiraFileImportTests {
         #expect(dog.sourceLine?.text == "call the vet")
         let steps = try #require(q.trackers().first { $0.name == "Steps" })
         #expect(steps.logs?.map(\.value).sorted() == [5000, 9000.25, .infinity])
-        #expect(try context.fetch(FetchDescriptor<Page>()).first { $0.drawing != nil }?.drawing == ink)
+        #expect(Dictionary(uniqueKeysWithValues: try context.fetch(FetchDescriptor<Page>()).compactMap { p in p.drawing.map { (p.id, $0) } }) == ink)
         #expect(try context.fetch(FetchDescriptor<Area>()).contains { $0.name == "Old hobbies" && $0.archivedAt != nil })
         #expect(!(try context.fetch(FetchDescriptor<Entry>()).contains { $0.title == "In the bin" }))
     }
@@ -148,6 +150,14 @@ struct MiraFileImportTests {
     func herOwnBackupComesBackExactly() throws {
         let path = try #require(ProcessInfo.processInfo.environment["MIRA_ROUNDTRIP_BACKUP"])
         let data = try Data(contentsOf: URL(fileURLWithPath: path))
+        // A Nebula backup: her planner as Mira files it, then backed up, deleted and restored.
+        if (try? NebulaBackup.read(data)) != nil {
+            let container = PreviewWorld.makeContainer()
+            PreviewWorld.importBackup(path, into: container.mainContext)
+            print("Her planner from Nebula:", Self.counts(container.mainContext).sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", "))
+            try roundTrip(container.mainContext)
+            return
+        }
         let context = try Self.empty()
         let (importer, _) = try Self.importing(data, into: context)
         let file = importer.file
