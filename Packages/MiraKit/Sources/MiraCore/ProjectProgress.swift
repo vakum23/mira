@@ -58,14 +58,8 @@ public struct ProjectProgress: Equatable, Sendable {
 public enum DeadlinePace {
     public static func label(due: LocalDay, today: LocalDay) -> String {
         let n = today.days(until: due)
-        switch n {
-        case 0: return "today"
-        case 1: return "tomorrow"
-        case 2...13: return "in \(n) days"
-        case 14...: return "in \(n / 7) weeks"
-        case -1: return "1 day late"
-        default: return "\(-n) days late"
-        }
+        // Ahead of it, the shared words; past it, how late (a deadline is late, not "ago").
+        return n >= 0 ? RelativeDay.words(days: n) : n == -1 ? "1 day late" : "\(-n) days late"
     }
 }
 

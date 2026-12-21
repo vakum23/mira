@@ -471,7 +471,7 @@ struct AreaPage: View {
                             .font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint)
                     }
                     Spacer(minLength: 0)
-                    Text(DeadlinePace.label(due: d.day, today: session.today)).font(MiraTheme.Fonts.hand(16)).wholeLetters().foregroundStyle(MiraTheme.accentInk)
+                    RelativeDate(DeadlinePace.label(due: d.day, today: session.today), soon: session.today.days(until: d.day) <= 7)
                 }
                 .padding(.vertical, 4)
             }

@@ -51,15 +51,6 @@ public enum Ahead {
 
     /// "today", "tomorrow", "in 5 days", "in 3 weeks", "in 4 months".
     public static func relative(_ day: LocalDay, today: LocalDay) -> String {
-        let n = today.days(until: day)
-        switch n {
-        case ..<1: return "today"
-        case 1: return "tomorrow"
-        case 2..<14: return "in \(n) days"
-        case 14..<60: return "in \(n / 7) weeks"
-        default:
-            let m = Int((Double(n) / 30.4).rounded())
-            return m == 1 ? "in a month" : "in \(m) months"
-        }
+        RelativeDay.words(days: max(0, today.days(until: day)))
     }
 }
