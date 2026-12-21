@@ -580,10 +580,13 @@ public struct NotebookView: View {
         let writingRight = pageWidthInSheet - layout.marginWidth - 14
         ForEach(lines) { line in
             let r = placement.rect(line.bounds!)
+            // Its own size up to the room left before the margin rule, then shortened: a
+            // fixed size ran a long line's "→ event · Fri 6 PM" across the rule (UX review F9).
+            let x = min(r.maxX + 10, max(layout.gutter, writingRight - 110))
             markButton(line, done: line.entry?.status == .done, anchor: r.maxY)
-                .fixedSize()
-                .frame(maxWidth: max(80, writingRight - r.maxX - 10), alignment: .leading)
-                .offset(x: min(r.maxX + 10, max(layout.gutter, writingRight - 110)), y: r.maxY - 30)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: max(60, writingRight - x), alignment: .leading)
+                .offset(x: x, y: r.maxY - 30)
                 .accessibilityLabel("\(line.text). \(line.isInInbox ? "In Inbox" : "Filed: \(line.filedTo)")")
         }
         if layout != .phone {
@@ -709,7 +712,7 @@ public struct NotebookView: View {
         if headingMode && p.heading == nil {
             headingMode = false
             let add: @MainActor () -> Undo = { commands.setHeading(text, on: p) }
-            PageHistory.record(add(), again: add, on: undoStacks.manager(p.id), session: session)
+            PageHistory.record(add(), again: add, on: undoStacks.manager(p.id), session: session, toast: false)
         } else {
             headingMode = false
             // Just where the field shows it. A typed line is always a line (N3).
@@ -717,7 +720,9 @@ public struct NotebookView: View {
             let add: @MainActor () -> Undo = {
                 commands.typeLine(text, on: p, before: spot?.fieldIndex, row: spot?.fieldPlace)
             }
-            PageHistory.record(add(), again: add, on: undoStacks.manager(p.id), session: session)
+            // No toast: the line appearing is the feedback, and the bar's Undo (or ⌘Z) takes it
+            // back (UX review F8).
+            PageHistory.record(add(), again: add, on: undoStacks.manager(p.id), session: session, toast: false)
             if typeSpot != nil { typeSpot = spot?.fieldEnd }
         }
         typed = ""
