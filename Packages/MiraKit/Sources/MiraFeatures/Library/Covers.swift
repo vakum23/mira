@@ -539,7 +539,7 @@ struct CollectionStage: View {
                 HStack(alignment: .bottom, spacing: 2) {
                     if let face {
                         Button { open(face) } label: {
-                            CoverFront(title: face.title, creator: face.creator, style: .shelf)
+                            ThingCover(item: face)
                                 .frame(width: 92, height: 138)
                                 .rotationEffect(.degrees(-4), anchor: .bottomTrailing)
                                 .shadow(color: Color(red: 0.24, green: 0.16, blue: 0.08).opacity(0.4), radius: 8, x: 2, y: 6)
@@ -586,16 +586,6 @@ struct CollectionNowLine: View {
     let collection: LibraryCollection
     let items: [CollectionItem]
 
-    /// "12 books", and "1 book", not "1 books" (sweep 12). A name with no plain singular
-    /// ("Series", "Watchlist") counts items instead.
-    static func countLabel(_ n: Int, _ title: String) -> String {
-        let t = title.lowercased()
-        guard n == 1 else { return "\(n) \(t)" }
-        if t.hasSuffix("s") && !t.hasSuffix("ss") && !t.hasSuffix("ies") && !t.hasSuffix("series") && !t.contains(" ") {
-            return "1 \(t.dropLast())"
-        }
-        return "1 item"
-    }
     @State private var breathe = false
     var body: some View {
         if let cur = items.first(where: \.isStarted) {
@@ -603,7 +593,7 @@ struct CollectionNowLine: View {
         } else if let next = items.first(where: \.isWaiting) {
             line(on: false, "Next", next.title)
         } else {
-            Text(Self.countLabel(items.count, collection.title)).font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
+            Text(CollectionCount.label(items.count, title: collection.title)).font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
         }
     }
     private func line(on: Bool, _ label: String, _ title: String) -> some View {
@@ -648,7 +638,7 @@ struct PhotoTile: View {
                 Rectangle().fill(MiraTheme.paper2)
                 if let img = PhotoData.image(item.photo) { img.resizable().scaledToFill() }
                 else if item.coverRef != nil { CoverView(item: item, width: width) }
-                else { LineIcon(.camera, size: 20).foregroundStyle(MiraTheme.faint) }
+                else { CoverFront(title: item.title.emojiSpaced, creator: item.creator, style: .record) }
             }
             .frame(width: width, height: width)
             .clipped()
