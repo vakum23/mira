@@ -374,6 +374,8 @@ struct ItemSheet: View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .top, spacing: 14) {
                     CoverView(item: item, width: 90)
+                        .overlay(alignment: .bottomTrailing) { FinishStamp(item: item).offset(x: 10, y: -12) }
+                        .zIndex(1)
                     VStack(alignment: .leading, spacing: 6) {
                         PlainField(placeholder: "Title", text: binding(\.title), failed: failed)
                         PlainField(placeholder: "By", text: Binding(get: { change?.creator ?? "" }, set: { change?.creator = $0.isEmpty ? nil : $0 }))
@@ -381,6 +383,7 @@ struct ItemSheet: View {
                             Text("Finished \(Labels.day(LocalDay(f), today: session.today))")
                                 .font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub)
                         }
+                        FinishItemButton(item: item)
                     }
                 }
                 // Only where the collection rates, as its grid does.
@@ -400,6 +403,8 @@ struct ItemSheet: View {
                         guard t != item.tags else { return }
                         session.perform { $0.setTags(item, t) }
                     }
+                    // Finished here, or an Undo: the picker follows, so Done never writes old tags back.
+                    .onChange(of: item.tags) { _, t in if t != tags { tags = t } }
                 FieldLabel("Note")
                 // Saves as she types, as Notes do (prototype library.js:964).
                 TextEditor(text: binding(\.note))
