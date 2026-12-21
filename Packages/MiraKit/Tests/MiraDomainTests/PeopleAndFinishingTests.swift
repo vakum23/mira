@@ -68,8 +68,13 @@ struct PeopleAndFinishingTests {
         let open = queries.tasks(of: p).filter { $0.status == .open }
         let undo = commands.finish(p, letGo: true)
         #expect(p.status == .done && p.finishedAt != nil)
-        #expect(undo.message.hasPrefix("Finished "))
+        #expect(undo.message == "Finished \(p.title.withoutDoneMark) · let go of \(open.count) \(open.count == 1 ? "task" : "tasks")")
         #expect(open.allSatisfy { $0.status == .letGo })
+        // A let-go task can come back from the project's Let go list.
+        let back = commands.bringBack(open[0])
+        #expect(open[0].status == .open)
+        try back.revert()
+        #expect(open[0].status == .letGo)
         try undo.revert()
         #expect(p.status != .done && p.finishedAt == nil)
         #expect(open.allSatisfy { $0.status == .open })
@@ -81,6 +86,11 @@ struct PeopleAndFinishingTests {
         #expect(FinishWordsProject.stillOpen(milestones: 2, tasks: 5) == "2 milestones and 5 tasks are still open.")
         #expect(FinishWordsProject.stillOpen(milestones: 1, tasks: 0) == "1 milestone is still open.")
         #expect(FinishWordsProject.stillOpen(milestones: 0, tasks: 0) == nil)
+        let sheet = FinishWordsProject.sheet(milestones: 1, tasks: 3)
+        #expect(sheet?.contains("under Let go") == true && sheet?.contains("in Anytime") == true)
+        #expect(FinishWordsProject.sheet(milestones: 1, tasks: 0) == "1 milestone is still open.")
+        #expect(FinishWordsProject.toast("garden", letGo: 0) == "Finished garden")
+        #expect(FinishWordsProject.toast("garden", letGo: 1) == "Finished garden · let go of 1 task")
     }
 
     @Test func aReachedMilestoneMovesProgress() throws {

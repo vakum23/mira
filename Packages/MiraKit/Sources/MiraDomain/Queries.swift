@@ -269,7 +269,9 @@ public struct Queries {
 
     /// Days a habit was met, month by month, newest first: this month counts up to today.
     /// `days` counts only the days it was due (all days for a daily or weekly-count habit).
-    public func monthsMet(of habit: Habit, today: LocalDay, count: Int = 4) -> [HabitMonth] {
+    /// A weekly habit ("3 times a week") counts weeks, not days: `met` and `days` are then weeks
+    /// met and weeks counted, the same `HabitPeriod.weeks` Calendar's Month uses (UI recheck R2).
+    public func monthsMet(of habit: Habit, today: LocalDay, count: Int = 4, weekStart: Weekday = .monday) -> [HabitMonth] {
         let values = habit.valuesByDay
         let goal = habit.rhythm.dailyGoal
         let start = habit.startedOn ?? values.keys.min() ?? today
@@ -277,6 +279,13 @@ public struct Queries {
             guard let first = today.firstOfMonth.adding(months: -i) else { return nil }
             let len = i == 0 ? today.day : LocalDay.daysIn(month: first.month, year: first.year)
             guard i == 0 || first.adding(days: len - 1) >= start else { return nil }
+            if case .timesPerWeek(let n) = habit.rhythm {
+                let weeks = HabitPeriod.weeks(in: first, today: today, weekStart: weekStart)
+                    .filter { $0.adding(days: 6) >= start || i == 0 }
+                let metWeeks = weeks.filter { w in (0..<7).filter { (values[w.adding(days: $0)] ?? 0) >= goal }.count >= n }
+                return HabitMonth(first: first, met: metWeeks.count, days: weeks.count, metDays: [], isCurrent: i == 0,
+                                  weeks: weeks, metWeeks: Set(metWeeks), isWeekly: true)
+            }
             let days = (0..<len).map { first.adding(days: $0) }.filter { $0 >= start && habit.rhythm.isScheduled(on: $0) }
             let met = days.filter { (values[$0] ?? 0) >= goal }
             return HabitMonth(first: first, met: met.count, days: days.count, metDays: Set(met.map(\.day)), isCurrent: i == 0)
@@ -305,5 +314,11 @@ public struct HabitMonth: Identifiable {
     public let days: Int
     public let metDays: Set<Int>
     public let isCurrent: Bool
+    /// For a weekly habit: the month's weeks (their first days), and the ones met.
+    public var weeks: [LocalDay] = []
+    public var metWeeks: Set<LocalDay> = []
+    public var isWeekly = false
+    /// "day" or "week": what `met` and `days` count.
+    public var unit: String { isWeekly ? "week" : "day" }
     public var id: Int { first.monthsSinceEpoch }
 }

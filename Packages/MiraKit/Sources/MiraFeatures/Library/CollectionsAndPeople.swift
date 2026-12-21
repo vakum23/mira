@@ -602,7 +602,9 @@ struct PeopleList: View {
                 }
                 .font(MiraTheme.Fonts.inter(12))
                 if let gift {
-                    Text("\(gift.title) is in Anytime").font(MiraTheme.Fonts.hand(15)).wholeLetters().foregroundStyle(MiraTheme.accentInk).lineLimit(1)
+                    // Whole, over two lines if it needs them, not cut off (UI recheck).
+                    Text("\(gift.title) is in Anytime").font(MiraTheme.Fonts.hand(15)).wholeLetters().foregroundStyle(MiraTheme.accentInk)
+                        .lineLimit(3).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                 }
             }
             .padding(.vertical, 18).padding(.horizontal, compact ? 6 : 10)
@@ -892,29 +894,49 @@ struct PersonPage: View {
             .buttonStyle(MiraButtonStyle(kind: .ghost))
     }
 
-    /// A card's heading with its count (none at zero) and its add button on one baseline; with no
-    /// title, the add button alone at the right.
+    /// A card's heading with its count (none at zero) and its add button on one baseline. With no
+    /// title (under the phone's tabs) there's no heading at all: the add button is the card's last
+    /// row instead, so the list starts at the top (UI recheck R6).
     @ViewBuilder
     private func cardHead(_ title: String?, count: Int, add: String, action: @escaping () -> Void) -> some View {
-        let button = Button(add, action: action)
-            .font(MiraTheme.Fonts.inter(12.5).weight(.semibold)).foregroundStyle(MiraTheme.accentInk).buttonStyle(.plain)
-            .frame(minHeight: 32).contentShape(Rectangle())
         if let title {
-            CalCardHead(title, meta: count > 0 ? "\(count)" : "") { Spacer(minLength: 0); button }
-        } else {
-            HStack { Spacer(minLength: 0); button }
+            CalCardHead(title, meta: count > 0 ? "\(count)" : "") {
+                Spacer(minLength: 0)
+                Button(add, action: action)
+                    .font(MiraTheme.Fonts.inter(12.5).weight(.semibold)).foregroundStyle(MiraTheme.accentInk).buttonStyle(.plain)
+                    .frame(minHeight: 32).contentShape(Rectangle())
+            }
         }
+    }
+
+    /// "+ Task" as the last row of an untitled card.
+    @ViewBuilder
+    private func addRow(_ titled: Bool, _ add: String, action: @escaping () -> Void) -> some View {
+        if !titled {
+            Button(action: action) {
+                HStack(spacing: 6) { LineIcon(.plus, size: 12); Text(String(add.dropFirst(2))) }
+                    .font(MiraTheme.Fonts.inter(13).weight(.semibold)).foregroundStyle(MiraTheme.accentInk)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private func newTask() {
+        var d = EntryDraft(title: "", isAnytime: true)
+        d.people = [person]
+        openEntry = EditorTarget(mode: .new(d))
+    }
+
+    private func newNote() {
+        openEntry = EditorTarget(mode: .new(EntryDraft(kind: .note, title: "", people: [person])))
     }
 
     /// `titled: false` under the phone's tabs, which already say "Tasks". A count only when there
     /// is one, and "+ Task" on the heading's baseline (UI review 35).
     private func tasksCard(_ tasks: [Entry], titled: Bool = true) -> some View {
         Card {
-            cardHead(titled ? "Tasks" : nil, count: tasks.count, add: "+ Task") {
-                var d = EntryDraft(title: "", isAnytime: true)
-                d.people = [person]
-                openEntry = EditorTarget(mode: .new(d))
-            }
+            cardHead(titled ? "Tasks" : nil, count: tasks.count, add: "+ Task", action: newTask)
             if tasks.isEmpty { Text("Nothing with \(name) yet.").font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub) }
             ForEach(tasks) { e in
                 HStack(alignment: .top, spacing: 10) {
@@ -941,19 +963,19 @@ struct PersonPage: View {
                 }
                 .padding(.vertical, 4)
             }
+            addRow(titled, "+ Task", action: newTask)
         }
     }
 
     private func notesCard(_ notes: [Entry], titled: Bool = true) -> some View {
         Card {
-            cardHead(titled ? "Notes" : nil, count: notes.count, add: "+ Note") {
-                openEntry = EditorTarget(mode: .new(EntryDraft(kind: .note, title: "", people: [person])))
-            }
+            cardHead(titled ? "Notes" : nil, count: notes.count, add: "+ Note", action: newNote)
             if notes.isEmpty { Text("No notes about \(name) yet.").font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub) }
             ForEach(Array(notes.enumerated()), id: \.element.id) { i, n in
                 Button { openNote(n) } label: { NoteRow(note: n) }.buttonStyle(.plain)
                     .overlay(alignment: .top) { if i > 0 { Rectangle().fill(MiraTheme.line).frame(height: 1) } }
             }
+            addRow(titled, "+ Note", action: newNote)
         }
     }
 

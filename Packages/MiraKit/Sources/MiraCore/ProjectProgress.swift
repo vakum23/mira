@@ -29,11 +29,17 @@ public struct ProjectProgress: Equatable, Sendable {
     public var total: Int
     /// The first open task in milestone order.
     public var nextStep: String?
-    /// Milestones reached, and how many there are. They count as steps too (UX review W11).
+    /// Milestones reached, and how many there are (UX review W11).
     public var reached = 0
     public var milestones = 0
 
-    public var fraction: Double { total + milestones == 0 ? 0 : Double(done + reached) / Double(total + milestones) }
+    /// With milestones, how many are reached: they're the big steps, and weighed like single
+    /// tasks a ring read 7% with 3 of 5 reached (recheck N19). Tasks are then a plain count beside
+    /// it. Without milestones, the tasks.
+    public var fraction: Double {
+        if milestones > 0 { return Double(reached) / Double(milestones) }
+        return total == 0 ? 0 : Double(done) / Double(total)
+    }
     public var percent: Int { Int((fraction * 100).rounded()) }
     /// Nothing to count yet: no tasks and no milestones. It shows no ring and no "0 of 0" (QA Q13).
     public var isEmpty: Bool { total + milestones == 0 }
@@ -77,4 +83,19 @@ extension DeadlinePace {
         if n < 0 { return n == -1 ? "1 day late" : "\(-n) days late" }
         return n == 1 ? "1 day" : "\(n) days"
     }
+}
+
+/// A project's deadline in the one wording Calendar uses, "hard deadline" or "soft deadline"
+/// (UI recheck: cards said "hard" and "by …" two ways).
+public enum DeadlineWords {
+    public static func line(due: LocalDay, hard: Bool, today: LocalDay) -> String {
+        hard
+            ? "\(Labels.shortMonthName(due.month)) \(due.day) · hard deadline · \(DeadlinePace.count(due: due, today: today))"
+            : "\(Labels.shortMonthName(due.month)) \(due.day) · soft deadline"
+    }
+}
+
+/// When "Finish project" speaks up: a project with something to count that is 80% there or more.
+public enum ProjectFinish {
+    public static func isNearlyDone(_ p: ProjectProgress) -> Bool { !p.isEmpty && p.fraction >= 0.8 }
 }

@@ -101,7 +101,7 @@ struct HabitsList: View {
             VStack(alignment: .leading, spacing: 4) {
                 ForEach(groups) { g in
                     // The count says what it counts: "2 of 5 done", "4 habits" (UI review 24).
-                    FoldSection(foldTitle(g, today: today), id: "habits.\(g.id)", startsOpen: g.id == "due") {
+                    FoldSection(g.title, id: "habits.\(g.id)", meta: foldCount(g, today: today), startsOpen: g.id == "due") {
                         if let routine = g.routine {
                             // A routine's habits are short rows, never a card each, with one button
                             // for all of them (UX review P20).
@@ -137,12 +137,13 @@ struct HabitsList: View {
         .miraCardShadow()
     }
 
-    /// "Morning · 2 of 5 done" for what's due, "Other days · 4 habits" for the rest.
-    private func foldTitle(_ g: HabitGroup, today: LocalDay) -> String {
+    /// "2 of 5 done" for what's due, "4 habits" for the rest: beside the title, never wrapped
+    /// into it (UI recheck R9).
+    private func foldCount(_ g: HabitGroup, today: LocalDay) -> String {
         let n = g.habits.count
-        guard g.routine != nil || g.id == "due" else { return "\(g.title) · \(n) \(n == 1 ? "habit" : "habits")" }
+        guard g.routine != nil || g.id == "due" else { return "\(n) \(n == 1 ? "habit" : "habits")" }
         let done = g.habits.filter { session.queries.stats(for: $0, today: today, weekStart: session.weekStart).isDoneToday }.count
-        return "\(g.title) · \(done) of \(n) done"
+        return "\(done) of \(n) done"
     }
 
     /// "3 of 45 done today", one plain line; the ring only once something is done (UI review 24).
@@ -735,7 +736,7 @@ struct HabitPage: View {
         let _ = session.revision
         let today = session.today
         let stats = session.queries.stats(for: habit, today: today, weekStart: session.weekStart)
-        let months = session.queries.monthsMet(of: habit, today: today)
+        let months = session.queries.monthsMet(of: habit, today: today, weekStart: session.weekStart)
         let wide = width >= 760
         VStack(alignment: .leading, spacing: 18) {
             head(stats)
@@ -889,16 +890,31 @@ struct HabitPage: View {
                     kicker(Labels.monthName(m.first.month))
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text("\(m.met)").font(MiraTheme.Fonts.serif(34)).foregroundStyle(MiraTheme.ink)
-                        Text("of \(m.days) \(m.days == 1 ? "day" : "days")").font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub)
+                        Text("of \(m.days) \(m.unit)\(m.days == 1 ? "" : "s")").font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub)
                     }
                 }
                 Spacer()
-                HStack(spacing: 14) {
-                    HStack(spacing: 5) { Capsule().fill(MiraTheme.Vision.fill).frame(width: 14, height: 3); Text("met") }
-                    HStack(spacing: 5) { Circle().fill(MiraTheme.accent).frame(width: 7, height: 7); Text("today") }
+                if !m.isWeekly {
+                    HStack(spacing: 14) {
+                        HStack(spacing: 5) { Capsule().fill(MiraTheme.Vision.fill).frame(width: 14, height: 3); Text("met") }
+                        HStack(spacing: 5) { Circle().fill(MiraTheme.accent).frame(width: 7, height: 7); Text("today") }
+                    }
+                    .font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub)
                 }
-                .font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub)
             }
+            if m.isWeekly {
+                // A weekly habit: one block a week, filled when that week's goal was met (R2).
+                HStack(spacing: 4) {
+                    ForEach(m.weeks, id: \.self) { w in
+                        RoundedRectangle(cornerRadius: 3)
+                            .fill(m.metWeeks.contains(w) ? MiraTheme.Vision.fill : MiraTheme.line)
+                            .frame(height: 18)
+                    }
+                }
+                .padding(.top, 8)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(m.met) of \(m.days) weeks met in \(Labels.monthName(m.first.month))")
+            } else {
             GeometryReader { g in
                 let w = g.size.width
                 let x: (Int) -> CGFloat = { CGFloat($0 - 1) / CGFloat(max(1, len - 1)) * w }
@@ -920,12 +936,13 @@ struct HabitPage: View {
             .padding(.top, 8)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(m.met) of \(m.days) days met in \(Labels.monthName(m.first.month))")
+            }
         }
     }
 
     private func historyCard(_ months: [HabitMonth]) -> some View {
         Card {
-            CalCardHead("History", meta: "days met")
+            CalCardHead("History", meta: weekly ? "weeks met" : "days met")
             ForEach(Array(months.enumerated()), id: \.element.id) { i, m in
                 HStack(spacing: 16) {
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
@@ -943,7 +960,7 @@ struct HabitPage: View {
                 .padding(.vertical, 8)
                 .overlay(alignment: .bottom) { if i < months.count - 1 { Rectangle().fill(MiraTheme.line).frame(height: 1) } }
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(Labels.monthName(m.first.month)), \(m.met) of \(m.days) days met")
+                .accessibilityLabel("\(Labels.monthName(m.first.month)), \(m.met) of \(m.days) \(m.unit)s met")
             }
         }
         .frame(maxWidth: .infinity)

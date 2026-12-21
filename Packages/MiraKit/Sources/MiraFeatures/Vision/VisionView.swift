@@ -77,7 +77,8 @@ public struct VisionView: View {
                 if let project, project.deletedAt == nil {
                     PageHeader("Vision", sections: tabs,
                                selection: Binding<Section>(get: { .projects }, set: { s in self.project = nil; area = nil; section = s }))
-                    backLink(area != nil ? "Area" : "Projects") { self.project = nil }
+                    // Back names where it goes: the area's name, not "Area" (recheck N16).
+                    backLink(area != nil ? (project.liveArea?.name.withoutLeadingEmoji ?? "Areas") : "Projects") { self.project = nil }
                     ProjectPage(project: project)
                 } else if let habit, habit.deletedAt == nil, habit.archivedAt == nil {
                     PageHeader("Vision", sections: tabs,
@@ -230,7 +231,9 @@ struct ProjectsList: View {
                 }
             }
             if !rest.isEmpty {
-                sectionTitle(focus.isEmpty ? "Projects" : "Everything else", count: CountRules.section(rest.count, page: shown.count))
+                // The folds are areas, so the title says so, not "Projects" over a list of areas (recheck N18).
+                sectionTitle(searching ? "Projects" : focus.isEmpty ? "By area" : "Everything else, by area",
+                             count: CountRules.section(rest.count, page: shown.count))
                 ProjectFolds(projects: rest, columns: compact || width < 1000 ? 1 : 2, filter: filter, searching: searching, open: open)
             }
         }
@@ -467,7 +470,7 @@ struct AreaPage: View {
                         .frame(minWidth: 48, alignment: .leading)
                     VStack(alignment: .leading, spacing: 1) {
                         EmojiTitle(d.title).font(MiraTheme.Fonts.serif(15.5)).foregroundStyle(MiraTheme.ink)
-                        Text(d.milestone != nil ? d.project.title : (d.kind == .hard ? "due · hard" : "due"))
+                        Text(d.milestone != nil ? d.project.title : (d.kind == .hard ? "hard deadline" : "soft deadline"))
                             .font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint)
                     }
                     Spacer(minLength: 0)
@@ -479,7 +482,7 @@ struct AreaPage: View {
     }
 }
 
-/// The deadline's pace: "● Mar 31 · hard · 104 days" or "◌ by June 30 · soft". A passed hard
+/// The deadline's pace: "● Mar 31 · hard deadline · 104 days" or "◌ Jun 30 · soft deadline". A passed hard
 /// deadline reads "3 days late", the words Ask and the nudges use (MiraCore `DeadlinePace`).
 struct DeadlinePaceLine: View {
     let due: LocalDay
@@ -489,9 +492,7 @@ struct DeadlinePaceLine: View {
         HStack(spacing: 6) {
             if kind == .hard { Circle().fill(MiraTheme.accent).frame(width: 7, height: 7) }
             else { Circle().strokeBorder(MiraTheme.sub, style: StrokeStyle(lineWidth: 1.2, dash: [1.5, 1.5])).frame(width: 7, height: 7) }
-            Text(kind == .hard
-                 ? "\(Labels.shortMonthName(due.month)) \(due.day) · hard · \(DeadlinePace.count(due: due, today: today))"
-                 : "by \(Labels.monthName(due.month)) \(due.day) · soft")
+            Text(DeadlineWords.line(due: due, hard: kind == .hard, today: today))
                 .font(MiraTheme.Fonts.inter(12).weight(.medium)).foregroundStyle(kind == .hard ? MiraTheme.ink : MiraTheme.sub)
         }
     }
@@ -678,7 +679,7 @@ struct ProjectPage: View {
         .sheet(isPresented: $confirmFinish) {
             let open = session.queries.stillOpen(in: project)
             ConfirmSheet(title: "Finish \(project.title.withoutDoneMark)?",
-                         message: FinishWordsProject.stillOpen(milestones: open.milestones, tasks: open.tasks),
+                         message: FinishWordsProject.sheet(milestones: open.milestones, tasks: open.tasks),
                          confirmLabel: open.tasks > 0 ? "Finish, let them go" : "Finish", danger: false,
                          secondaryLabel: open.tasks > 0 ? "Finish, keep tasks open" : nil,
                          secondary: open.tasks > 0 ? { session.perform { $0.finish(project, letGo: false) } } : nil) {
@@ -741,11 +742,14 @@ struct ProjectPage: View {
                     }
                     .buttonStyle(PressScale())
                     // Finishing is its own act, not a status in a list (UX review W10).
+                    // Finish and ··· wrap together, so ··· never sits alone on a row; Finish is a
+                    // quiet ghost pill until the project is nearly done (UI recheck R3).
+                    HStack(spacing: 8) {
                     if project.status != .done {
                         Button(action: askFinish) {
                             HStack(spacing: 6) { LineIcon(.check, size: 12); Text("Finish project") }
                         }
-                        .buttonStyle(MiraButtonStyle(kind: .dark))
+                        .buttonStyle(MiraButtonStyle(kind: ProjectFinish.isNearlyDone(prog) ? .dark : .ghost))
                     }
                     Menu {
                         Button("Edit project…") { editingProject = true }
@@ -761,10 +765,14 @@ struct ProjectPage: View {
                         HeaderMore()
                     }
                     .accessibilityLabel("More for \(project.title.withoutDoneMark)")
+                    }
                 }
                 .padding(.top, 4)
-                // On a phone the ring would squeeze the title: a line and a bar instead.
-                if compact && !prog.isEmpty {
+                // On a phone the ring would squeeze the title: a line and a bar instead. A finished
+                // project reads finished, not a part-way percent (recheck N8).
+                if compact, let at = finishedLine {
+                    Text(at).font(MiraTheme.Fonts.inter(12.5).weight(.semibold)).foregroundStyle(MiraTheme.sub).padding(.top, 6)
+                } else if compact && !prog.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("\(prog.percent)% · " + BigProjectRing.words(prog).replacingOccurrences(of: "\n", with: " · "))
                             .font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
@@ -779,9 +787,19 @@ struct ProjectPage: View {
             if !compact {
                 Spacer(minLength: 12)
                 // An empty project says nothing about progress, not "0% · 0 of 0" (QA Q13).
-                if !prog.isEmpty { BigProjectRing(progress: prog) }
+                if let at = finishedLine {
+                    FinishedRing(words: at)
+                } else if !prog.isEmpty {
+                    BigProjectRing(progress: prog)
+                }
             }
         }
+    }
+
+    /// "Finished Dec 21" for a done project; nil otherwise.
+    private var finishedLine: String? {
+        guard project.status == .done else { return nil }
+        return project.finishedAt.map { "Finished \($0.formatted(.dateTime.month(.abbreviated).day()))" } ?? "Finished"
     }
 
     /// "WRITING · IN FOCUS": its area, and whether it's in focus, on one line that never wraps.
@@ -844,7 +862,9 @@ struct ProjectPage: View {
     // MARK: Milestones
 
     private var milestonesCard: some View {
-        let ordered = session.queries.orderedTasks(of: project).filter { $0.status != .letGo }
+        let all = session.queries.orderedTasks(of: project)
+        let ordered = all.filter { $0.status != .letGo }
+        let letGone = all.filter { $0.status == .letGo }
         let ms = project.orderedMilestones
         // "Reached" is one domain rule, the one Calendar, Ask and the weekly reset read (architect 1).
         let reachedFlags = ms.map { session.queries.isReached($0) }
@@ -866,6 +886,21 @@ struct ProjectPage: View {
                         addTask(nil)
                     }
                     .padding(.leading, ms.isEmpty ? 0 : 34)
+                }
+                // Where "Finish, let them go" put them, each one able to come back (recheck N8).
+                if !letGone.isEmpty {
+                    FoldSection("Let go · \(letGone.count) \(letGone.count == 1 ? "task" : "tasks")", id: "project.\(project.id.uuidString).letgo") {
+                        ForEach(letGone) { e in
+                            HStack(spacing: 10) {
+                                Text(e.title.emojiSpaced).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.pencil)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                Button("Bring back") { session.perform { $0.bringBack(e) } }
+                                    .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
+                            }
+                            .padding(.vertical, 4)
+                        }
+                    }
+                    .padding(.top, 6)
                 }
                 HStack(spacing: 12) {
                     Circle().strokeBorder(MiraTheme.faint, style: StrokeStyle(lineWidth: 1.4, dash: [2, 3])).frame(width: 18, height: 18)
@@ -1115,6 +1150,27 @@ struct ProjectPage: View {
 }
 
 /// The project page's big % ring with "x of y tasks", sized with the text.
+/// A done project's ring: whole, with a tick and when it was finished.
+struct FinishedRing: View {
+    let words: String
+    @ScaledMetric(relativeTo: .title) private var size: CGFloat = 120
+    var body: some View {
+        ZStack {
+            Circle().stroke(MiraTheme.Vision.fill, lineWidth: 4).padding(10)
+            VStack(spacing: 6) {
+                TickShape().stroke(MiraTheme.Vision.fill, style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
+                    .frame(width: 26, height: 20)
+                Text(words).font(MiraTheme.Fonts.inter(10.5)).foregroundStyle(MiraTheme.sub)
+                    .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.6)
+            }
+            .padding(22)
+        }
+        .frame(width: size, height: size)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(words)
+    }
+}
+
 struct BigProjectRing: View {
     let progress: ProjectProgress
     @ScaledMetric(relativeTo: .title) private var size: CGFloat = 120

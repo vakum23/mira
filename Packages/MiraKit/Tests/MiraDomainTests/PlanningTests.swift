@@ -41,6 +41,19 @@ struct PlanningTests {
         #expect(months.count <= 2)
     }
 
+    /// UI recheck R2: a weekly habit's months count weeks, the way Calendar's Month does.
+    @Test func aWeeklyHabitsMonthsCountWeeks() throws {
+        let (h, _) = try commands.addHabit(title: "long walk", rhythm: .timesPerWeek(1))
+        h.startedOn = today.firstOfMonth.adding(months: -1)
+        _ = commands.log(h, on: today)
+        let months = queries.monthsMet(of: h, today: today, weekStart: .monday)
+        let now = try #require(months.first)
+        #expect(now.isWeekly && now.unit == "week")
+        #expect(now.days == HabitPeriod.weeks(in: today.firstOfMonth, today: today, weekStart: .monday).count)
+        #expect(now.met == 1)
+        #expect(now.metWeeks.contains(today.startOfWeek(.monday)))
+    }
+
     @Test func routinesAddEditKeepTicksAndUndo() throws {
         let (r, undoAdd) = try commands.addRoutine(title: "  evening wind-down ", timeMinute: 21 * 60, steps: ["tea", " ", "stretch"])
         #expect(r.title == "evening wind-down")

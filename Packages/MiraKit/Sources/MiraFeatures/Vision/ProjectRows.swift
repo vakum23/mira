@@ -41,15 +41,13 @@ struct ThinBar: View {
 }
 
 enum ProjectWords {
-    /// Its status when it's resting, else its deadline: "paused", "by June 30", "Mar 31 · hard",
+    /// Its status when it's resting, else its deadline: "paused", "Jun 30 · soft deadline", "Mar 31 · hard deadline · 9 days",
     /// "finished Dec 12". Empty when there's nothing to say.
     static func aside(_ p: Project, today: LocalDay) -> String {
         if p.status == .done { return p.finishedAt.map { "finished \($0.formatted(.dateTime.month(.abbreviated).day()))" } ?? "finished" }
         if p.status == .paused || p.status == .someday { return p.status.rawValue }
         guard let due = p.deadline else { return "" }
-        return p.deadlineKind == .hard
-            ? "\(Labels.shortMonthName(due.month)) \(due.day) · hard · \(DeadlinePace.count(due: due, today: today))"
-            : "by \(Labels.monthName(due.month)) \(due.day)"
+        return DeadlineWords.line(due: due, hard: p.deadlineKind == .hard, today: today)
     }
 
     /// One label for the whole row. The title alone when there's nothing else to say.

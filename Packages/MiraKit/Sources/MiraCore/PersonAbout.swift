@@ -82,8 +82,9 @@ public enum CheckInTitle {
 
 /// People folded by who they are to her ("friend", "family"), when there are enough to need it.
 public enum PeopleGroups {
-    /// Nil for a dozen or fewer, or when roles don't group anyone. Roles held by one person go
-    /// together under "Others", last. Each group keeps the order it was given.
+    /// Nil for a dozen or fewer, or when no one has a role. Every role is its own group, even with
+    /// one person in it, so deleting someone never moves another person into "Others" (recheck
+    /// N21); people with no role are "Others", last. Each group keeps the order it was given.
     public static func byRole<P: AnyObject>(_ people: [P], role: (P) -> String?, over limit: Int = 12) -> [(role: String, people: [P])]? {
         guard people.count > limit else { return nil }
         var order: [String] = []
@@ -97,7 +98,7 @@ public enum PeopleGroups {
         var others: [P] = []
         for r in order {
             let ps = groups[r] ?? []
-            if r.isEmpty || ps.count < 2 { others += ps } else { out.append((r, ps)) }
+            if r.isEmpty { others += ps } else { out.append((r, ps)) }
         }
         guard !out.isEmpty else { return nil }
         out.sort { $0.people.count > $1.people.count }

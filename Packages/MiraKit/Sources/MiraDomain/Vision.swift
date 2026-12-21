@@ -140,7 +140,8 @@ extension Commands {
     public func toggleDone(_ milestone: Milestone) -> Undo {
         milestone.isDone.toggle()
         commitVision()
-        return Undo(milestone.isDone ? "Milestone done" : "Milestone reopened") { [self] in
+        // Its name and the header's word, "reached" (recheck N17).
+        return Undo(MilestoneWords.toast(milestone.title, reached: milestone.isDone)) { [self] in
             milestone.isDone.toggle()
             commitVision()
         }
@@ -161,7 +162,7 @@ extension Commands {
             if let last { reopened = toggleDone(last) }
         }
         commitVision()
-        return Undo("Milestone reopened") { [self] in
+        return Undo(MilestoneWords.toast(milestone.title, reached: false)) { [self] in
             try reopened?.revert()
             milestone.isDone = wasMarked
             commitVision()
@@ -183,5 +184,13 @@ extension Commands {
     public func addTask(_ title: String, to project: Project, milestone: Milestone? = nil) throws -> Undo {
         let (_, undo) = try add(EntryDraft(title: title, project: project, milestone: milestone))
         return undo
+    }
+}
+
+/// "Walls reached", "Walls not reached".
+public enum MilestoneWords {
+    public static func toast(_ title: String, reached: Bool) -> String {
+        let t = title.withoutDoneMark.trimmingCharacters(in: .whitespaces)
+        return "\(t.isEmpty ? "Milestone" : t) \(reached ? "reached" : "not reached")"
     }
 }

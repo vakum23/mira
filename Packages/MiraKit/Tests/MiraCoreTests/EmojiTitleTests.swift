@@ -155,8 +155,11 @@ struct CheckInAndProgressTests {
         #expect(PeopleGroups.byRole(few, role: \.role) == nil)
         let many = (0..<8).map { P("f\($0)", "friend") } + (0..<4).map { P("k\($0)", "family") } + [P("w", "work"), P("x", nil)]
         let groups = PeopleGroups.byRole(many, role: \.role)
-        #expect(groups?.map(\.role) == ["Friend", "Family", "Others"])
-        #expect(groups?.last?.people.map(\.name) == ["w", "x"])
+        #expect(groups?.map(\.role) == ["Friend", "Family", "Work", "Others"])
+        #expect(groups?.last?.people.map(\.name) == ["x"])
+        // Two left in Family, then one: Family stays Family, not "Others" (recheck N21).
+        let fewer = (0..<12).map { P("f\($0)", "friend") } + [P("k", "family")]
+        #expect(PeopleGroups.byRole(fewer, role: \.role)?.map(\.role) == ["Friend", "Family"])
     }
 
     @Test func milestonesCountTowardProgress() {
@@ -164,5 +167,9 @@ struct CheckInAndProgressTests {
         #expect(p.percent == 33)
         let q = ProjectProgress.compute([ProgressTask(title: "a", isDone: true), ProgressTask(title: "b", isDone: false)], milestones: (1, 2))
         #expect(q.done == 1 && q.total == 2 && q.percent == 50)
+        // With milestones the ring is the milestones; tasks are their own plain count (recheck N19).
+        let r = ProjectProgress.compute((0..<40).map { ProgressTask(title: "t\($0)", isDone: $0 < 2) }, milestones: (3, 5))
+        #expect(r.percent == 60)
+        #expect(r.done == 2 && r.total == 40)
     }
 }
