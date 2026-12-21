@@ -588,7 +588,7 @@ struct NoteRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(note.title).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink).lineLimit(1)
                 if let first = note.body.split(separator: "\n").first {
-                    Text(String(first)).font(MiraTheme.Fonts.inter(13.5)).foregroundStyle(MiraTheme.sub).lineLimit(1)
+                    Text(String(first)).font(MiraTheme.Fonts.hand(19)).wholeLetters().foregroundStyle(MiraTheme.handInk).lineLimit(1)
                 }
             }
             Spacer(minLength: 6)
@@ -624,7 +624,7 @@ struct RuledNoteCard: View {
     let open: (Entry) -> Void
     @Environment(MiraSession.self) private var session
     @State private var confirmDelete = false
-    @ScaledMetric(relativeTo: .body) private var lineHeight: CGFloat = 23
+    @ScaledMetric(relativeTo: .body) private var lineHeight: CGFloat = 26
     @ScaledMetric(relativeTo: .title3) private var titleHeight: CGFloat = 30
     /// A slight tilt, one way or the other, that straightens on press (prototype `--tilt`).
     private var tilt: Double { note.id.uuidString.unicodeScalars.reduce(0) { $0 + Int($1.value) } % 2 == 0 ? 0.6 : -0.6 }
@@ -633,7 +633,7 @@ struct RuledNoteCard: View {
             VStack(alignment: .leading, spacing: 0) {
                 Text(note.title).font(MiraTheme.Fonts.serifItalic(19)).foregroundStyle(MiraTheme.ink).lineLimit(1).frame(minHeight: titleHeight, alignment: .bottom)
                 ForEach(Array(note.body.split(separator: "\n").prefix(4).enumerated()), id: \.offset) { _, l in
-                    Text(String(l)).font(MiraTheme.Fonts.inter(13.5)).foregroundStyle(MiraTheme.ink.opacity(0.8)).lineLimit(1).frame(minHeight: lineHeight, alignment: .bottom)
+                    Text(String(l)).font(MiraTheme.Fonts.hand(20)).wholeLetters().foregroundStyle(MiraTheme.handInk).lineLimit(1).frame(minHeight: lineHeight, alignment: .bottom)
                 }
                 FlowRow(spacing: 6) {
                     Text([note.createdAt.formatted(.dateTime.month(.abbreviated).day()), note.topic].compactMap { $0 }.joined(separator: " · "))
