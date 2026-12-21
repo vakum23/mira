@@ -139,8 +139,10 @@ public struct CalendarView: View {
                                  openMonth: { go($0, .month) }, openDay: { go($0, .day) })
                     }
                 }
-                .id("\(period)-\(day.iso)")
-                .transition(.opacity.combined(with: .offset(y: 6)))
+                // One page at a time: another view, day or scale swaps at once, never two lists faded
+                // over each other (Design/process/adaptive-layout.md, 7).
+                .id("\(period)-\(views(day: day, today: today).current)-\(day.iso)")
+                .transition(.identity)
             }
             .miraPagePadding(miraLayout, top: phone ? 12 : 22, bottom: 28)
         }

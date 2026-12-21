@@ -8,7 +8,7 @@ import MiraDesign
 // MARK: - What a calendar day holds
 
 /// One timed or untimed line on a calendar day, from Mira or a device calendar.
-struct CalLine: Identifiable {
+struct CalLine: Identifiable, DayRow {
     enum Glyph { case event, task, loop, routine }
     let id: String
     let title: String
@@ -24,6 +24,9 @@ struct CalLine: Identifiable {
     var thing: CalendarThing?
     var routine: Routine?
     var end: Int { (start ?? 0) + duration }
+    var rowKind: DayRowKind {
+        switch glyph { case .event: .event; case .task: .task; case .loop: .loop; case .routine: .routine }
+    }
 }
 
 /// A multi-day event, drawn as a bar across days.
@@ -188,13 +191,17 @@ struct WeekPips: View {
 struct CalHabitsCard: View {
     let day: LocalDay
     let today: LocalDay
+    /// How many show until "+N more"; nil on the iPhone's Habits view, which is all habits.
+    var limit: Int? = 6
     @Environment(MiraSession.self) private var session
     @Environment(\.openPlace) private var openPlace
+    @State private var all = false
 
     var body: some View {
         let _ = session.revision
         let q = session.queries
         let habits = day > today ? q.habitsDue(on: day) : q.habitsMet(on: day).due
+        let shown = all ? habits : limit.map { Array(habits.prefix($0)) } ?? habits
         let weekStart = session.weekStart
         let days = (0..<7).map { day.startOfWeek(weekStart).adding(days: $0) }
         Card {
@@ -207,11 +214,14 @@ struct CalHabitsCard: View {
                 Text(q.habits().isEmpty ? "No habits yet." : "Nothing due this day.").font(MiraTheme.Fonts.inter(13.5)).foregroundStyle(MiraTheme.sub).padding(.vertical, 6)
             }
             VStack(spacing: 0) {
-                ForEach(Array(habits.enumerated()), id: \.element.id) { i, h in
-                    row(h, last: i == habits.count - 1, days: days)
+                ForEach(Array(shown.enumerated()), id: \.element.id) { i, h in
+                    row(h, last: i == shown.count - 1, days: days)
                 }
             }
             .padding(.top, 4)
+            if shown.count < habits.count {
+                MoreButton(count: habits.count - shown.count, size: 12, spoken: "\(habits.count - shown.count) more habits") { all = true }
+            }
         }
     }
 
@@ -399,6 +409,7 @@ struct CalHeader: View {
                 navButton(next, icon: .chevR, leading: false, action: goNext).accessibilityLabel("Next: \(next)")
                 if !isNow {
                     Button("Today", action: goToday).buttonStyle(MiraButtonStyle(kind: .soft, small: true))
+                        .fixedSize()
                         .padding(.leading, 6).padding(.bottom, 8)
                 }
                 Spacer(minLength: 0)
@@ -411,7 +422,7 @@ struct CalHeader: View {
         Button(action: action) {
             HStack(spacing: 4) {
                 if leading { LineIcon(icon, size: 16) }
-                Text(label).font(MiraTheme.Fonts.serifItalic(15)).lineLimit(1)
+                Text(label).font(MiraTheme.Fonts.serifItalic(15)).lineLimit(1).fixedSize()
                 if !leading { LineIcon(icon, size: 16) }
             }
             .foregroundStyle(MiraTheme.sub)
@@ -436,13 +447,23 @@ struct CalCardHead<Trailing: View>: View {
     }
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text(title).font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink)
-            if !meta.isEmpty { Text(meta).font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.sub).lineLimit(1) }
-            Spacer(minLength: 0)
+            if meta.isEmpty {
+                name
+                Spacer(minLength: 0)
+            } else {
+                // The count goes under the title when there's no room beside it, never "15 to…".
+                Fits {
+                    HStack(alignment: .firstTextBaseline, spacing: 10) { name; count.lineLimit(1) }
+                } narrow: {
+                    VStack(alignment: .leading, spacing: 1) { name; count.lineLimit(2).fixedSize(horizontal: false, vertical: true) }
+                }
+            }
             trailing
         }
         .padding(.bottom, 6)
     }
+    private var name: some View { Text(title).font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink) }
+    private var count: some View { Text(meta).font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.sub) }
 }
 
 extension LocalDay {

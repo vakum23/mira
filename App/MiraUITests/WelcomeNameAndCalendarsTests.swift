@@ -89,7 +89,7 @@ final class WelcomeNameAndCalendarsTests: XCTestCase {
         let mira = app.buttons["Mira"].firstMatch
         if mira.waitForExistence(timeout: 5) { mira.tap() }
         // The sample day's 4 events of its own, plus Work's "Team trivia": only Work came in.
-        XCTAssertTrue(app.staticTexts["5 events · 3 tasks"].firstMatch.waitForExistence(timeout: 10), "Work's event isn't on Today")
+        XCTAssertTrue(app.staticTexts["5 events · 6 to do"].firstMatch.waitForExistence(timeout: 10), "Work's event isn't on Today")
         shot(app, "calendars-\(tag)-3-today")
         app.buttons["Settings"].firstMatch.tap()
         let connections = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Connections'")).firstMatch
