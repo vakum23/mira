@@ -111,7 +111,7 @@ struct MasterListCard: View {
             }
             HStack(spacing: 6) {
                 TextField("write a line…", text: $line)
-                    .font(MiraTheme.Fonts.hand(21)).foregroundStyle(MiraTheme.accentInk)
+                    .font(MiraTheme.Fonts.hand(21)).wholeLetters().foregroundStyle(MiraTheme.accentInk)
                     .textFieldStyle(.plain)
                     .focused($focus, equals: .add)
                     .submitLabel(.next)
@@ -136,7 +136,7 @@ struct MasterListCard: View {
     private func lineRow(_ index: Int, _ text: String) -> some View {
         HStack(spacing: 6) {
             TextField("", text: Binding(get: { edits[index] ?? text }, set: { edits[index] = $0 }))
-                .font(MiraTheme.Fonts.hand(22)).foregroundStyle(MiraTheme.Today.pageInk)
+                .font(MiraTheme.Fonts.hand(22)).wholeLetters().foregroundStyle(MiraTheme.Today.pageInk)
                 .textFieldStyle(.plain)
                 .lineLimit(1)
                 .focused($focus, equals: .line(index))

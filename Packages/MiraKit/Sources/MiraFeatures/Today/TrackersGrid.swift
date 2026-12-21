@@ -300,7 +300,7 @@ struct SourceNote: View {
 
     var body: some View {
         if on {
-            Text(empty ? (source == .health ? "Nothing in Apple Health yet today" : "None yet") : source.note).font(MiraTheme.Fonts.inter(11)).foregroundStyle(MiraTheme.faint).lineLimit(1)
+            Text(empty ? (source == .health ? "Nothing in Apple Health yet today" : "None yet") : source.note).font(MiraTheme.Fonts.inter(11)).foregroundStyle(MiraTheme.faint).lineLimit(2)
         } else {
             Button {
                 session.settingsPage = "connections"
@@ -337,7 +337,7 @@ struct TileKicker: View {
     let text: String
     let color: Color
     init(_ text: String, color: Color) { self.text = text; self.color = color }
-    var body: some View { Text(text.uppercased()).font(MiraTheme.Fonts.kicker).tracking(1.2).foregroundStyle(color) }
+    var body: some View { Text(text.uppercased()).font(MiraTheme.Fonts.kicker).tracking(1.2).foregroundStyle(color).lineLimit(1).minimumScaleFactor(0.7) }
 }
 
 struct BigValue: View {
@@ -348,7 +348,7 @@ struct BigValue: View {
     var body: some View {
         (Text(value).font(MiraTheme.Fonts.serif(size)).foregroundStyle(MiraTheme.ink)
          + Text(small).font(MiraTheme.Fonts.inter(11).weight(.medium)).foregroundStyle(MiraTheme.faint))
-            .monospacedDigit().lineLimit(1).contentTransition(.numericText())
+            .monospacedDigit().lineLimit(1).minimumScaleFactor(0.55).contentTransition(.numericText())
     }
 }
 
@@ -504,7 +504,7 @@ struct SleepRing: View {
                 }
                 VStack(spacing: 0) {
                     Text(score.map(String.init) ?? "—").font(MiraTheme.Fonts.serif(19)).foregroundStyle(MiraTheme.Tracker.sleepNum)
-                    Text("sleep score").font(MiraTheme.Fonts.inter(8.5)).foregroundStyle(MiraTheme.Tracker.sleepLabel)
+                    Text("sleep score").font(Font.custom("Inter", fixedSize: 8.5)).foregroundStyle(MiraTheme.Tracker.sleepLabel)
                 }
             }
         }

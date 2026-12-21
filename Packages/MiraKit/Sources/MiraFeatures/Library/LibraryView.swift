@@ -247,7 +247,7 @@ struct NotebookOverview: View {
             .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(MiraTheme.line))
             if pages.isEmpty {
                 Text(query.isEmpty ? "Pages you write show here, by month." : "No page has those words.")
-                    .font(MiraTheme.Fonts.hand(20)).foregroundStyle(MiraTheme.pencil)
+                    .font(MiraTheme.Fonts.hand(20)).wholeLetters().foregroundStyle(MiraTheme.pencil)
             }
             let months = Dictionary(grouping: pages) { LocalDay(iso: $0.dayISO)?.monthsSinceEpoch ?? 0 }.sorted { $0.key > $1.key }
             ForEach(months, id: \.key) { _, group in
@@ -292,11 +292,11 @@ struct NotebookOverview: View {
                         Text("\(day.weekdayName.prefix(3)), \(Labels.shortMonthName(day.month)) \(day.day) · \(p.createdAt.formatted(date: .omitted, time: .shortened))")
                             .font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
                     }
-                    if let h = p.heading { Text(h).font(MiraTheme.Fonts.hand(19)).foregroundStyle(Color.miraNavy).lineLimit(1) }
+                    if let h = p.heading { Text(h).font(MiraTheme.Fonts.hand(19)).wholeLetters().foregroundStyle(Color.miraNavy).lineLimit(1) }
                 }
                 Spacer()
                 if p.hasUnparsedChanges {
-                    HStack(spacing: 5) { Circle().fill(MiraTheme.accent).frame(width: 6, height: 6); Text("Not parsed").font(MiraTheme.Fonts.hand(17)) }
+                    HStack(spacing: 5) { Circle().fill(MiraTheme.accent).frame(width: 6, height: 6); Text("Not parsed").font(MiraTheme.Fonts.hand(17)).wholeLetters() }
                         .foregroundStyle(MiraTheme.accentInk)
                 }
             }
@@ -328,7 +328,7 @@ struct NotebookOverview: View {
             if p.hasUnparsedChanges {
                 HStack(spacing: 6) {
                     Circle().fill(MiraTheme.accent).frame(width: 6, height: 6)
-                    Text("not parsed ·").font(MiraTheme.Fonts.hand(15)).foregroundStyle(MiraTheme.accentInk)
+                    Text("not parsed ·").font(MiraTheme.Fonts.hand(15)).wholeLetters().foregroundStyle(MiraTheme.accentInk)
                     Button(parsing == p.id ? "Parsing…" : "Parse") {
                         guard parsing == nil else { return }
                         parsing = p.id
@@ -371,10 +371,10 @@ struct PageThumbnail: View {
                 }
                 VStack(alignment: .leading, spacing: 0) {
                     if let h = page.heading {
-                        Text(h).font(MiraTheme.Fonts.hand(lh * 0.82)).foregroundStyle(MiraTheme.accentInk).lineLimit(1).frame(height: lh, alignment: .bottom)
+                        Text(h).font(MiraTheme.Fonts.hand(lh * 0.82)).wholeLetters().foregroundStyle(MiraTheme.accentInk).lineLimit(1).frame(height: lh, alignment: .bottom)
                     }
                     ForEach(Array(lines.prefix(12).enumerated()), id: \.offset) { _, t in
-                        Text(t).font(MiraTheme.Fonts.hand(lh * 0.74)).foregroundStyle(Color.miraNavy).lineLimit(1)
+                        Text(t).font(MiraTheme.Fonts.hand(lh * 0.74)).wholeLetters().foregroundStyle(Color.miraNavy).lineLimit(1)
                             .frame(height: lh, alignment: .bottom)
                             .background(alignment: .bottomLeading) {
                                 if !q.isEmpty && t.lowercased().contains(q) { Rectangle().fill(MiraTheme.accent2.opacity(0.4)).frame(height: lh * 0.45) }
@@ -418,7 +418,7 @@ struct NotesList: View {
         VStack(alignment: .leading, spacing: 18) {
             Text("\(notes.count) \(notes.count == 1 ? "note" : "notes")").font(MiraTheme.Fonts.inter(13.5)).foregroundStyle(MiraTheme.sub).padding(.top, -8)
             if notes.isEmpty {
-                Text("No notes yet.").font(MiraTheme.Fonts.hand(20)).foregroundStyle(MiraTheme.pencil)
+                Text("No notes yet.").font(MiraTheme.Fonts.hand(20)).wholeLetters().foregroundStyle(MiraTheme.pencil)
             }
             if !pinned.isEmpty {
                 kicker("Pinned")

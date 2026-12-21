@@ -20,7 +20,9 @@ public struct Fits<Wide: View, Narrow: View>: View {
         Group {
             if need <= room { wide } else { narrow }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        // minWidth 0: the wide version, drawn for a moment before it is measured, must not
+        // stretch the room it is measured against (the agenda ran off the iPhone, Dec 20).
+        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { room = $0 }
         .background(alignment: .topLeading) {
             wide.fixedSize()

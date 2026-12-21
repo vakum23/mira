@@ -338,7 +338,7 @@ struct TrackerBuilderSheet: View {
                 }
             }
         } else {
-            Text("Looking in Health…").font(MiraTheme.Fonts.hand(18)).foregroundStyle(MiraTheme.pencil)
+            Text("Looking in Health…").font(MiraTheme.Fonts.hand(18)).wholeLetters().foregroundStyle(MiraTheme.pencil)
                 .task {
                     healthHas = await connections?.health.available(before: session.today) ?? []
                     // available() may have just asked for Health: read the answer back, so the

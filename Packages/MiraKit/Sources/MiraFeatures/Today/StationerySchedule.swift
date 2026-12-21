@@ -47,6 +47,7 @@ struct StationerySchedule: View {
     /// The hour labels' room, grown with the text size so "12 PM" never wraps onto two lines
     /// (astrid's iPhone, Dec 19: "1 / 0" for 10 AM).
     @ScaledMetric(relativeTo: .body) private var hourLabelWidth: CGFloat = 40
+    @ScaledMetric(relativeTo: .body) private var titleSize: CGFloat = 15.5
     @ScaledMetric(relativeTo: .caption) private var timeWidth: CGFloat = 34
     /// The gutter asked for, or wider when the hour labels need it.
     private var gut: CGFloat { max(gutter, hourLabelWidth * (compact ? 0.95 : 1.05) + 10) }
@@ -119,7 +120,7 @@ struct StationerySchedule: View {
             freeGaps(width: w)
             if let sunset, !compact, sunset >= firstHour * 60, sunset < to * 60 {
                 Text("sunset \(Labels.time(minute: sunset, withPeriod: false))")
-                    .font(MiraTheme.Fonts.hand(15)).foregroundStyle(MiraTheme.faint)
+                    .font(MiraTheme.Fonts.hand(15)).wholeLetters().foregroundStyle(MiraTheme.faint)
                     .frame(width: w - right - 8, alignment: .trailing)
                     .offset(y: y(sunset) - 9)
             }
@@ -208,7 +209,7 @@ struct StationerySchedule: View {
         }()
         return ForEach(gaps, id: \.0) { at, len in
             Text("free · \(Labels.duration(minutes: len))")
-                .font(MiraTheme.Fonts.hand(compact ? 16 : 17)).foregroundStyle(MiraTheme.pencil2)
+                .font(MiraTheme.Fonts.hand(compact ? 16 : 17)).wholeLetters().foregroundStyle(MiraTheme.pencil2)
                 .frame(width: w - right - 10, alignment: .trailing)
                 .offset(y: y(at) - 24)
         }
@@ -285,13 +286,14 @@ struct StationerySchedule: View {
         // A narrow column (three or four at once on an iPhone): the title comes first, the time
         // gives way (Dec 19: "te 10:00", "Pi 11:30").
         let narrow = colW < 130
+        let showsGlyph = e.glyph != .event && !(narrow && colW < 90)
         let titleLines = roomy ? max(1, min(3, Int((h - 44) / 19))) : (narrow && h >= 44 ? 2 : 1)
 
         Group {
             if slim {
                 HStack(alignment: .center, spacing: 6) {
-                    if e.glyph != .event && !(narrow && colW < 70) { glyph(e) }
-                    titleButton(e, lines: 1, fin: fin)
+                    if e.glyph != .event && !(narrow && colW < 90) { glyph(e) }
+                    titleButton(e, lines: 1, room: colW, fin: fin)
                     if !narrow {
                         Text(Labels.time(minute: e.start, withPeriod: false))
                             .font(Font.custom("Inter", size: 11, relativeTo: .caption).weight(.semibold)).monospacedDigit()
@@ -305,11 +307,11 @@ struct StationerySchedule: View {
             } else {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        if e.glyph != .event { glyph(e) }
-                        titleButton(e, lines: titleLines, fin: fin)
+                        if showsGlyph { glyph(e) }
+                        titleButton(e, lines: titleLines, room: colW - 19 - (showsGlyph ? 20 : 0), fin: fin)
                     }
                     if roomy, let first = inline.first {
-                        Text(first).font(MiraTheme.Fonts.hand(16)).foregroundStyle(MiraTheme.accentInk).lineLimit(1)
+                        Text(first).font(MiraTheme.Fonts.hand(16)).wholeLetters().foregroundStyle(MiraTheme.accentInk).lineLimit(1)
                     } else if roomy, let sub = e.sub {
                         Text(sub).font(MiraTheme.Fonts.serifItalic(13)).foregroundStyle(MiraTheme.faint).lineLimit(1)
                     }
@@ -323,7 +325,7 @@ struct StationerySchedule: View {
                             .foregroundStyle(MiraTheme.faint).lineLimit(1).fixedSize()
                         if isNow { minutesLeft(e) }
                         if let moved = e.movedTo {
-                            Text("→ \(moved)").font(MiraTheme.Fonts.hand(16)).foregroundStyle(MiraTheme.accentInk).lineLimit(1)
+                            Text("→ \(moved)").font(MiraTheme.Fonts.hand(16)).wholeLetters().foregroundStyle(MiraTheme.accentInk).lineLimit(1)
                         }
                     }
                 }
@@ -349,9 +351,15 @@ struct StationerySchedule: View {
         .accessibilityElement(children: .contain)
     }
 
-    private func titleButton(_ e: SchedEntry, lines: Int, fin: Bool) -> some View {
+    private func titleButton(_ e: SchedEntry, lines most: Int, room: CGFloat, fin: Bool) -> some View {
+        // Never "Budge / t review": more than one line only where each word fits whole.
+        let lines = WordWidth.fits(e.title, in: room, serif: titleSize) ? most : 1
+        return titleText(e, lines: lines, fin: fin)
+    }
+
+    private func titleText(_ e: SchedEntry, lines: Int, fin: Bool) -> some View {
         Button { open(e) } label: {
-            Text(e.title).font(MiraTheme.Fonts.serif(compact ? 15 : 15.5))
+            Text(e.title.emojiSpaced).font(MiraTheme.Fonts.serif(compact ? 15 : 15.5))
                 .foregroundStyle(e.done ? MiraTheme.sub : MiraTheme.ink)
                 .strikethrough(e.done, color: MiraTheme.ink.opacity(0.55))
                 .lineLimit(lines)
@@ -366,7 +374,7 @@ struct StationerySchedule: View {
     private func minutesLeft(_ e: SchedEntry) -> some View {
         let left = max(0, e.end - (now ?? e.start))
         return Text(left < 60 ? "\(left) min left" : "\(Labels.duration(minutes: left)) left")
-            .font(MiraTheme.Fonts.hand(18)).foregroundStyle(MiraTheme.accent)
+            .font(MiraTheme.Fonts.hand(18)).wholeLetters().foregroundStyle(MiraTheme.accent)
             .padding(.horizontal, 6).padding(.top, 1).padding(.bottom, 2)
             .background(MiraTheme.cardWarm, in: RoundedRectangle(cornerRadius: 4))
             .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(MiraTheme.accent.opacity(0.18)))
@@ -416,7 +424,7 @@ struct StationerySchedule: View {
                     .frame(minWidth: timeWidth, alignment: .leading)
                 glyph(e)
                 Button { open(e) } label: {
-                    Text(e.title).font(MiraTheme.Fonts.serif(compact ? 15 : 15.5))
+                    Text(e.title.emojiSpaced).font(MiraTheme.Fonts.serif(compact ? 15 : 15.5))
                         .foregroundStyle(e.done ? MiraTheme.sub : MiraTheme.ink)
                         .strikethrough(e.done, color: MiraTheme.ink.opacity(0.55))
                         // Wraps rather than cuts; only side-by-side lanes keep to one line.
@@ -427,7 +435,7 @@ struct StationerySchedule: View {
                 .layoutPriority(2)
                 if !long, room < 38, inline.isEmpty { pencilNotes(e, isNow: isNow, isNext: isNext) }
                 if let first = inline.first, !compact {
-                    Text(first).font(MiraTheme.Fonts.hand(17)).foregroundStyle(MiraTheme.accentInk).lineLimit(2)
+                    Text(first).font(MiraTheme.Fonts.hand(17)).wholeLetters().foregroundStyle(MiraTheme.accentInk).lineLimit(2)
                 } else if let sub = e.sub, !compact, ln.of < 2, !subBelow {
                     Text(sub).font(MiraTheme.Fonts.serifItalic(13)).foregroundStyle(MiraTheme.faint).lineLimit(1)
                 }
@@ -456,13 +464,13 @@ struct StationerySchedule: View {
                     pencilNotes(e, isNow: isNow, isNext: isNext)
                     // On a phone there is no margin: Mira's note sits under the title, as on paper.
                     if compact, let first = inline.first {
-                        Text(first).font(MiraTheme.Fonts.hand(17)).foregroundStyle(MiraTheme.accentInk).lineLimit(1)
+                        Text(first).font(MiraTheme.Fonts.hand(17)).wholeLetters().foregroundStyle(MiraTheme.accentInk).lineLimit(1)
                     }
                 }
                 .padding(.leading, 41)
                 .frame(minHeight: 18)
             } else if compact, let first = inline.first {
-                Text(first).font(MiraTheme.Fonts.hand(17)).foregroundStyle(MiraTheme.accentInk).lineLimit(1)
+                Text(first).font(MiraTheme.Fonts.hand(17)).wholeLetters().foregroundStyle(MiraTheme.accentInk).lineLimit(1)
                     .padding(.leading, 41)
             }
         }
@@ -476,11 +484,11 @@ struct StationerySchedule: View {
     @ViewBuilder
     private func pencilNotes(_ e: SchedEntry, isNow: Bool, isNext: Bool) -> some View {
         if let moved = e.movedTo {
-            Text("→ \(moved)").font(MiraTheme.Fonts.hand(18)).foregroundStyle(MiraTheme.accentInk)
+            Text("→ \(moved)").font(MiraTheme.Fonts.hand(18)).wholeLetters().foregroundStyle(MiraTheme.accentInk)
         }
         if isNow { minutesLeft(e) }
         if isNext, let now {
-            Text("in \(Labels.duration(minutes: e.start - now))").font(MiraTheme.Fonts.hand(18)).foregroundStyle(MiraTheme.Today.pencilWarm)
+            Text("in \(Labels.duration(minutes: e.start - now))").font(MiraTheme.Fonts.hand(18)).wholeLetters().foregroundStyle(MiraTheme.Today.pencilWarm)
                 .fixedSize()
         }
     }

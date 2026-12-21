@@ -1,0 +1,218 @@
+import XCTest
+
+/// astrid's iPhone, Dec 20: the Library tabs read "Noteboo / k" and "Collection / s". This walks
+/// every iPhone screen and sheet at default, Large and XXL text and fails where a word is broken
+/// over two lines, or a short tab or button label wraps. Run it before every build, on an
+/// iPhone 17 and on the narrowest iPhone, in light and dark. TEST_RUNNER_MIRA_APPEARANCE names the
+/// pictures (Design/compare/iphone-sweep/); TEST_RUNNER_MIRA_SIZES=default runs one size only.
+@MainActor
+final class PhoneWordSweepTests: XCTestCase {
+    private struct Broken: Hashable { let screen, label, why: String }
+    private var found: [Broken: CGRect] = [:]
+    private var app: XCUIApplication!
+    private var tag = ""
+
+    override func setUp() async throws {
+        continueAfterFailure = true
+        executionTimeAllowance = 3600
+        try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .pad, "iPhone screens; the iPad suites cover the wide layout")
+    }
+
+    private var sizes: [(name: String, category: String)] {
+        let all = [("default", "UICTContentSizeCategoryL"), ("large", "UICTContentSizeCategoryXL"), ("xxl", "UICTContentSizeCategoryXXL")]
+        guard let only = ProcessInfo.processInfo.environment["MIRA_SIZES"] else { return all }
+        return all.filter { only.contains($0.0) }
+    }
+
+    // MARK: The rule
+
+    /// How wide `text` is for its height on one line, in the narrowest face Mira uses. A frame
+    /// far narrower than that holds the text on more than one line, or cut short.
+    private func oneLineShape(_ text: String) -> CGFloat {
+        let s = (text as NSString).size(withAttributes: [.font: UIFont.systemFont(ofSize: 17)])
+        return s.width / s.height
+    }
+
+    /// Names from the sample world. A name may take two lines, between its words.
+    private let names: Set<String> = ["Player vs. Love", "Puerto Rico trip", "walk 15k steps", "The Salt Orchard", "Of All the Stars", "social club"]
+
+    private func check(_ e: XCUIElementSnapshot, button: String?, screen: String, window: CGRect) {
+        let button = e.elementType == .button ? e.label : button
+        let inButton = button != nil
+        // Covers and page thumbnails are drawn small inside a tile that says its own name.
+        let drawing = inButton && button != e.label && (screen.hasSuffix("library-collections") || screen.hasSuffix("library-notebook"))
+        if !drawing, e.elementType == .staticText, e.frame.width > 0, e.frame.height > 0, e.frame.intersects(window) {
+            let label = e.label.trimmingCharacters(in: .whitespacesAndNewlines)
+            let words = label.split(whereSeparator: \.isWhitespace)
+            let shape = e.frame.width / e.frame.height
+            if label.count >= 4, !label.contains("\n"), label.contains(where: \.isLetter) || label.contains(":") {
+                if words.count == 1, shape < oneLineShape(label) * 0.58 {
+                    found[Broken(screen: screen, label: label, why: "a word is broken or cut")] = e.frame
+                } else if button == label, label != "Add a tracker", words.count > 1, words.count <= 3, label.count <= 18, !names.contains(label),
+                          // Not the drawn thumbnails: tiny pages, book spines, calendar tiles.
+                          e.frame.height >= 16, e.frame.width >= 26, shape < oneLineShape(label) * 0.5 {
+                    found[Broken(screen: screen, label: label, why: "a short label wraps")] = e.frame
+                }
+            }
+        }
+        if inButton, !drawing, e.elementType == .staticText, e.label.contains(where: \.isLetter), e.frame.width < 4, e.frame.height > 0, e.frame.intersects(window) {
+            found[Broken(screen: screen, label: e.label, why: "a button's words are squeezed away")] = e.frame
+        }
+        for c in e.children { check(c, button: button, screen: screen, window: window) }
+    }
+
+    // MARK: Walking
+
+    private func shot(_ name: String) {
+        let a = XCTAttachment(screenshot: app.screenshot())
+        a.name = "\(tag)-\(name)"
+        a.lifetime = .keepAlways
+        add(a)
+    }
+
+    /// Checks what's on screen, then the rest of the page, a screenful at a time.
+    private func look(_ name: String, pages: Int = 1) {
+        for i in 0..<pages {
+            Thread.sleep(forTimeInterval: i == 0 ? 1.2 : 0.7)
+            guard let s = try? app.snapshot() else { XCTFail("\(tag) \(name): no screen to read"); return }
+            check(s, button: nil, screen: "\(tag) \(name)", window: app.windows.firstMatch.frame)
+            // The bar at the foot is as wide as the page: past the edge, the page is too wide.
+            let window = app.windows.firstMatch.frame
+            for word in ["Today", "Library"] {
+                let b = app.buttons[word].firstMatch
+                if b.exists, b.frame.minX < window.minX - 1 || b.frame.maxX > window.maxX + 1 {
+                    found[Broken(screen: "\(tag) \(name)", label: word, why: "the page is wider than the screen")] = b.frame
+                }
+            }
+            if i < 2 { shot(i == 0 ? name : "\(name)-\(i + 1)") }
+            if i < pages - 1 { app.swipeUp() }
+        }
+    }
+
+    private func open(_ category: String, _ args: [String]) {
+        app = XCUIApplication()
+        app.launchArguments = ["-MiraPreviewWorld", "YES", "-MiraStillMotion", "YES", "-MiraScheduleStress", "YES",
+                               "-UIPreferredContentSizeCategoryName", category] + args
+        app.launch()
+        XCTAssertTrue(app.buttons.firstMatch.waitForExistence(timeout: 20), "Mira didn't open")
+    }
+
+    /// Taps the first button that starts with `label`, scrolling to it; says so if there's none.
+    @discardableResult
+    private func tap(_ label: String, scroll: Int = 8) -> Bool {
+        let b = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", label)).firstMatch
+        _ = b.waitForExistence(timeout: 4)
+        // Clear of the bar at the foot, which takes a tap meant for what is under it.
+        let foot = app.windows.firstMatch.frame.maxY - 100
+        for _ in 0..<scroll where !(b.exists && b.isHittable && b.frame.midY < foot) { app.swipeUp(velocity: .slow) }
+        guard b.exists, b.isHittable else { XCTFail("\(tag): no “\(label)” to tap"); return false }
+        b.tap()
+        return true
+    }
+
+    private func everySize(_ walk: (String) -> Void) {
+        let look = ProcessInfo.processInfo.environment["MIRA_APPEARANCE"] ?? "light"
+        for s in sizes { tag = "\(look)-\(s.name)"; walk(s.category) }
+        for (b, f) in found.sorted(by: { $0.key.screen < $1.key.screen }) {
+            XCTFail("\(b.screen): “\(b.label)” \(b.why) (\(Int(f.width))×\(Int(f.height)) at \(Int(f.minX)),\(Int(f.minY)))")
+        }
+    }
+
+    // MARK: Screens
+
+    func testToday() {
+        everySize { size in
+            open(size, ["-MiraOpen", "today"]); look("today-day", pages: 6)
+            for s in ["To do", "Habits"] {
+                open(size, ["-MiraOpen", "today"])
+                if tap(s) { look("today-\(s == "Habits" ? "habits" : "todo")", pages: 4) }
+            }
+            open(size, ["-MiraOpen", "today"])
+            if tap("Planner") { look("today-planner") }
+        }
+    }
+
+    func testTodaySheets() {
+        everySize { size in
+            open(size, ["-MiraOpen", "today"])
+            if tap("Add", scroll: 0) { look("sheet-add") }
+            open(size, ["-MiraOpen", "today"])
+            if tap("sprint planning") { look("sheet-event", pages: 2) }
+            open(size, ["-MiraOpen", "today"])
+            if tap("Habits"), tap("Add a tracker", scroll: 14) { look("sheet-tracker", pages: 2) }
+        }
+    }
+
+    func testCalendar() {
+        everySize { size in
+            for (scale, views) in [("day", ["Agenda", "Blocks", "Journal"]), ("week", ["List", "Blocks", "Spread", "Habits", "Projects"]),
+                                   ("month", ["Grid", "Due", "Spread", "Habits", "Projects"]), ("year", ["Glance", "Lists", "Ahead"])] {
+                for v in views {
+                    open(size, ["-MiraOpen", "calendar", "-MiraCalPeriod", scale, "-MiraCalStyle", v])
+                    look("calendar-\(scale)-\(v.lowercased())", pages: 3)
+                }
+            }
+            open(size, ["-MiraOpen", "calendar", "-MiraCalPeriod", "day", "-MiraCalStyle", "Agenda"])
+            if tap("View:", scroll: 0) { look("sheet-calendar-view") }
+            open(size, ["-MiraOpen", "calendar", "-MiraCalPeriod", "day", "-MiraCalStyle", "Agenda"])
+            if tap("Next:", scroll: 0) { look("calendar-tomorrow", pages: 3) }
+        }
+    }
+
+    func testVision() {
+        everySize { size in
+            for t in ["projects", "habits", "anytime", "areas"] {
+                open(size, ["-MiraOpen", "vision", "-MiraVisionTab", t]); look("vision-\(t)", pages: 4)
+            }
+            open(size, ["-MiraOpen", "vision", "-MiraVisionProject", "Of All the Stars"]); look("vision-project", pages: 5)
+            open(size, ["-MiraOpen", "vision", "-MiraVisionHabit", "walk"]); look("vision-habit", pages: 3)
+        }
+    }
+
+    func testLibrary() {
+        everySize { size in
+            for t in ["notebook", "notes", "collections", "people"] {
+                open(size, ["-MiraOpen", "library", "-MiraLibraryTab", t]); look("library-\(t)", pages: 3)
+            }
+            open(size, ["-MiraOpen", "library"])
+            if tap("Open notebook") { look("notebook") }
+        }
+    }
+
+    func testAskSearchInbox() {
+        everySize { size in
+            open(size, ["-MiraOpen", "ask"]); look("ask", pages: 2)
+            if tap("What Mira did", scroll: 0) { look("ask-log", pages: 2) }
+            open(size, ["-MiraOpen", "search"]); look("search", pages: 2)
+            open(size, ["-MiraOpen", "inbox"]); look("inbox", pages: 3)
+            for s in ["Filed", "Unsorted"] {
+                open(size, ["-MiraOpen", "inbox"])
+                if tap(s, scroll: 0) { look("inbox-\(s.lowercased())", pages: 2) }
+            }
+        }
+    }
+
+    func testSettings() {
+        everySize { size in
+            open(size, ["-MiraOpen", "settings"]); look("settings", pages: 2)
+            for p in ["account", "themes", "ai", "privacy", "planner", "notebook", "notifications", "connections", "time", "data"] {
+                open(size, ["-MiraOpen", "settings", "-MiraSettings", p]); look("settings-\(p)", pages: 4)
+            }
+        }
+    }
+
+    func testWelcome() {
+        everySize { size in
+            open(size, ["-MiraShowWelcome", "YES", "-MiraCalendarNotAsked", "YES", "-MiraName", "Sam"])
+            look("welcome-1")
+            guard tap("Not now", scroll: 0) else { return }
+            look("welcome-2-name")
+            for i in 3..<9 {
+                let go = ["Continue", "Not now", "Skip"].map { app.buttons[$0].firstMatch }.first { $0.exists && $0.isHittable && $0.isEnabled }
+                guard let go else { break }
+                go.tap()
+                look("welcome-\(i)")
+            }
+        }
+    }
+}

@@ -268,21 +268,23 @@ public struct RootView: View {
             HStack(spacing: 8) {
                 MonogramButton(name: session.preferences.name, size: 32, isOn: place == .settings) { go(.settings) }
                 Spacer(minLength: 0)
-                ToolsPill(place: place, inboxCount: inboxCount, size: 32, go: go, add: { adding = true })
-            }
-            .overlay {
                 if place == .today || place == .notebook {
                     MiraSegment([.init(true, "Planner", icon: .pencil), .init(false, "Mira", orb: true)],
                                 selection: Binding(get: { place == .notebook },
                                                    set: { $0 ? go(.notebook) : go(.today) }),
                                 small: true)
+                    Spacer(minLength: 0)
                 }
+                ToolsPill(place: place, inboxCount: inboxCount, size: 32, go: go, add: { adding = true })
+                    .layoutPriority(1)
             }
             .padding(.horizontal, 14)
             .frame(height: 50)
+            // One row of fixed height: its words stop growing where they would run together.
+            .dynamicTypeSize(...DynamicTypeSize.xLarge)
             content
                 .safeAreaInset(edge: .bottom, spacing: 0) {
-                    if !keyboardUp { WordBar(selection: placeBinding, size: 17, centred: false) }
+                    if !keyboardUp { WordBar(selection: placeBinding, size: 17, centred: false).dynamicTypeSize(...DynamicTypeSize.xLarge) }
                 }
         }
     }

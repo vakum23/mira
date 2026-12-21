@@ -119,13 +119,13 @@ public struct OnboardingView: View {
                         .foregroundStyle(MiraTheme.ink)
                 }
             }
-            .frame(minWidth: 90, alignment: .leading)
-            Spacer()
+            .frame(minWidth: phone ? 0 : 90, alignment: .leading)
+            Spacer(minLength: 0)
             HStack(spacing: 6) {
                 ForEach(steps.indices, id: \.self) { i in
                     Capsule()
                         .fill(i < step ? MiraTheme.accent2 : i == step ? MiraTheme.accent : MiraTheme.line)
-                        .frame(width: i == step ? (phone ? 28 : 40) : (phone ? 14 : 22), height: 4)
+                        .frame(width: i == step ? (phone ? 20 : 40) : (phone ? 9 : 22), height: 4)
                 }
             }
             .animation(MiraTheme.Motion.pop, value: step)
@@ -348,7 +348,7 @@ public struct OnboardingView: View {
                 if sample {
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(Array(typed.split(separator: "\n").enumerated()), id: \.offset) { i, line in
-                            Text(line).font(MiraTheme.Fonts.hand(30)).foregroundStyle(MiraTheme.Settings.handInk)
+                            Text(line).font(MiraTheme.Fonts.hand(30)).wholeLetters().foregroundStyle(MiraTheme.Settings.handInk)
                                 .frame(height: 52, alignment: .bottomLeading)
                                 .writeIn(delay: Double(i) * 0.35, duration: 0.9)
                         }
@@ -358,7 +358,7 @@ public struct OnboardingView: View {
                 } else {
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(Self.hints, id: \.self) { h in
-                            Text(h).font(MiraTheme.Fonts.hand(26)).foregroundStyle(MiraTheme.Today.handPlaceholder.opacity(0.6))
+                            Text(h).font(MiraTheme.Fonts.hand(26)).wholeLetters().foregroundStyle(MiraTheme.Today.handPlaceholder.opacity(0.6))
                                 .frame(height: 52, alignment: .bottomLeading)
                         }
                     }
@@ -746,7 +746,7 @@ private struct MiniWeek: View {
                         .font(MiraTheme.Fonts.inter(10).weight(.bold)).foregroundStyle(MiraTheme.faint)
                     Text("\(day.day)").font(MiraTheme.Fonts.serif(20)).foregroundStyle(isToday ? MiraTheme.accent : MiraTheme.ink)
                     ForEach(Array(events.filter { $0.day == day }.prefix(3).enumerated()), id: \.offset) { k, e in
-                        Text(e.title)
+                        Text(e.title.emojiSpaced)
                             .font(MiraTheme.Fonts.inter(9.5).weight(.medium))
                             .foregroundStyle(MiraTheme.accentInk)
                             .lineLimit(2)
@@ -877,7 +877,7 @@ private struct FirstPlanner: View {
                         .lineLimit(1).minimumScaleFactor(0.7)
                         .frame(width: 44, alignment: .leading)
                         .padding(.leading, -56)
-                    Text(item.title).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                    Text(item.title.emojiSpaced).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink).lineLimit(1)
                 }
                 .frame(height: 34)
                 .frame(maxWidth: .infinity, alignment: .leading)

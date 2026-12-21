@@ -237,9 +237,9 @@ public struct SearchView: View {
                     HStack(spacing: 10) {
                         ItemMark(doc: doc, size: 22)
                         if let written = e.sourceLine?.shownText {
-                            Text(written).font(MiraTheme.Fonts.hand(19)).foregroundStyle(Color.miraNavy).lineLimit(1)
+                            Text(written).font(MiraTheme.Fonts.hand(19)).wholeLetters().foregroundStyle(Color.miraNavy).lineLimit(1)
                         } else {
-                            Text(e.title).font(MiraTheme.Fonts.serif(15.5)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                            Text(e.title.emojiSpaced).font(MiraTheme.Fonts.serif(15.5)).foregroundStyle(MiraTheme.ink).lineLimit(1)
                         }
                         Spacer()
                         Text(doc.sub).font(MiraTheme.Fonts.inter(11)).foregroundStyle(MiraTheme.faint).lineLimit(1)
@@ -352,8 +352,8 @@ public struct SearchView: View {
     private func inkRow(_ doc: SearchDoc, query: String) -> some View {
         Button { remember(text); open(doc) } label: {
             VStack(alignment: .leading, spacing: 2) {
-                Text(highlight(doc.title, query)).font(MiraTheme.Fonts.hand(20)).foregroundStyle(Color.miraNavy)
-                Text(inkLabel(doc)).font(MiraTheme.Fonts.hand(15)).foregroundStyle(MiraTheme.pencil)
+                Text(highlight(doc.title, query)).font(MiraTheme.Fonts.hand(20)).wholeLetters().foregroundStyle(Color.miraNavy)
+                Text(inkLabel(doc)).font(MiraTheme.Fonts.hand(15)).wholeLetters().foregroundStyle(MiraTheme.pencil)
             }
             .padding(.horizontal, 14).padding(.vertical, 6)
             .frame(maxWidth: .infinity, alignment: .leading)

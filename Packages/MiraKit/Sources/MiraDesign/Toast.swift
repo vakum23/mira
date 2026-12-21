@@ -237,7 +237,7 @@ public struct MiraButtonStyle: ButtonStyle {
         // On the Mac the pointer gets an answer (components.css:30-35): ghost pills wash in paper,
         // soft pills deepen, links underline, and the filled ones dim a touch.
         HoverReader { over in
-            configuration.label
+            KeepWords { configuration.label }
                 .font(Font.custom("Inter", size: small ? 12 : 13, relativeTo: .callout).weight(.semibold))
                 .foregroundStyle(foreground)
                 .underline(over && kind == .link)
@@ -277,6 +277,26 @@ public struct MiraButtonStyle: ButtonStyle {
         case .accent: return MiraTheme.accent
         case .danger: return MiraTheme.danger
         }
+    }
+}
+
+/// A button's words stay on one line and are never squeezed: the row around them gives way. Only
+/// a label too long for a phone's row (a name inside it) may wrap, between words.
+struct KeepWords: Layout {
+    var longest: CGFloat = 250
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        subviews.first.map { $0.sizeThatFits(room(proposal, $0)) } ?? .zero
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: CGPoint(x: bounds.midX, y: bounds.midY), anchor: .center, proposal: ProposedViewSize(width: bounds.width, height: bounds.height))
+    }
+    func explicitAlignment(of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGFloat? {
+        guard let s = subviews.first, guide == .firstTextBaseline || guide == .lastTextBaseline else { return nil }
+        let d = s.dimensions(in: ProposedViewSize(width: bounds.width, height: bounds.height))
+        return bounds.minY + (bounds.height - d.height) / 2 + d[guide]
+    }
+    private func room(_ p: ProposedViewSize, _ s: LayoutSubview) -> ProposedViewSize {
+        s.sizeThatFits(.unspecified).width <= longest ? .unspecified : p
     }
 }
 

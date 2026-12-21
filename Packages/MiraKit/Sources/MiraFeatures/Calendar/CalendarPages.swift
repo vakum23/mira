@@ -189,7 +189,7 @@ struct DayMainCard: View {
             if let band {
                 HStack(spacing: 6) {
                     KindGlyph(.event, size: 9)
-                    Text("\(band.title) · \(hourLabel(band.from, period: false))–\(hourLabel(band.to, period: false))")
+                    Text("\(band.title.emojiSpaced) · \(hourLabel(band.from, period: false))–\(hourLabel(band.to, period: false))")
                 }
                 .font(MiraTheme.Fonts.serifItalic(13)).foregroundStyle(workInk)
                 .padding(.top, 6).padding(.bottom, 8)
@@ -200,7 +200,7 @@ struct DayMainCard: View {
             if !untimed.isEmpty {
                 Text("ANY TIME").font(MiraTheme.Fonts.kicker).tracking(1.4).foregroundStyle(MiraTheme.faint).padding(.top, 8)
                 ForEach(untimed) { l in
-                    AgendaRow(line: l, now: nil, timeLabel: nil, phone: layout == .phone, toggle: { toggle(l) }, open: { tap(l) })
+                    AgendaRow(line: l, now: nil, timeLabel: nil, toggle: { toggle(l) }, open: { tap(l) })
                 }
             }
             if timed.isEmpty && untimed.isEmpty { empty }
@@ -208,7 +208,7 @@ struct DayMainCard: View {
             let nowIndex = now.map { n in timed.firstIndex { ($0.start ?? 0) > n } ?? timed.count }
             ForEach(Array(timed.enumerated()), id: \.element.id) { i, l in
                 if i == nowIndex, let now { NowRow(minute: now) }
-                AgendaRow(line: l, now: now ?? (day < today ? 24 * 60 : -1), timeLabel: l.start, phone: layout == .phone,
+                AgendaRow(line: l, now: now ?? (day < today ? 24 * 60 : -1), timeLabel: l.start,
                           toggle: { toggle(l) }, open: { tap(l) })
                     .miraEntrance(delay: 0.05 * Double(i))
             }
@@ -271,8 +271,7 @@ struct AgendaRow: View {
     /// The minute now on this page: past rows soften. nil for untimed rows.
     let now: Int?
     let timeLabel: Int?
-    /// iPhone hides the note, so the title keeps its room (designer 15).
-    var phone = false
+    @ScaledMetric(relativeTo: .footnote) private var timeWidth: CGFloat = 66
     let toggle: () -> Void
     let open: () -> Void
 
@@ -292,7 +291,8 @@ struct AgendaRow: View {
                 }
                 .foregroundStyle(past ? MiraTheme.faint : MiraTheme.sub).monospacedDigit()
                 // Never "10:0 / 0": the column grows with the text (Dec 19).
-                .frame(minWidth: 64, alignment: .leading)
+                // One width for every row, so the titles line up.
+                .frame(minWidth: timeWidth, alignment: .leading)
             }
             Group {
                 if line.glyph == .task || line.glyph == .loop {
@@ -307,25 +307,27 @@ struct AgendaRow: View {
             }
             .frame(width: 20)
             Button(action: open) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    // The now row's title goes weight 500, with no wash behind it (designer 8).
-                    Text(line.title).font(MiraTheme.Fonts.serif(16).weight(isNow ? .medium : .regular))
-                        .foregroundStyle(line.done ? MiraTheme.pencil : MiraTheme.ink)
-                        .strikethrough(line.done, color: MiraTheme.sub).lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .layoutPriority(2)
-                    if !phone, line.start != nil, let s = line.sub, !s.isEmpty {
-                        Text(s).font(MiraTheme.Fonts.serifItalic(13)).foregroundStyle(MiraTheme.faint).lineLimit(1)
+                // Beside the title where both fit whole; otherwise the calendar's name goes on its
+                // own line under it, never cut to "in my welln…" (astrid's iPhone, Dec 20).
+                Group {
+                    if line.start != nil, let s = line.sub, !s.isEmpty {
+                        Fits {
+                            HStack(alignment: .firstTextBaseline, spacing: 8) { title(isNow).lineLimit(1).fixedSize(); note(s).lineLimit(1).fixedSize() }
+                        } narrow: {
+                            VStack(alignment: .leading, spacing: 1) { title(isNow); note(s) }
+                        }
+                    } else {
+                        title(isNow)
                     }
-                    Spacer(minLength: 0)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             if line.done {
-                Text("done").font(MiraTheme.Fonts.hand(17)).foregroundStyle(MiraTheme.pencil)
+                Text("done").font(MiraTheme.Fonts.hand(17)).wholeLetters().foregroundStyle(MiraTheme.pencil)
             } else if isNow, let now {
-                Text("\(line.end - now) min left").font(MiraTheme.Fonts.hand(17)).foregroundStyle(MiraTheme.accentInk)
+                Text("\(line.end - now) min left").font(MiraTheme.Fonts.hand(17)).wholeLetters().foregroundStyle(MiraTheme.accentInk)
                     .padding(.horizontal, 8).padding(.vertical, 1)
                     .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(MiraTheme.accent.opacity(0.4)))
                     .fixedSize()
@@ -334,6 +336,21 @@ struct AgendaRow: View {
         .padding(.vertical, 10).padding(.horizontal, 2)
         .miraHover(.wash, radius: 6)
         .overlay(alignment: .bottom) { Rectangle().fill(MiraTheme.rule).frame(height: 1) }
+    }
+
+    /// The now row's title goes weight 500, with no wash behind it (designer 8).
+    private func title(_ isNow: Bool) -> some View {
+        Text(line.title.emojiSpaced).font(MiraTheme.Fonts.serif(16).weight(isNow ? .medium : .regular))
+            .foregroundStyle(line.done ? MiraTheme.pencil : MiraTheme.ink)
+            .strikethrough(line.done, color: MiraTheme.sub)
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func note(_ s: String) -> some View {
+        Text(s).font(MiraTheme.Fonts.serifItalic(13)).foregroundStyle(MiraTheme.faint)
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -367,7 +384,7 @@ struct DayStrip: View {
                 ForEach(due) { d in
                     HStack(spacing: 6) {
                         Text(d.milestone != nil ? "\(d.project.title): \(d.title)" : d.title).font(MiraTheme.Fonts.serif(13.5)).lineLimit(1)
-                        Text(d.kind == .hard && d.milestone == nil ? "due · hard" : "due").font(MiraTheme.Fonts.hand(16)).foregroundStyle(MiraTheme.accentInk).fixedSize()
+                        Text(d.kind == .hard && d.milestone == nil ? "due · hard" : "due").font(MiraTheme.Fonts.hand(16)).wholeLetters().foregroundStyle(MiraTheme.accentInk).fixedSize()
                     }
                     // Grows with large text instead of clipping (UI 9).
                     .foregroundStyle(MiraTheme.ink).padding(.horizontal, 10).frame(minHeight: 24)
@@ -386,7 +403,7 @@ struct SpanChip: View {
     var body: some View {
         HStack(spacing: 4) {
             // One line: a long title ends in "…" and the day count keeps its place.
-            Text(span.title).font(MiraTheme.Fonts.serif(13.5)).lineLimit(1)
+            Text(span.title.emojiSpaced).font(MiraTheme.Fonts.serif(13.5)).lineLimit(1)
             if span.to > span.from {
                 Text("· day \(span.from.days(until: day) + 1) of \(span.from.days(until: span.to) + 1)").font(MiraTheme.Fonts.serifItalic(12)).foregroundStyle(MiraTheme.sub).fixedSize()
             }
@@ -405,14 +422,14 @@ struct JournalPage: View {
         let page = session.queries.page(on: day)
         let lines = FromYourPage.lines(page, max: 40)
         VStack(alignment: .leading, spacing: 0) {
-            Text(day.longLabel.lowercased()).font(MiraTheme.Fonts.hand(28)).foregroundStyle(MiraTheme.Today.pageInk)
+            Text(day.longLabel.lowercased()).font(MiraTheme.Fonts.hand(28)).wholeLetters().foregroundStyle(MiraTheme.Today.pageInk)
                 .padding(.bottom, 6)
             if lines.isEmpty {
-                Text("nothing written").font(MiraTheme.Fonts.hand(23)).foregroundStyle(MiraTheme.pencil).frame(height: 34)
+                Text("nothing written").font(MiraTheme.Fonts.hand(23)).wholeLetters().foregroundStyle(MiraTheme.pencil).frame(height: 34)
             }
             ForEach(Array(lines.enumerated()), id: \.offset) { _, l in
                 HStack(spacing: 6) {
-                    Text(l.text).font(MiraTheme.Fonts.hand(23)).foregroundStyle(MiraTheme.Today.pageInk).lineLimit(1)
+                    Text(l.text).font(MiraTheme.Fonts.hand(23)).wholeLetters().foregroundStyle(MiraTheme.Today.pageInk).lineLimit(1)
                     if l.done { LineIcon(.check, size: 12).foregroundStyle(MiraTheme.sub) }
                 }
                 .frame(minHeight: 34, alignment: .bottom)
@@ -531,7 +548,7 @@ struct PlannedDoneCard: View {
                     ForEach(tasks) { t in
                         HStack(spacing: 8) {
                             KindGlyph(.task, size: 10)
-                            Text(t.title).font(MiraTheme.Fonts.serif(14.5)).lineLimit(1)
+                            Text(t.title.emojiSpaced).font(MiraTheme.Fonts.serif(14.5)).lineLimit(1)
                             Spacer(minLength: 0)
                             if let s = t.start { Text(hourLabel(s)).font(MiraTheme.Fonts.inter(10.5).weight(.semibold)).foregroundStyle(MiraTheme.faint) }
                         }
@@ -545,7 +562,7 @@ struct PlannedDoneCard: View {
                     ForEach(done) { t in
                         HStack(spacing: 8) {
                             LineIcon(.check, size: 12).foregroundStyle(MiraTheme.ink)
-                            Text(t.title).font(MiraTheme.Fonts.serif(14.5)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                            Text(t.title.emojiSpaced).font(MiraTheme.Fonts.serif(14.5)).foregroundStyle(MiraTheme.ink).lineLimit(1)
                         }
                         .padding(.vertical, 5)
                     }
@@ -576,7 +593,7 @@ struct DueOnDayCard: View {
                     .buttonStyle(PressScale())
                     .accessibilityLabel(t.done ? "Mark \(t.title) not done" : "Mark \(t.title) done")
                     Button { if let th = t.thing { open(th) } } label: {
-                        Text(t.title).font(MiraTheme.Fonts.serif(16)).foregroundStyle(t.done ? MiraTheme.pencil : MiraTheme.ink)
+                        Text(t.title.emojiSpaced).font(MiraTheme.Fonts.serif(16)).foregroundStyle(t.done ? MiraTheme.pencil : MiraTheme.ink)
                             .strikethrough(t.done).frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .buttonStyle(.plain)
@@ -631,7 +648,7 @@ struct FreeTimeCard: View {
             Text(title.uppercased()).font(MiraTheme.Fonts.kicker).tracking(1.4).foregroundStyle(MiraTheme.faint).padding(.top, 8).padding(.bottom, 2)
             ForEach(entries.prefix(5)) { e in
                 HStack(spacing: 8) {
-                    Text(e.title).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                    Text(e.title.emojiSpaced).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink).lineLimit(1)
                     Spacer(minLength: 4)
                     Button {
                         session.perform { c in
@@ -813,7 +830,7 @@ struct WeekGrid: View {
                             let a = max(0, days[0].days(until: s.from)), b = min(last, days[0].days(until: s.to))
                             Button { openDay(max(s.from, days[0])) } label: {
                                 HStack(spacing: 4) {
-                                    Text(s.title).font(MiraTheme.Fonts.serif(13.5)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                                    Text(s.title.emojiSpaced).font(MiraTheme.Fonts.serif(13.5)).foregroundStyle(MiraTheme.ink).lineLimit(1)
                                     if s.to > days[last] && layout != .phone {
                                         Spacer(minLength: 4)
                                         Text("continues to \(Labels.shortMonthName(s.to.month)) \(s.to.day) →").font(MiraTheme.Fonts.serifItalic(12)).foregroundStyle(MiraTheme.sub).lineLimit(1)
@@ -889,7 +906,7 @@ struct WeekGrid: View {
                 HStack(spacing: 5) {
                     Circle().strokeBorder(MiraTheme.sub, style: StrokeStyle(lineWidth: 1.4, dash: x.kind == .hard ? [] : [2, 2]))
                         .background(Circle().fill(x.kind == .hard ? MiraTheme.ink : .clear)).frame(width: 8, height: 8)
-                    Text(x.title).font(MiraTheme.Fonts.serif(12.5)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                    Text(x.title.emojiSpaced).font(MiraTheme.Fonts.serif(12.5)).foregroundStyle(MiraTheme.ink).lineLimit(1)
                 }
                 .padding(.horizontal, 3)
                 .accessibilityElement(children: .combine)
@@ -897,7 +914,7 @@ struct WeekGrid: View {
             }
             ForEach(open.prefix(3)) { t in
                 Button { if let th = t.thing { self.open(th) } } label: {
-                    Text(t.title).font(MiraTheme.Fonts.serif(12.5)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                    Text(t.title.emojiSpaced).font(MiraTheme.Fonts.serif(12.5)).foregroundStyle(MiraTheme.ink).lineLimit(1)
                         .padding(.horizontal, 7).padding(.vertical, 3).frame(maxWidth: .infinity, alignment: .leading)
                         .background(MiraTheme.cardWarm, in: RoundedRectangle(cornerRadius: 6))
                         .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(MiraTheme.line))
@@ -912,7 +929,7 @@ struct WeekGrid: View {
             if done > 0 {
                 Button { openDay(d) } label: {
                     HStack(spacing: 3) { LineIcon(.check, size: 11); Text("\(done) done") }
-                        .font(MiraTheme.Fonts.hand(16)).foregroundStyle(MiraTheme.pencil)
+                        .font(MiraTheme.Fonts.hand(16)).wholeLetters().foregroundStyle(MiraTheme.pencil)
                 }
                 .buttonStyle(.plain)
             }
@@ -939,7 +956,7 @@ struct WeekGrid: View {
                     // grid stays paper-white like the Day view (designer 9).
                     Rectangle().fill(workInk.opacity(0.5)).frame(width: 1.2, height: max(0, y(band.1) - y(band.0)))
                         .overlay(alignment: .topLeading) {
-                            if bandLabel {
+                            if bandLabel && layout != .phone {
                                 Text(band.2.uppercased()).font(MiraTheme.Fonts.inter(8).weight(.semibold)).tracking(1.3).foregroundStyle(workInk)
                                     .lineLimit(1).fixedSize().padding(.leading, 5).padding(.top, 3)
                             }
@@ -1053,12 +1070,18 @@ struct WeekBlock: View {
             HStack(spacing: 4) {
                 // One glyph per kind everywhere: the Day's LineGlyph (designer 10).
                 if line.glyph != .event { LineGlyph(glyph: line.glyph, done: line.done, size: 8) }
-                Text(line.title).font(MiraTheme.Fonts.serif(height < 22 ? 11.5 : 13)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                Text(line.title.emojiSpaced).font(MiraTheme.Fonts.serif(height < 22 ? 11.5 : 13)).foregroundStyle(MiraTheme.ink).lineLimit(1)
                     .strikethrough(line.done, color: MiraTheme.sub)
             }
             if showTime, let s = line.start {
-                Text(hourLabel(s, period: false) + (line.duration >= 60 ? "–" + hourLabel(line.end, period: false) : ""))
-                    .font(MiraTheme.Fonts.inter(10.5).weight(.medium)).foregroundStyle(MiraTheme.faint).lineLimit(1)
+                let start = hourLabel(s, period: false)
+                // The whole time, else just the start, else none: never "9:3…".
+                ViewThatFits(in: .horizontal) {
+                    Text(start + (line.duration >= 60 ? "–" + hourLabel(line.end, period: false) : ""))
+                    Text(start)
+                    Color.clear.frame(width: 1, height: 1)
+                }
+                .font(MiraTheme.Fonts.inter(10.5).weight(.medium)).foregroundStyle(MiraTheme.faint).lineLimit(1)
             }
         }
         .padding(.leading, 10).padding(.trailing, 5).padding(.vertical, height < 30 ? 0 : 3)
@@ -1119,7 +1142,7 @@ struct CalDayCard: View {
                 FlowRow(spacing: 6) { ForEach(spans) { SpanChip(span: $0, day: d) } }.padding(.vertical, 4)
             }
             if rows.isEmpty && spans.isEmpty && moved.isEmpty {
-                Text("open").font(MiraTheme.Fonts.hand(20)).foregroundStyle(MiraTheme.pencil).padding(.vertical, 6)
+                Text("open").font(MiraTheme.Fonts.hand(20)).wholeLetters().foregroundStyle(MiraTheme.pencil).padding(.vertical, 6)
             }
             ForEach(rows.prefix(max)) { l in
                 HStack(spacing: 8) {
@@ -1134,7 +1157,7 @@ struct CalDayCard: View {
                             .lineLimit(1).fixedSize().frame(minWidth: 34, alignment: .leading)
                     }
                     Button { if let t = l.thing { open(t) } } label: {
-                        Text(l.title).font(MiraTheme.Fonts.serif(14.5)).foregroundStyle(l.done ? MiraTheme.pencil : MiraTheme.ink)
+                        Text(l.title.emojiSpaced).font(MiraTheme.Fonts.serif(14.5)).foregroundStyle(l.done ? MiraTheme.pencil : MiraTheme.ink)
                             .strikethrough(l.done, color: MiraTheme.sub).lineLimit(1)
                             .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                     }
@@ -1220,7 +1243,7 @@ struct WeekSpread: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Button { openDay(d) } label: {
                         Text("\(String(d.weekdayName.prefix(3)).lowercased()) \(d.day)")
-                            .font(MiraTheme.Fonts.hand(26)).foregroundStyle(d == today ? MiraTheme.accentInk : MiraTheme.Today.pageInk)
+                            .font(MiraTheme.Fonts.hand(26)).wholeLetters().foregroundStyle(d == today ? MiraTheme.accentInk : MiraTheme.Today.pageInk)
                             .overlay(alignment: .bottom) { Rectangle().fill(d == today ? MiraTheme.accent : MiraTheme.pencil2).frame(height: 2) }
                     }
                     .buttonStyle(.plain)
@@ -1228,7 +1251,7 @@ struct WeekSpread: View {
                     if lines.isEmpty { Color.clear.frame(height: 34) }
                     ForEach(Array(lines.enumerated()), id: \.offset) { _, l in
                         HStack(spacing: 4) {
-                            Text(l.text).font(MiraTheme.Fonts.hand(23)).foregroundStyle(MiraTheme.Today.pageInk).lineLimit(1)
+                            Text(l.text).font(MiraTheme.Fonts.hand(23)).wholeLetters().foregroundStyle(MiraTheme.Today.pageInk).lineLimit(1)
                             if l.done { LineIcon(.check, size: 12).foregroundStyle(MiraTheme.sub) }
                         }
                         .frame(height: 34)
@@ -1283,7 +1306,7 @@ struct WeekHabitsCard: View {
                 HStack(spacing: 12) {
                     CalRing(progress: pct, done: pct >= 1)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(h.title).font(MiraTheme.Fonts.serifItalic(17)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                        Text(h.title.emojiSpaced).font(MiraTheme.Fonts.serifItalic(17)).foregroundStyle(MiraTheme.ink).lineLimit(1)
                         Text(h.rhythm.isAmount ? "\(met) of \(due.count) days met" : "\(met) of \(due.count) this week").font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub)
                     }
                 }
@@ -1320,7 +1343,7 @@ struct FocusCard: View {
                     Button { session.opening = .project(p.id); openPlace(.vision) } label: {
                         VStack(alignment: .leading, spacing: 5) {
                             HStack(alignment: .firstTextBaseline) {
-                                Text(p.title).font(MiraTheme.Fonts.serifItalic(17)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                                Text(p.title.emojiSpaced).font(MiraTheme.Fonts.serifItalic(17)).foregroundStyle(MiraTheme.ink).lineLimit(1)
                                 Spacer()
                                 Text("\(Int((prog.fraction * 100).rounded()))%").font(MiraTheme.Fonts.inter(12).weight(.semibold)).foregroundStyle(MiraTheme.sub)
                             }
@@ -1429,7 +1452,7 @@ struct WeekTrayRows: View {
                 ForEach(entries) { e in
                     let chip = Button { moving = e } label: {
                         HStack(spacing: 6) {
-                            Text(e.title).font(MiraTheme.Fonts.serif(13.5)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                            Text(e.title.emojiSpaced).font(MiraTheme.Fonts.serif(13.5)).foregroundStyle(MiraTheme.ink).lineLimit(1)
                             Text("Move to").font(MiraTheme.Fonts.inter(10.5).weight(.semibold)).foregroundStyle(MiraTheme.accentInk)
                         }
                         .padding(.horizontal, 10).padding(.vertical, 5)
@@ -1614,14 +1637,14 @@ struct MonthGridCard: View {
                             HStack(spacing: 5) {
                                 Circle().strokeBorder(MiraTheme.sub, style: StrokeStyle(lineWidth: 1.4, dash: x.kind == .hard ? [] : [2, 2]))
                                     .background(Circle().fill(x.kind == .hard ? MiraTheme.ink : .clear)).frame(width: 8, height: 8)
-                                Text(x.title).font(MiraTheme.Fonts.serif(12.5)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                                Text(x.title.emojiSpaced).font(MiraTheme.Fonts.serif(12.5)).foregroundStyle(MiraTheme.ink).lineLimit(1)
                             }
                             .padding(.horizontal, 8)
                         }
                         ForEach(evs.prefix(shown)) { e in
                             HStack(spacing: 4) {
                                 Circle().fill(MiraTheme.ink).frame(width: 4, height: 4)
-                                Text(e.title).font(MiraTheme.Fonts.serif(12.5)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                                Text(e.title.emojiSpaced).font(MiraTheme.Fonts.serif(12.5)).foregroundStyle(MiraTheme.ink).lineLimit(1)
                             }
                             .padding(.horizontal, 8)
                         }
@@ -1639,7 +1662,7 @@ struct MonthGridCard: View {
                 if !compact && !out && !tasks.isEmpty {
                     Group {
                         if d < today && done > 0 {
-                            Text("\(done) done").font(MiraTheme.Fonts.hand(16)).foregroundStyle(MiraTheme.pencil)
+                            Text("\(done) done").font(MiraTheme.Fonts.hand(16)).wholeLetters().foregroundStyle(MiraTheme.pencil)
                         } else {
                             Text("\(tasks.count) task\(tasks.count == 1 ? "" : "s")").font(MiraTheme.Fonts.inter(10).weight(.semibold)).foregroundStyle(MiraTheme.faint)
                         }
@@ -1680,19 +1703,19 @@ struct MonthSpread: View {
         let pages = session.queries.pages().filter { p in LocalDay(iso: p.dayISO).map { $0 >= month && $0 <= last } ?? false }
             .sorted { $0.dayISO < $1.dayISO }
         Card(warm: true) {
-            Text(Labels.monthName(month.month).lowercased()).font(MiraTheme.Fonts.hand(40)).foregroundStyle(MiraTheme.accentInk)
+            Text(Labels.monthName(month.month).lowercased()).font(MiraTheme.Fonts.hand(40)).wholeLetters().foregroundStyle(MiraTheme.accentInk)
                 .overlay(alignment: .bottom) { Rectangle().fill(MiraTheme.accent).frame(height: 2) }
             if pages.isEmpty {
-                Text("Nothing written this month.").font(MiraTheme.Fonts.hand(22)).foregroundStyle(MiraTheme.pencil).padding(.vertical, 8)
+                Text("Nothing written this month.").font(MiraTheme.Fonts.hand(22)).wholeLetters().foregroundStyle(MiraTheme.pencil).padding(.vertical, 8)
             }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 14)], spacing: 14) {
                 ForEach(pages) { p in
                     let d = LocalDay(iso: p.dayISO) ?? today
                     Button { openDay(d) } label: {
                         VStack(alignment: .leading, spacing: 6) {
-                            Text("\(String(d.weekdayName.prefix(3)).lowercased()) \(d.day)").font(MiraTheme.Fonts.hand(21)).foregroundStyle(MiraTheme.Today.pageInk)
+                            Text("\(String(d.weekdayName.prefix(3)).lowercased()) \(d.day)").font(MiraTheme.Fonts.hand(21)).wholeLetters().foregroundStyle(MiraTheme.Today.pageInk)
                             ForEach(Array(FromYourPage.lines(p, max: 4).enumerated()), id: \.offset) { _, l in
-                                Text(l.text).font(MiraTheme.Fonts.hand(15)).foregroundStyle(MiraTheme.Today.pageInk.opacity(0.8)).lineLimit(1)
+                                Text(l.text).font(MiraTheme.Fonts.hand(15)).wholeLetters().foregroundStyle(MiraTheme.Today.pageInk.opacity(0.8)).lineLimit(1)
                             }
                             Spacer(minLength: 0)
                             Text("\(p.shownLines.count) lines").font(MiraTheme.Fonts.inter(10.5).weight(.semibold)).foregroundStyle(MiraTheme.faint)
@@ -1740,7 +1763,7 @@ struct MonthHabitsCard: View {
                             HStack(spacing: 12) {
                                 CalRing(progress: pct, done: pct >= 1)
                                 VStack(alignment: .leading, spacing: 1) {
-                                    Text(h.title).font(MiraTheme.Fonts.serifItalic(17)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                                    Text(h.title.emojiSpaced).font(MiraTheme.Fonts.serifItalic(17)).foregroundStyle(MiraTheme.ink).lineLimit(1)
                                     Text("\(met) of \(due.count) days").font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub)
                                 }
                             }
@@ -1822,14 +1845,17 @@ struct DueList: View {
                         Circle().strokeBorder(MiraTheme.sub, style: StrokeStyle(lineWidth: 1.4, dash: d.kind == .hard ? [] : [2, 2]))
                             .background(Circle().fill(d.kind == .hard ? MiraTheme.ink : .clear)).frame(width: 10, height: 10)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(d.title).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
+                            Text(d.title.emojiSpaced).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
                             if d.milestone != nil {
                                 Text(d.project.title).font(MiraTheme.Fonts.serifItalic(13)).foregroundStyle(MiraTheme.sub)
                             }
                         }
-                        Spacer()
-                        Text(d.kind == .hard ? "hard" : "soft").font(MiraTheme.Fonts.hand(17)).foregroundStyle(d.kind == .hard ? MiraTheme.accentInk : MiraTheme.pencil)
-                        Text(relativeWords(d.day, today: today)).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        VStack(alignment: .trailing, spacing: 0) {
+                            Text(d.kind == .hard ? "hard" : "soft").font(MiraTheme.Fonts.hand(17)).wholeLetters().foregroundStyle(d.kind == .hard ? MiraTheme.accentInk : MiraTheme.pencil)
+                            Text(relativeWords(d.day, today: today)).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub)
+                        }
+                        .fixedSize()
                     }
                     .padding(.vertical, 10)
                     .contentShape(Rectangle())
@@ -1868,7 +1894,7 @@ struct YearPage: View {
             let _ = loaded
             let marks = yearMarks(first, last, events: reader.loadedEvents(from: first, through: last) ?? [])
             VStack(alignment: .leading, spacing: 14) {
-                HStack(spacing: 18) {
+                FlowRow(spacing: 14) {
                     legend("event") { Circle().fill(MiraTheme.ink).frame(width: 5, height: 5) }
                     legend("soft target") { Circle().strokeBorder(MiraTheme.sub, style: StrokeStyle(lineWidth: 1.4, dash: [2, 2])).frame(width: 14, height: 14) }
                     legend("hard deadline") { Circle().strokeBorder(MiraTheme.ink, lineWidth: 1.8).frame(width: 14, height: 14) }

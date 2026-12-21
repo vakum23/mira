@@ -50,25 +50,57 @@ public struct SectionTabs<Section: Hashable>: View {
         self.size = size
     }
 
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @State private var wide: CGFloat = 0
+
+    /// iPhone with four words or more: the prototype's smaller words, closer together
+    /// (library.css:552, 18 px and 14 px apart).
+    private var tight: Bool { sizeClass == .compact && sections.count > 3 }
+
     public var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 22) {
+        Group {
+            if sizeClass == .compact {
+                // A word never breaks ("Noteboo / k", astrid's iPhone, Dec 20): where the row is
+                // wider than the screen, at large text, it scrolls instead.
+                ScrollViewReader { reader in
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        words.onGeometryChange(for: CGFloat.self) { $0.size.width } action: { wide = $0 }
+                    }
+                    .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+                    .frame(maxWidth: wide > 0 ? wide : .infinity)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .alignmentGuide(.firstTextBaseline) { $0.height * 0.76 }
+                    .onAppear { reader.scrollTo(selection) }
+                    .onChange(of: selection) { _, s in withAnimation(MiraTheme.Motion.ease) { reader.scrollTo(s) } }
+                }
+                .layoutPriority(1)
+            } else {
+                words
+            }
+        }
+        .sensoryFeedback(.selection, trigger: selection)
+    }
+
+    private var words: some View {
+        HStack(alignment: .firstTextBaseline, spacing: tight ? 14 : 22) {
             ForEach(sections, id: \.0) { section, label in
                 let on = selection == section
                 Button {
                     withAnimation(MiraTheme.Motion.ease) { selection = section }
                 } label: {
                     Text(label)
-                        .font(MiraTheme.Fonts.serifItalic(size).weight(on ? .medium : .regular))
+                        .font(MiraTheme.Fonts.serifItalic(tight ? min(size, 18) : size).weight(on ? .medium : .regular))
                         .foregroundStyle(on ? MiraTheme.ink : MiraTheme.faint)
+                        .lineLimit(1).fixedSize()
                         .padding(.horizontal, 2)
                         .highlighter(on)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(on ? [.isSelected, .isButton] : .isButton)
+                .id(section)
             }
         }
-        .sensoryFeedback(.selection, trigger: selection)
     }
 }
 
@@ -110,6 +142,7 @@ public struct MiraSegment<Value: Hashable>: View {
                         else if let icon = o.icon { LineIcon(icon, size: 14) }
                         Text(o.label)
                             .font(Font.custom("Inter", size: small ? 13 : 14, relativeTo: .callout).weight(on ? .semibold : .medium))
+                            .lineLimit(1).minimumScaleFactor(0.7)
                     }
                     .foregroundStyle(on ? MiraTheme.ink : MiraTheme.sub)
                     .padding(.horizontal, small ? 11 : 18)
@@ -229,7 +262,7 @@ public struct PencilNote: View {
                     .frame(width: 13, height: 13)
                     .padding(.top, 4)
             }
-            Text(text).font(MiraTheme.Fonts.hand(size)).lineSpacing(-2)
+            Text(text).font(MiraTheme.Fonts.hand(size)).wholeLetters().lineSpacing(-2)
         }
         .foregroundStyle(MiraTheme.accentInk)
     }

@@ -54,7 +54,7 @@ struct IntentLine: View {
             // Nothing for an empty field: no "no intention today".
             if let intention = record?.intention, !intention.isEmpty {
                 Text("“\(intention)”")
-                    .font(MiraTheme.Fonts.hand(22)).foregroundStyle(MiraTheme.accentInk).lineSpacing(-2)
+                    .font(MiraTheme.Fonts.hand(22)).wholeLetters().foregroundStyle(MiraTheme.accentInk).lineSpacing(-2)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -83,7 +83,7 @@ private struct HandForm: View {
     var body: some View {
         HStack(spacing: 8) {
             TextField("", text: text, prompt: Text(placeholder).foregroundStyle(MiraTheme.Today.handPlaceholder))
-                .font(MiraTheme.Fonts.hand(22)).foregroundStyle(MiraTheme.accentInk)
+                .font(MiraTheme.Fonts.hand(22)).wholeLetters().foregroundStyle(MiraTheme.accentInk)
                 .textFieldStyle(.plain)
                 .focused($focused)
                 .frame(height: 40)
@@ -171,7 +171,7 @@ private struct StartCard: View {
                     ForEach(Array(top), id: \.id) { t in
                         HStack(spacing: 9) {
                             KindGlyph(.task)
-                            Text(t.title).font(MiraTheme.Fonts.serif(15.5)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                            Text(t.title.emojiSpaced).font(MiraTheme.Fonts.serif(15.5)).foregroundStyle(MiraTheme.ink).lineLimit(1)
                         }
                     }
                 }
@@ -242,7 +242,7 @@ private struct CloseCard: View {
                     ForEach(done, id: \.id) { t in
                         HStack(spacing: 5) {
                             LineIcon(.check, size: 12).foregroundStyle(MiraTheme.accent)
-                            Text(t.title).lineLimit(1)
+                            Text(t.title.emojiSpaced).lineLimit(1)
                         }
                         .font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
                         .padding(.horizontal, 9).padding(.vertical, 3)
@@ -259,7 +259,7 @@ private struct CloseCard: View {
                 }
                 ForEach(open, id: \.id) { t in
                     HStack(spacing: 8) {
-                        Text(t.title).font(MiraTheme.Fonts.serif(15.5)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                        Text(t.title.emojiSpaced).font(MiraTheme.Fonts.serif(15.5)).foregroundStyle(MiraTheme.ink).lineLimit(1)
                         Spacer()
                         Button("Tomorrow") {
                             session.perform { $0.move(t.entry, to: .day(today.adding(days: 1)), scope: t.isOccurrence ? .thisDayOnly : .everyTime, from: t.day) }
@@ -314,7 +314,7 @@ private struct ClosedCard: View {
                 Text("Day closed").font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink)
             }
             let note = record?.closeNote ?? ""
-            Text(note.isEmpty ? "Sleep well." : "“\(note)”").font(MiraTheme.Fonts.hand(20)).foregroundStyle(MiraTheme.accentInk)
+            Text(note.isEmpty ? "Sleep well." : "“\(note)”").font(MiraTheme.Fonts.hand(20)).wholeLetters().foregroundStyle(MiraTheme.accentInk)
                 .padding(.vertical, 4)
             let moved = session.queries.movedOn(from: today)
             if !moved.isEmpty {
@@ -561,7 +561,7 @@ struct TasksCard: View {
                     HStack(spacing: 12) {
                         // A ticked Anytime task leaves the fold, so it gets its Undo (as in Vision).
                         Check(isDone: entry.isDone, size: 18, label: entry.title) { session.tick(entry, leaves: true) }
-                        Text(entry.title).font(MiraTheme.Fonts.serif(15))
+                        Text(entry.title.emojiSpaced).font(MiraTheme.Fonts.serif(15))
                             .foregroundStyle(entry.isDone ? MiraTheme.pencil : MiraTheme.ink)
                             .strikethrough(entry.isDone, color: MiraTheme.ink.opacity(0.55))
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -617,13 +617,13 @@ struct TodayTaskRow: View {
             Check(isDone: item.isDone, label: item.title, action: toggle)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 8) {
-                    Text(item.title).font(MiraTheme.Fonts.serif(16))
+                    Text(item.title.emojiSpaced).font(MiraTheme.Fonts.serif(16))
                         .foregroundStyle(item.isDone ? MiraTheme.pencil : MiraTheme.ink)
                         .strikethrough(item.isDone, color: MiraTheme.ink.opacity(0.55))
                     if let chip { Chip(chip.0, kind: chip.1, icon: .undo) }
                 }
                 if !item.isDone, let project = item.entry.project {
-                    Text(project.title).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.faint)
+                    Text(project.title.emojiSpaced).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.faint)
                 }
                 if !item.isDone, session.preferences.showMarks, let note { PencilNote(note, size: 17) }
                 if item.isDone, let at = item.entry.doneAt { DoneStamp(at) }
@@ -694,13 +694,13 @@ struct HabitsCard: View {
                             ring(st, auto: h.source != .manual).frame(width: columns == 1 ? 32 : 38, height: columns == 1 ? 32 : 38)
                             if columns == 1 {
                                 HStack(alignment: .firstTextBaseline, spacing: 10) {
-                                    Text(h.title).font(MiraTheme.Fonts.serif(15.5)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                                    Text(h.title.emojiSpaced).font(MiraTheme.Fonts.serif(15.5)).foregroundStyle(MiraTheme.ink).lineLimit(1)
                                     Spacer(minLength: 0)
                                     Text(sub(h, st)).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.faint).lineLimit(1).fixedSize()
                                 }
                             } else {
                                 VStack(alignment: .leading, spacing: 1) {
-                                    Text(h.title).font(MiraTheme.Fonts.serif(15.5)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                                    Text(h.title.emojiSpaced).font(MiraTheme.Fonts.serif(15.5)).foregroundStyle(MiraTheme.ink).lineLimit(1)
                                     Text(sub(h, st)).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub).lineLimit(1)
                                 }
                             }
@@ -786,7 +786,7 @@ struct FromYourPage: View {
                 WholeRows {
                 ForEach(Array(lines.enumerated()), id: \.offset) { _, l in
                     HStack(alignment: .bottom, spacing: 6) {
-                        Text(l.text).font(MiraTheme.Fonts.hand(21)).foregroundStyle(MiraTheme.Today.pageInk).lineLimit(1)
+                        Text(l.text).font(MiraTheme.Fonts.hand(21)).wholeLetters().foregroundStyle(MiraTheme.Today.pageInk).lineLimit(1)
                             .minimumScaleFactor(0.8).truncationMode(.tail)
                             .background(alignment: .bottom) {
                                 GeometryReader { g in

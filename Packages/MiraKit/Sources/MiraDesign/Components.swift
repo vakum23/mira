@@ -58,6 +58,10 @@ public struct PageHeader<Section: Hashable, Actions: View>: View {
     @Binding var selection: Section
     let actions: Actions
 
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
+    private var tabs: some View { SectionTabs(sections, selection: $selection) }
+
     public init(_ title: String, subtitle: String? = nil, sections: [(Section, String)], selection: Binding<Section>,
                 @ViewBuilder actions: () -> Actions = { EmptyView() }) {
         self.title = title
@@ -82,10 +86,20 @@ public struct PageHeader<Section: Hashable, Actions: View>: View {
                 }
             } else {
                 // Places with tabs show the tabs as the header, never the place's name again.
-                HStack(alignment: .firstTextBaseline) {
-                    SectionTabs(sections, selection: $selection)
-                    Spacer()
-                    actions
+                Group {
+                    if sizeClass == .compact {
+                        // The tabs first; where the actions don't fit beside them, they go under.
+                        Fits {
+                            HStack(alignment: .center, spacing: 10) { tabs; Spacer(minLength: 0); actions.fixedSize() }
+                        } narrow: {
+                            VStack(alignment: .leading, spacing: 10) {
+                                tabs
+                                HStack { Spacer(minLength: 0); actions }
+                            }
+                        }
+                    } else {
+                        HStack(alignment: .firstTextBaseline) { tabs; Spacer(); actions }
+                    }
                 }
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel(title)
@@ -256,7 +270,7 @@ public struct DoneStamp: View {
 
     public var body: some View {
         Text(time.map { "done at " + $0.formatted(.dateTime.hour(.defaultDigits(amPM: .omitted)).minute()) } ?? "done")
-            .font(MiraTheme.Fonts.hand(16))
+            .font(MiraTheme.Fonts.hand(16)).wholeLetters()
             .foregroundStyle(MiraTheme.pencil)
             .writeIn(duration: 0.8)
     }

@@ -395,7 +395,7 @@ public struct NotebookView: View {
         return row(lh: lh) {
             if let head = page?.heading {
                 Text(head)
-                    .font(MiraTheme.Fonts.hand(layout.headingSize))
+                    .font(MiraTheme.Fonts.hand(layout.headingSize)).wholeLetters()
                     .foregroundStyle(MiraTheme.accentInk)
                     .padding(.horizontal, 4)
                     .lineLimit(layout == .phone ? nil : 1)
@@ -466,7 +466,7 @@ public struct NotebookView: View {
                 Text(inbox ? "? Inbox" : "→ " + capture.filedTo)
                 if done { LineIcon(.check, size: 13).foregroundStyle(MiraTheme.accent) }
             }
-            .font(MiraTheme.Fonts.hand(inbox ? 18 : 17).weight(inbox ? .semibold : .medium))
+            .font(MiraTheme.Fonts.hand(inbox ? 18 : 17).weight(inbox ? .semibold : .medium)).wholeLetters()
             .foregroundStyle(inbox ? MiraTheme.accent : MiraTheme.accentInk)
             .lineLimit(1)
             .truncationMode(.tail)
@@ -1105,7 +1105,7 @@ struct MarkPopover: View {
         let entry = line.entry
         VStack(alignment: .leading, spacing: 9) {
             HStack(spacing: 8) {
-                Text(line.text).font(MiraTheme.Fonts.hand(22)).foregroundStyle(Color.miraNavy).lineLimit(2)
+                Text(line.text).font(MiraTheme.Fonts.hand(22)).wholeLetters().foregroundStyle(Color.miraNavy).lineLimit(2)
                 Spacer(minLength: 4)
                 Button(action: close) {
                     LineIcon(.close, size: 14).foregroundStyle(MiraTheme.sub)

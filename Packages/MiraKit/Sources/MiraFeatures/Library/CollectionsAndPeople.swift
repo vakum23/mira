@@ -19,7 +19,7 @@ struct CoverView: View {
             if let image = image ?? PhotoData.image(item.photo) {
                 image.resizable().scaledToFill()
             } else {
-                Text(item.title)
+                Text(item.title.emojiSpaced)
                     .font(MiraTheme.Fonts.caption)
                     .foregroundStyle(MiraTheme.sub)
                     .multilineTextAlignment(.center)
@@ -62,7 +62,7 @@ struct CollectionsList: View {
         let cols = sizeClass == .compact ? 1 : width < 760 ? 1 : 2
         VStack(alignment: .leading, spacing: 18) {
             if collections.isEmpty {
-                Text("No collections yet.").font(MiraTheme.Fonts.hand(20)).foregroundStyle(MiraTheme.pencil)
+                Text("No collections yet.").font(MiraTheme.Fonts.hand(20)).wholeLetters().foregroundStyle(MiraTheme.pencil)
             }
             if sizeClass == .compact {
                 // iPhone: two-up mini tiles that open the collection (prototype `.cl-tiles`).
@@ -90,11 +90,19 @@ struct CollectionsList: View {
         return Button { open(c) } label: {
             VStack(alignment: .leading, spacing: 8) {
                 if ordered.isEmpty {
-                    Text("Nothing here yet").font(MiraTheme.Fonts.hand(17)).foregroundStyle(MiraTheme.pencil)
+                    Text("Nothing here yet").font(MiraTheme.Fonts.hand(17)).wholeLetters().foregroundStyle(MiraTheme.pencil)
                         .frame(maxWidth: .infinity, minHeight: 90)
                 } else {
-                    ScaledToFit { CollectionStage(collection: c, items: ordered, max: max) { _ in } }
-                        .frame(maxHeight: 120)
+                    // Only the shelf needs scaling here; the others scale themselves, and scaled
+                    // twice they shrank to specks (Dec 20).
+                    Group {
+                        if c.style == .shelf && c.source != .photoList && !ordered.prefix(max).contains(where: { $0.photo != nil }) {
+                            ScaledToFit { CollectionStage(collection: c, items: ordered, max: max) }
+                        } else {
+                            CollectionStage(collection: c, items: ordered, max: max, small: true)
+                        }
+                    }
+                        .frame(height: 124).clipped()
                         .allowsHitTesting(false)
                 }
                 Text(c.title).font(MiraTheme.Fonts.serifItalic(18)).foregroundStyle(MiraTheme.ink).lineLimit(1)
@@ -126,7 +134,7 @@ struct CollectionsList: View {
             }
             if items.isEmpty {
                 Button { adding = c } label: {
-                    Text("Add the first one").font(MiraTheme.Fonts.hand(19)).foregroundStyle(MiraTheme.pencil).frame(maxWidth: .infinity, minHeight: 160)
+                    Text("Add the first one").font(MiraTheme.Fonts.hand(19)).wholeLetters().foregroundStyle(MiraTheme.pencil).frame(maxWidth: .infinity, minHeight: 160)
                 }
                 .buttonStyle(.plain)
             } else {
@@ -195,9 +203,9 @@ struct CollectionPage: View {
             }
             if items.isEmpty, searching {
                 Text("Nothing in \(collection.title) for “\(query.trimmingCharacters(in: .whitespaces))”")
-                    .font(MiraTheme.Fonts.hand(20)).foregroundStyle(MiraTheme.pencil)
+                    .font(MiraTheme.Fonts.hand(20)).wholeLetters().foregroundStyle(MiraTheme.pencil)
             } else if items.isEmpty {
-                Text("Nothing here yet.").font(MiraTheme.Fonts.hand(20)).foregroundStyle(MiraTheme.pencil)
+                Text("Nothing here yet.").font(MiraTheme.Fonts.hand(20)).wholeLetters().foregroundStyle(MiraTheme.pencil)
             }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16, alignment: .top), count: cols), alignment: .leading, spacing: 22) {
                 ForEach(items) { item in
@@ -262,7 +270,7 @@ struct CollectionPage: View {
             // title below says what it is.
             .accessibilityHidden(true)
             if item.photo == nil && collection.source != .photoList {
-                Text(item.title).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink).lineLimit(2).multilineTextAlignment(.leading).padding(.top, 8)
+                Text(item.title.emojiSpaced).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink).lineLimit(2).multilineTextAlignment(.leading).padding(.top, 8)
             }
             if let c = item.creator, !c.isEmpty { Text(c).font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub).lineLimit(1) }
             // Tags on their own line, so a long one never squeezes the stars.
@@ -310,7 +318,7 @@ struct CollectionPage: View {
                         if !done.isEmpty { Text(done).font(MiraTheme.Fonts.inter(11.5).weight(.semibold)).foregroundStyle(color) }
                     }
                 }
-                Text(item.title).font(MiraTheme.Fonts.serifItalic(16)).foregroundStyle(MiraTheme.ink)
+                Text(item.title.emojiSpaced).font(MiraTheme.Fonts.serifItalic(16)).foregroundStyle(MiraTheme.ink)
                 if let t = tracker {
                     // The same numbers and words as the tile on Today: what this item reached (not
                     // the tracker's total across swaps), its real length, and words for its type
@@ -498,7 +506,7 @@ struct PeopleList: View {
         VStack(alignment: .leading, spacing: 16) {
             Text("\(people.count) \(people.count == 1 ? "person" : "people")").font(MiraTheme.Fonts.inter(13.5)).foregroundStyle(MiraTheme.sub).padding(.top, -8)
             if people.isEmpty {
-                Text("No people yet.").font(MiraTheme.Fonts.hand(20)).foregroundStyle(MiraTheme.pencil)
+                Text("No people yet.").font(MiraTheme.Fonts.hand(20)).wholeLetters().foregroundStyle(MiraTheme.pencil)
             }
             if !soon.isEmpty {
                 Text("BIRTHDAYS COMING UP").font(MiraTheme.Fonts.inter(10.5).weight(.semibold)).tracking(1.6).foregroundStyle(MiraTheme.faint)
@@ -541,7 +549,7 @@ struct PeopleList: View {
                 }
                 .font(MiraTheme.Fonts.inter(12))
                 if let gift {
-                    Text("\(gift.title) is in Anytime").font(MiraTheme.Fonts.hand(15)).foregroundStyle(MiraTheme.accentInk).lineLimit(1)
+                    Text("\(gift.title) is in Anytime").font(MiraTheme.Fonts.hand(15)).wholeLetters().foregroundStyle(MiraTheme.accentInk).lineLimit(1)
                 }
             }
             .padding(.vertical, 18).padding(.horizontal, compact ? 6 : 10)
@@ -728,7 +736,7 @@ struct PersonPage: View {
                         // Each project opens in Vision (prototype library.js:1127).
                         ForEach(projects) { p in
                             Button { session.opening = .project(p.id); openPlace(.vision) } label: {
-                                Text(p.title).font(MiraTheme.Fonts.inter(11).weight(.semibold)).foregroundStyle(MiraTheme.chipInk)
+                                Text(p.title.emojiSpaced).font(MiraTheme.Fonts.inter(11).weight(.semibold)).foregroundStyle(MiraTheme.chipInk)
                                     .padding(.horizontal, 9).padding(.vertical, 3).background(MiraTheme.chip, in: Capsule())
                             }
                             .buttonStyle(PressScale())
@@ -803,9 +811,9 @@ struct PersonPage: View {
                     .buttonStyle(PressScale()).padding(.top, 2)
                     Button { openEntry = EditorTarget(mode: .edit(e, day: e.day)) } label: {
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(e.title).font(MiraTheme.Fonts.serif(16)).foregroundStyle(e.isDone ? MiraTheme.pencil : MiraTheme.ink).strikethrough(e.isDone, color: MiraTheme.sub)
+                            Text(e.title.emojiSpaced).font(MiraTheme.Fonts.serif(16)).foregroundStyle(e.isDone ? MiraTheme.pencil : MiraTheme.ink).strikethrough(e.isDone, color: MiraTheme.sub)
                             if e.isDone, let at = e.doneAt {
-                                Text("done at \(at.formatted(date: .omitted, time: .shortened))").font(MiraTheme.Fonts.hand(15)).foregroundStyle(MiraTheme.pencil)
+                                Text("done at \(at.formatted(date: .omitted, time: .shortened))").font(MiraTheme.Fonts.hand(15)).wholeLetters().foregroundStyle(MiraTheme.pencil)
                             } else if let d = e.day {
                                 Text(Labels.day(d, today: session.today)).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub)
                             }
@@ -839,7 +847,7 @@ struct PersonPage: View {
                     // Each line opens its page, as its arrow says (sweep 11).
                     Button { openPage(l.page.id) } label: {
                     HStack(spacing: 8) {
-                        highlighted(l.text).font(MiraTheme.Fonts.hand(20)).foregroundStyle(Color.miraNavy).lineLimit(1)
+                        highlighted(l.text).font(MiraTheme.Fonts.hand(20)).wholeLetters().foregroundStyle(Color.miraNavy).lineLimit(1)
                         if let d = LocalDay(iso: l.page.dayISO) {
                             Text("\(Labels.shortMonthName(d.month)) \(d.day) →").font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub)
                         }

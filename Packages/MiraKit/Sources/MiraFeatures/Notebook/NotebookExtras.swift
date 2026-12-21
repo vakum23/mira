@@ -110,7 +110,7 @@ struct ParseReviewSheet: View {
             HStack(alignment: .center, spacing: 10) {
                 Check(isDone: r.include, size: 22, label: r.text) { row.wrappedValue.include.toggle() }
                 TextField("", text: row.text, axis: .vertical)
-                    .font(MiraTheme.Fonts.hand(21)).foregroundStyle(Color.miraNavy)
+                    .font(MiraTheme.Fonts.hand(21)).wholeLetters().foregroundStyle(Color.miraNavy)
                     .lineLimit(1...4)
                     .submitLabel(.done)
                     .onChange(of: r.text) { _, new in reread(row, new) }

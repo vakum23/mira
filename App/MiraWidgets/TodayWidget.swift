@@ -280,7 +280,7 @@ struct TodayContent: View {
                 if let n = next.note { Text(n).font(W.hand(16)).lineLimit(1).privacySensitive() }
             } else if let t = snap.openTasks.first {
                 Text("\(snap.openTasks.count) \(snap.openTasks.count == 1 ? "task" : "tasks") left").font(W.lockHeader).widgetAccentable()
-                Text(t.title).lineLimit(2).privacySensitive()
+                Text(t.title.emojiSpaced).lineLimit(2).privacySensitive()
             } else {
                 Text("Today").font(W.lockHeader).widgetAccentable()
                 Text("A clear day.").lineLimit(1)
@@ -317,7 +317,7 @@ struct TaskLine: View {
         Button(intent: MarkDoneIntent(item: ItemEntity(id: row.id, title: row.title))) {
             HStack(spacing: 9) {
                 CheckMark(done: row.done)
-                Text(row.title).font(W.serif(size))
+                Text(row.title.emojiSpaced).font(W.serif(size))
                     .foregroundStyle(row.done ? MiraTheme.faint : MiraTheme.ink)
                     .strikethrough(row.done, color: MiraTheme.faint)
                     .lineLimit(1)
@@ -348,7 +348,7 @@ struct HabitLine: View {
     private var line: some View {
         HStack(spacing: 9) {
             CheckMark(done: row.done)
-            Text(row.title).font(W.serif(size)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+            Text(row.title.emojiSpaced).font(W.serif(size)).foregroundStyle(MiraTheme.ink).lineLimit(1)
             Spacer(minLength: 4)
             if let n = row.note { Pencil(n, size: 16) }
         }
@@ -389,7 +389,7 @@ struct ScheduleList: View {
                 Text(Labels.time(minute: r.start ?? 0, withPeriod: false)).font(W.serif(size + 0.5))
                     .foregroundStyle(past ? MiraTheme.faint : MiraTheme.ink).timeLabel().frame(minWidth: 40, alignment: .leading)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(r.title).font(W.serif(size)).foregroundStyle(past ? MiraTheme.faint : MiraTheme.ink)
+                    Text(r.title.emojiSpaced).font(W.serif(size)).foregroundStyle(past ? MiraTheme.faint : MiraTheme.ink)
                         .strikethrough(past, color: MiraTheme.faint).lineLimit(1)
                     if !past, let n = r.note { Pencil(n, size: size + 0.5) }
                 }

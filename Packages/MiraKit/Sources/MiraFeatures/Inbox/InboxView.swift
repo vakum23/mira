@@ -197,8 +197,8 @@ struct NextUpRow: View {
                     .lineLimit(1).fixedSize()
                 Group {
                     if entry.suggestion == "illegible" { Text("(handwriting)").font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub) }
-                    else if entry.sourceLine != nil { Text(entry.sourceLine?.shownText ?? entry.title).font(MiraTheme.Fonts.hand(19)).foregroundStyle(MiraTheme.handInk) }
-                    else { Text(entry.title).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink) }
+                    else if entry.sourceLine != nil { Text(entry.sourceLine?.shownText ?? entry.title).font(MiraTheme.Fonts.hand(19)).wholeLetters().foregroundStyle(MiraTheme.handInk) }
+                    else { Text(entry.title.emojiSpaced).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink) }
                 }
                 .lineLimit(1)
                 Spacer(minLength: 4)
@@ -284,7 +284,7 @@ struct InboxCard: View {
             case .notSure:
                 words
                 guessRow
-                if let why = entry.sourceLine?.marginNote { Text(why).font(MiraTheme.Fonts.hand(17)).foregroundStyle(MiraTheme.accentInk) }
+                if let why = entry.sourceLine?.marginNote { Text(why).font(MiraTheme.Fonts.hand(17)).wholeLetters().foregroundStyle(MiraTheme.accentInk) }
                 if drawer != nil { drawerView }
                 FlowLayout(spacing: 8) { acceptButton; changeButton; editLink }
             case .duplicate(let twin):
@@ -307,7 +307,7 @@ struct InboxCard: View {
                     // An underline-only field in her hand, as the prototype's `.sy-inkin`.
                     HStack(alignment: .lastTextBaseline, spacing: 10) {
                         TextField("type what it says", text: $typed)
-                            .font(MiraTheme.Fonts.hand(22)).foregroundStyle(MiraTheme.handInk)
+                            .font(MiraTheme.Fonts.hand(22)).wholeLetters().foregroundStyle(MiraTheme.handInk)
                             .textFieldStyle(.plain)
                             .onSubmit(retype)
                             .padding(.bottom, 4)
@@ -331,7 +331,7 @@ struct InboxCard: View {
                     drawerView
                     FlowLayout(spacing: 8) { acceptButton; changeButton; editLink }
                 } else {
-                    Text(hint).font(MiraTheme.Fonts.hand(17)).foregroundStyle(MiraTheme.accentInk)
+                    Text(hint).font(MiraTheme.Fonts.hand(17)).wholeLetters().foregroundStyle(MiraTheme.accentInk)
                     FlowLayout(spacing: 8) {
                         Button(action: openDrawer) { HStack(spacing: 5) { LineIcon(.pencil, size: 11); Text("File it") } }
                             .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
@@ -357,9 +357,9 @@ struct InboxCard: View {
     /// Her line: in her hand and ink when it came from her page, typed otherwise (designer 8).
     @ViewBuilder private var words: some View {
         if let line = entry.sourceLine {
-            Text(line.shownText ?? entry.title).font(MiraTheme.Fonts.hand(23)).foregroundStyle(MiraTheme.handInk)
+            Text(line.shownText ?? entry.title).font(MiraTheme.Fonts.hand(23)).wholeLetters().foregroundStyle(MiraTheme.handInk)
         } else {
-            Text(entry.title).font(MiraTheme.Fonts.serif(18)).foregroundStyle(MiraTheme.ink)
+            Text(entry.title.emojiSpaced).font(MiraTheme.Fonts.serif(18)).foregroundStyle(MiraTheme.ink)
         }
     }
 
@@ -367,9 +367,9 @@ struct InboxCard: View {
         VStack(alignment: .leading, spacing: 4) {
             Text("NEW").font(MiraTheme.Fonts.inter(9.5).weight(.semibold)).tracking(1.2).foregroundStyle(MiraTheme.faint)
             if entry.sourceLine != nil {
-                Text(entry.title).font(MiraTheme.Fonts.hand(19)).foregroundStyle(MiraTheme.handInk)
+                Text(entry.title.emojiSpaced).font(MiraTheme.Fonts.hand(19)).wholeLetters().foregroundStyle(MiraTheme.handInk)
             } else {
-                Text(entry.title).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
+                Text(entry.title.emojiSpaced).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
             }
         }
         .padding(12).frame(maxWidth: .infinity, alignment: .leading)
@@ -495,6 +495,7 @@ struct InboxCard: View {
     private var editLink: some View {
         Button("Edit…", action: edit)
             .buttonStyle(MiraButtonStyle(kind: .link, small: true))
+            .frame(minHeight: 26)
             .accessibilityLabel("Edit \(entry.title)")
     }
 
@@ -710,9 +711,9 @@ struct UnsortedCard: View {
                 ForEach(entries) { e in
                     HStack {
                         if e.sourceLine != nil {
-                            Text(e.sourceLine?.shownText ?? e.title).font(MiraTheme.Fonts.hand(19)).foregroundStyle(MiraTheme.handInk).lineLimit(1)
+                            Text(e.sourceLine?.shownText ?? e.title).font(MiraTheme.Fonts.hand(19)).wholeLetters().foregroundStyle(MiraTheme.handInk).lineLimit(1)
                         } else {
-                            Text(e.title).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                            Text(e.title.emojiSpaced).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink).lineLimit(1)
                         }
                         Spacer()
                         Text("\(LocalDay(e.createdAt).days(until: session.today)) days").font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub)
@@ -734,7 +735,7 @@ struct UnsortedCard: View {
                         HStack(spacing: 5) { LineIcon(.book, size: 11); Text("UNSORTED NOTE").font(MiraTheme.Fonts.inter(9.5).weight(.semibold)).tracking(1.2) }
                             .foregroundStyle(MiraTheme.faint).padding(.bottom, 4)
                         ForEach(Array(lines.enumerated()), id: \.offset) { _, l in
-                            Text(l).font(MiraTheme.Fonts.hand(18)).foregroundStyle(MiraTheme.handInk).lineLimit(1)
+                            Text(l).font(MiraTheme.Fonts.hand(18)).wholeLetters().foregroundStyle(MiraTheme.handInk).lineLimit(1)
                                 .frame(maxWidth: .infinity, minHeight: 26, alignment: .bottomLeading)
                                 .overlay(alignment: .bottom) { Rectangle().fill(MiraTheme.rule).frame(height: 1) }
                         }
@@ -768,7 +769,7 @@ struct ErasedCard: View {
                 d == session.today ? "from today’s page" : "from \(d.weekdayName)’s page" } }) {
                 session.perform { $0.resolveErased(line, keep: true) }
             } deleteLabel: { "Stop asking about \(entry.title)" }
-            Text(line.text.isEmpty ? entry.title : line.text).font(MiraTheme.Fonts.hand(23)).foregroundStyle(MiraTheme.pencil)
+            Text(line.text.isEmpty ? entry.title : line.text).font(MiraTheme.Fonts.hand(23)).wholeLetters().foregroundStyle(MiraTheme.pencil)
                 .strikethrough(color: MiraTheme.pencil)
             Text("This was erased from your page. Delete its \(word) too?")
                 .font(MiraTheme.Fonts.body).foregroundStyle(MiraTheme.sub)

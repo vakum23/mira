@@ -104,7 +104,7 @@ extension Queries {
             var sub = i.entry.project?.title
             if sub == nil, !i.entry.body.isEmpty { sub = i.entry.body.components(separatedBy: "\n").first }
             let d = TimelineRules.duration(i.durationMinutes, isEvent: i.kind == .event)
-            return TimelineLine(id: i.id, title: i.title, sub: sub, start: i.startMinute, duration: d, kind: kind,
+            return TimelineLine(id: i.id, title: i.title.emojiSpaced, sub: sub, start: i.startMinute, duration: d, kind: kind,
                                 done: i.isDone, isBand: i.startMinute != nil && d >= TimelineRules.bandMinutes,
                                 repeats: i.isOccurrence, item: i)
         }
@@ -115,12 +115,12 @@ extension Queries {
             if e.extraDays > 0 { spans.append(e); continue }
             guard let start = e.startMinute else { allDay.append(e); continue }
             let d = TimelineRules.duration(e.durationMinutes, isEvent: true)
-            lines.append(TimelineLine(id: "cal-\(e.id)", title: e.title, sub: e.calendarTitle, start: start, duration: d,
+            lines.append(TimelineLine(id: "cal-\(e.id)", title: e.title.emojiSpaced, sub: e.calendarTitle, start: start, duration: d,
                                       kind: .event, isBand: d >= TimelineRules.bandMinutes, repeats: e.repeats, event: e))
         }
         for r in routines {
             guard let t = r.routine.timeMinute else { continue }
-            lines.append(TimelineLine(id: "routine-\(r.routine.id)", title: r.routine.title,
+            lines.append(TimelineLine(id: "routine-\(r.routine.id)", title: r.routine.title.emojiSpaced,
                                       sub: r.total == 0 ? nil : r.done == 0 ? "\(r.total) steps" : "\(r.done) of \(r.total) steps",
                                       start: t, duration: max(15, r.total * 10), kind: .routine,
                                       done: r.total > 0 && r.done == r.total, routine: r.routine, steps: (r.done, r.total)))

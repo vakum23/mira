@@ -436,7 +436,7 @@ struct AddItemSheet: View {
                 .fixedSize(horizontal: false, vertical: true)
         } else if searched && !searching && matches.isEmpty && own.isEmpty && query.count >= 2 {
             Text("Nothing found on \(source.label). Add it as your own instead.")
-                .font(MiraTheme.Fonts.hand(19)).foregroundStyle(MiraTheme.pencil)
+                .font(MiraTheme.Fonts.hand(19)).wholeLetters().foregroundStyle(MiraTheme.pencil)
         }
     }
 
@@ -445,7 +445,7 @@ struct AddItemSheet: View {
             HStack(spacing: 12) {
                 CoverView(item: i, width: 40)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(i.title).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink).lineLimit(2)
+                    Text(i.title.emojiSpaced).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink).lineLimit(2)
                     if let c = i.creator, !c.isEmpty { Text(c).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub).lineLimit(1) }
                 }
                 Spacer(minLength: 8)

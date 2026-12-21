@@ -81,7 +81,7 @@ struct VoiceCaptureSheet: View {
                     ForEach(Array(things.enumerated()), id: \.element.id) { i, t in
                         HStack(spacing: 9) {
                             KindGlyph(t.glyph(today: session.today), size: 10).foregroundStyle(MiraTheme.ink)
-                            Text(t.title).font(MiraTheme.Fonts.serif(15.5)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                            Text(t.title.emojiSpaced).font(MiraTheme.Fonts.serif(15.5)).foregroundStyle(MiraTheme.ink).lineLimit(1)
                             Spacer(minLength: 6)
                             GuessChip(t.guess(today: session.today))
                         }
@@ -365,7 +365,7 @@ struct PhotoCaptureSheet: View {
             } else {
                 VStack(alignment: .leading, spacing: 8) {
                     ForEach(["garden centre sat 11am", "ask sam re: budget", "bread recipe idea!"], id: \.self) { t in
-                        Text(t).font(MiraTheme.Fonts.hand(19)).foregroundStyle(MiraTheme.handInk).lineLimit(1)
+                        Text(t).font(MiraTheme.Fonts.hand(19)).wholeLetters().foregroundStyle(MiraTheme.handInk).lineLimit(1)
                     }
                 }
                 .padding(.horizontal, 16).padding(.vertical, 18)
@@ -393,7 +393,7 @@ struct PhotoCaptureSheet: View {
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 8) {
                                 KindGlyph(t.glyph(today: session.today), size: 10).foregroundStyle(MiraTheme.ink)
-                                Text(t.title).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
+                                Text(t.title.emojiSpaced).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
                             }
                             GuessChip(t.guess(today: session.today))
                         }

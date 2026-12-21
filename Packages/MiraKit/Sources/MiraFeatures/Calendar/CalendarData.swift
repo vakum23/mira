@@ -97,7 +97,7 @@ struct EventSheet: View {
                     Text(event.calendarTitle).font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub)
                 }
                 .padding(.trailing, 40)
-                Text(event.title).font(MiraTheme.Fonts.title).foregroundStyle(MiraTheme.ink)
+                Text(event.title.emojiSpaced).font(MiraTheme.Fonts.title).foregroundStyle(MiraTheme.ink)
                     .fixedSize(horizontal: false, vertical: true)
                 Text(when).font(MiraTheme.Fonts.body).foregroundStyle(MiraTheme.sub)
                     .fixedSize(horizontal: false, vertical: true)

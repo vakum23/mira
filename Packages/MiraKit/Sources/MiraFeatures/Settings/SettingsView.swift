@@ -496,7 +496,7 @@ struct ThemeSettings: View {
                 Chip("today", kind: .due)
                 Button("Start") {}.buttonStyle(MiraButtonStyle(kind: .accent, small: true)).allowsHitTesting(false)
                     .accessibilityHidden(true)
-                Text("→ the hardware store is on your walk").font(MiraTheme.Fonts.hand(17)).foregroundStyle(MiraTheme.accentInk)
+                Text("→ the hardware store is on your walk").font(MiraTheme.Fonts.hand(17)).wholeLetters().foregroundStyle(MiraTheme.accentInk)
                 Spacer()
                 if p.accentHex != nil || p.paperTone != nil {
                     Button("Reset") { confirmReset = true }
@@ -626,7 +626,7 @@ struct PrivacySettings: View {
     var body: some View {
         let p = session.preferences
         SettingsCard(title: "What Ask may read", meta: "\(1 + (p.askReadsNotes ? 1 : 0) + (p.askReadsPeople ? 1 : 0)) of 3") {
-            settingRow("Tasks and events", "Titles, times and projects") { Text("always").font(MiraTheme.Fonts.hand(17)).foregroundStyle(MiraTheme.pencil) }
+            settingRow("Tasks and events", "Titles, times and projects") { Text("always").font(MiraTheme.Fonts.hand(17)).wholeLetters().foregroundStyle(MiraTheme.pencil) }
             SwitchRow(title: "Notes", detail: "Typed and parsed notes", isOn: session.pref(\.askReadsNotes))
             SwitchRow(title: "People", detail: "Names, birthdays and what mentions them", isOn: session.pref(\.askReadsPeople))
         }
@@ -797,7 +797,7 @@ struct NotebookSettings: View {
                             ZStack(alignment: .topLeading) {
                                 RoundedRectangle(cornerRadius: 10).fill(MiraTheme.cardWarm)
                                 PaperSwatchPattern(paper: paper).clipShape(RoundedRectangle(cornerRadius: 10))
-                                Text("wfh, yoga").font(MiraTheme.Fonts.hand(15)).foregroundStyle(MiraTheme.Settings.handInk).padding(.leading, 12).padding(.top, 13)
+                                Text("wfh, yoga").font(MiraTheme.Fonts.hand(15)).wholeLetters().foregroundStyle(MiraTheme.Settings.handInk).padding(.leading, 12).padding(.top, 13)
                             }
                             .frame(height: 78)
                             .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(p.paper == paper ? MiraTheme.accent : MiraTheme.line, lineWidth: p.paper == paper ? 2.5 : 1))
@@ -821,7 +821,7 @@ struct NotebookSettings: View {
         SettingsCard(title: "Mira’s marks", meta: p.showMarks ? "shown" : "hidden") {
             SwitchRow(title: "Show pencil marks", detail: "Notes in the margin after Parse", isOn: session.pref(\.showMarks))
             HStack(spacing: 14) {
-                Text("water the plants!!").font(MiraTheme.Fonts.hand(20)).foregroundStyle(MiraTheme.Settings.handInk)
+                Text("water the plants!!").font(MiraTheme.Fonts.hand(20)).wholeLetters().foregroundStyle(MiraTheme.Settings.handInk)
                 if p.showMarks { PencilNote("← the garden shop is on your walk", size: 17).transition(.opacity) }
             }
             .animation(MiraTheme.Motion.ease, value: p.showMarks)

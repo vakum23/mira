@@ -229,7 +229,7 @@ struct CalHabitsCard: View {
         let words = VStack(alignment: .leading, spacing: 1) {
             // The habit's name opens the habit.
             Button { session.opening = .habit(h.id); openPlace(.vision) } label: {
-                Text(h.title).font(MiraTheme.Fonts.serifItalic(17)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                Text(h.title.emojiSpaced).font(MiraTheme.Fonts.serifItalic(17)).foregroundStyle(MiraTheme.ink).lineLimit(1)
             }
             .buttonStyle(.plain)
             .miraHover(.wash, radius: 6)

@@ -43,11 +43,20 @@ public struct CalendarView: View {
 
     // MARK: What she was looking at
 
-    private var memory: CalendarMemory { CalendarMemory(raw: memoryRaw) }
+    /// The views she picked (Agenda or Blocks…) outlast the window: closing Mira keeps them.
+    @AppStorage("calendar.views") private var viewsRaw = ""
+    private var memory: CalendarMemory {
+        var m = CalendarMemory(raw: memoryRaw)
+        m.views = CalendarMemory(raw: viewsRaw).views
+        return m
+    }
     private func remember(_ change: (inout CalendarMemory) -> Void) {
         var m = memory
         change(&m)
         memoryRaw = m.raw
+        var kept = CalendarMemory()
+        kept.views = m.views
+        viewsRaw = kept.raw
     }
     private var period: Period { Period(rawValue: memory.scale) ?? .day }
 

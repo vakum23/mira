@@ -310,7 +310,7 @@ struct BookSpine: View {
 
     private func spineTitle(_ m: CoverMat, v: Int, small: Bool) -> some View {
         let font: Font = v == 1 ? MiraTheme.Fonts.serifItalic(small ? 10.5 : 12.5) : v == 3 ? MiraTheme.Fonts.serifItalic(11) : MiraTheme.Fonts.serif(small ? 10.5 : 12)
-        return Text(item.title)
+        return Text(item.title.emojiSpaced)
             .font(font).foregroundStyle(v >= 2 ? Color(miraHex: "#2B2420") : m.ink)
             .lineLimit(1).fixedSize()
             .rotationEffect(.degrees(-90))
@@ -395,7 +395,7 @@ struct RecipeCardArt: View {
             .frame(height: 54)
             Rectangle().fill(Color(miraHex: "#E9B9B4")).frame(height: 2)
             VStack(alignment: .leading, spacing: 3) {
-                Text(item.title).font(MiraTheme.Fonts.hand(20)).foregroundStyle(Color(miraHex: "#2E3A5A")).lineLimit(2).lineSpacing(-4)
+                Text(item.title.emojiSpaced).font(MiraTheme.Fonts.hand(20)).wholeLetters().foregroundStyle(Color(miraHex: "#2E3A5A")).lineLimit(2).lineSpacing(-4)
                 if let c = item.creator { Text(c).font(MiraTheme.Fonts.inter(11)).foregroundStyle(MiraTheme.sub) }
                 Spacer(minLength: 0)
             }
@@ -432,7 +432,7 @@ struct StampArt: View {
                     .frame(width: width * 0.62, height: width * 0.5).frame(maxWidth: .infinity)
                 Spacer(minLength: 0)
                 Text(city.uppercased()).font(MiraTheme.Fonts.inter(8.5).weight(.bold)).tracking(1.2).foregroundStyle(Color(miraHex: "#2B2622")).frame(maxWidth: .infinity)
-                Text(item.title).font(MiraTheme.Fonts.serifItalic(9.5)).foregroundStyle(Color(miraHex: "#2B2622").opacity(0.8)).lineLimit(1).frame(maxWidth: .infinity)
+                Text(item.title.emojiSpaced).font(MiraTheme.Fonts.serifItalic(9.5)).foregroundStyle(Color(miraHex: "#2B2622").opacity(0.8)).lineLimit(1).frame(maxWidth: .infinity)
             }
             .padding(8)
             .frame(width: width, height: width * 1.23)
@@ -506,6 +506,8 @@ struct CollectionStage: View {
     let collection: LibraryCollection
     let items: [CollectionItem]
     var max = 9
+    /// In a small tile: no taller than its art.
+    var small = false
     var open: (CollectionItem) -> Void = { _ in }
 
     static func ordered(_ items: [CollectionItem]) -> [CollectionItem] { CollectionItem.shelfOrder(items) }
@@ -522,7 +524,7 @@ struct CollectionStage: View {
                 }
                 .padding(.vertical, 14).padding(.horizontal, 8)
             }
-            .frame(maxWidth: .infinity, minHeight: 200)
+            .frame(maxWidth: .infinity, minHeight: small ? 0 : 200)
         } else {
             stage(shown)
         }
@@ -574,7 +576,7 @@ struct CollectionStage: View {
             .padding(.vertical, 18)
             .padding(.horizontal, 8)
             }
-            .frame(maxWidth: .infinity, minHeight: 200)
+            .frame(maxWidth: .infinity, minHeight: small ? 0 : 200)
         }
     }
 }
@@ -654,7 +656,7 @@ struct PhotoTile: View {
             .padding(.bottom, 4)
             .background(Color.white)
             .shadow(color: Color(red: 0.24, green: 0.16, blue: 0.08).opacity(0.18), radius: 6, y: 4)
-            Text(item.title).font(MiraTheme.Fonts.hand(19)).foregroundStyle(MiraTheme.ink)
+            Text(item.title.emojiSpaced).font(MiraTheme.Fonts.hand(19)).wholeLetters().foregroundStyle(MiraTheme.ink)
                 .lineLimit(2).multilineTextAlignment(.center).frame(width: width + 12)
         }
     }

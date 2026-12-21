@@ -375,7 +375,7 @@ struct TurnView: View {
                 Text(undone ? "Undone." : "Done. \(session.actionLog.first { $0.id == id }?.message ?? "")")
                     .font(MiraTheme.Fonts.serif(15.5)).foregroundStyle(MiraTheme.ink)
                 if undone {
-                    Text("undone").font(MiraTheme.Fonts.hand(17)).foregroundStyle(MiraTheme.pencil)
+                    Text("undone").font(MiraTheme.Fonts.hand(17)).wholeLetters().foregroundStyle(MiraTheme.pencil)
                 } else {
                     Button { session.undoLogged(id) } label: { HStack(spacing: 4) { LineIcon(.undo, size: 11); Text("Undo") } }
                         .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
@@ -400,7 +400,7 @@ struct TurnView: View {
                     .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
             }
         } else if let note = turn.note {
-            Text(note).font(MiraTheme.Fonts.hand(17)).foregroundStyle(MiraTheme.pencil)
+            Text(note).font(MiraTheme.Fonts.hand(17)).wholeLetters().foregroundStyle(MiraTheme.pencil)
         }
     }
 
@@ -556,7 +556,7 @@ struct MiraDidCard: View {
                 case .asked(let l):
                     row(at: l.at, text: l.message, why: "You asked", undone: l.undone) {
                         if l.undone {
-                            Text("undone").font(MiraTheme.Fonts.hand(16)).foregroundStyle(MiraTheme.pencil)
+                            Text("undone").font(MiraTheme.Fonts.hand(16)).wholeLetters().foregroundStyle(MiraTheme.pencil)
                         } else {
                             Button { session.undoLogged(l.id) } label: { HStack(spacing: 4) { LineIcon(.undo, size: 11); Text("Undo") } }
                                 .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))

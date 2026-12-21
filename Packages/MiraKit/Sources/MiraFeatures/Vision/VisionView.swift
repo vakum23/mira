@@ -186,7 +186,7 @@ struct ProjectsList: View {
             if shown.isEmpty {
                 // A status picked with none in it says so, not "No projects yet." (QA, Dec 19).
                 Text(!q.isEmpty ? "Nothing matches “\(query)”." : filter.map { "No \($0.rawValue) projects." } ?? "No projects yet.")
-                    .font(MiraTheme.Fonts.hand(20)).foregroundStyle(MiraTheme.pencil)
+                    .font(MiraTheme.Fonts.hand(20)).wholeLetters().foregroundStyle(MiraTheme.pencil)
             }
             switch compact ? .focus : mode {
             case .focus:
@@ -392,7 +392,7 @@ struct AreaPage: View {
             }
             .sheet(isPresented: $adding) { NewProjectSheet(areaID: g.area?.id.uuidString) }
         } else {
-            Text("This area isn't here any more.").font(MiraTheme.Fonts.hand(20)).foregroundStyle(MiraTheme.pencil)
+            Text("This area isn't here any more.").font(MiraTheme.Fonts.hand(20)).wholeLetters().foregroundStyle(MiraTheme.pencil)
         }
     }
 
@@ -420,12 +420,12 @@ struct AreaPage: View {
                     Text("\(Labels.shortMonthName(d.day.month)) \(d.day.day)").font(MiraTheme.Fonts.inter(11.5).weight(.semibold)).foregroundStyle(MiraTheme.sub)
                         .frame(minWidth: 48, alignment: .leading)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(d.title).font(MiraTheme.Fonts.serif(15.5)).foregroundStyle(MiraTheme.ink)
+                        Text(d.title.emojiSpaced).font(MiraTheme.Fonts.serif(15.5)).foregroundStyle(MiraTheme.ink)
                         Text(d.milestone != nil ? d.project.title : (d.kind == .hard ? "due · hard" : "due"))
                             .font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint)
                     }
                     Spacer(minLength: 0)
-                    Text(DeadlinePace.label(due: d.day, today: session.today)).font(MiraTheme.Fonts.hand(16)).foregroundStyle(MiraTheme.accentInk)
+                    Text(DeadlinePace.label(due: d.day, today: session.today)).font(MiraTheme.Fonts.hand(16)).wholeLetters().foregroundStyle(MiraTheme.accentInk)
                 }
                 .padding(.vertical, 4)
             }
@@ -498,7 +498,7 @@ struct FocusProjectCard: View {
                         if !compact, let a = project.area?.name {
                             Text(a.uppercased()).font(MiraTheme.Fonts.inter(10).weight(.semibold)).tracking(1.4).foregroundStyle(MiraTheme.faint)
                         }
-                        Text(project.title).font(MiraTheme.Fonts.serifItalic(compact ? 22 : 26)).foregroundStyle(MiraTheme.ink)
+                        Text(project.title.emojiSpaced).font(MiraTheme.Fonts.serifItalic(compact ? 22 : 26)).foregroundStyle(MiraTheme.ink)
                             .lineLimit(2).minimumScaleFactor(0.8)
                         if let due = project.deadline {
                             DeadlinePaceLine(due: due, kind: project.deadlineKind ?? .soft, today: session.today)
@@ -530,11 +530,11 @@ struct FocusProjectCard: View {
                 } else if prog.total == 0 {
                     // Reads like an action, so it is one: the project page, where the first step goes.
                     Button(action: open) {
-                        Text("add a first step").font(MiraTheme.Fonts.hand(18)).foregroundStyle(MiraTheme.accentInk)
+                        Text("add a first step").font(MiraTheme.Fonts.hand(18)).wholeLetters().foregroundStyle(MiraTheme.accentInk)
                     }
                     .buttonStyle(.plain)
                 } else {
-                    Text("all done").font(MiraTheme.Fonts.hand(18)).foregroundStyle(MiraTheme.pencil)
+                    Text("all done").font(MiraTheme.Fonts.hand(18)).wholeLetters().foregroundStyle(MiraTheme.pencil)
                 }
                 Spacer(minLength: 0)
             }
@@ -605,7 +605,7 @@ struct RuledProjectList: View {
             ForEach(projects) { p in
                 Button { open(p) } label: {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(p.title).font(MiraTheme.Fonts.serif(17))
+                        Text(p.title.emojiSpaced).font(MiraTheme.Fonts.serif(17))
                             .foregroundStyle(p.status == .done ? MiraTheme.pencil : MiraTheme.ink)
                             .strikethrough(p.status == .done, color: MiraTheme.sub)
                         DashedRule().stroke(MiraTheme.line, style: StrokeStyle(lineWidth: 1, dash: [1, 3])).frame(height: 1)
@@ -648,14 +648,14 @@ struct ProjectLine: View {
             VStack(alignment: .leading, spacing: 6) {
                 if project.status == .done {
                     HStack(spacing: 8) {
-                        Text(project.title).font(MiraTheme.Fonts.serif(17)).foregroundStyle(MiraTheme.pencil).strikethrough(color: MiraTheme.sub).lineLimit(1)
+                        Text(project.title.emojiSpaced).font(MiraTheme.Fonts.serif(17)).foregroundStyle(MiraTheme.pencil).strikethrough(color: MiraTheme.sub).lineLimit(1)
                         DashedRule().stroke(MiraTheme.line, style: StrokeStyle(lineWidth: 1, dash: [1, 2])).frame(height: 1)
                         Text(Self.aside(project, today: session.today))
                             .font(MiraTheme.Fonts.inter(11.5).weight(.medium)).foregroundStyle(MiraTheme.faint).fixedSize()
                     }
                 } else {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(project.title).font(MiraTheme.Fonts.serif(18)).foregroundStyle(MiraTheme.ink).lineLimit(2)
+                        Text(project.title.emojiSpaced).font(MiraTheme.Fonts.serif(18)).foregroundStyle(MiraTheme.ink).lineLimit(2)
                         if project.deadline != nil {
                             DashedRule().stroke(MiraTheme.line, style: StrokeStyle(lineWidth: 1, dash: [1, 2])).frame(height: 1)
                             Text(Self.aside(project, today: session.today)).font(MiraTheme.Fonts.serifItalic(13.5)).foregroundStyle(MiraTheme.sub).fixedSize()
@@ -839,18 +839,18 @@ struct ProjectPage: View {
                 }
             } else if sizeClass == .compact {
                 MiraSegment([.init(Part.plan, "Plan"), .init(.about, "About"), .init(.notes, "Notes"), .init(.activity, "Activity")],
-                            selection: $part).fixedSize()
+                            selection: $part, small: true).fixedSize()
                 switch part {
                 case .plan: nextCard; milestonesCard
                 case .about:
                     if project.why.isEmpty && project.doneMeans.isEmpty {
-                        Text("No why yet.").font(MiraTheme.Fonts.hand(20)).foregroundStyle(MiraTheme.pencil)
+                        Text("No why yet.").font(MiraTheme.Fonts.hand(20)).wholeLetters().foregroundStyle(MiraTheme.pencil)
                     }
                     aboutCard
                 case .notes: notesCard
                 case .activity:
                     linkedCard
-                    if linkedIsEmpty { Text("Nothing linked yet.").font(MiraTheme.Fonts.hand(20)).foregroundStyle(MiraTheme.pencil) }
+                    if linkedIsEmpty { Text("Nothing linked yet.").font(MiraTheme.Fonts.hand(20)).wholeLetters().foregroundStyle(MiraTheme.pencil) }
                 }
             } else {
                 nextCard
@@ -891,7 +891,7 @@ struct ProjectPage: View {
                 if let a = project.area?.name {
                     Text(a.uppercased()).font(MiraTheme.Fonts.inter(10.5).weight(.semibold)).tracking(1.6).foregroundStyle(MiraTheme.faint)
                 }
-                Text(project.title).font(MiraTheme.Fonts.serifItalic(44)).foregroundStyle(MiraTheme.ink).lineLimit(3).minimumScaleFactor(0.7)
+                Text(project.title.emojiSpaced).font(MiraTheme.Fonts.serifItalic(44)).foregroundStyle(MiraTheme.ink).lineLimit(3).minimumScaleFactor(0.7)
                 FlowRow(spacing: 8) {
                     Menu {
                         ForEach(ProjectStatus.allCases, id: \.self) { s in
@@ -1095,7 +1095,7 @@ struct ProjectPage: View {
                 Check(isDone: e.isDone, size: 18, label: e.title) { session.tick(e) }
                 Button { editing = EditorTarget(mode: .edit(e, day: e.day)) } label: {
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(e.title).font(MiraTheme.Fonts.serif(16.5))
+                        Text(e.title.emojiSpaced).font(MiraTheme.Fonts.serif(16.5))
                             .foregroundStyle(e.isDone ? MiraTheme.pencil : MiraTheme.ink).strikethrough(e.isDone, color: MiraTheme.sub)
                         if onToday {
                             Text("ON TODAY").font(MiraTheme.Fonts.inter(10).weight(.bold)).tracking(1).foregroundStyle(MiraTheme.accentInk)
@@ -1202,7 +1202,7 @@ struct ProjectPage: View {
                     Button { editing = EditorTarget(mode: .edit(e, day: e.day)) } label: {
                         HStack(spacing: 12) {
                             if e.isRepeating { LineIcon(.loop, size: 13) } else { Circle().fill(MiraTheme.ink).frame(width: 6, height: 6).frame(width: 13) }
-                            Text(e.title).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                            Text(e.title.emojiSpaced).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink).lineLimit(1)
                             Spacer()
                             Text(when(e)).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub).lineLimit(1)
                         }

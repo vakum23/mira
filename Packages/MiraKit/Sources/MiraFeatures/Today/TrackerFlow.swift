@@ -554,7 +554,7 @@ struct ThingFindSheet: View {
                         }
                         .buttonStyle(.plain)
                     }
-                    if searching { Text("Looking…").font(MiraTheme.Fonts.hand(18)).foregroundStyle(MiraTheme.pencil).padding(.top, 6) }
+                    if searching { Text("Looking…").font(MiraTheme.Fonts.hand(18)).wholeLetters().foregroundStyle(MiraTheme.pencil).padding(.top, 6) }
                     // Said here, once, in the same words as the Library's add sheet.
                     if let source, !q.isEmpty, !searching, !Self.looksLikeLink(q) {
                         if !catalogues.canSearch(source), source == .tmdb {

@@ -373,7 +373,7 @@ struct TodoCard: View {
                 Button { model.run("Done") { $0.toggleDone(item.entry, on: item.day) } } label: {
                     HStack(alignment: .top, spacing: 10) {
                         WCheck(done: false)
-                        Text(item.title).font(WatchType.serif(15)).foregroundStyle(MiraTheme.ink).multilineTextAlignment(.leading)
+                        Text(item.title.emojiSpaced).font(WatchType.serif(15)).foregroundStyle(MiraTheme.ink).multilineTextAlignment(.leading)
                         Spacer(minLength: 0)
                     }
                     .contentShape(Rectangle())

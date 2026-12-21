@@ -266,7 +266,7 @@ struct ProjectContent: View {
             if let p = snap {
                 VStack(alignment: .leading, spacing: 5) {
                     if let a = p.area { Kicker(a) } else { Kicker("Project") }
-                    Text(p.title).font(W.italic(17)).foregroundStyle(MiraTheme.ink).lineLimit(3).minimumScaleFactor(0.85)
+                    Text(p.title.emojiSpaced).font(W.italic(17)).foregroundStyle(MiraTheme.ink).lineLimit(3).minimumScaleFactor(0.85)
                     Spacer(minLength: 0)
                     if p.total > 0 {
                         Bar(fraction: Double(p.done) / Double(p.total))

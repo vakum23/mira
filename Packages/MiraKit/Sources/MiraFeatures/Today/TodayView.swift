@@ -299,6 +299,7 @@ struct TodayHeader: View {
             HStack(spacing: 10) {
                 Text("\(Weekday.name(today.weekday)) · \(Labels.monthName(today.month)) \(today.day) · \(Labels.time(minute: minute))".uppercased())
                     .font(MiraTheme.Fonts.kicker).tracking(1.5).foregroundStyle(MiraTheme.sub)
+                    .lineLimit(1).minimumScaleFactor(0.7)
                 Button { session.opening = .day(tomorrow); openPlace(.calendar) } label: {
                     Text("\(Weekday.name(tomorrow.weekday).prefix(3)) ›").font(MiraTheme.Fonts.inter(11).weight(.semibold)).tracking(1.1)
                         .foregroundStyle(MiraTheme.accent)
@@ -457,7 +458,7 @@ struct ItemDetailSheet: View {
         let late = openDay != nil && on < session.today
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(entry.title).font(MiraTheme.Fonts.sheetTitle).foregroundStyle(done ? MiraTheme.sub : MiraTheme.ink)
+                Text(entry.title.emojiSpaced).font(MiraTheme.Fonts.sheetTitle).foregroundStyle(done ? MiraTheme.sub : MiraTheme.ink)
                     .strikethrough(done, color: MiraTheme.ink.opacity(0.5))
                 if let mark = entry.sourceLine?.marginNote, !done { PencilNote(mark, size: 18) }
             }
@@ -475,7 +476,7 @@ struct ItemDetailSheet: View {
                     row("Notes", Text(entry.body).font(MiraTheme.Fonts.inter(14)).foregroundStyle(MiraTheme.ink).lineLimit(4))
                 }
                 if let line = entry.sourceLine?.shownText {
-                    row("Written", Text(line).font(MiraTheme.Fonts.hand(19)).foregroundStyle(MiraTheme.Today.pageInk))
+                    row("Written", Text(line).font(MiraTheme.Fonts.hand(19)).wholeLetters().foregroundStyle(MiraTheme.Today.pageInk))
                 }
             }
             FlowLayout(spacing: 8) {

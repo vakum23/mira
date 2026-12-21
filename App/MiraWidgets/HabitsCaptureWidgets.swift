@@ -105,7 +105,7 @@ struct HabitsContent: View {
                 ForEach(snap.rows.prefix(3)) { r in
                     let line = HStack(spacing: 8) {
                         CheckMark(done: r.done)
-                        Text(r.title).font(W.serif(14.5)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                        Text(r.title.emojiSpaced).font(W.serif(14.5)).foregroundStyle(MiraTheme.ink).lineLimit(1)
                         Spacer(minLength: 0)
                     }
                     .contentShape(Rectangle())

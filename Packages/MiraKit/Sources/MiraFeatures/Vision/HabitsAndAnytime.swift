@@ -39,9 +39,9 @@ struct HabitsList: View {
         let cols = compact ? 1 : 2
         VStack(alignment: .leading, spacing: 16) {
             if compact {
-                HStack(spacing: 10) {
+                HStack(spacing: 8) {
                     summary(doneToday, due.count)
-                    Spacer(minLength: 8)
+                    Spacer(minLength: 0)
                     MiraSegment([.init(PhoneFilter.all, "All"), .init(.routines, "Routines")], selection: $phoneFilter, small: true).fixedSize()
                     Button { if phoneFilter == .routines { routineEdit = RoutineTarget(routine: nil) } else { adding = true } } label: {
                         LineIcon(.plus, size: 16).foregroundStyle(MiraTheme.onDark)
@@ -58,7 +58,7 @@ struct HabitsList: View {
                 }
             }
             if all.isEmpty && !(compact && phoneFilter == .routines) {
-                Text("No habits yet.").font(MiraTheme.Fonts.hand(20)).foregroundStyle(MiraTheme.pencil)
+                Text("No habits yet.").font(MiraTheme.Fonts.hand(20)).wholeLetters().foregroundStyle(MiraTheme.pencil)
             }
             if compact {
                 if phoneFilter == .all {
@@ -100,7 +100,8 @@ struct HabitsList: View {
             Text("\(done)").font(MiraTheme.Fonts.serif(26)).foregroundStyle(MiraTheme.ink)
             Text("of \(total) today").font(MiraTheme.Fonts.inter(14)).foregroundStyle(MiraTheme.sub)
         }
-        .fixedSize()
+        // One line; on the narrowest iPhone at large text it is drawn a little smaller.
+        .lineLimit(1).minimumScaleFactor(0.7)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(done) of \(total) habits done today")
     }
@@ -131,7 +132,7 @@ struct HabitsList: View {
                     HStack(spacing: 10) {
                         Button { open(h) } label: {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(h.title).font(MiraTheme.Fonts.serifItalic(17)).foregroundStyle(MiraTheme.sub)
+                                Text(h.title.emojiSpaced).font(MiraTheme.Fonts.serifItalic(17)).foregroundStyle(MiraTheme.sub)
                                 Text(h.rhythm.label(unit: h.unit)).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.faint)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -297,7 +298,7 @@ struct HabitRow: View {
                     }
                     .frame(width: ring, height: ring)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(h.title).font(MiraTheme.Fonts.serifItalic(19)).foregroundStyle(MiraTheme.ink).lineLimit(2)
+                        Text(h.title.emojiSpaced).font(MiraTheme.Fonts.serifItalic(19)).foregroundStyle(MiraTheme.ink).lineLimit(2)
                         Text(HabitWords.sub(h, stats: stats, today: today)).font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub).lineLimit(2)
                     }
                     Spacer(minLength: 0)
@@ -322,6 +323,7 @@ struct HabitLogPill: View {
     let stats: HabitStats
     var showsDoneTime = true
     @Environment(MiraSession.self) private var session
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     var body: some View {
         let h = habit
@@ -333,14 +335,17 @@ struct HabitLogPill: View {
             Text("from Apple Health").font(MiraTheme.Fonts.inter(12).weight(.semibold)).foregroundStyle(MiraTheme.ink)
                 .padding(.horizontal, 10).padding(.vertical, 5).background(MiraTheme.chip, in: Capsule())
         } else if stats.isDoneToday && !h.rhythm.isAmount {
-            HStack(spacing: 10) {
+            // The time and Undo side by side, or one over the other at large text; neither wraps.
+            let row = sizeClass == .compact ? AnyLayout(VStackLayout(alignment: .trailing, spacing: 2)) : AnyLayout(HStackLayout(spacing: 10))
+            row {
                 if showsDoneTime, let at = (h.logs ?? []).filter({ $0.dayISO == today.iso && $0.deletedAt == nil }).map(\.createdAt).max() {
-                    Text("done at \(at.formatted(date: .omitted, time: .shortened))").font(MiraTheme.Fonts.hand(17)).foregroundStyle(MiraTheme.pencil)
+                    Text("done at \(at.formatted(date: .omitted, time: .shortened))").font(MiraTheme.Fonts.hand(17)).wholeLetters().foregroundStyle(MiraTheme.pencil)
                 }
                 Button("Undo today") { session.clearHabit(h, on: today) }
                     .font(MiraTheme.Fonts.inter(12.5).weight(.semibold)).foregroundStyle(MiraTheme.sub).buttonStyle(.plain)
                     .accessibilityLabel("Undo \(h.title) today")
             }
+            .lineLimit(1).fixedSize()
         } else if let step = h.rhythm.quickStep, let words = HabitWords.step(h) {
             pill(words, icon: false) { session.logHabit(h, on: today, amount: step) }
                 .accessibilityLabel("Log \(words) for \(h.title)")
@@ -401,7 +406,7 @@ struct HabitCard: View {
                     .opacity(restDay ? 0.5 : 1)
                     .animation(MiraTheme.Motion.pop, value: done)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(h.title).font(MiraTheme.Fonts.serifItalic(23)).foregroundStyle(restDay ? MiraTheme.sub : MiraTheme.ink).lineLimit(2)
+                        Text(h.title.emojiSpaced).font(MiraTheme.Fonts.serifItalic(23)).foregroundStyle(restDay ? MiraTheme.sub : MiraTheme.ink).lineLimit(2)
                         Text(HabitWords.sub(h, stats: stats, today: today)).font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub).lineLimit(2)
                         if stats.streak > 0 {
                             HStack(alignment: .firstTextBaseline, spacing: 4) {
@@ -1023,22 +1028,38 @@ struct AnytimeList: View {
 
     enum Sort: String, CaseIterable, Hashable { case yours = "Mira’s order", newest = "Newest", project = "By project", oldest = "Oldest" }
 
+    private func count(_ n: Int) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 5) {
+            Text("\(n)").font(MiraTheme.Fonts.serif(26)).foregroundStyle(MiraTheme.ink)
+            Text("to do").font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub)
+        }
+        .lineLimit(1).fixedSize()
+    }
+
+    private var sorter: some View {
+        MiraSegment([Sort.yours, .newest, .project].map { MiraSegment.Option($0, $0.rawValue) }, selection: $sort,
+                    small: sizeClass == .compact).fixedSize()
+    }
+
+    /// Add from this list lands in this list: no day unless she says one (review 05, UI 7).
+    private var addButton: some View {
+        Button { adding = true } label: { HStack(spacing: 6) { LineIcon(.plus, size: 13); Text("Add") } }
+            .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
+    }
+
     var body: some View {
         let _ = session.revision
         let items = sorted(session.queries.anytime())
         let wide = sizeClass != .compact && width >= 1000
         VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 14) {
-                Spacer(minLength: 0)
-                HStack(alignment: .firstTextBaseline, spacing: 5) {
-                    Text("\(items.count)").font(MiraTheme.Fonts.serif(26)).foregroundStyle(MiraTheme.ink)
-                    Text("to do").font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub)
+            // On an iPhone the count and Add take the first row, the sort the second.
+            Fits {
+                HStack(spacing: 14) { Spacer(minLength: 0); count(items.count); sorter; addButton }
+            } narrow: {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack { count(items.count); Spacer(minLength: 8); addButton }
+                    ScrollView(.horizontal, showsIndicators: false) { sorter }.scrollBounceBehavior(.basedOnSize, axes: .horizontal)
                 }
-                MiraSegment([Sort.yours, .newest, .project].map { MiraSegment.Option($0, $0.rawValue) }, selection: $sort,
-                            small: sizeClass == .compact).fixedSize()
-                // Add from this list lands in this list: no day unless she says one (review 05, UI 7).
-                Button { adding = true } label: { HStack(spacing: 6) { LineIcon(.plus, size: 13); Text("Add") } }
-                    .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
             }
             HStack(alignment: .top, spacing: 20) {
                 list(items)
@@ -1059,7 +1080,7 @@ struct AnytimeList: View {
     @ViewBuilder
     private func list(_ items: [Entry]) -> some View {
         if items.isEmpty {
-            Text("Nothing waiting.").font(MiraTheme.Fonts.hand(20)).foregroundStyle(MiraTheme.pencil)
+            Text("Nothing waiting.").font(MiraTheme.Fonts.hand(20)).wholeLetters().foregroundStyle(MiraTheme.pencil)
                 .frame(maxWidth: .infinity, alignment: .leading)
         } else {
             VStack(alignment: .leading, spacing: 0) {
@@ -1070,11 +1091,11 @@ struct AnytimeList: View {
                             .padding(.top, 3)
                         Button { editing = EditorTarget(mode: .edit(e, day: nil)) } label: {
                             VStack(alignment: .leading, spacing: 3) {
-                                Text(e.title).font(MiraTheme.Fonts.serif(17)).foregroundStyle(MiraTheme.ink)
+                                Text(e.title.emojiSpaced).font(MiraTheme.Fonts.serif(17)).foregroundStyle(MiraTheme.ink)
                                 HStack(spacing: 8) {
-                                    if let p = e.project, p.deletedAt == nil { Text(p.title).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub) }
+                                    if let p = e.project, p.deletedAt == nil { Text(p.title.emojiSpaced).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub) }
                                     if let hint = e.sourceLine?.marginNote, !hint.isEmpty {
-                                        Text(hint).font(MiraTheme.Fonts.hand(16)).foregroundStyle(MiraTheme.accentInk)
+                                        Text(hint).font(MiraTheme.Fonts.hand(16)).wholeLetters().foregroundStyle(MiraTheme.accentInk)
                                     }
                                 }
                             }
