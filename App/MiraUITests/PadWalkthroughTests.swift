@@ -566,6 +566,35 @@ final class PadWalkthroughTests: XCTestCase {
         shot("lib-02-person")
     }
 
+    /// Typed text never sits on handwriting (astrid, Dec 21): ink written over a typed line moves
+    /// the line to the next clear one, the ink stays, and it still holds after a turn.
+    func testTypedTextMovesClearOfInk() {
+        app.launchArguments += ["-MiraFingerInk", "YES"]
+        app.launch()
+        let line = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "finished ember year")).firstMatch
+        XCTAssertTrue(line.waitForExistence(timeout: 10), "The sample page has no typed line to write on")
+        let before = line.frame
+        shot("boxes-1-before")
+        let w = app.windows.firstMatch
+        func at(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate { w.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y)) }
+        // A few tall strokes across the words, as writing is.
+        for i in 0..<5 {
+            let x = before.minX + 10 + CGFloat(i) * 24
+            at(x, before.minY + 6).press(forDuration: 0.05, thenDragTo: at(x + 16, before.maxY - 6))
+        }
+        // It moves once the pen lifts and the page has saved.
+        Thread.sleep(forTimeInterval: 3)
+        shot("boxes-2-after")
+        XCTAssertGreaterThan(line.frame.minY, before.minY + before.height * 0.6, "The typed line stayed under the ink")
+        XCUIDevice.shared.orientation = .portrait
+        Thread.sleep(forTimeInterval: 2)
+        shot("boxes-3-portrait")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        Thread.sleep(forTimeInterval: 2)
+        shot("boxes-4-landscape")
+        XCTAssertTrue(line.exists, "The typed line went missing after a turn")
+    }
+
     /// Scrolls the page by its right edge, clear of the schedule.
     private func scrollDown() {
         let w = app.windows.firstMatch
