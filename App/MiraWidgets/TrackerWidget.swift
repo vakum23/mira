@@ -215,7 +215,7 @@ struct TrackerSmall: View {
                 }
                 Text(th.title).font(W.italic(15)).foregroundStyle(MiraTheme.ink).lineLimit(2).minimumScaleFactor(0.8)
                 Spacer(minLength: 0)
-                if !th.line.isEmpty { Text(th.line).font(W.inter(11.5)).foregroundStyle(MiraTheme.sub).lineLimit(1) }
+                if !th.line.isEmpty { ThingLine(thing: th).font(W.inter(11.5)).foregroundStyle(MiraTheme.sub) }
                 if th.total != nil { Bar(fraction: TrackerWords.fraction(t)) }
                 ThingButtons(t: t, thing: th, compact: true)
             }
@@ -326,6 +326,17 @@ struct ThingButtons: View {
     }
 }
 
+/// How far along a thing is: the whole line where it fits, else without the time left.
+struct ThingLine: View {
+    let thing: ThingSnap
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            Text(thing.line).lineLimit(1)
+            Text(thing.tileLine).lineLimit(1)
+        }
+    }
+}
+
 // MARK: - Medium
 
 struct ThingMedium: View {
@@ -338,7 +349,7 @@ struct ThingMedium: View {
             VStack(alignment: .leading, spacing: 4) {
                 Kicker(thing.kindLabel)
                 Text(thing.title).font(W.italic(19)).foregroundStyle(MiraTheme.ink).lineLimit(2).minimumScaleFactor(0.8)
-                if !thing.line.isEmpty { Text(thing.line).font(W.inter(12)).foregroundStyle(MiraTheme.sub).lineLimit(1) }
+                if !thing.line.isEmpty { ThingLine(thing: thing).font(W.inter(12)).foregroundStyle(MiraTheme.sub) }
                 if thing.total != nil { Bar(fraction: TrackerWords.fraction(t)) }
                 if let last = thing.lastLine { Pencil(last, size: 16) }
                 Spacer(minLength: 0)
@@ -553,7 +564,7 @@ private struct WeekRow: View {
         case .countdown(let big, let line, _):
             Text("\(big) ").font(W.serif(16)).foregroundStyle(MiraTheme.ink) + Text(line.replacingOccurrences(of: " until", with: "")).font(W.inter(11)).foregroundStyle(MiraTheme.faint)
         case .thing(let th):
-            Text(th.line.isEmpty ? th.title : th.line).font(W.serif(14)).foregroundStyle(MiraTheme.ink)
+            Text(th.line.isEmpty ? th.title : th.tileLine).font(W.serif(14)).foregroundStyle(MiraTheme.ink)
         case .words(let w):
             Text(w).font(W.italic(14)).foregroundStyle(MiraTheme.ink)
         default:
@@ -654,7 +665,7 @@ struct TrackerRectangular: View {
             switch t.look {
             case .thing(let th):
                 Text(th.title).lineLimit(1)
-                if !th.line.isEmpty { Text(th.line).lineLimit(1).opacity(0.9) }
+                if !th.line.isEmpty { ThingLine(thing: th).opacity(0.9) }
             case .countdown(let big, let line, let title):
                 Text(big == "Today" ? "Today" : "\(big) \(line)").lineLimit(1)
                 Text(title).lineLimit(1).opacity(0.9)
@@ -689,7 +700,7 @@ struct TrackerStackTile: View {
             case .thing(let th):
                 VStack(alignment: .leading, spacing: 2) {
                     Text(th.title).font(W.italic(14)).foregroundStyle(MiraTheme.ink).lineLimit(1)
-                    if !th.line.isEmpty { Text(th.line).font(W.inter(11)).foregroundStyle(MiraTheme.sub).lineLimit(1) }
+                    if !th.line.isEmpty { ThingLine(thing: th).font(W.inter(11)).foregroundStyle(MiraTheme.sub) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             case .countdown(let big, let line, let title):

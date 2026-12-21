@@ -112,7 +112,7 @@ struct ThingSnap: Sendable {
     var reached: Double
     var total: Double?
     var unit: String
-    /// "page 142 of 320".
+    /// "p. 142 of 320 · about 4h left".
     var line: String
     /// "24 pages yesterday".
     var lastLine: String?
@@ -123,11 +123,8 @@ struct ThingSnap: Sendable {
     var asksToFinish: Bool
     var finished: Bool
 
-    /// The short form for a cover tile, so nothing is cut off: "142 of 320".
-    var tileLine: String {
-        guard !isYes, let total, total > 0 else { return line }
-        return "\(Int(min(reached, total))) of \(Int(total))"
-    }
+    /// The short form where the whole line has no room, so nothing is cut off: "p. 142 of 320".
+    var tileLine: String { line.components(separatedBy: " · ").first ?? line }
 }
 
 struct WeekSnap: Sendable {

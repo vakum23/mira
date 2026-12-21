@@ -50,7 +50,7 @@ enum Sample {
                                    weekMoods: Array(repeating: nil, count: 7), tint: .steps)
     static let reading = TrackerSnap(id: "reading", name: "The Salt Orchard",
                                      look: .thing(ThingSnap(kindLabel: "Reading", title: "The Salt Orchard", reached: 142, total: 320,
-                                                            unit: "pages", line: "page 142 of 320", lastLine: "24 pages yesterday",
+                                                            unit: "pages", line: "p. 142 of 320 · about 4h left", lastLine: "24 pages yesterday",
                                                             cover: nil, isYes: false, loggedToday: false, asksToFinish: false, finished: false)),
                                      value: 0, goal: 320, unit: "pages", step: 10, stepLabel: "+10 pages", showsButton: true,
                                      week: [20, 0, 24, 0, nil, nil, nil], weekMoods: Array(repeating: nil, count: 7), tint: .accent)
