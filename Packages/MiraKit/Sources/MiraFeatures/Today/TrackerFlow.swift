@@ -710,7 +710,8 @@ struct BarcodeScanner: UIViewControllerRepresentable {
 // MARK: - Step 6: the thing's tile, and step 7: where did you stop?
 
 /// A thing on Today (the prototype's reading tile): its cover, "p. 40 of 256 · about 5h left",
-/// the bar, "Log pages", and what she read last time. With nothing to follow, it asks what's next.
+/// the bar, "Log pages" and "+10 pages", and what she read last time. A show has "Up next · ep. 5",
+/// its dots and "Watched it". With nothing to follow, it asks what's next.
 struct ThingTile: View {
     let tracker: Tracker
     let today: LocalDay
@@ -754,20 +755,24 @@ struct ThingTile: View {
                             VStack(alignment: .leading, spacing: 3) {
                                 TileKicker(tracker.name.capitalizedFirst, color: color)
                                 Text(thing.title).font(MiraTheme.Fonts.serifItalic(16)).foregroundStyle(MiraTheme.ink).lineLimit(1)
-                                let line = progressLine(reached: reached, total: total, type: type)
-                                if !line.isEmpty {
-                                    Text(line).font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub).lineLimit(1)
-                                }
-                                if let total, total > 0 {
-                                    GeometryReader { g in
-                                        Capsule().fill(color.opacity(0.18))
-                                            .overlay(alignment: .leading) { Capsule().fill(color).frame(width: g.size.width * min(1, max(0, reached / total))) }
+                                if isShow(type) {
+                                    showProgress(reached: reached, total: total, color: color)
+                                } else {
+                                    let line = progressLine(reached: reached, total: total, type: type)
+                                    if !line.isEmpty {
+                                        Text(line).font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub).lineLimit(1)
                                     }
-                                    .frame(height: 5).padding(.vertical, 3)
-                                    .animation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.9), value: reached)
+                                    if let total, total > 0 {
+                                        GeometryReader { g in
+                                            Capsule().fill(color.opacity(0.18))
+                                                .overlay(alignment: .leading) { Capsule().fill(color).frame(width: g.size.width * min(1, max(0, reached / total))) }
+                                        }
+                                        .frame(height: 5).padding(.vertical, 3)
+                                        .animation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.9), value: reached)
+                                    }
                                 }
                                 actions(asking: asking, unit: unit, color: color, type: type)
-                                lastTime(unit: unit)
+                                if !isShow(type) { lastTime(unit: unit) }
                             }
                             Spacer(minLength: 0)
                         }
@@ -798,6 +803,38 @@ struct ThingTile: View {
 
     private func progressLine(reached: Double, total: Double?, type: ItemType) -> String {
         thingProgress(tracker, reached: reached, total: total, type: type, today: today, session: session)
+    }
+
+    private func isShow(_ type: ItemType) -> Bool { type == .show || type == .anime }
+
+    /// The prototype's show tile: "Up next · ep. 5" and a dot for each episode. Tap either to say
+    /// which episode she's on, when it isn't just the next one.
+    private func showProgress(reached: Double, total: Double?, color: Color) -> some View {
+        Button { ui.stopping = tracker } label: {
+            VStack(alignment: .leading, spacing: 5) {
+                Text(ShowTile.line(watched: reached, total: total))
+                    .font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub).lineLimit(1)
+                if let n = ShowTile.dots(total: total) {
+                    HStack(spacing: 3) {
+                        ForEach(0..<n, id: \.self) { i in
+                            Capsule().fill(Double(i) < reached ? color : color.opacity(0.22)).frame(maxWidth: 14).frame(height: 5)
+                        }
+                    }
+                    .animation(MiraTheme.Motion.ease, value: reached)
+                } else if let total, total > 0 {
+                    GeometryReader { g in
+                        Capsule().fill(color.opacity(0.18))
+                            .overlay(alignment: .leading) { Capsule().fill(color).frame(width: g.size.width * min(1, max(0, reached / total))) }
+                    }
+                    .frame(height: 5)
+                }
+            }
+            .padding(.vertical, 2)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(ShowTile.line(watched: reached, total: total) + (total.map { ", \(Int(reached)) of \(Int($0)) watched" } ?? ""))
+        .accessibilityHint("Say which episode you're on")
     }
 
     @ViewBuilder
@@ -834,9 +871,24 @@ struct ThingTile: View {
                 }
                 .accessibilityIdentifier("Log today")
             }
+        } else if isShow(type) {
+            // One tap an episode, with Undo.
+            if ShowTile.isOver(watched: session.queries.reached(tracker, through: today), total: session.queries.thing(of: tracker)?.total) {
+                TileButton("Finished", color: color) { session.perform { $0.finishThing(tracker, on: today) } }
+            } else {
+                TileButton("Watched it", color: color) { session.perform { $0.stepForward(tracker, by: 1, on: today).undo } }
+                    .accessibilityIdentifier("Watched it")
+            }
         } else {
-            TileButton("Log \(unit.unit ?? "pages")", color: color) { ui.stopping = tracker }
-                .accessibilityIdentifier("Log pages")
+            FlowLayout(spacing: 6) {
+                TileButton("Log \(unit.unit ?? "pages")", color: color) { ui.stopping = tracker }
+                    .accessibilityIdentifier("Log pages")
+                if type == .book {
+                    TileButton("+10 pages", color: color, quiet: true) {
+                        session.perform { $0.stepForward(tracker, by: 10, on: today).undo }
+                    }
+                }
+            }
         }
     }
 

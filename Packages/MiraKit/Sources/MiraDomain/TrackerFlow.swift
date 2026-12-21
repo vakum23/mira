@@ -110,8 +110,9 @@ extension Commands {
         let amount = WhereStopped.amount(reaching: page, from: now)
         guard amount != 0 else { return (Undo("Nothing changed") {}, false) }
         let (u, ask) = logThing(tracker, amount: amount, on: day)
-        let total = Queries(context).thing(of: tracker)?.total
-        let unit = ThingUnit.of(tracker.config.itemType ?? .book).unit ?? "pages"
+        let thing = Queries(context).thing(of: tracker)
+        let total = thing?.total
+        let unit = ThingUnit.of(thing?.type ?? tracker.config.itemType ?? .book).unit ?? "pages"
         return (Undo("Logged · " + WhereStopped.pageLine(page, total: total, unit: unit == "pages" ? "page" : String(unit.dropLast())),
                      revert: u.revert), ask)
     }
