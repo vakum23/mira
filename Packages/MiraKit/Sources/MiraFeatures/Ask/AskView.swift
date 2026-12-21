@@ -136,7 +136,7 @@ public struct AskView: View {
             } else {
                 Text("TODAY").font(MiraTheme.Fonts.inter(10).weight(.semibold)).tracking(1.6).foregroundStyle(MiraTheme.faint).frame(maxWidth: .infinity)
                 ForEach($turns) { $turn in
-                    TurnView(turn: $turn, open: open, searchInstead: searchInstead)
+                    TurnView(turn: $turn, open: open, go: go, searchInstead: searchInstead)
                 }
             }
             if card {
@@ -258,6 +258,22 @@ public struct AskView: View {
         AskView.open(target, session: session, openPlace: openPlace, edit: { editing = EditorTarget(mode: .edit($0, day: $0.day)) })
     }
 
+    /// Opens the day or list an answer's line or "+27 more" stands for.
+    private func go(_ place: AskPlace, _ question: String) {
+        switch place {
+        case .day(let d) where d == session.today: openPlace(.today)
+        case .day(let d): session.opening = .day(d); openPlace(.calendar)
+        case .project(let id): session.opening = .project(id); openPlace(.vision)
+        case .person(let id): session.opening = .person(id); openPlace(.library)
+        case .inbox: openPlace(.inbox)
+        case .people: session.opening = .people; openPlace(.library)
+        case .habits: session.opening = .habits; openPlace(.vision)
+        case .anytime: session.opening = .anytime; openPlace(.vision)
+        case .vision: openPlace(.vision)
+        case .search: searchInstead(question)
+        }
+    }
+
     /// One place that decides where a found thing opens, for Ask and Search alike.
     static func open(_ target: SearchTarget, session: MiraSession, openPlace: (Place) -> Void, edit: (Entry) -> Void) {
         switch target {
@@ -307,19 +323,23 @@ struct ThinkingDots: View {
 struct TurnView: View {
     @Binding var turn: AskView.Turn
     let open: (SearchDoc) -> Void
+    let go: (AskPlace, String) -> Void
     let searchInstead: (String) -> Void
     @Environment(MiraSession.self) private var session
     @Environment(Connections.self) private var connections: Connections?
     @State private var showCards = false
     @State private var showFooter = false
 
-    /// No item named in the answer is a dead end: up to 8 cards, then "+N more" opens Search.
-    private let maxCards = 8
+    /// Under a sentence, the few things it came from.
+    private let maxCards = 3
+
+    /// The rules' own list, with each line opening what it names. A reworded answer is a sentence.
+    private var isList: Bool { !turn.answer.rows.isEmpty && turn.text == turn.answer.text }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Spacer(minLength: 80)
+                Spacer(minLength: 40)
                 Text(turn.question).font(MiraTheme.Fonts.serif(15.5)).foregroundStyle(MiraTheme.ink)
                     .padding(.horizontal, 14).padding(.vertical, 9)
                     .background(MiraTheme.chip, in: RoundedRectangle(cornerRadius: 16))
@@ -344,29 +364,66 @@ struct TurnView: View {
         HStack(alignment: .top, spacing: 12) {
             Orb(size: 26, breathes: false).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 10) {
-                Text(emphasized(turn.text, terms: turn.answer.citations.map(\.title)))
-                    .font(MiraTheme.Fonts.serif(16.5)).foregroundStyle(MiraTheme.ink).lineSpacing(3)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityLabel("Mira: \(turn.text)")
-                if !turn.answer.citations.isEmpty {
-                    FlowRow(spacing: 8) {
-                        Text("FROM").font(MiraTheme.Fonts.inter(10).weight(.semibold)).tracking(1.4).foregroundStyle(MiraTheme.faint)
-                            .accessibilityHidden(true)
-                        ForEach(turn.answer.citations.prefix(maxCards)) { c in
-                            Button { open(c) } label: { SourceCard(doc: c) }.buttonStyle(PressScale())
-                        }
-                        if turn.answer.citations.count > maxCards {
-                            Button("+\(turn.answer.citations.count - maxCards) more") { searchInstead(turn.question) }
-                                .buttonStyle(MiraButtonStyle(kind: .soft, small: true))
-                        }
-                    }
-                    .opacity(showCards ? 1 : 0)
-                    .offset(y: showCards ? 0 : 6)
+                if isList { list } else { sentence }
+                if let more = turn.answer.more {
+                    Button(more.label) { go(more.place, turn.question) }
+                        .buttonStyle(MiraButtonStyle(kind: .soft, small: true))
+                        .opacity(showCards ? 1 : 0)
                 }
                 planCard
                 actionRow
                 footer.opacity(showFooter ? 1 : 0)
             }
+        }
+    }
+
+    /// The count in a sentence, then plain lines: nothing marked, each one opens what it names.
+    private var list: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(turn.answer.lead)
+                .font(MiraTheme.Fonts.serif(16.5)).foregroundStyle(MiraTheme.ink)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityLabel("Mira: \(turn.answer.lead)")
+            ForEach(Array(turn.answer.rows.enumerated()), id: \.offset) { _, row in
+                if row.doc == nil && row.place == nil {
+                    line(row).accessibilityElement(children: .ignore).accessibilityLabel(row.text)
+                } else {
+                    Button { if let d = row.doc { open(d) } else if let p = row.place { go(p, turn.question) } } label: {
+                        line(row).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .miraHover(.wash, radius: 8)
+                    .accessibilityLabel(row.text)
+                    .accessibilityHint("Opens it")
+                }
+            }
+        }
+    }
+
+    private func line(_ row: AskRow) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Circle().fill(MiraTheme.faint).frame(width: 4, height: 4).alignmentGuide(.firstTextBaseline) { $0[.bottom] + 4 }
+            Text(row.text.emojiSpaced).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
+                .lineLimit(2).multilineTextAlignment(.leading)
+        }
+        .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
+    }
+
+    /// A plain sentence, with what it came from in small cards under it.
+    @ViewBuilder
+    private var sentence: some View {
+        Text(turn.text.contains("• ") ? AttributedString(turn.text) : emphasized(turn.text))
+            .font(MiraTheme.Fonts.serif(16.5)).foregroundStyle(MiraTheme.ink).lineSpacing(3)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityLabel("Mira: \(turn.text)")
+        if !turn.answer.citations.isEmpty {
+            FlowRow(spacing: 8) {
+                ForEach(turn.answer.citations.prefix(maxCards)) { c in
+                    Button { open(c) } label: { SourceCard(doc: c) }.buttonStyle(PressScale())
+                }
+            }
+            .opacity(showCards ? 1 : 0)
+            .offset(y: showCards ? 0 : 6)
         }
     }
 
@@ -461,18 +518,17 @@ struct TurnView: View {
         }
     }
 
-    /// Numbers, dates, times and the names of what it cites, in bold with a highlighter under them.
-    private func emphasized(_ text: String, terms: [String]) -> AttributedString {
+    /// The progress, dates and times in a sentence, with a highlighter under them.
+    private func emphasized(_ text: String) -> AttributedString {
         var a = AttributedString(text)
         let patterns = [#"\b\d+ of \d+\b"#,
                         #"\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]* \d{1,2}\b"#,
-                        #"\b\d{1,2}(:\d{2})? ?(AM|PM)\b"#] + terms.filter { $0.count > 3 }.map { NSRegularExpression.escapedPattern(for: $0) }
+                        #"\b\d{1,2}(:\d{2})? ?(AM|PM)\b"#]
         let ns = text as NSString
         for p in patterns {
             guard let re = try? NSRegularExpression(pattern: p, options: [.caseInsensitive]) else { continue }
             for m in re.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
                 guard let r = Range(m.range, in: text), let ar = Range(r, in: a) else { continue }
-                a[ar].font = MiraTheme.Fonts.serif(16.5).weight(.semibold)
                 a[ar].backgroundColor = MiraTheme.accent2.opacity(0.28)
             }
         }
