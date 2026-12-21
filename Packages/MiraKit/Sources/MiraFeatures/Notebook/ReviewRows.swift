@@ -33,6 +33,12 @@ struct ReviewRows: View {
                     .opacity(r.include ? 1 : 0.45)
                     .accessibilityLabel("What Mira read")
             }
+            if r.sameAsAbove {
+                Text(r.include ? "Same words as a line above. Both will be added."
+                               : "Same words as a line above, so it's left out. Tick it to add it too.")
+                    .font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub)
+                    .padding(.leading, 32)
+            }
             if r.include {
                 FlowLayout(spacing: 6) {
                     ForEach(r.choices, id: \.self) { c in
@@ -46,11 +52,11 @@ struct ReviewRows: View {
                         DayPicker(day: Binding(get: { r.day }, set: { row.wrappedValue.pick(day: $0) }),
                                   today: session.today, noneLabel: r.canBeAnytime ? "Anytime" : nil, weekStart: session.weekStart)
                     }
-                    // The time it will be filed at, so "friday at 6pm" shows 6 PM, not just Friday.
-                    if let time = r.time {
+                    // The time it will be filed at, and hers to change ("friday at 6pm" is 6 PM).
+                    if r.day != nil {
                         labelled("Time") {
-                            Text(time).font(MiraTheme.Fonts.inter(13.5).weight(.medium)).foregroundStyle(MiraTheme.ink)
-                                .lineLimit(1).fixedSize()
+                            MiraTimePicker(minute: Binding(get: { r.startMinute }, set: { row.wrappedValue.pick(time: $0) }),
+                                           noneLabel: "No time", style: .compact)
                         }
                     }
                 }

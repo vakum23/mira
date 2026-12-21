@@ -19,6 +19,11 @@ public struct ReviewLine: Identifiable {
     /// She picked a day (nil there is Anytime) or a project here; her pick wins over the words.
     private var pickedDay: LocalDay??
     private var pickedProject: String??
+    /// She set the time here (nil there is no time).
+    private var pickedTime: Int??
+    /// The same words as a row above it in this review: it starts unticked, so a line written
+    /// twice isn't filed twice unless she ticks it (recheck N4).
+    public private(set) var sameAsAbove = false
     /// She has changed something on this row.
     public private(set) var touched = false
     /// For voice and photo: the day it was captured for, where an event with no day goes. Nil for
@@ -65,8 +70,7 @@ public struct ReviewLine: Identifiable {
     /// The time it will be filed at, as a span when she said one ("6 PM", "3 – 4 PM"); nil with
     /// no time, or once it has no day (Anytime drops the time).
     public var time: String? {
-        guard let start = line.parsed.startMinute, day != nil else { return nil }
-        if case .some(.none) = pickedDay { return nil }
+        guard let start = startMinute else { return nil }
         return Labels.timeSpan(start: start, length: line.parsed.durationMinutes)
     }
 
@@ -83,6 +87,30 @@ public struct ReviewLine: Identifiable {
     public mutating func pick(day: LocalDay?) { pickedDay = .some(day); touched = true }
 
     public mutating func pick(project: String?) { pickedProject = .some(project); touched = true }
+
+    public mutating func pick(time: Int?) { pickedTime = .some(time); touched = true }
+
+    /// Marks this row as a repeat of one above it, and leaves it out until she ticks it.
+    public mutating func markRepeat() { sameAsAbove = true; include = false }
+
+    /// The rows Mira read, with repeats of an earlier row's words marked and unticked.
+    public static func markingRepeats(_ rows: [ReviewLine]) -> [ReviewLine] {
+        var seen = Set<String>()
+        return rows.map { row in
+            var row = row
+            let key = bare(row.text).lowercased()
+            if !key.isEmpty, !seen.insert(key).inserted { row.markRepeat() }
+            return row
+        }
+    }
+
+    /// The time it will be filed at, in minutes (hers if she set one); nil with no time or no day.
+    public var startMinute: Int? {
+        guard day != nil else { return nil }
+        if let t = pickedTime { return t }
+        if case .some(.none) = pickedDay { return nil }
+        return line.parsed.startMinute
+    }
 
     /// Her words win: they are read again for the day, time and project, and Mira's guess of what
     /// it is, unless she has already picked one. `read` is how this place reads a line; nil keeps
@@ -151,6 +179,10 @@ public struct ReviewLine: Identifiable {
             }
         }
         if let picked = pickedProject { p.project = picked }
+        if let picked = pickedTime, p.day != nil {
+            p.startMinute = picked
+            if picked == nil { p.durationMinutes = nil } else if p.durationMinutes == nil { p.durationMinutes = 60 }
+        }
     }
 }
 
