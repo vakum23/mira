@@ -56,6 +56,11 @@ public struct NotebookView: View {
     @State private var canUndo = false
     @State private var canRedo = false
     @State private var shownPageID: UUID?
+    /// The line she tapped with the Text tool, or the one under the line just typed there. nil:
+    /// typing goes on after everything on the page.
+    @State private var typeSpot: Int?
+    /// Where the typed lines sit, kept by the layout for Return, Parse and the zoom box.
+    @State private var placed = PlacedRows()
 
     struct ParseChip: Equatable {
         let id = UUID()
@@ -157,6 +162,7 @@ public struct NotebookView: View {
         .onReceive(NotificationCenter.default.publisher(for: .NSUndoManagerDidRedoChange)) { _ in readUndo() }
         .onChange(of: page?.id, initial: true) { _, id in
             shownPageID = id
+            typeSpot = nil
             readUndo()
         }
         // "Open the page" on a Calendar day opens that day's page.
@@ -192,7 +198,10 @@ public struct NotebookView: View {
             }
         }
         .sensoryFeedback(.success, trigger: parsedTick)
-        .onChange(of: ink) { _, now in now.save() }
+        .onChange(of: ink) { was, now in
+            now.save()
+            if was.tool != now.tool { typeSpot = nil }
+        }
     }
 
     // MARK: Page
@@ -227,14 +236,17 @@ public struct NotebookView: View {
     private func sheet(_ page: Page?) -> some View {
         let lh = layout.lineHeight
         let textLines = page?.textLines ?? []
-        let rowsAbove = 1 + textLines.count + (showsTypeRow ? 1 : 0)
+        let lineRows = page?.textLineRows ?? []
         let placement = inkPlacement(page)
         let inkBottom = PageInk.strokeBounds(page).map { placement.rect($0).maxY }.max() ?? 0
         // Rows for the ink already written (after a turn, or from another device), with room to
         // go on: in Scroll mode the page grows as you write near its foot.
         let inkRows = inkBottom > 0 ? Int(((inkBottom - Layout.top) / lh).rounded(.up)) + (scrolls ? 3 : 1) : 0
         let base = scrolls ? (layout == .phone ? 18 : 22) : (layout == .phone ? 14 : 20)
-        let fill = max(layout == .phone ? 6 : 12, max(base, inkRows) - rowsAbove)
+        let writing = PageInk.writingBounds(page).map { b -> LineBounds in
+            let r = placement.rect(b)
+            return LineBounds(x: r.minX, y: r.minY, width: r.width, height: r.height)
+        }
         let parsed = page?.parsedAt != nil
         ZStack(alignment: .topLeading) {
             if layout != .phone {
@@ -248,19 +260,27 @@ public struct NotebookView: View {
             if session.showMarks, let page { inkHighlights(page, placement: placement) }
             inkLayer(page, placement: placement)
             if ink.tool == .text && Device.isPad {
-                // The Text tool: tapping the page opens the line to type on.
-                Color.clear.contentShape(Rectangle()).onTapGesture { typing = true }
+                // The Text tool: tapping the page opens the line to type on, there or on the next
+                // clear line below.
+                Color.clear.contentShape(Rectangle())
+                    .onTapGesture { at in
+                        typeSpot = max(0, Int(((at.y - Layout.top) / lh).rounded(.down)))
+                        typing = true
+                    }
                     .accessibilityHidden(true)
             }
             // The rows sit over the ink: their words don't take touches, so the Pencil writes
             // through them, but Mira's marks do, so they open their pop-over with the pen in hand.
-            VStack(spacing: 0) {
-                headRow(page, lh: lh)
+            // Typed lines are boxes that keep clear of the ink, on whole ruled lines.
+            TypedRows(step: lh, top: Layout.top, leading: layout.gutter, trailing: layout.marginWidth, ink: writing,
+                      typing: typingPlace(page),
+                      minRows: max(base, inkRows), spare: layout == .phone ? 6 : 12, placed: placed) {
+                headRow(page).typedPart(.heading(words: page?.heading != nil))
                 ForEach(Array(textLines.enumerated()), id: \.offset) { i, line in
-                    textRow(line, index: i, page: page, lh: lh, parsed: parsed)
+                    textRow(line, index: i, page: page, parsed: parsed)
+                        .typedPart(.line(minRow: lineRows.indices.contains(i) ? lineRows[i] : 0))
                 }
-                if showsTypeRow { typeRow(page, lh: lh) }
-                ForEach(0..<fill, id: \.self) { _ in blankRow(lh: lh) }
+                if showsTypeRow { typeRow(page).typedPart(.field) }
             }
             .padding(.top, Layout.top)
             .padding(.bottom, 34)
@@ -335,6 +355,14 @@ public struct NotebookView: View {
 
     static let space = "notebook-sheet"
 
+    /// Where the type field sits: the heading's line on an empty page, the line she tapped, or
+    /// under everything on the page.
+    private func typingPlace(_ page: Page?) -> TextBoxes.Typing {
+        if page?.isUntouched ?? true { return .heading }
+        if let typeSpot { return .near(typeSpot) }
+        return .end
+    }
+
     private var showsTypeRow: Bool { !Device.isPad || ink.tool == .text }
 
     private func isNewest(_ page: Page?) -> Bool {
@@ -390,9 +418,9 @@ public struct NotebookView: View {
         #endif
     }
 
-    private func headRow(_ page: Page?, lh: CGFloat) -> some View {
+    private func headRow(_ page: Page?) -> some View {
         let filed = (page?.shownLines ?? []).filter { !$0.filedTo.isEmpty && !$0.isInInbox }.count
-        return row(lh: lh) {
+        return row {
             if let head = page?.heading {
                 Text(head)
                     .font(MiraTheme.Fonts.hand(layout.headingSize)).wholeLetters()
@@ -413,13 +441,13 @@ public struct NotebookView: View {
         }
     }
 
-    private func textRow(_ line: Page.TextLine, index: Int, page: Page?, lh: CGFloat, parsed: Bool) -> some View {
+    private func textRow(_ line: Page.TextLine, index: Int, page: Page?, parsed: Bool) -> some View {
         let capture = page?.capture(forTextLine: index)
         let marks = session.showMarks
         let filed = capture.map { !$0.filedTo.isEmpty } ?? false
         let inbox = capture?.isInInbox ?? false
         let done = capture?.entry?.status == .done
-        return row(lh: lh) {
+        return row {
             ZStack(alignment: .bottomLeading) {
                 if capture == nil {
                     BreathDot().offset(x: -16, y: -8).allowsHitTesting(false)
@@ -479,8 +507,8 @@ public struct NotebookView: View {
         .accessibilityHint("Change or undo where it went")
     }
 
-    private func typeRow(_ page: Page?, lh: CGFloat) -> some View {
-        row(lh: lh) {
+    private func typeRow(_ page: Page?) -> some View {
+        row {
             TextField(Device.isPad ? "Type a line…" : "Type a line onto the page…", text: $typed, axis: .vertical)
                 .font(TypedFont.font(session.preferences.typedFont, size: layout.typedSize))
                 .foregroundStyle(Color.miraNavy)
@@ -501,30 +529,24 @@ public struct NotebookView: View {
         } margin: { EmptyView() }
     }
 
-    private func blankRow(lh: CGFloat) -> some View {
-        row(lh: lh) { Color.clear.frame(height: 1) } margin: { EmptyView() }
-    }
-
     /// One ruled line: the ink area from the gutter, then Mira's margin on iPad and Mac. A long
     /// line wraps and its row grows by whole lines, so the rules stay where the ink was written.
-    private func row<Ink: View, Margin: View>(lh: CGFloat, @ViewBuilder ink: () -> Ink,
+    private func row<Ink: View, Margin: View>(@ViewBuilder ink: () -> Ink,
                                               @ViewBuilder margin: () -> Margin) -> some View {
-        RowSnap(step: lh) {
-            HStack(alignment: .bottom, spacing: 0) {
-                ZStack(alignment: .bottomLeading) { Color.clear.frame(height: 1); ink() }
-                    .padding(.leading, layout.gutter)
-                    .padding(.trailing, 14)
-                    .padding(.bottom, 7)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-                if layout != .phone {
-                    margin()
-                        .padding(EdgeInsets(top: 0, leading: 18, bottom: 8, trailing: 16))
-                        .frame(width: layout.marginWidth, alignment: .bottomLeading)
-                        .frame(maxHeight: .infinity, alignment: .bottomLeading)
-                }
+        HStack(alignment: .bottom, spacing: 0) {
+            ZStack(alignment: .bottomLeading) { Color.clear.frame(height: 1); ink() }
+                .padding(.leading, layout.gutter)
+                .padding(.trailing, 14)
+                .padding(.bottom, 7)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+            if layout != .phone {
+                margin()
+                    .padding(EdgeInsets(top: 0, leading: 18, bottom: 8, trailing: 16))
+                    .frame(width: layout.marginWidth, alignment: .bottomLeading)
+                    .frame(maxHeight: .infinity, alignment: .bottomLeading)
             }
-            .frame(maxHeight: .infinity, alignment: .bottomLeading)
         }
+        .frame(maxHeight: .infinity, alignment: .bottomLeading)
     }
 
     // MARK: Marks for ink
@@ -598,7 +620,7 @@ public struct NotebookView: View {
         toolPop = false
         if zoomTrack != nil { withAnimation(MiraTheme.Motion.ease) { zoomTrack = nil }; return }
         let lh = Double(layout.lineHeight)
-        let typedRows = Double(1 + (page?.textLines.count ?? 0) + (showsTypeRow ? 1 : 0))
+        let typedRows = Double(placed.now?.linesEnd ?? 1 + (page?.textLines.count ?? 0))
         let top = Double(Layout.top) + lh * typedRows
         let inkBottom = PageInk.strokeBounds(page).map { $0.y + $0.height }.max() ?? 0
         let rows = max(0, ((max(top, inkBottom) - Double(Layout.top)) / lh).rounded(.up))
@@ -662,9 +684,13 @@ public struct NotebookView: View {
         guard !text.isEmpty else { return }
         let p = page ?? makeTodaysPage()
         let commands = session.commands
-        let undo = commands.appendLine(text, to: p, headingIfFirst: true)
-        PageHistory.record(undo, again: { commands.appendLine(text, to: p, headingIfFirst: true) },
-                           on: undoStacks.manager(p.id), session: session)
+        // Just where the field shows it.
+        let spot = placed.now?.field == nil ? nil : placed.now
+        let add: @MainActor () -> Undo = {
+            commands.typeLine(text, on: p, before: spot?.fieldIndex, row: spot?.fieldPlace, headingIfFirst: true)
+        }
+        PageHistory.record(add(), again: add, on: undoStacks.manager(p.id), session: session)
+        if typeSpot != nil { typeSpot = spot?.fieldEnd }
         typed = ""
         typing = true
     }
@@ -674,8 +700,11 @@ public struct NotebookView: View {
         guard !lines.isEmpty else { return }
         let p = page ?? makeTodaysPage()
         let commands = session.commands
+        // Under everything on the page, handwriting included.
+        let row = placed.now?.endPlace
         let add: @MainActor () -> Undo = {
-            Undo.combined(lines.count == 1 ? "Line added" : "\(lines.count) lines added", lines.map { commands.appendLine($0, to: p) })
+            Undo.combined(lines.count == 1 ? "Line added" : "\(lines.count) lines added",
+                          lines.enumerated().map { commands.typeLine($1, on: p, row: $0 == 0 ? row : nil) })
         }
         PageHistory.record(add(), again: add, on: undoStacks.manager(p.id), session: session)
     }
@@ -689,7 +718,11 @@ public struct NotebookView: View {
         defer { parsing = false }
         // Nothing is filed until she's seen it: everything Mira read, to edit, then "Add to Mira".
         // Always, not a setting (call-out 14, Dec 18).
-        review = await session.readForReview(page)
+        let place = inkPlacement(page)
+        let tops = (placed.now?.lines ?? []).map { row in
+            Double(place.from.y + (Layout.top + CGFloat(row) * layout.lineHeight - place.to.y) / place.scale)
+        }
+        review = await session.readForReview(page, typedTops: tops.count == page.textLines.count ? tops : nil)
     }
 
     private func finishParse(_ summary: FileSummary, _ undo: Undo) {
@@ -812,22 +845,6 @@ struct InkPlacement: Equatable {
 
     func rect(_ b: LineBounds) -> CGRect {
         CGRect(x: to.x + (b.x - from.x) * scale, y: to.y + (b.y - from.y) * scale, width: b.width * scale, height: b.height * scale)
-    }
-}
-
-/// A row that grows by whole ruled lines, so what's below stays on the rules.
-struct RowSnap: Layout {
-    let step: CGFloat
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let width = proposal.width
-        let natural = subviews.first?.sizeThatFits(ProposedViewSize(width: width, height: nil)) ?? .zero
-        let rows = max(1, (natural.height / step - 0.1).rounded(.up))
-        return CGSize(width: width ?? natural.width, height: rows * step)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
     }
 }
 
@@ -2007,7 +2024,16 @@ struct InkCanvas: UIViewRepresentable {
 
         func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
 
-        func canvasViewDidBeginUsingTool(_ canvasView: PKCanvasView) { onStroke() }
+        /// The pen is down. Its save waits, so a typed line never moves out of the way, and the
+        /// page never grows, in the middle of a stroke.
+        private var penDown = false
+
+        func canvasViewDidBeginUsingTool(_ canvasView: PKCanvasView) {
+            penDown = true
+            onStroke()
+        }
+
+        func canvasViewDidEndUsingTool(_ canvasView: PKCanvasView) { penDown = false }
 
         func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) {
             guard !loading else { return }
@@ -2018,6 +2044,10 @@ struct InkCanvas: UIViewRepresentable {
             pendingSave = onChange
             pending = Task { @MainActor [weak self] in
                 try? await Task.sleep(for: .milliseconds(600))
+                // A few seconds at most, in case the end of a stroke is never reported.
+                for _ in 0..<50 where self?.penDown == true && !Task.isCancelled {
+                    try? await Task.sleep(for: .milliseconds(100))
+                }
                 guard !Task.isCancelled else { return }
                 self?.flush()
             }

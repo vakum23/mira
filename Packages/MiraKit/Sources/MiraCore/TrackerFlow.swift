@@ -163,3 +163,22 @@ public enum WhereStopped {
         return "about \(Int((minutes / 60).rounded()))h left"
     }
 }
+
+/// A show's tile (the prototype's): what's up next, and a dot for each episode.
+public enum ShowTile {
+    /// "Up next · ep. 5", or "Season finished" once she's seen them all.
+    public static func line(watched: Double, total: Double?) -> String {
+        isOver(watched: watched, total: total) ? "Season finished" : "Up next · ep. \(Int(max(0, watched)) + 1)"
+    }
+
+    public static func isOver(watched: Double, total: Double?) -> Bool {
+        guard let total, total > 0 else { return false }
+        return watched >= total
+    }
+
+    /// How many dots to draw; nil when the length isn't known, or there are too many to read.
+    public static func dots(total: Double?) -> Int? {
+        guard let total, total >= 1, total <= 26 else { return nil }
+        return Int(total)
+    }
+}

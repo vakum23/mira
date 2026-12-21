@@ -355,13 +355,18 @@ struct BigValue: View {
 struct TileButton: View {
     let label: String
     let color: Color
+    /// The second button on a tile: tinted, not filled.
+    let quiet: Bool
     let action: () -> Void
     @State private var taps = 0
-    init(_ label: String, color: Color, action: @escaping () -> Void) { self.label = label; self.color = color; self.action = action }
+    init(_ label: String, color: Color, quiet: Bool = false, action: @escaping () -> Void) {
+        self.label = label; self.color = color; self.quiet = quiet; self.action = action
+    }
     var body: some View {
         Button { taps += 1; withAnimation(MiraTheme.Motion.spring) { action() } } label: {
-            Text(label).font(MiraTheme.Fonts.inter(12).weight(.semibold)).foregroundStyle(.white)
-                .padding(.horizontal, 12).padding(.vertical, 4).frame(minHeight: 26).background(color, in: Capsule())
+            Text(label).font(MiraTheme.Fonts.inter(12).weight(.semibold)).foregroundStyle(quiet ? MiraTheme.ink : .white)
+                .lineLimit(1)
+                .padding(.horizontal, 12).padding(.vertical, 4).frame(minHeight: 26).background(quiet ? color.opacity(0.18) : color, in: Capsule())
                 .padding(.vertical, 9).contentShape(Rectangle())
         }
         .buttonStyle(PressScale())

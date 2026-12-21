@@ -615,24 +615,7 @@ extension Commands {
     /// becomes its heading, as in the prototype. Undo takes away this line only, whatever was
     /// added after it.
     public func appendLine(_ text: String, to page: Page, headingIfFirst: Bool = false) -> Undo {
-        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !t.isEmpty else { return Undo("Nothing added") {} }
-        let empty = page.heading == nil && page.textLines.isEmpty && (page.drawing ?? Data()).isEmpty && (page.lines ?? []).isEmpty
-        let heading = headingIfFirst && empty
-        let stored = heading ? "# " + t : t
-        let before = page.typedText
-        let updated = page.updatedAt
-        page.typedText = [before, stored].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: "\n")
-        page.updatedAt = Date()
-        try? context.save()
-        return Undo(heading ? "Heading added" : "Line added") { [self] in
-            var raw = (page.typedText ?? "").components(separatedBy: "\n")
-            if let i = raw.lastIndex(of: stored) { raw.remove(at: i) }
-            let rest = raw.joined(separator: "\n")
-            page.typedText = rest.isEmpty ? (before == nil ? nil : "") : rest
-            if page.typedText == before { page.updatedAt = updated }
-            try? self.context.save()
-        }
+        typeLine(text, on: page, headingIfFirst: headingIfFirst)
     }
 
     /// Moves a page to Trash. Its items stay unless `deleteItems` is true.
