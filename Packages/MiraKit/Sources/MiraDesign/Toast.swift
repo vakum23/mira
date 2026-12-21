@@ -155,6 +155,8 @@ public struct ConfirmSheet: View {
     let secondary: (() -> Void)?
     let danger: Bool
     @Environment(\.dismiss) private var dismiss
+    /// Set by the first tap: the sheet empties and takes no more taps while it slides away (QA Q7).
+    @State private var acted = false
 
     /// `danger: false` for a choice that loses nothing (a merge, say): the button is dark, not red.
     /// `secondaryLabel` adds a quieter second choice on the left, e.g. "Delete the whole series".
@@ -191,13 +193,18 @@ public struct ConfirmSheet: View {
             }
             .padding(.top, 6)
         }
+        // Gone the moment a choice is made: the page behind may change under it (a person
+        // deleted from their own page) and hold the sheet up for a second; it must not look live.
+        .opacity(acted ? 0 : 1)
+        .allowsHitTesting(!acted)
+        .interactiveDismissDisabled(acted)
         // As tall as what it holds, not a fixed 220 points that larger text overflows.
         .miraSheet(.small)
     }
 
     @ViewBuilder private var secondaryButton: some View {
         if let secondaryLabel, let secondary {
-            Button(secondaryLabel) { dismiss(); secondary() }
+            Button(secondaryLabel) { act(secondary) }
                 .buttonStyle(MiraButtonStyle(kind: .link, small: true))
         }
     }
@@ -212,11 +219,26 @@ public struct ConfirmSheet: View {
     }
 
     private var confirmButton: some View {
-        Button(confirmLabel) {
-            dismiss()
-            confirm()
-        }
+        Button(confirmLabel) { act(confirm) }
         .buttonStyle(MiraButtonStyle(kind: danger ? .danger : .dark))
+    }
+
+    /// One tap only: close first, then act once the sheet is on its way down, so the change
+    /// behind it can't keep it on screen.
+    private func act(_ run: @escaping () -> Void) {
+        guard ConfirmOnce.take(&acted) else { return }
+        dismiss()
+        Task { @MainActor in run() }
+    }
+}
+
+/// The confirm sheet's one-tap rule, apart so it can be tested.
+public enum ConfirmOnce {
+    /// True the first time only.
+    public static func take(_ acted: inout Bool) -> Bool {
+        guard !acted else { return false }
+        acted = true
+        return true
     }
 }
 
