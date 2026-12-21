@@ -99,9 +99,8 @@ public struct ToastView: View {
                 .font(Font.custom("Inter", size: 13.5, relativeTo: .callout))
                 .foregroundStyle(scheme == .dark ? Color(red: 0x2A / 255, green: 0x26 / 255, blue: 0x23 / 255)
                                                  : Color(red: 0xF6 / 255, green: 0xF0 / 255, blue: 0xE6 / 255))
-                .lineLimit(1)
-                .fixedSize(horizontal: true, vertical: false)
-                .layoutPriority(1)
+                // A long message ends in "…"; it never pushes Undo off the screen (astrid's iPhone, Dec 21).
+                .lineLimit(1).truncationMode(.middle)
             if toast.undo != nil {
                 Button("Undo", action: undo)
                     .font(Font.custom("Inter", size: 12.5, relativeTo: .callout).weight(.semibold))
@@ -119,7 +118,7 @@ public struct ToastView: View {
         .padding(.leading, 18)
         .padding(.trailing, toast.undo != nil ? 12 : 18)
         .padding(.vertical, 10)
-        .fixedSize()
+        .fixedSize(horizontal: false, vertical: true)
         // Always the dark pill in light themes, the light pill in dark ones (`.m-toast`).
         .background(scheme == .dark ? Color(red: 0xF2 / 255, green: 0xEC / 255, blue: 0xE3 / 255)
                                     : Color(red: 0x2B / 255, green: 0x23 / 255, blue: 0x20 / 255), in: Capsule())
@@ -136,7 +135,7 @@ extension View {
         overlay(alignment: .bottom) {
             if let toast = center.current {
                 ToastView(toast: toast, undo: center.performUndo)
-                    .padding(.bottom, 28)
+                    .padding(.bottom, 28).padding(.horizontal, 14)
                     .transition(.offset(y: 16).combined(with: .opacity))
                     .id(toast.id)
             }

@@ -11,12 +11,13 @@ import MiraDomain
 /// js/model.js): no money or body-weight data anywhere.
 @MainActor
 public enum PreviewWorld {
-    public static let today = LocalDay(iso: "2026-12-17")!
+    /// Dec 17, or the real day when a backup is loaded (its dates are real ones).
+    public static let today = UserDefaults.standard.string(forKey: "MiraBackup") == nil ? LocalDay(iso: "2026-12-17")! : LocalDay(Date(), calendar: .current)
 
     /// An in-memory container already filled with the Dec 17 world.
     public static func makeContainer() -> ModelContainer {
         let container = try! MiraStoreFactory.makeContainer(.preview)
-        seed(into: container.mainContext)
+        if let path = backupPath { importBackup(path, into: container.mainContext) } else { seed(into: container.mainContext) }
         return container
     }
 
@@ -40,6 +41,8 @@ public enum PreviewWorld {
         // -MiraLongTitles YES: the same day with long titles, to check nothing is cut off
         // where there's room (screenshots and UI tests).
         defer { if UserDefaults.standard.bool(forKey: "MiraLongTitles") { lengthenTitles(context) } }
+        defer { if UserDefaults.standard.bool(forKey: "MiraBigWorld") { fillTheWorld(context) } }
+        defer { if UserDefaults.standard.bool(forKey: "MiraFullDay") { fillTheDay(context) } }
         // -MiraMoreTrackers YES: a film tracker (Endgame, logged today, as astrid had it) and a
         // game tracker, for the tracker button tests.
         defer { if UserDefaults.standard.bool(forKey: "MiraMoreTrackers") { addFilmAndGame(context) } }
@@ -457,6 +460,28 @@ public enum PreviewWorld {
         record.startedAt = date("2026-12-17 08:12")
         context.insert(record)
 
+        try? context.save()
+    }
+
+    /// -MiraFullDay YES: a real, full day (astrid's iPhone, Dec 21): over thirty things with
+    /// emoji, twenty of them ticked off, long names and a work block. Nothing may widen the page.
+    static func fillTheDay(_ context: ModelContext) {
+        func add(_ title: String, kind: EntryKind = .task, at start: Int? = nil, for length: Int? = nil, done: Bool = false, body: String = "") {
+            let e = Entry(kind: kind, title: title, day: today, startMinute: start, durationMinutes: length)
+            e.status = done ? .done : .open
+            e.doneAt = done ? today.date(minute: 10 * 60) : nil
+            e.body = body
+            context.insert(e)
+        }
+        for t in ["🏡 clean the whole apartment before everyone comes over on Saturday", "🧺 laundry", "💊 vitamins",
+                  "📦 return the packages", "🍝 meal prep for the week and freeze half of it", "✈️ Ghana trip: visa photos",
+                  "supercalifragilisticexpialidocious-and-then-some-more-letters", "https://example.com/a/very/long/link/with/no/spaces/in/it/at/all"] { add(t) }
+        for n in ["☮ peace", "⚡ brother", "⭐ zoya", "🌊 isemi", "🌙 nan", "🌳 dad", "🌻 mom", "🔥 kofi", "🎧 ama", "🪴 the whole book club group chat",
+                  "🦋 lina", "🍀 theo", "🌈 priya", "🎨 noor", "🏀 malik", "📚 june", "🐚 sade", "🚲 omar", "🧁 bea", "👩🏾‍💻 the design team"] {
+            add("🤝 Check in with \(n)", done: true)
+        }
+        add("🏡 work (from home) with the longest calendar name anyone ever gave a block", kind: .event, at: 9 * 60, for: 8 * 60)
+        add("🗓️ planning next year, all twelve months of it, one after another", kind: .event, at: 15 * 60, for: 90, body: "in my wellness challenge for December and the whole of next year")
         try? context.save()
     }
 
