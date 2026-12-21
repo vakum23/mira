@@ -79,13 +79,26 @@ extension DeadlinePace {
     }
 }
 
-/// A project's deadline in the one wording Calendar uses, "hard deadline" or "soft deadline"
-/// (UI recheck: cards said "hard" and "by …" two ways).
+/// The one rule for a deadline's words, as Calendar's Due and Year › Ahead have it: a hard one
+/// says "hard deadline"; a soft one says no kind at all (the dashed mark beside it says it), and
+/// VoiceOver still hears "soft deadline".
 public enum DeadlineWords {
+    /// The words to show: "Mar 31 · hard deadline · 9 days", or "Jun 30" for a soft one.
     public static func line(due: LocalDay, hard: Bool, today: LocalDay) -> String {
-        hard
-            ? "\(Labels.shortMonthName(due.month)) \(due.day) · hard deadline · \(DeadlinePace.count(due: due, today: today))"
-            : "\(Labels.shortMonthName(due.month)) \(due.day) · soft deadline"
+        let date = "\(Labels.shortMonthName(due.month)) \(due.day)"
+        return hard ? "\(date) · hard deadline · \(DeadlinePace.count(due: due, today: today))" : date
+    }
+
+    /// The kind as shown under a row: "hard deadline", or nil for a soft one.
+    public static func kind(hard: Bool) -> String? { hard ? "hard deadline" : nil }
+
+    /// The kind as VoiceOver says it, both kinds named.
+    public static func spokenKind(hard: Bool) -> String { hard ? "hard deadline" : "soft deadline" }
+
+    /// What VoiceOver reads for the whole deadline: "Jun 30, soft deadline".
+    public static func spoken(due: LocalDay, hard: Bool, today: LocalDay) -> String {
+        hard ? line(due: due, hard: true, today: today).replacingOccurrences(of: " · ", with: ", ")
+             : "\(Labels.shortMonthName(due.month)) \(due.day), soft deadline"
     }
 }
 

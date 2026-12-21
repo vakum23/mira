@@ -104,7 +104,13 @@ struct IPadPassTests {
     @Test func deadlinesReadOneWay() {
         let due = today.adding(days: 9)
         #expect(DeadlineWords.line(due: due, hard: true, today: today).contains("hard deadline · 9 days"))
-        #expect(DeadlineWords.line(due: due, hard: false, today: today).hasSuffix("soft deadline"))
+        // A soft one shows no words, only its date and dashed mark; VoiceOver still names it.
+        #expect(!DeadlineWords.line(due: due, hard: false, today: today).contains("deadline"))
+        #expect(DeadlineWords.kind(hard: true) == "hard deadline")
+        #expect(DeadlineWords.kind(hard: false) == nil)
+        #expect(DeadlineWords.spokenKind(hard: false) == "soft deadline")
+        #expect(DeadlineWords.spoken(due: due, hard: false, today: today).hasSuffix(", soft deadline"))
+        #expect(DeadlineWords.spoken(due: due, hard: true, today: today).contains("hard deadline, 9 days"))
     }
 
     @Test func linesAreReadOneAtATime() {

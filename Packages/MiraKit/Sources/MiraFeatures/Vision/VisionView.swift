@@ -469,20 +469,28 @@ struct AreaPage: View {
                     Text("\(Labels.shortMonthName(d.day.month)) \(d.day.day)").font(MiraTheme.Fonts.inter(11.5).weight(.semibold)).foregroundStyle(MiraTheme.sub)
                         .frame(minWidth: 48, alignment: .leading)
                     VStack(alignment: .leading, spacing: 1) {
-                        EmojiTitle(d.title).font(MiraTheme.Fonts.serif(15.5)).foregroundStyle(MiraTheme.ink)
-                        Text(d.milestone != nil ? d.project.title : (d.kind == .hard ? "hard deadline" : "soft deadline"))
-                            .font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint)
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            // The deadline's mark, as on Calendar's Due: filled for hard, dashed for soft.
+                            DeadlineMark(hard: d.kind == .hard)
+                            EmojiTitle(d.title).font(MiraTheme.Fonts.serif(15.5)).foregroundStyle(MiraTheme.ink)
+                        }
+                        if let under = d.milestone != nil ? d.project.title : DeadlineWords.kind(hard: d.kind == .hard) {
+                            Text(under).font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint)
+                        }
                     }
                     Spacer(minLength: 0)
                     RelativeDate(DeadlinePace.label(due: d.day, today: session.today), soon: session.today.days(until: d.day) <= 7)
                 }
                 .padding(.vertical, 4)
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("\(d.title), \(d.milestone != nil ? d.project.title + ", " : "")\(DeadlineWords.spokenKind(hard: d.kind == .hard)), \(DeadlinePace.label(due: d.day, today: session.today))")
             }
         }
     }
 }
 
-/// The deadline's pace: "● Mar 31 · hard deadline · 104 days" or "◌ Jun 30 · soft deadline". A passed hard
+/// The deadline's pace: "● Mar 31 · hard deadline · 104 days" or "◌ Jun 30" (the dashed mark says
+/// soft; VoiceOver says it in words). A passed hard
 /// deadline reads "3 days late", the words Ask and the nudges use (MiraCore `DeadlinePace`).
 struct DeadlinePaceLine: View {
     let due: LocalDay
@@ -490,11 +498,12 @@ struct DeadlinePaceLine: View {
     let today: LocalDay
     var body: some View {
         HStack(spacing: 6) {
-            if kind == .hard { Circle().fill(MiraTheme.accent).frame(width: 7, height: 7) }
-            else { Circle().strokeBorder(MiraTheme.sub, style: StrokeStyle(lineWidth: 1.2, dash: [1.5, 1.5])).frame(width: 7, height: 7) }
+            DeadlineMark(hard: kind == .hard)
             Text(DeadlineWords.line(due: due, hard: kind == .hard, today: today))
                 .font(MiraTheme.Fonts.inter(12).weight(.medium)).foregroundStyle(kind == .hard ? MiraTheme.ink : MiraTheme.sub)
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(DeadlineWords.spoken(due: due, hard: kind == .hard, today: today))
     }
 }
 
@@ -1417,5 +1426,18 @@ struct HeaderMore: View {
             .frame(minWidth: 44, minHeight: 34)
             .overlay(Capsule().strokeBorder(MiraTheme.line))
             .contentShape(Capsule())
+    }
+}
+
+/// A deadline's mark: a filled dot for hard, a dashed ring for soft (which then needs no words).
+struct DeadlineMark: View {
+    let hard: Bool
+    var body: some View {
+        Group {
+            if hard { Circle().fill(MiraTheme.accent) }
+            else { Circle().strokeBorder(MiraTheme.sub, style: StrokeStyle(lineWidth: 1.2, dash: [1.5, 1.5])) }
+        }
+        .frame(width: 7, height: 7)
+        .accessibilityHidden(true)
     }
 }
