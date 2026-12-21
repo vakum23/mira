@@ -27,7 +27,7 @@ public struct CoverJob: Sendable, Equatable {
 final class ImportLedger {
     private let commands: Commands
     private var context: ModelContext { commands.context }
-    private var created: [any PersistentModel] = []
+    private(set) var created: [any PersistentModel] = []
     private var reverts: [() -> Void] = []
     private var wasAutosaving: Bool?
 
