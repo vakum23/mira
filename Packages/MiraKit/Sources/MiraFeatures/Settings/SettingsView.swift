@@ -1139,12 +1139,15 @@ struct DataSettings: View {
     @Environment(Connections.self) private var connections: Connections?
     @State private var importing = false
     @State private var exportURL: URL?
+    @State private var exporting = false
     @State private var confirmText = ""
     @State private var showDelete = false
     @State private var confirmEmpty = false
     @State private var showAllTrash = false
     @State private var choosingNebula = false
     @State private var nebulaFile: NebulaFile?
+    @State private var choosingMira = false
+    @State private var miraFile: NebulaFile?
     @State private var confirmNebula = false
 
     struct NebulaFile: Identifiable { let url: URL; var id: URL { url } }
@@ -1154,12 +1157,11 @@ struct DataSettings: View {
         let trash = session.queries.trashAll()
         // Export, Import from Nebula and Import a list sit together: one entry each (UX review P21).
         SettingsCard(title: "Export and import") {
-            dataRow("Export a summary", detail: "A readable summary of your things, as a JSON file. Mira can't read it back.") {
-                if let exportURL {
-                    ShareLink(item: exportURL) { Text("Share the file") }.buttonStyle(MiraButtonStyle(kind: .soft, small: true))
-                } else {
-                    Button("Make the file", action: makeExport).buttonStyle(MiraButtonStyle(kind: .soft, small: true))
-                }
+            dataRow("Back up Mira", detail: "Everything in Mira as one file, except Trash and settings. Import a Mira file brings it back.") {
+                backupButton
+            }
+            dataRow("Import a Mira file", detail: "A backup, or a file you wrote by hand or with Claude. You see it all before anything changes.") {
+                Button("Choose a file") { choosingMira = true }.buttonStyle(MiraButtonStyle(kind: .soft, small: true))
             }
             dataRow("Import from Nebula", detail: session.queries.hasNebulaImport() ? "Nebula imported" : "Your Nebula backup, filed into its places. Nothing changes until you tap Import.") {
                 Button("Choose a file") { choosingNebula = true }.buttonStyle(MiraButtonStyle(kind: .soft, small: true))
@@ -1181,6 +1183,19 @@ struct DataSettings: View {
                 Button("Choose a file") { importing = true }.buttonStyle(MiraButtonStyle(kind: .soft, small: true))
             }
         }
+        .fileImporter(isPresented: $choosingMira, allowedContentTypes: [.json]) { result in
+            switch result {
+            case .success(let url): miraFile = NebulaFile(url: url)
+            case .failure: session.toasts.show(message: "Mira couldn't open that file. Try choosing it again.")
+            }
+        }
+        .sheet(item: $miraFile) { file in
+            ImportSheet(kind: .mira, url: file.url, chooseAgain: {
+                Task { try? await Task.sleep(for: .milliseconds(450)); choosingMira = true }
+            })
+        }
+        // A backup made before a change would leave the change out.
+        .onChange(of: session.revision) { exportURL = nil }
         .fileImporter(isPresented: $choosingNebula, allowedContentTypes: [.json]) { result in
             switch result {
             case .success(let url): nebulaFile = NebulaFile(url: url)
@@ -1188,7 +1203,7 @@ struct DataSettings: View {
             }
         }
         .sheet(item: $nebulaFile) { file in
-            NebulaImportSheet(url: file.url, chooseAgain: {
+            ImportSheet(kind: .nebula, url: file.url, chooseAgain: {
                 Task { try? await Task.sleep(for: .milliseconds(450)); choosingNebula = true }
             })
         }
@@ -1197,6 +1212,10 @@ struct DataSettings: View {
         .task {
             if let path = UserDefaults.standard.string(forKey: "MiraNebulaFile"), nebulaFile == nil {
                 nebulaFile = NebulaFile(url: URL(fileURLWithPath: path))
+            }
+            // -MiraFile <path> opens the Mira file's review the same way.
+            if let path = UserDefaults.standard.string(forKey: "MiraFile"), miraFile == nil, nebulaFile == nil {
+                miraFile = NebulaFile(url: URL(fileURLWithPath: path))
             }
         }
         #endif
@@ -1266,12 +1285,8 @@ struct DataSettings: View {
                     Text(Self.deleteWords(things: n.things, pages: n.pages))
                         .settingsHelp()
                         .fixedSize(horizontal: false, vertical: true)
-                    dataRow("Export a copy first", detail: "A readable summary, as a JSON file.") {
-                        if let exportURL {
-                            ShareLink(item: exportURL) { Text("Share the file") }.buttonStyle(MiraButtonStyle(kind: .soft, small: true))
-                        } else {
-                            Button("Make the file", action: makeExport).buttonStyle(MiraButtonStyle(kind: .soft, small: true))
-                        }
+                    dataRow("Back up first", detail: "Everything as one file. Import a Mira file brings it back later.") {
+                        backupButton
                     }
                     Text("Type delete to confirm.").font(MiraTheme.Fonts.body).foregroundStyle(MiraTheme.sub)
                     PlainField(placeholder: "delete", text: $confirmText)
@@ -1329,19 +1344,35 @@ struct DataSettings: View {
         .frame(minHeight: 44)
     }
 
-    private func makeExport() {
-        let export = session.queries.export(today: session.today)
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        encoder.dateEncodingStrategy = .iso8601
-        guard let data = try? encoder.encode(export) else { return }
-        let url = FileManager.default.temporaryDirectory.appending(path: "Mira export \(session.today.iso).json")
-        do {
-            try data.write(to: url)
-            exportURL = url
-            session.toasts.show(message: "Exported · \(url.lastPathComponent)")
-        } catch {
-            session.toasts.show(message: "Couldn’t make the file. Try again.")
+    /// Makes the backup, then offers it to share or save. A new change makes it stale, so it's made again.
+    @ViewBuilder
+    private var backupButton: some View {
+        if let exportURL {
+            ShareLink(item: exportURL) { Text("Share the file") }.buttonStyle(MiraButtonStyle(kind: .soft, small: true))
+        } else {
+            Button(exporting ? "Making it…" : "Make the file", action: makeBackup)
+                .buttonStyle(MiraButtonStyle(kind: .soft, small: true))
+                .disabled(exporting)
+        }
+    }
+
+    private func makeBackup() {
+        guard !exporting else { return }
+        exporting = true
+        // Everything she has changed is in the store first, then a context of its own reads it
+        // off the main thread: a planner full of handwriting is many MB.
+        try? session.commands.context.save()
+        let container = session.commands.context.container, day = session.today, revision = session.revision
+        Task {
+            defer { exporting = false }
+            do {
+                let url = try await MiraBackup.write(from: container, day: day)
+                guard session.revision == revision else { return }
+                exportURL = url
+                session.toasts.show(message: "Backed up · \(url.lastPathComponent)")
+            } catch {
+                session.toasts.show(message: "Couldn’t make the file. Try again.")
+            }
         }
     }
 }

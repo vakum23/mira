@@ -138,7 +138,7 @@ struct LibraryReviewTests {
         _ = commands.delete(zo)
         #expect(e.livePeople.isEmpty)
         #expect(EntryDraft(e).people.isEmpty)
-        #expect(queries.export(today: today).items.first { $0.title == "picnic plans" }?.people == [])
+        #expect(try MiraFile(everythingIn: context).tasks.first { $0.title == "picnic plans" }.map { $0.people ?? [] } == [])
         // Editing while she's in Trash keeps the link, so Restore brings her back on it.
         var edit = EntryDraft(e)
         edit.title = "picnic plans, Sunday"
