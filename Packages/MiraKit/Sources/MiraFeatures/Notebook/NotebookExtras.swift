@@ -35,6 +35,7 @@ struct ParseReviewSheet: View {
     let batch: ReviewBatch
     let file: ([LineToFile]) -> Void
     @Environment(\.dismiss) private var dismiss
+    @Environment(MiraSession.self) private var session
     @State private var rows: [ReviewLine] = []
 
     var body: some View {
@@ -44,7 +45,7 @@ struct ParseReviewSheet: View {
                 Text("Edit as you please, then add it to Mira.").font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub)
             }
             ScrollView {
-                ReviewRows(rows: $rows) { text in batch.context.map { RuleParser.parse(text, context: $0) } }
+                ReviewRows(rows: $rows) { text in batch.context.map { session.queries.asLearned(RuleParser.parse(text, context: $0)) } }
             }
             .frame(minHeight: 260, maxHeight: 520)
             HStack(spacing: 10) {
@@ -64,7 +65,11 @@ struct ParseReviewSheet: View {
         .miraSheet(.medium)
         .onAppear {
             guard rows.isEmpty else { return }
-            rows = batch.lines.map { ReviewLine($0) }
+            rows = batch.lines.map { line in
+                var line = line
+                line.parsed = session.queries.asLearned(line.parsed)
+                return ReviewLine(line)
+            }
         }
     }
 
