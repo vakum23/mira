@@ -20,18 +20,17 @@ struct RitualCard: View {
         let _ = connections?.revision
         let record = session.queries.dayRecord(on: today)
         let prefs = session.preferences
-        let phase = DayPhase(minute: minute)
         // Past her close-out time and no event still running or to come (one query, tested).
-        let closeDue = session.queries.closeOutDue(on: today, minute: minute, closeFrom: prefs.closeFrom,
+        let closeDue = session.queries.closeOutDue(on: today, minute: minute, closeFrom: prefs.closeAt,
                                                    calendar: calendarEvents(connections, today))
         Group {
             if record?.closedAt != nil {
                 ClosedCard(today: today, record: record)
-            } else if prefs.startRitual && phase == .morning && record?.startedAt == nil && record?.dismissedStart != true {
+            } else if prefs.startCardDue(minute: minute) && record?.startedAt == nil && record?.dismissedStart != true {
                 StartCard(today: today, minute: minute)
             } else if prefs.closeRitual && closeDue {
                 CloseCard(today: today)
-            } else if minute < 17 * 60 && record?.startedAt != nil {
+            } else if minute < max(17 * 60, prefs.closeRitual ? prefs.closeAt : 0) && record?.startedAt != nil {
                 IntentLine(record: record)
             }
         }

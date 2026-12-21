@@ -67,9 +67,12 @@ public enum NudgePreferences {
 
     public static func load(_ defaults: UserDefaults = MiraDefaults.shared) -> NudgeSettings {
         MiraDefaults.moveFromStandard([Preferences.key, key], to: defaults)
-        guard let data = defaults.data(forKey: key),
-              let s = try? JSONDecoder().decode(NudgeSettings.self, from: data) else { return .standard }
-        return s
+        return saved(defaults) ?? .standard
+    }
+
+    /// Her saved nudge settings, or nil when she has never changed any.
+    static func saved(_ defaults: UserDefaults) -> NudgeSettings? {
+        defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(NudgeSettings.self, from: $0) }
     }
 
     /// The week's first day from her preferences, so the notification and Today agree.
@@ -89,11 +92,14 @@ public enum NudgePreferences {
     }
 
     /// The settings the planner uses: one source per value (architect 7). "Quiet" proactivity
-    /// means reminders only, and quiet hours follow the awake hours unless she set her own.
+    /// means reminders only, quiet hours follow the awake hours unless she set her own, and the
+    /// rituals' times are Planner's.
     public static func effective(_ settings: NudgeSettings, _ p: Preferences) -> NudgeSettings {
         var s = settings
         s.remindersOnly = p.proactivity == .quiet
         if s.ownQuietHours != true { (s.quietStart, s.quietEnd) = p.awake.quiet }
+        // Q18: one time per ritual, set in Planner, for the card and the notification.
+        (s.startDayMinute, s.closeOutMinute) = (p.startAt, p.closeAt)
         return s
     }
 

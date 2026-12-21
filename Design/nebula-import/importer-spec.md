@@ -7,7 +7,7 @@ Placement (astrid, Dec 19): Settings › Data › "Import from Nebula", beside E
 ## Flow
 1. **Data**: "Import from Nebula" row and a "Choose file" button (.json). Nothing changes until Import.
 2. **Reading**: a progress bar while the file is decoded.
-3. **Review**: one row per group with its count and a switch (on by default): Areas, Goals as projects (+ milestones), Open tasks, Events, Habits, Routines, People, Lists, Trackers, Notes. Off by default, under "Left out unless you want them": Done tasks (history) and Old chats. Shows the Inbox leftovers by name. The button reads "Import N things" and is disabled at 0. iPad and Mac: two-column grid, with the extras beside the button.
+3. **Review**: one row per group with its count and a switch (on by default): Areas, Goals as projects (+ milestones), Open tasks, Events, Habits, Routines, People, Lists, Collections, Trackers, Notes. Off by default, under "Left out unless you want them": Done tasks (history) and Old chats. Shows the Inbox leftovers by name. The button reads "Import N things" and is disabled at 0. iPad and Mac: two-column grid, its columns as even as they can be (Events counts as two rows when past events have their own switch), with the extras beside the button.
 4. **Importing**: a progress bar, "x of N filed".
 5. **All in.**: a summary row per group showing where it landed, Inbox count, "Sort the N in Inbox", and **one Undo for the whole import** (goes through Commands, returns an `Undo`).
 6. Importing the same backup twice makes no doubles: store the Nebula `id` on each record, or keep a map, and skip what's already in.

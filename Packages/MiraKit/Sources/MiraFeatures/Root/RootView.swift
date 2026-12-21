@@ -43,8 +43,8 @@ public enum Place: String, CaseIterable, Identifiable, Sendable {
     static let tools: [Place] = [.search, .inbox, .settings]
 
     /// A place's keyboard shortcut. The one table the Mac's Go menu, the iPad's key commands and
-    /// the Mac title bar all read (Mac review 24): ⌘0 the notebook, ⌘1 to ⌘5 the bar's places,
-    /// ⌘K Search, ⇧⌘I Inbox, ⌘, Settings.
+    /// the Mac title bar all read (Mac review 24): ⌘0 the notebook, ⌘1 to ⌘4 Today,
+    /// Calendar, Vision and Library as in the prototype (Q31), ⌘5 Ask Mira, ⌘K Search, ⇧⌘I Inbox, ⌘, Settings.
     public struct Shortcut: Sendable {
         public let key: KeyEquivalent
         public let modifiers: EventModifiers
@@ -64,13 +64,16 @@ public enum Place: String, CaseIterable, Identifiable, Sendable {
         case .inbox: return Shortcut(key: "i", modifiers: [.command, .shift])
         case .settings: return Shortcut(key: ",", modifiers: .command)
         default:
-            let i = (Place.bar.firstIndex(of: self) ?? 0) + 1
+            let i = (Place.numbered.firstIndex(of: self) ?? 0) + 1
             return Shortcut(key: KeyEquivalent(Character("\(i)")), modifiers: .command)
         }
     }
 
-    /// The Go menu's order: the notebook, the bar's places, then Search, Inbox and Settings.
-    public static let menu: [Place] = [.notebook] + bar + [.search, .inbox, .settings]
+    /// The places ⌘1 to ⌘5 open, in order.
+    static let numbered: [Place] = [.today, .calendar, .vision, .library, .ask]
+
+    /// The Go menu's order: the notebook, the numbered places, then Search, Inbox and Settings.
+    public static let menu: [Place] = [.notebook] + numbered + [.search, .inbox, .settings]
 
     /// "Add anything": ⌘N, on File › New item… on the Mac and as a key command on iPad.
     public static let addShortcut = Shortcut(key: "n", modifiers: .command)
@@ -107,6 +110,8 @@ public struct RootView: View {
     @State private var lastMira: Place = .today
     @State private var onboarding = false
     @State private var adding = false
+    /// The Mac's quick search, over the page she's on (Q30).
+    @State private var quickSearch = false
     @State private var linkCapture: AddAnythingSheet.CaptureMode?
     @State private var storeProblemSeen = false
     private var showsStoreProblem: Bool {
@@ -129,11 +134,11 @@ public struct RootView: View {
                 if Device.isMac {
                     if onboarding {
                         // The welcome fills the Mac window in place of the shell, as in the prototype.
-                        OnboardingView { onboarding = false }
+                        OnboardingView(nameOnly: asksNameOnly) { onboarding = false }
                     } else {
                         VStack(spacing: 0) {
                             MacTitleBar(place: place, inboxCount: inboxCount, name: session.preferences.name,
-                                        go: go, add: { adding = true })
+                                        go: goFromMac, add: { adding = true })
                             content
                         }
                     }
@@ -183,10 +188,22 @@ public struct RootView: View {
         .sheet(isPresented: Binding(get: { showsStoreProblem }, set: { if !$0 { storeProblemSeen = true } })) {
             if let p = session.storeProblem { StoreProblemSheet(problem: p) }
         }
-        .onAppear { onboarding = !session.preferences.finishedOnboarding }
+        .sheet(isPresented: $quickSearch) {
+            QuickSearchSheet { p in
+                quickSearch = false
+                go(p)
+            }
+        }
+        .onAppear { onboarding = !session.preferences.finishedOnboarding || asksNameOnly }
+        // After Delete everything, once its sheet has closed.
+        .task(id: asksNameOnly) {
+            guard asksNameOnly, !onboarding else { return }
+            try? await Task.sleep(for: .milliseconds(900))
+            if !Task.isCancelled, asksNameOnly { onboarding = true }
+        }
         .onChange(of: session.preferences.finishedOnboarding) { _, done in onboarding = !done }
         #if os(iOS)
-        .fullScreenCover(isPresented: $onboarding) { OnboardingView { onboarding = false } }
+        .fullScreenCover(isPresented: $onboarding) { OnboardingView(nameOnly: asksNameOnly) { onboarding = false } }
         #endif
         .onReceive(NotificationCenter.default.publisher(for: Place.openNotification)) { note in
             if let raw = note.object as? String, let p = Place(rawValue: raw) { go(p) }
@@ -204,7 +221,7 @@ public struct RootView: View {
         .frame(minWidth: MacWindow.minWidth, minHeight: MacWindow.minHeight)
         // The Go and File menus act on this window, and stand down under a sheet or the welcome.
         .focusedSceneValue(\.miraWindow, menusLive ? MiraWindowActions(
-            place: place, go: go, add: { adding = true },
+            place: place, go: goFromMac, add: { adding = true },
             back: Place.tools.contains(place) ? { go(previous) } : nil) : nil)
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willBeginSheetNotification)) { _ in sheetsUp += 1 }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEndSheetNotification)) { _ in sheetsUp = max(0, sheetsUp - 1) }
@@ -291,6 +308,14 @@ public struct RootView: View {
 
     /// The Mac's menus act only with the shell on screen and nothing over it.
     private var menusLive: Bool { !onboarding && sheetsUp == 0 }
+
+    /// Everything was deleted, so only the name is asked again (Q20).
+    private var asksNameOnly: Bool { session.preferences.finishedOnboarding && session.preferences.askName == true }
+
+    /// The Mac's title bar and Go menu: Search opens over the page, everything else is a place.
+    private func goFromMac(_ p: Place) {
+        if p == .search && place != .search { quickSearch = true } else { go(p) }
+    }
 
     private var placeBinding: Binding<Place> {
         Binding(get: { place }, set: { go($0) })

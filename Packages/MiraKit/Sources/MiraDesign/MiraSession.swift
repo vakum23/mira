@@ -131,7 +131,7 @@ public final class MiraSession {
 
     /// Delete everything (settings architect 6): the data, then everything this device kept
     /// about her, and every Undo that pointed at the deleted records (Mira did list, the toast).
-    /// Her name and settings go too; she has used Mira, so the welcome isn't shown again.
+    /// Her name and settings go too; she has used Mira, so only the welcome's name step is shown (Q20).
     public func deleteEverything(suites: [UserDefaults]? = nil) {
         commands.deleteEverything()
         MiraDefaults.forgetDevice(suites ?? [defaults, .standard])
@@ -140,6 +140,7 @@ public final class MiraSession {
         toasts.dismiss()
         var fresh = Preferences()
         fresh.finishedOnboarding = true
+        fresh.askName = true
         preferences = fresh
         changed()
     }

@@ -52,7 +52,7 @@ final class MacWalkthroughTests: XCTestCase {
         launch()
         assertOn("today", "Launch")
         shot("01-today")
-        for place in ["notebook", "calendar", "ask", "vision", "library", "search", "inbox", "settings", "today"] {
+        for place in ["notebook", "calendar", "ask", "vision", "library", "inbox", "settings", "today"] {
             button(id(place)).click()
             assertOn(place, "Clicking \(place)")
             shot("02-\(place)")
@@ -63,18 +63,34 @@ final class MacWalkthroughTests: XCTestCase {
         launch()
         let keys: [(String, XCUIElement.KeyModifierFlags, String)] = [
             ("0", .command, "notebook"), ("1", .command, "today"), ("2", .command, "calendar"),
-            ("3", .command, "ask"), ("4", .command, "vision"), ("5", .command, "library"),
-            ("i", [.command, .shift], "inbox"), (",", .command, "settings"), ("k", .command, "search"),
+            ("3", .command, "vision"), ("4", .command, "library"), ("5", .command, "ask"),
+            ("i", [.command, .shift], "inbox"), (",", .command, "settings"),
         ]
         for (key, mods, place) in keys {
             app.typeKey(key, modifierFlags: mods)
             assertOn(place, "\(mods.contains(.shift) ? "⇧" : "")⌘\(key)")
         }
-        XCTAssertTrue(app.textFields["Search everything"].waitForExistence(timeout: 5), "Search has no field")
-        shot("10-search")
-        // Esc is Go › Back: from Search to where you were (Library).
+        // Esc is Go › Back: from Settings to where you were (Ask Mira).
         app.typeKey(.escape, modifierFlags: [])
-        assertOn("library", "Esc")
+        assertOn("ask", "Esc")
+    }
+
+    /// Q30: ⌘K and the title bar's field open a quick search over the page; Esc leaves the page
+    /// as it was, and "Open full search" goes to Search.
+    func testQuickSearchOpensOverThePage() {
+        launch()
+        app.typeKey("2", modifierFlags: .command)
+        assertOn("calendar", "⌘2")
+        app.typeKey("k", modifierFlags: .command)
+        XCTAssertTrue(app.sheets.firstMatch.waitForExistence(timeout: 5), "⌘K did not open quick search")
+        XCTAssertTrue(app.textFields["Search everything"].waitForExistence(timeout: 5), "Quick search has no field")
+        shot("10-quick-search")
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(app.sheets.firstMatch.waitForNonExistence(timeout: 5), "Esc did not close quick search")
+        assertOn("calendar", "Esc from quick search")
+        button("mac.search").click()
+        app.buttons["Open full search"].firstMatch.click()
+        assertOn("search", "Open full search")
     }
 
     func testNewItemOpensAddAndMenusWaitUnderIt() {

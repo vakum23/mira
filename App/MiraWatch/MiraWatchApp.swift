@@ -61,8 +61,7 @@ final class WatchModel {
     private(set) var nudge: PlannedNudge?
     /// What the last tap did ("Done", "Logged"), shown for a moment.
     private(set) var toast: String?
-    /// The last change's Undo. How the Watch offers it is astrid's call (review U2); it is kept
-    /// so it can be.
+    /// The last change's Undo, on the toast's button (Q29).
     private(set) var lastUndo: Undo?
     @ObservationIgnored private var toastTask: Task<Void, Never>?
     @ObservationIgnored private var listener: StoreChanges.Listener?
@@ -107,19 +106,37 @@ final class WatchModel {
             refresh(reloadFace: true)
             return true
         } catch DomainError.emptyTitle {
+            lastUndo = nil
             show("Nothing to add")
         } catch {
+            lastUndo = nil
             show("Couldn't save that")
         }
         refresh()
         return false
     }
 
+    /// Takes the last change back, from the toast.
+    func undoLast() {
+        guard let undo = lastUndo else { return }
+        lastUndo = nil
+        do {
+            try undo.revert()
+            if commands.context.hasChanges { try commands.context.save() }
+            show("Undone")
+        } catch {
+            show("Couldn't undo that")
+        }
+        refresh(reloadFace: true)
+    }
+
     func show(_ line: String) {
         toastTask?.cancel()
         toast = line
+        // Long enough to reach Undo when there is one.
+        let seconds = lastUndo == nil ? 2 : 5
         toastTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(2))
+            try? await Task.sleep(for: .seconds(seconds))
             guard !Task.isCancelled else { return }
             self?.toast = nil
             self?.lastUndo = nil
@@ -181,12 +198,22 @@ struct WatchStack: View {
         .background(Color.black)
         .overlay(alignment: .bottom) {
             if let toast = model.toast {
-                Text(toast).font(WatchType.sans(13).weight(.semibold)).foregroundStyle(MiraTheme.ink)
-                    .padding(.horizontal, 12).padding(.vertical, 7)
-                    .background(MiraTheme.Watch.card, in: Capsule())
-                    .overlay(Capsule().strokeBorder(MiraTheme.line, lineWidth: 1))
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-                    .accessibilityAddTraits(.updatesFrequently)
+                HStack(spacing: 8) {
+                    Text(toast).foregroundStyle(MiraTheme.ink).lineLimit(2)
+                        .accessibilityAddTraits(.updatesFrequently)
+                    if model.lastUndo != nil {
+                        Button { model.undoLast() } label: {
+                            Text("Undo").foregroundStyle(MiraTheme.accent).lineLimit(1).fixedSize()
+                                .padding(.vertical, 7).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .font(WatchType.sans(13).weight(.semibold))
+                .padding(.horizontal, 12).frame(minHeight: 34)
+                .background(MiraTheme.Watch.card, in: Capsule())
+                .overlay(Capsule().strokeBorder(MiraTheme.line, lineWidth: 1))
+                .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
         .animation(.easeOut(duration: 0.2), value: model.toast)
@@ -468,12 +495,55 @@ struct HabitsCard: View {
     }
 }
 
-/// Say a line (it waits in Inbox), or set today's mood.
+/// "Mira heard" (Q27, prototype's voice capture): what was said, as the things it will become,
+/// then "File 2 items" or "Say it again".
+struct HeardScreen: View {
+    let things: [HeardThing]
+    let file: () -> Void
+    let again: (String) -> Void
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 8) {
+                Kicker(text: "Mira heard")
+                ForEach(things) { t in
+                    HStack(alignment: .top, spacing: 8) {
+                        KindGlyph(GuessChip.glyph(for: t.guess), size: 10).foregroundStyle(MiraTheme.ink).padding(.top, 4)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(t.title.emojiSpaced).font(WatchType.serif(15)).foregroundStyle(MiraTheme.ink)
+                            Text(t.guess).font(WatchType.sans(11.5)).foregroundStyle(MiraTheme.sub)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(10)
+                    .background(MiraTheme.Watch.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .accessibilityElement(children: .combine)
+                }
+                Button(action: file) {
+                    Text(things.count == 1 ? "File 1 item" : "File \(things.count) items")
+                        .font(WatchType.sans(14).weight(.semibold)).foregroundStyle(MiraTheme.Watch.onAccent)
+                        .frame(maxWidth: .infinity, minHeight: 38)
+                        .background(MiraTheme.accent, in: Capsule())
+                }
+                .buttonStyle(.plain)
+                TextFieldLink(prompt: Text("Say it")) {
+                    Text("Say it again").font(WatchType.sans(14)).foregroundStyle(MiraTheme.ink)
+                        .frame(maxWidth: .infinity, minHeight: 38)
+                        .background(Color.white.opacity(0.14), in: Capsule())
+                } onSubmit: { again($0) }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+}
+
+/// Say a line and check what Mira heard before it's filed, or set today's mood.
 struct CaptureCard: View {
     @Environment(WatchModel.self) private var model
-    /// Counts captures, so each one gets its haptic and its line, not just the first (U4).
+    /// Counts captures, so each one gets its haptic, not just the first (U4).
     @State private var saves = 0
-    @State private var showsSaved = false
+    @State private var heard: [HeardThing] = []
+    @State private var heardOpen = false
     @State private var moodOpen = false
 
     var body: some View {
@@ -487,23 +557,10 @@ struct CaptureCard: View {
                         Orb(size: 64, breathes: true)
                         LineIcon(.mic, size: 22).foregroundStyle(MiraTheme.Watch.onAccent)
                     }
-                } onSubmit: { text in
-                    let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-                    guard !t.isEmpty else { return }
-                    if model.run("In your Inbox", { try $0.keepInInbox(t).1 }) {
-                        saves += 1
-                        showsSaved = true
-                        Task { @MainActor in
-                            let mine = saves
-                            try? await Task.sleep(for: .seconds(2))
-                            if mine == saves { showsSaved = false }
-                        }
-                    }
-                }
+                } onSubmit: { hear($0) }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Add by voice")
-                Text(showsSaved ? "In your Inbox" : "Tap to add by voice").font(WatchType.sans(13))
-                    .foregroundStyle(showsSaved ? MiraTheme.accent : MiraTheme.sub)
+                Text("Tap to add by voice").font(WatchType.sans(13)).foregroundStyle(MiraTheme.sub)
                 if mood != nil {
                     Button { moodOpen = true } label: {
                         HStack(spacing: 8) {
@@ -519,6 +576,12 @@ struct CaptureCard: View {
             .frame(maxWidth: .infinity)
         }
         .sensoryFeedback(.success, trigger: saves)
+        .sheet(isPresented: $heardOpen) {
+            HeardScreen(things: heard, file: {
+                if model.run(nil, { $0.file(heard: heard) }) { saves += 1 }
+                heardOpen = false
+            }, again: { hear($0) })
+        }
         .sheet(isPresented: $moodOpen) {
             // The phone's mood sheet: a title, today's face marked, and a line once picked (D5).
             ScrollView {
@@ -546,6 +609,14 @@ struct CaptureCard: View {
                 }
             }
         }
+    }
+
+    /// Reads what was said and shows it. Nothing is added until she files it.
+    private func hear(_ text: String) {
+        let things = model.queries.heard(text, today: model.today)
+        guard !things.isEmpty else { return }
+        heard = things
+        heardOpen = true
     }
 }
 

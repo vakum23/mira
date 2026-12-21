@@ -7,6 +7,7 @@ import MiraDesign
 /// welcome, or with no window open.
 public struct MiraWindowActions {
     public let place: Place
+    /// Opens a place; Search opens as a quick sheet over the page she's on (Q30).
     public let go: (Place) -> Void
     public let add: () -> Void
     /// Back to where you were, from Search, Inbox or Settings (Esc); nil elsewhere.

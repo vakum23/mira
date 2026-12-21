@@ -44,6 +44,8 @@ public struct NudgeSettings: Codable, Equatable, Sendable {
     /// "Start your day" and "Close out the day" have their own switches and times, kept apart
     /// from `enabled` so settings saved before they existed turn them on. Optional so older
     /// settings decode; nil start time is the start of the awake hours, nil close time 9 PM.
+    /// Since Q18 the switches only say whether each ritual also notifies, and the times come from
+    /// Planner (`NudgePreferences.effective`): a saved time here is an older one, carried over once.
     public var startDayOff: Bool?
     public var startDayMinute: Int?
     public var closeOutOff: Bool?

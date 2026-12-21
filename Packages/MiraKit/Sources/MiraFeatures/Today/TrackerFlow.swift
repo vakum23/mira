@@ -1218,11 +1218,5 @@ func thingProgress(_ tracker: Tracker, reached: Double, total: Double?, type: It
         // Today's done state shows on the button row; this line is the week.
         return n == 0 ? "" : "\(n) \(type == .game ? (n == 1 ? "session" : "sessions") : (n == 1 ? "day" : "days")) this week"
     }
-    let r = Int(reached)
-    guard let total, total > 0 else { return type == .book ? "p. \(r)" : "\(r) so far" }
-    if type == .book || type == .manga {
-        let left = type == .book ? WhereStopped.timeLeft(page: reached, total: total) : nil
-        return (type == .book ? "p. \(r) of \(Int(total))" : "ch. \(r) of \(Int(total))") + (left.map { " · \($0)" } ?? "")
-    }
-    return "ep. \(r) of \(Int(total))"
+    return WhereStopped.progressLine(type: type, reached: reached, total: total)
 }

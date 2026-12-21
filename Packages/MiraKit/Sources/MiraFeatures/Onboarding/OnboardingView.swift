@@ -42,7 +42,12 @@ public struct OnboardingView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     let finish: () -> Void
 
-    public init(finish: @escaping () -> Void) {
+    /// Only "What should I call you?", after Delete everything (Q20). Kept from the start, so the
+    /// step doesn't change under her as it closes.
+    @State private var nameOnly: Bool
+
+    public init(nameOnly: Bool = false, finish: @escaping () -> Void) {
+        _nameOnly = State(initialValue: nameOnly)
         self.finish = finish
     }
 
@@ -50,6 +55,7 @@ public struct OnboardingView: View {
     enum Bucket: String, CaseIterable { case today = "Today", week = "This week", year = "This year", someday = "Someday" }
 
     private var steps: [Step] {
+        if nameOnly { return [.name] }
         var s: [Step] = [.welcome, .name, .calendar]
         // No Health step where there is no Health (the Mac): no button that does nothing.
         if connections?.health.isAvailable == true { s.append(.health) }
@@ -121,6 +127,7 @@ public struct OnboardingView: View {
             }
             .frame(minWidth: phone ? 0 : 90, alignment: .leading)
             Spacer(minLength: 0)
+            // One step on its own has no progress to show.
             HStack(spacing: 6) {
                 ForEach(steps.indices, id: \.self) { i in
                     Capsule()
@@ -131,6 +138,8 @@ public struct OnboardingView: View {
             .animation(MiraTheme.Motion.pop, value: step)
             .accessibilityElement()
             .accessibilityLabel("Step \(step + 1) of \(steps.count)")
+            .opacity(nameOnly ? 0 : 1)
+            .accessibilityHidden(nameOnly)
             Spacer()
             // Left out where it can't be used, so nothing invisible is tappable or read aloud.
             Group {
@@ -157,7 +166,7 @@ public struct OnboardingView: View {
             case .welcome:
                 EmptyView()
             case .name:
-                primary("Continue") { saveName(); next() }
+                primary("Continue", action: nameDone)
                     .disabled(trimmedName.isEmpty)
                     .opacity(trimmedName.isEmpty ? 0.4 : 1)
             case .calendar:
@@ -236,7 +245,7 @@ public struct OnboardingView: View {
                 Button("Not now") { next() }.buttonStyle(MiraButtonStyle(kind: .link)).fixedSize()
             }
         case .name:
-            kicker("First")
+            if !nameOnly { kicker("First") }
             heading("What should I call you?")
             TextField("Your name", text: $name)
                 .font(MiraTheme.Fonts.serifItalic(phone ? 22 : 26))
@@ -249,7 +258,7 @@ public struct OnboardingView: View {
                 .autocorrectionDisabled()
                 .focused($nameFocused)
                 .submitLabel(.continue)
-                .onSubmit { if !trimmedName.isEmpty { saveName(); next() } }
+                .onSubmit { if !trimmedName.isEmpty { nameDone() } }
                 .padding(.horizontal, 18).padding(.vertical, 14)
                 .frame(maxWidth: 380)
                 .background(MiraTheme.cardWarm, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -510,6 +519,14 @@ public struct OnboardingView: View {
         session.preferences.name = name
     }
 
+    /// On to the next step, or straight back to Mira when the name was all there was to ask.
+    private func nameDone() {
+        saveName()
+        guard nameOnly else { next(); return }
+        session.preferences.askName = nil
+        finish()
+    }
+
     private func connectCalendar() async {
         let had = connections?.calendar.hasAccess ?? false
         await connections?.connectCalendar()
@@ -695,6 +712,7 @@ public struct OnboardingView: View {
     private func done() {
         Task { _ = await connections?.nudges?.scheduler.requestAccess() }
         session.preferences.finishedOnboarding = true
+        session.preferences.askName = nil
         finish()
         let first = session.preferences.name?.split(separator: " ").first.map(String.init)
         session.toasts.show(message: first.map { "Welcome, \($0)" } ?? "Welcome to Mira")

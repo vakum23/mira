@@ -36,6 +36,7 @@ struct DeleteEverythingTests {
         #expect(standard.object(forKey: "MiraPlanDismissed") == nil)
         #expect(standard.string(forKey: "SomeoneElse") == "keep", "not Mira's, not touched")
         #expect(session.preferences.name == nil && session.preferences.finishedOnboarding)
+        #expect(session.preferences.askName == true, "only the name is asked again (Q20)")
         #expect(session.actionLog.isEmpty && session.toasts.current == nil)
         let n = session.queries.everythingCount()
         #expect(n.things == 0 && n.pages == 0)

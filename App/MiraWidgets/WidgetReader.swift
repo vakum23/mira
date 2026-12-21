@@ -200,10 +200,9 @@ struct WidgetReader {
             let week = Set((0..<7).map { today.startOfWeek(weekStart).adding(days: $0).iso })
             let days = Set(q.itemLogs(t).map(\.dayISO)).intersection(week).count
             line = q.loggedThing(t, on: today) ? "\(unit.prompt) ✓" : days > 0 ? "\(days) \(days == 1 ? "day" : "days") this week" : ""
-        } else if one == "episode" || one == "chapter" {
-            line = total.map { "\(one) \(Int(min(reached, $0))) of \(Int($0))" } ?? "\(one) \(Int(reached))"
         } else {
-            line = total.map { "\(one) \(Int(min(reached, $0))) of \(Int($0))" } ?? "\(Int(reached)) \(u)"
+            // The same words as Today's tile (Q25).
+            line = WhereStopped.progressLine(type: type, reached: reached, total: total)
         }
         var last: String?
         if !unit.isYes, let l = q.lastDayLogged(t, before: today), l.amount > 0 {
