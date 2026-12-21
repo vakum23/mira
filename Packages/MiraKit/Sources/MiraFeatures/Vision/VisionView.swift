@@ -71,12 +71,12 @@ public struct VisionView: View {
                     PageHeader("Vision", sections: tabs,
                                selection: Binding<Section>(get: { .habits }, set: { s in self.habit = nil; section = s }))
                     backLink("Habits") { self.habit = nil }
-                    HabitPage(habit: habit)
+                    HabitPage(habit: habit, gone: { self.habit = nil })
                 } else if let area {
                     PageHeader("Vision", sections: tabs,
                                selection: Binding<Section>(get: { compact ? .areas : .projects }, set: { s in self.area = nil; section = s }))
                     backLink("Areas") { self.area = nil }
-                    AreaPage(groupID: area, open: { project = $0 })
+                    AreaPage(groupID: area, open: { project = $0 }, gone: { self.area = nil })
                 } else {
                     PageHeader("Vision", sections: tabs, selection: $section) {
                         // iPhone has no room for search: the status filter carries the + (prototype phone shot).
@@ -309,6 +309,9 @@ struct AreaCards: View {
             }
         }
         .sheet(item: $adding) { NewProjectSheet(areaID: $0.areaID) }
+        ArchivedFold(rows: session.queries.archivedAreas().map { g in
+            .init(id: g.areas[0].id, title: g.name) { session.perform { $0.unarchive(g.areas) } }
+        })
     }
 }
 
@@ -366,6 +369,8 @@ struct AreasList: View {
 struct AreaPage: View {
     let groupID: String
     let open: (Project) -> Void
+    /// Back to the areas, once this one is archived or deleted.
+    var gone: () -> Void = {}
     @Environment(MiraSession.self) private var session
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var adding = false
@@ -377,12 +382,17 @@ struct AreaPage: View {
             let ids = Set(g.projects.map(\.id))
             let ahead = session.queries.deadlines(in: session.today...session.today.adding(days: 365)).filter { ids.contains($0.project.id) }
             VStack(alignment: .leading, spacing: 18) {
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    Text(g.name).font(MiraTheme.Fonts.serifItalic(40)).foregroundStyle(MiraTheme.ink)
-                    Text("\(g.projects.count) \(g.projects.count == 1 ? "project" : "projects")").font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.sub)
-                    Spacer(minLength: 0)
-                    Button { adding = true } label: { HStack(spacing: 6) { LineIcon(.plus, size: 13); Text("New project") } }
-                        .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
+                // The name on its own line, then the count and buttons (prototype `.ar-h`), so a
+                // long name never squeezes them on iPhone.
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(g.name.emojiSpaced).font(MiraTheme.Fonts.serifItalic(40)).foregroundStyle(MiraTheme.ink)
+                        .lineLimit(3).minimumScaleFactor(0.6)
+                    FlowRow(spacing: 12) {
+                        Text("\(g.projects.count) \(g.projects.count == 1 ? "project" : "projects")").font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.sub)
+                        Button { adding = true } label: { HStack(spacing: 6) { LineIcon(.plus, size: 13); Text("New project") } }
+                            .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
+                        if g.area != nil { AreaMenu(group: g, gone: gone) }
+                    }
                 }
                 Fits {
                     HStack(alignment: .top, spacing: 18) { projectsCard(g); comingUp(ahead).frame(width: 340) }
@@ -495,7 +505,7 @@ struct FocusProjectCard: View {
                 HStack(alignment: .center, spacing: 16) {
                     PercentRing(fraction: prog.fraction)
                     VStack(alignment: .leading, spacing: 3) {
-                        if !compact, let a = project.area?.name {
+                        if !compact, let a = project.liveArea?.name {
                             Text(a.uppercased()).font(MiraTheme.Fonts.inter(10).weight(.semibold)).tracking(1.4).foregroundStyle(MiraTheme.faint)
                         }
                         Text(project.title.emojiSpaced).font(MiraTheme.Fonts.serifItalic(compact ? 22 : 26)).foregroundStyle(MiraTheme.ink)
@@ -888,7 +898,7 @@ struct ProjectPage: View {
         let prog = session.queries.progress(of: project)
         return HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 6) {
-                if let a = project.area?.name {
+                if let a = project.liveArea?.name {
                     Text(a.uppercased()).font(MiraTheme.Fonts.inter(10.5).weight(.semibold)).tracking(1.6).foregroundStyle(MiraTheme.faint)
                 }
                 Text(project.title.emojiSpaced).font(MiraTheme.Fonts.serifItalic(44)).foregroundStyle(MiraTheme.ink).lineLimit(3).minimumScaleFactor(0.7)
