@@ -106,6 +106,8 @@ public struct RootView: View {
     @State private var place: Place
     @State private var previous: Place = .today
     @State private var innerBack = false
+    /// She opened a search result here: "‹ Search" goes back to the results.
+    @State private var fromSearch = false
     /// The Mira page to go back to from the notebook.
     @State private var lastMira: Place = .today
     @State private var onboarding = false
@@ -114,6 +116,8 @@ public struct RootView: View {
     @State private var quickSearch = false
     @State private var linkCapture: AddAnythingSheet.CaptureMode?
     @State private var storeProblemSeen = false
+    /// A task or event opened from anywhere, such as Quick Add's toast.
+    @State private var openedEntry: EditorTarget?
     private var showsStoreProblem: Bool {
         guard !storeProblemSeen, let p = session.storeProblem else { return false }
         return p != .syncOff
@@ -188,6 +192,14 @@ public struct RootView: View {
             }
         }
         .sheet(isPresented: $adding) { AddAnythingSheet() }
+        .sheet(item: $openedEntry) { EditorSheet(target: $0) }
+        .onChange(of: session.opening) {
+            guard case .entry(let id)? = session.opening else { return }
+            session.opening = nil
+            if let e = session.queries.entry(id: id.uuidString), e.deletedAt == nil {
+                openedEntry = EditorTarget(mode: .edit(e, day: e.day))
+            }
+        }
         .sheet(isPresented: Binding(get: { showsStoreProblem }, set: { if !$0 { storeProblemSeen = true } })) {
             if let p = session.storeProblem { StoreProblemSheet(problem: p) }
         }
@@ -344,6 +356,9 @@ public struct RootView: View {
     }
 
     private func go(_ p: Place) {
+        // Leaving Search for a result keeps a way back to it; any other move lets that go.
+        fromSearch = place == .search && SearchView.leavingForResult && p != .search
+        SearchView.leavingForResult = false
         guard p != place else { return }
         if !Place.tools.contains(place) && place != .notebook { previous = place }
         withAnimation(MiraTheme.Motion.spring) { place = p }
@@ -375,6 +390,21 @@ public struct RootView: View {
                     .padding(.horizontal, 20)
                     .padding(.top, 8)
                     .padding(.vertical, -10)
+            }
+            if fromSearch && place != .search {
+                Button { go(.search) } label: {
+                    HStack(spacing: 3) {
+                        LineIcon(.chevL, size: 15)
+                        Text("Search").font(MiraTheme.Fonts.inter(14).weight(.medium))
+                    }
+                    .foregroundStyle(MiraTheme.accentInk)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(.horizontal, 20)
+                .padding(.top, 8)
+                .accessibilityLabel("Back to Search")
+                .accessibilityIdentifier("back.search")
             }
             screen.frame(maxWidth: .infinity, maxHeight: .infinity)
                 .onPreferenceChange(HasOwnBackLink.self) { innerBack = $0 }

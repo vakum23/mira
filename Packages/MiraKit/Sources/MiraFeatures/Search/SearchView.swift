@@ -15,6 +15,9 @@ public struct SearchView: View {
     /// Kept across visits: back from a result, Search still holds the query and its results.
     @State private var text = SearchView.lastQuery
     @MainActor static var lastQuery = ""
+    /// Set as a result opens in another place, so that place offers "‹ Search" back to these
+    /// results (QA Q8: back from a project went to Projects and the search was gone).
+    @MainActor static var leavingForResult = false
     @State private var filter: Group?
     @State private var editing: EditorTarget?
     @State private var recent: [String] = SearchView.loadRecent()
@@ -249,8 +252,10 @@ public struct SearchView: View {
                         ItemMark(doc: doc, size: 22)
                         // The title across the row, with what it is under it.
                         VStack(alignment: .leading, spacing: 1) {
-                        if let written = e.sourceLine?.shownText {
-                            Text(written).font(MiraTheme.Fonts.hand(19)).wholeLetters().foregroundStyle(Color.miraNavy).lineLimit(1)
+                        // The title it was filed with, not the words on the page ("Call mom", not
+                        // "Call mom friday at 6pm"), still in her hand when it came from a page.
+                        if e.sourceLine != nil {
+                            Text(e.title).font(MiraTheme.Fonts.hand(19)).wholeLetters().foregroundStyle(Color.miraNavy).lineLimit(1)
                         } else {
                             EmojiTitle(e.title).font(MiraTheme.Fonts.serif(15.5)).foregroundStyle(MiraTheme.ink).lineLimit(1)
                         }
@@ -355,7 +360,9 @@ public struct SearchView: View {
                     }
                     let sub = subWithoutDay(doc)
                     if !sub.isEmpty {
-                        Text(sub).font(MiraTheme.Fonts.inter(11)).foregroundStyle(MiraTheme.faint).lineLimit(1)
+                        // A person's line (who they are, their birthday) gets room to be read.
+                        Text(sub).font(MiraTheme.Fonts.inter(11)).foregroundStyle(MiraTheme.faint)
+                            .lineLimit(doc.kind == .person ? 3 : 1).multilineTextAlignment(.leading)
                     }
                 }
                 Spacer(minLength: 6)
@@ -487,6 +494,9 @@ public struct SearchView: View {
             editing = EditorTarget(mode: .edit(e, day: nil))
             return
         }
+        SearchView.leavingForResult = true
         AskView.open(target, session: session, openPlace: openPlace, edit: { editing = EditorTarget(mode: .edit($0, day: $0.day)) })
+        // An item opened over Search leaves nothing to come back to.
+        if case .entry = target { SearchView.leavingForResult = false }
     }
 }

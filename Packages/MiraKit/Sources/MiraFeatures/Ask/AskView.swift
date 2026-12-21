@@ -557,7 +557,9 @@ struct ItemMark: View {
     var body: some View {
         Group {
             switch doc.kind {
-            case .project: Circle().fill(MiraTheme.ink).frame(width: 7, height: 7)
+            // A project's own mark, not an event's dot (recheck N20): a small diamond.
+            case .project: RoundedRectangle(cornerRadius: 1.5).strokeBorder(MiraTheme.ink, lineWidth: 1.4)
+                .frame(width: 9, height: 9).rotationEffect(.degrees(45))
             case .item:
                 if doc.isEvent { Circle().fill(MiraTheme.ink).frame(width: 7, height: 7) }
                 else { RoundedRectangle(cornerRadius: 3).strokeBorder(MiraTheme.ink, lineWidth: 1.3).frame(width: 11, height: 11) }

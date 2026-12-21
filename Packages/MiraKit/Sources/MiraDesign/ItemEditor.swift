@@ -353,8 +353,12 @@ public struct ItemEditor: View {
             } else {
                 // A new item's title is read for a day and time like Quick Add's, and those
                 // words leave it: "send photos tomorrow" is "send photos", tomorrow.
-                try session.perform { try $0.add(session.queries.readWhen(draft, today: draft.day ?? session.today,
-                                                                         dayPicked: dayPicked)).1 }
+                let read = session.queries.readWhen(draft, today: draft.day ?? session.today, dayPicked: dayPicked)
+                let (_, added) = try session.commands.add(read)
+                // The toast names what was added and where (recheck N14: it said only "Added").
+                let when = read.kind == .note ? "" : read.isAnytime || read.day == nil ? " to Anytime"
+                    : " for " + Labels.dayInSentence(read.day!, today: today) + (read.startMinute.map { " at " + Labels.time(minute: $0) } ?? "")
+                session.show(Undo("Added “\(read.title)”\(when)", revert: added.revert))
             }
             dismiss()
         } catch {
