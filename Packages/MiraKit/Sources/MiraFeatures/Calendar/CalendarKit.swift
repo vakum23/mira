@@ -243,12 +243,10 @@ struct CalHabitsCard: View {
             }
             .buttonStyle(.plain)
             .miraHover(.wash, radius: 6)
+            // One meta line, the same shape as Week and Month: "Every day · not yet" (UI review 3).
             let line = sub(h, st, done: done, future: future)
-            if !line.isEmpty {
-                Text(line).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub).lineLimit(1)
-            }
-            Text(h.rhythm.label(unit: h.unit).uppercased()).font(MiraTheme.Fonts.inter(9.5).weight(.semibold)).tracking(1)
-                .foregroundStyle(MiraTheme.faint).lineLimit(1)
+            Text([HabitPeriod.rhythm(h.rhythm, unit: h.unit), line].filter { !$0.isEmpty }.joined(separator: " · "))
+                .font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub).lineLimit(1)
         }
         let ringView = Group {
             if logs {

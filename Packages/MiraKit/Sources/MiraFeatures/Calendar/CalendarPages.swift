@@ -154,7 +154,8 @@ struct DayMainCard: View {
         } else {
             let summary = DaySummary(lines)
             Card {
-                CalCardHead(style == .blocks ? "Schedule" : "Agenda", meta: headline) {
+                // Named as the style menu names it (UI review 8).
+                CalCardHead(style == .blocks ? "Blocks" : "Agenda", meta: headline) {
                     Button(action: add) { LineIcon(.plus, size: 15).foregroundStyle(MiraTheme.accent).frame(width: 28, height: 28) }
                         .buttonStyle(PressScale()).accessibilityLabel("Add to this day")
                 }
@@ -261,7 +262,9 @@ struct DayMainCard: View {
             // Things before 7 fold into "Earlier", as on Today (UI 10).
             StationerySchedule(entries: entries, now: nowMinute, to: lastHour, hourHeight: hourHeight,
                                gutter: layout == .phone ? 44 : 58, marginWidth: margin,
-                               compact: layout == .phone, foldBefore: 7, sunset: sky?.sunset, asleep: asleep, notes: notes,
+                               // Today opens near now, as Today's own schedule does (UI review 8).
+                               compact: layout == .phone, foldBefore: 7, startsNearNow: day == today,
+                               sunset: sky?.sunset, asleep: asleep, notes: notes,
                                toggle: { e in if let l = lines.first(where: { $0.id == e.id }) { toggle(l) } },
                                open: { e in if let l = lines.first(where: { $0.id == e.id }) { tap(l) } })
         }
@@ -350,7 +353,8 @@ struct AgendaRow: View {
                 .lineLimit(1).fixedSize()
                 .onFirstLine(density)
             if line.start != nil, line.duration >= 45 {
-                Text("–" + clockLabel(line.end)).font(MiraTheme.Fonts.inter(10.5).weight(.medium)).foregroundStyle(MiraTheme.faint)
+                // The end under the start, no leading dash (UI review 6).
+                Text(clockLabel(line.end)).font(MiraTheme.Fonts.inter(10.5).weight(.medium)).foregroundStyle(MiraTheme.faint)
                     .lineLimit(1).fixedSize()
             }
         }
@@ -795,9 +799,9 @@ struct WeekPage: View {
 }
 
 /// The phone's seven-day strip (prototype `wk-strip`): seven small cards, the weekday's letter,
-/// the date and a dot for each thing that day, up to four. The days shown below are ink with
-/// paper text, lifted; when one of them is today it is amber with white text (designer 7) —
-/// the same "ink means picked, amber means today" as the month.
+/// the date and a dot for each thing that day, up to four. The days shown below take one quiet
+/// raised tint with an ink edge, in light and dark alike; amber is only ever today (UI review 4,
+/// 43: solid ink read as "busy", and in dark the near-white tiles outshone today).
 struct PhoneWeekStrip: View {
     let days: [LocalDay]
     let today: LocalDay
@@ -816,18 +820,19 @@ struct PhoneWeekStrip: View {
                 Button { pick(d) } label: {
                     VStack(spacing: 3) {
                         Text(d.weekday.initial).font(MiraTheme.Fonts.inter(10.5).weight(.semibold))
-                            .foregroundStyle(lit ? .white : on ? MiraTheme.paper : d == today ? MiraTheme.accentInk : MiraTheme.faint)
+                            .foregroundStyle(lit ? MiraTheme.card : d == today ? MiraTheme.accentInk : on ? MiraTheme.sub : MiraTheme.faint)
                         Text("\(d.day)").font(MiraTheme.Fonts.serif(18))
-                            .foregroundStyle(lit ? .white : on ? MiraTheme.paper : d < today ? MiraTheme.faint : d == today ? MiraTheme.accent : MiraTheme.ink)
+                            .foregroundStyle(lit ? MiraTheme.card : d == today ? MiraTheme.accent : d < today ? MiraTheme.faint : MiraTheme.ink)
                         HStack(spacing: 2) {
                             ForEach(0..<min(4, n), id: \.self) { _ in
-                                Circle().fill(lit ? .white : on ? MiraTheme.paper : MiraTheme.sub).frame(width: 4, height: 4)
+                                Circle().fill(lit ? MiraTheme.card : MiraTheme.sub).frame(width: 4, height: 4)
                             }
                         }
                         .frame(height: 4)
                     }
                     .frame(maxWidth: .infinity).padding(.vertical, 7)
-                    .background(lit ? MiraTheme.accent : on ? MiraTheme.ink : MiraTheme.card, in: RoundedRectangle(cornerRadius: 12))
+                    .background(lit ? MiraTheme.accent : on ? MiraTheme.paper2 : MiraTheme.card, in: RoundedRectangle(cornerRadius: 12))
+                    .overlay { if on && !lit { RoundedRectangle(cornerRadius: 12).strokeBorder(MiraTheme.ink.opacity(0.35), lineWidth: 1) } }
                     .calShadow(on ? 0.2 : 0.1, radius: on ? 8 : 6, y: on ? 5 : 3)
                     .offset(y: on ? -2 : 0)
                 }
@@ -1325,7 +1330,8 @@ struct WeekList: View {
 
     var body: some View {
         // Read once for the seven cards, not once per card (UX review W1).
-        let moved = session.queries.movedOn(in: days[0]...min(days[days.count - 1], today))
+        // A week still to come has nothing moved on yet (and no range to read).
+        let moved = days[0] <= today ? session.queries.movedOn(in: days[0]...min(days[days.count - 1], today)) : [:]
         let wrote = Set(days.filter { session.queries.page(on: $0) != nil })
         let columns = layout == .phone ? [GridItem(.flexible(), alignment: .top)]
             : layout == .padP ? Array(repeating: GridItem(.flexible(), spacing: 14, alignment: .top), count: 2)
@@ -1348,9 +1354,20 @@ struct WeekSpread: View {
     var stacked = false
     let openDay: (LocalDay) -> Void
     @Environment(MiraSession.self) private var session
+    @Environment(\.openPlace) private var openPlace
 
     var body: some View {
         let fold = [MiraTheme.ink.opacity(0.08), Color.clear, Color.clear, MiraTheme.ink.opacity(0.08)]
+        // An unwritten week says so, as Month does, with a way to write (UI review 1, 22).
+        let blank = days.allSatisfy { session.queries.page(on: $0) == nil }
+        VStack(alignment: .leading, spacing: 10) {
+        if blank {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Nothing written this week.").font(MiraTheme.Fonts.hand(22)).wholeLetters().foregroundStyle(MiraTheme.pencil)
+                Button("Write in the Planner") { openPlace(.notebook) }.buttonStyle(MiraButtonStyle(kind: .link, small: true)).fixedSize()
+            }
+            .padding(.horizontal, 4)
+        }
         Group {
             if stacked {
                 VStack(spacing: 0) {
@@ -1371,6 +1388,7 @@ struct WeekSpread: View {
         .background(MiraTheme.cardWarm, in: RoundedRectangle(cornerRadius: 20))
         .clipShape(RoundedRectangle(cornerRadius: 20))
         .calShadow(0.2, radius: 24, y: 18)
+        }
     }
 
     private func page(_ ds: [LocalDay]) -> some View {
@@ -1451,18 +1469,21 @@ struct WeekHabitsCard: View {
         let upTo = days.filter { $0 <= today }
         let due = upTo.filter { h.rhythm.isScheduled(on: $0) }
         let met = due.filter { q.isMet(h, on: $0) }.count
+        // Counted against the whole week's goal: "1 of 7 days", not "1 of 1" (UI review 2).
+        let dueWeek = days.filter { h.rhythm.isScheduled(on: $0) }.count
         let pct: Double = {
             if case .timesPerWeek(let n) = h.rhythm { return min(1, Double(st.countThisWeek) / Double(max(1, n))) }
             return due.isEmpty ? 0 : Double(met) / Double(due.count)
         }()
         return Button { session.opening = .habit(h.id); openPlace(.vision) } label: {
             VStack(alignment: .leading, spacing: 8) {
-                Text(h.rhythm.label(unit: h.unit).uppercased()).font(MiraTheme.Fonts.inter(9.5).weight(.semibold)).tracking(1).foregroundStyle(MiraTheme.faint)
+                // The rhythm once, in sentence case, with how it's going: no caps line (UI review 3).
                 HStack(spacing: 12) {
                     CalRing(progress: pct, done: pct >= 1)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(h.title.emojiSpaced).font(MiraTheme.Fonts.serifItalic(17)).foregroundStyle(MiraTheme.ink).lineLimit(1)
-                        Text(h.rhythm.isAmount ? "\(met) of \(due.count) days met" : "\(met) of \(due.count) this week").font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub)
+                        Text(HabitPeriod.rhythm(h.rhythm, unit: h.unit) + " · " + HabitPeriod.week(h.rhythm, metDays: met, dueDays: dueWeek, times: st.countThisWeek))
+                            .font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub)
                     }
                 }
                 WeekPips(values: st.week, days: days, marked: today, today: today)
@@ -1786,10 +1807,14 @@ struct MonthGridCard: View {
                 .padding(.horizontal, compact ? 0 : 8)
                 .frame(maxWidth: .infinity, alignment: compact ? .center : .leading)
                 if compact {
-                    // Spans as labelled bands under the number (`.mc-band`), then dots.
-                    if let s = shown.first?.0 { bar(s, d, col: col, size: 9.5, height: 12, radius: 4, inset: 3) }
+                    // Spans as labelled bands in their own lane under the number (`.mc-band`), then
+                    // dots; the band's words stay its size, so they never spill onto the dots (UI
+                    // review 18, 49).
+                    if let s = shown.first?.0 {
+                        bar(s, d, col: col, size: 9.5, height: 12, radius: 4, inset: 3).dynamicTypeSize(...DynamicTypeSize.large)
+                    }
                     HStack(spacing: 2) {
-                        ForEach(0..<min(4, evs.count + tasks + due.count), id: \.self) { _ in
+                        ForEach(0..<MonthDots.count(events: evs.count, due: due.count, openTasks: day.toDo), id: \.self) { _ in
                             Circle().fill(MiraTheme.ink).frame(width: 4, height: 4)
                         }
                     }
@@ -1952,39 +1977,61 @@ struct MonthHabitsCard: View {
                     Button("All") { session.opening = .habits; openPlace(.vision) }.buttonStyle(MiraButtonStyle(kind: .link, small: true))
                 }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 230), spacing: 12, alignment: .top)], spacing: 12) {
-                    ForEach(cap.map { Array(habits.prefix($0)) } ?? habits) { h in
-                        // Met by goal, on the days it was due (architect 5).
-                        let due = days.filter { $0 <= today && h.rhythm.isScheduled(on: $0) }
-                        let met = due.filter { q.isMet(h, on: $0) }.count
-                        let pct = due.isEmpty ? 0 : Double(met) / Double(due.count)
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text(h.rhythm.label(unit: h.unit).uppercased()).font(MiraTheme.Fonts.inter(9.5).weight(.semibold)).tracking(1).foregroundStyle(MiraTheme.faint)
-                            HStack(spacing: 12) {
-                                CalRing(progress: pct, done: pct >= 1)
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Text(h.title.emojiSpaced).font(MiraTheme.Fonts.serifItalic(17)).foregroundStyle(MiraTheme.ink).lineLimit(1)
-                                    Text("\(met) of \(due.count) days").font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub)
-                                }
-                            }
-                            HStack(spacing: 2) {
-                                ForEach(days, id: \.self) { d in
-                                    RoundedRectangle(cornerRadius: 2)
-                                        .fill(q.isMet(h, on: d) ? MiraTheme.ink : d > today ? Color.clear : MiraTheme.line)
-                                        .overlay { if d == today { RoundedRectangle(cornerRadius: 2).strokeBorder(MiraTheme.accent, lineWidth: 1.2) } else if d > today { RoundedRectangle(cornerRadius: 2).strokeBorder(MiraTheme.line) } }
-                                        .frame(height: 18)
-                                }
-                            }
-                            .accessibilityHidden(true)
-                        }
-                        .padding(.horizontal, 14).padding(.vertical, 12)
-                        .background(MiraTheme.card, in: RoundedRectangle(cornerRadius: 18))
-                        .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(MiraTheme.line))
-                        .accessibilityElement(children: .combine)
-                    }
+                    ForEach(cap.map { Array(habits.prefix($0)) } ?? habits) { h in tile(h, days: days) }
                 }
                 if let cap, habits.count > cap { MoreButton(count: habits.count - cap, size: 12, spoken: "\(habits.count - cap) more habits") { all = true } }
             }
         }
+    }
+
+    /// One habit's month: met by goal on the days it was due, or weeks for a weekly habit.
+    @ViewBuilder
+    private func tile(_ h: Habit, days: [LocalDay]) -> some View {
+        let q = session.queries
+        // Met by goal, on the days it was due (architect 5).
+        let due = days.filter { $0 <= today && h.rhythm.isScheduled(on: $0) }
+        let met = due.filter { q.isMet(h, on: $0) }.count
+        // A weekly habit counts weeks, with a strip of weeks (UI review 14).
+        let weekly: Int? = { if case .timesPerWeek(let n) = h.rhythm { return n } else { return nil } }()
+        let weeks = weekly == nil ? [] : HabitPeriod.weeks(in: month, today: today, weekStart: session.weekStart)
+        let weekMet = weeks.filter { w in (0..<7).filter { q.isMet(h, on: w.adding(days: $0)) }.count >= (weekly ?? 1) }
+        let pct = weekly != nil ? (weeks.isEmpty ? 0 : Double(weekMet.count) / Double(weeks.count))
+                                : (due.isEmpty ? 0 : Double(met) / Double(due.count))
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 12) {
+                CalRing(progress: pct, done: pct >= 1)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(h.title.emojiSpaced).font(MiraTheme.Fonts.serifItalic(17)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                    Text(HabitPeriod.rhythm(h.rhythm, unit: h.unit) + " · "
+                         + (weekly != nil ? HabitPeriod.monthOfWeeks(met: weekMet.count, weeks: weeks.count) : "\(met) of \(due.count) days"))
+                        .font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub)
+                }
+            }
+            if weekly != nil {
+                HStack(spacing: 4) {
+                    ForEach(weeks, id: \.self) { w in
+                        RoundedRectangle(cornerRadius: 3)
+                            .fill(weekMet.contains(w) ? MiraTheme.ink : MiraTheme.line)
+                            .frame(height: 18)
+                    }
+                }
+                .accessibilityHidden(true)
+            } else {
+            HStack(spacing: 2) {
+                ForEach(days, id: \.self) { d in
+                    RoundedRectangle(cornerRadius: 2)
+                        .fill(q.isMet(h, on: d) ? MiraTheme.ink : d > today ? Color.clear : MiraTheme.line)
+                        .overlay { if d == today { RoundedRectangle(cornerRadius: 2).strokeBorder(MiraTheme.accent, lineWidth: 1.2) } else if d > today { RoundedRectangle(cornerRadius: 2).strokeBorder(MiraTheme.line) } }
+                        .frame(height: 18)
+                }
+            }
+            .accessibilityHidden(true)
+            }
+        }
+        .padding(.horizontal, 14).padding(.vertical, 12)
+        .background(MiraTheme.card, in: RoundedRectangle(cornerRadius: 18))
+        .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(MiraTheme.line))
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -1998,14 +2045,18 @@ struct ThisMonthCard: View {
         let items = session.queries.items(in: month...last).values.flatMap { $0 }.filter { $0.kind == .task }
         let done = items.filter(\.isDone).count
         let pages = session.queries.pages().filter { p in LocalDay(iso: p.dayISO).map { $0 >= month && $0 <= last } ?? false }.count
-        let due = session.queries.deadlines(in: max(month, today)...last).count
+        // Counted as Due counts "this month": from today to the month's end (UI review 19).
+        let due = today <= last ? DueWords.counts(session.queries.deadlines(in: max(month, today)...last).map(\.day), today: today, monthEnd: last).thisMonth : 0
+        let stats = [("\(done)", "done", done), ("\(items.count - done)", "open", items.count - done),
+                     ("\(pages)", pages == 1 ? "page" : "pages", pages), ("\(due)", "due this month", due)].filter { $0.2 > 0 }
         Card {
             CalCardHead("This month")
+            // Zeros say nothing: only what there is shows (UI review 19).
+            if stats.isEmpty {
+                Text("Nothing yet this month.").font(MiraTheme.Fonts.inter(13.5)).foregroundStyle(MiraTheme.sub)
+            }
             HStack(spacing: 0) {
-                stat("\(done)", "done")
-                stat("\(items.count - done)", "open")
-                stat("\(pages)", pages == 1 ? "page" : "pages")
-                stat("\(due)", "due")
+                ForEach(stats, id: \.1) { stat($0.0, $0.1) }
             }
         }
     }
@@ -2029,45 +2080,63 @@ struct DueList: View {
 
     var body: some View {
         let due = session.queries.deadlines(in: range)
+        let monthEnd = range.lowerBound.adding(days: LocalDay.daysIn(month: range.lowerBound.month, year: range.lowerBound.year) - 1)
+        let counts = DueWords.counts(due.map(\.day), today: today, monthEnd: monthEnd)
+        // Overdue first, under its own word, so a past date never reads as one to come (UI review 15).
+        let overdue = due.filter { $0.day < today }
+        let ahead = due.filter { $0.day >= today }
         Card {
-            CalCardHead("Due", meta: due.isEmpty ? "" : "\(due.count) ahead")
+            CalCardHead("Due", meta: DueWords.header(counts))
             if due.isEmpty {
                 Text("No deadlines ahead.").font(MiraTheme.Fonts.body).foregroundStyle(MiraTheme.sub)
             }
-            ForEach(Array(due.enumerated()), id: \.element.id) { i, d in
-                Button { openDay(d.day) } label: {
-                    HStack(alignment: .firstTextBaseline, spacing: 12) {
-                        VStack(alignment: .leading, spacing: 0) {
-                            Text(String(Weekday.name(d.day.weekday).prefix(3)).uppercased()).font(MiraTheme.Fonts.kicker).tracking(1.2).foregroundStyle(MiraTheme.faint)
-                            Text("\(Labels.shortMonthName(d.day.month)) \(d.day.day)").font(MiraTheme.Fonts.serif(17)).foregroundStyle(MiraTheme.ink)
-                        }
-                        .frame(minWidth: 74, alignment: .leading)
-                        Circle().strokeBorder(MiraTheme.sub, style: StrokeStyle(lineWidth: 1.4, dash: d.kind == .hard ? [] : [2, 2]))
-                            .background(Circle().fill(d.kind == .hard ? MiraTheme.ink : .clear)).frame(width: 10, height: 10)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(d.title.emojiSpaced).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
-                            if d.milestone != nil {
-                                Text(d.project.title).font(MiraTheme.Fonts.serifItalic(13)).foregroundStyle(MiraTheme.sub)
-                            }
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        VStack(alignment: .trailing, spacing: 0) {
-                            Text(d.kind == .hard ? "hard" : "soft").font(MiraTheme.Fonts.hand(17)).wholeLetters().foregroundStyle(d.kind == .hard ? MiraTheme.accentInk : MiraTheme.pencil)
-                            Text(relativeWords(d.day, today: today)).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub)
-                        }
-                        .fixedSize()
-                    }
-                    .padding(.vertical, 10)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .miraHover(.wash, radius: 6)
-                .accessibilityLabel("\(d.title), \(d.kind == .hard ? "hard" : "soft") deadline, \(Labels.day(d.day, today: today))")
-                .accessibilityHint("Opens the day")
-                .overlay(alignment: .bottom) { Rectangle().fill(MiraTheme.rule).frame(height: 1) }
-                .miraEntrance(delay: 0.04 * Double(i))
+            if !overdue.isEmpty {
+                Kicker("Overdue").padding(.top, 4)
+                ForEach(Array(overdue.enumerated()), id: \.element.id) { i, d in row(d, i: i, late: true) }
+            }
+            if !ahead.isEmpty {
+                if !overdue.isEmpty { Kicker("Ahead").padding(.top, 10) }
+                ForEach(Array(ahead.enumerated()), id: \.element.id) { i, d in row(d, i: i + overdue.count, late: false) }
             }
         }
+    }
+
+    /// The date, then the title with when under it: the title keeps the row's width at every
+    /// text size (UI review 50). "hard" is said where it is; soft is the dashed ring, not a word
+    /// on every row (UI review 16).
+    private func row(_ d: Deadline, i: Int, late: Bool) -> some View {
+        Button { openDay(d.day) } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                // The date as Year › Ahead draws one: the day large, the weekday under it; the month
+                // joins the weekday, as this list runs past the month (UI review 17).
+                VStack(spacing: 0) {
+                    Text("\(d.day.day)").font(MiraTheme.Fonts.serif(22)).foregroundStyle(late ? MiraTheme.accentInk : MiraTheme.ink)
+                    Text("\(d.day.weekday.short.uppercased()) · \(Labels.shortMonthName(d.day.month).uppercased())")
+                        .font(MiraTheme.Fonts.inter(9.5).weight(.semibold)).tracking(1).foregroundStyle(MiraTheme.faint)
+                        .lineLimit(1).fixedSize()
+                }
+                .frame(minWidth: 64)
+                Circle().strokeBorder(MiraTheme.sub, style: StrokeStyle(lineWidth: 1.4, dash: d.kind == .hard ? [] : [2, 2]))
+                    .background(Circle().fill(d.kind == .hard ? MiraTheme.ink : .clear)).frame(width: 10, height: 10)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(d.title.emojiSpaced).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
+                    if d.milestone != nil {
+                        Text(d.project.title).font(MiraTheme.Fonts.serifItalic(13)).foregroundStyle(MiraTheme.sub)
+                    }
+                    Text([d.kind == .hard ? "hard" : nil, relativeWords(d.day, today: today)].compactMap { $0 }.joined(separator: " · "))
+                        .font(MiraTheme.Fonts.inter(12)).foregroundStyle(late ? MiraTheme.accentInk : MiraTheme.sub)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.vertical, 10)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .miraHover(.wash, radius: 6)
+        .accessibilityLabel("\(d.title), \(late ? "overdue, " : "")\(d.kind == .hard ? "hard deadline" : "deadline"), \(Labels.day(d.day, today: today))")
+        .accessibilityHint("Opens the day")
+        .overlay(alignment: .bottom) { Rectangle().fill(MiraTheme.rule).frame(height: 1) }
+        .miraEntrance(delay: 0.04 * Double(min(i, 12)))
     }
 }
 
@@ -2093,10 +2162,12 @@ struct YearPage: View {
         case .glance:
             let _ = loaded
             let marks = yearMarks(first, last, events: reader.loadedEvents(from: first, through: last) ?? [])
+            // This year opens at this month, not January (UI review 21).
+            ScrollViewReader { proxy in
             VStack(alignment: .leading, spacing: 14) {
                 FlowRow(spacing: 14) {
                     legend("event") { Circle().fill(MiraTheme.ink).frame(width: 5, height: 5) }
-                    legend("soft target") { Circle().strokeBorder(MiraTheme.sub, style: StrokeStyle(lineWidth: 1.4, dash: [2, 2])).frame(width: 14, height: 14) }
+                    legend("soft deadline") { Circle().strokeBorder(MiraTheme.sub, style: StrokeStyle(lineWidth: 1.4, dash: [2, 2])).frame(width: 14, height: 14) }
                     legend("hard deadline") { Circle().strokeBorder(MiraTheme.ink, lineWidth: 1.8).frame(width: 14, height: 14) }
                     legend("multi-day") { Capsule().fill(multiFill).frame(width: 22, height: 12) }
                 }
@@ -2107,9 +2178,15 @@ struct YearPage: View {
                         YearMonth(month: LocalDay(year: year, month: m, day: 1)!, today: today, weekStart: session.weekStart,
                                   marks: marks, compact: layout == .phone, openMonth: openMonth, openDay: openDay)
                             .miraEntrance(delay: 0.03 * Double(m))
+                            .id("year-month-\(m)")
                     }
                 }
                 .dynamicTypeSize(...DynamicTypeSize.xLarge)
+            }
+            .onAppear {
+                guard year == today.year, today.month > 1 else { return }
+                Task { @MainActor in proxy.scrollTo("year-month-\(today.month)", anchor: .top) }
+            }
             }
             .task(id: year) {
                 await reader.load(from: first, through: last)
@@ -2224,7 +2301,7 @@ struct YearMonth: View {
         var parts: [String] = [Labels.monthName(d.month) + " \(d.day)"]
         if d == today { parts.append("today") }
         if k.contains("hard") { parts.append("hard deadline") }
-        if k.contains("soft") { parts.append("soft target") }
+        if k.contains("soft") { parts.append("soft deadline") }
         if k.contains("ev") { parts.append("event") }
         if k.contains("span") { parts.append("multi-day") }
         return parts.joined(separator: ", ")
@@ -2238,10 +2315,14 @@ struct WholeWordsTitle: View {
     let title: String
     let size: CGFloat
     @State private var width: CGFloat = 0
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .body) private var scaled: CGFloat = 12.5
 
     var body: some View {
+        // Measured at the size it's drawn: three lines at the largest sizes (UI review 48).
+        let drawn = scaled * size / 12.5
         Text(title).font(MiraTheme.Fonts.serif(size)).foregroundStyle(MiraTheme.ink)
-            .lineLimit(width > 0 && WordWidth.fits(title, in: width, serif: size) ? 2 : 1)
+            .lineLimit(width > 0 && WordWidth.fits(title, in: width, serif: drawn) ? (typeSize >= .xxLarge ? 3 : 2) : 1)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
