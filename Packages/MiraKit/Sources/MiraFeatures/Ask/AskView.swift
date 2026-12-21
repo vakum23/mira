@@ -395,7 +395,7 @@ struct TurnView: View {
                 .accessibilityLabel("Mira: \(turn.answer.lead)")
             ForEach(Array(turn.answer.rows.enumerated()), id: \.offset) { _, row in
                 if row.doc == nil && row.place == nil {
-                    line(row).accessibilityElement(children: .ignore).accessibilityLabel(row.text)
+                    line(row).accessibilityElement(children: .ignore).accessibilityLabel(row.text).accessibilityIdentifier("Ask line")
                 } else {
                     Button { if let d = row.doc { open(d) } else if let p = row.place { go(p, turn.question) } } label: {
                         line(row).contentShape(Rectangle())
@@ -404,6 +404,7 @@ struct TurnView: View {
                     .miraHover(.wash, radius: 8)
                     .accessibilityLabel(row.text)
                     .accessibilityHint("Opens it")
+                    .accessibilityIdentifier("Ask line")
                 }
             }
         }

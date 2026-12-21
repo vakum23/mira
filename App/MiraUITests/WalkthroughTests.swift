@@ -163,6 +163,14 @@ final class WalkthroughTests: XCTestCase {
                        "Thinking… never went away")
         let times = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "12 PM: lunch")).firstMatch
         XCTAssertTrue(times.exists, "The answer lost its times after rewording")
+        // The number it says is the number it lists, with "+N more" for the rest.
+        let said = answer.label
+        let total = said.components(separatedBy: CharacterSet.decimalDigits.inverted).compactMap(Int.init).first ?? 0
+        let listed = app.descendants(matching: .any).matching(identifier: "Ask line").count
+        let more = app.buttons.matching(NSPredicate(format: "label MATCHES %@", "\\+[0-9]+ more")).firstMatch
+        let rest = more.exists ? Int(more.label.filter(\.isNumber)) ?? 0 : 0
+        XCTAssertGreaterThan(listed, 0, "The answer lists nothing: \(said)")
+        XCTAssertEqual(listed + rest, total, "The answer lists \(listed) things and \(rest) more but says: \(said)")
         shot("61-ask-settled")
     }
 
