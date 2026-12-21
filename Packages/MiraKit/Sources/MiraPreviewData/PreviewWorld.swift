@@ -165,7 +165,10 @@ public enum PreviewWorld {
 
         // Today's tasks
         _ = entry("cat food for nebula", body: "petco is on your walk")
-        _ = entry("text zoya re: co-host", done: true, people: [zoya])
+        // Done at 12:40, kept as its done time, never as words in a margin note (QA Q5): a note
+        // would stay after it was unticked.
+        let texted = entry("text zoya re: co-host", done: true, people: [zoya])
+        texted.doneAt = today.date(minute: 12 * 60 + 40)
         _ = entry("venue shortlist", project: club, milestone: venue, body: "3 saved in Library")
         _ = entry("wedding guest dress")
         _ = entry("mistakes log template", day: day(1))
@@ -387,7 +390,7 @@ public enum PreviewWorld {
         }
         page("2026-10-18 10:12", "someday", "lined", [("lisbon someday", "note · lists", ""), ("learn to dj", "anytime", "")])
         page("2026-10-30 18:30", "mira", "dotted", [("the planner i actually want", "project · Mira app", ""),
-                                                    ("sketch the today page", "task · Mira app", "done Nov 3")])
+                                                    ("sketch the today page", "task · Mira app", "")])
         page("2026-11-04 22:10", "tuesday", "blank", [("harbor lights ep 1, so good", "shows · in progress", ""),
                                                       ("back up phone photos", "task · anytime", "")])
         page("2026-11-12 07:45", "morning pages", "lined", [("spanish every day", "habit · every day", ""),
@@ -424,7 +427,7 @@ public enum PreviewWorld {
                                                           ("tired. bed early", "mood · tired", "")])
         page("2026-12-17 07:52", "wfh, bible study tonight", "lined", [
             ("cat food for nebula!!", "task · today", "petco is on your walk route, open till 9"),
-            ("text zoya re: co-host", "task", "done at 12:40"),
+            ("text zoya re: co-host", "task", ""),
             ("venue shortlist, 3 max", "task · social club", "3 venues already saved in Library"),
             ("walk at 5:30 → 15k", "habit · 5:30", "feeds your steps"),
             ("draft ch 7 after dinner", "8:00 PM", "blocked 8 to 9"),
