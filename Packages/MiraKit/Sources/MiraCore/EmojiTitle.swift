@@ -24,6 +24,15 @@ extension String {
     }
 
     /// The emoji a name starts with ("🌿" of "🌿 peace"), for the one place that shows it.
+    /// The title with its emoji held to the first word by a no-break space, so a wrapping title
+    /// never leaves the emoji alone on its line (UI review 47).
+    public var emojiHeld: String {
+        let t = withoutDoneMark
+        guard let e = t.leadingEmoji else { return t.emojiSpaced }
+        let rest = t.withoutLeadingEmoji
+        return rest == t ? t : e + "\u{00A0}" + rest
+    }
+
     public var leadingEmoji: String? {
         let picture = drop { $0.isWhitespace }.prefix { $0.isPicture || $0.isTextSymbol }
         return picture.isEmpty ? nil : String(picture)

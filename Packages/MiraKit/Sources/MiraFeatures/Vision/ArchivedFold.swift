@@ -72,9 +72,7 @@ struct AreaMenu: View {
             Button("Archive…") { acting = (group, .archive) }
             Button("Delete…", role: .destructive) { acting = (group, .delete) }
         } label: {
-            LineIcon(.dots, size: 15).foregroundStyle(MiraTheme.sub).frame(minWidth: 44, minHeight: 34)
-                .overlay(Capsule().strokeBorder(MiraTheme.line))
-                .contentShape(Capsule())
+            HeaderMore()
         }
         .accessibilityLabel("More for \(group.name)")
         .areaActions(Binding(get: { acting }, set: { acting = $0 }), gone: gone)

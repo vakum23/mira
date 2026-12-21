@@ -35,6 +35,8 @@ public struct ProjectProgress: Equatable, Sendable {
 
     public var fraction: Double { total + milestones == 0 ? 0 : Double(done + reached) / Double(total + milestones) }
     public var percent: Int { Int((fraction * 100).rounded()) }
+    /// Nothing to count yet: no tasks and no milestones. It shows no ring and no "0 of 0" (QA Q13).
+    public var isEmpty: Bool { total + milestones == 0 }
 
     public init(done: Int, total: Int, nextStep: String? = nil, reached: Int = 0, milestones: Int = 0) {
         self.done = done; self.total = total; self.nextStep = nextStep; self.reached = reached; self.milestones = milestones

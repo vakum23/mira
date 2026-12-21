@@ -172,16 +172,15 @@ struct CollectionPage: View {
                         Text("\(all.count) \(all.count == 1 ? "item" : "items")").font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub)
                             .frame(minHeight: 34)
                     }
+                    // Header actions at one height, as on every page (UI review 38).
                     Button { editing = true } label: { HStack(spacing: 5) { LineIcon(.pencil, size: 12); Text("Edit") } }
-                        .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
+                        .buttonStyle(MiraButtonStyle(kind: .ghost))
                     Button { adding = true } label: { HStack(spacing: 5) { LineIcon(.plus, size: 12); Text("Add") } }
-                        .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
+                        .buttonStyle(MiraButtonStyle(kind: .dark))
                     Menu {
                         Button("Delete collection…", role: .destructive) { confirmDelete = true }
                     } label: {
-                        LineIcon(.dots, size: 15).foregroundStyle(MiraTheme.sub).frame(minWidth: 40, minHeight: 34)
-                            .overlay(Capsule().strokeBorder(MiraTheme.line))
-                            .contentShape(Capsule())
+                        HeaderMore()
                     }
                     .accessibilityLabel("More for \(collection.title.withoutLeadingEmoji)")
                 }
@@ -831,8 +830,9 @@ struct PersonPage: View {
                 // On a phone: one card at a time under Tasks · Notes · Pages (prototype phone shot).
                 SectionTabs([(PersonTab.tasks, "Tasks"), (.notes, "Notes"), (.pages, "Pages")], selection: $tab, size: 19)
                 switch tab {
-                case .tasks: tasksCard(tasks)
-                case .notes: notesCard(notes)
+                // The tab names the card, so the card doesn't say it again (UI review 35).
+                case .tasks: tasksCard(tasks, titled: false)
+                case .notes: notesCard(notes, titled: false)
                 case .pages:
                     if lines.isEmpty {
                         Text("Nothing on your pages names \(name) yet.").font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub)
@@ -881,9 +881,7 @@ struct PersonPage: View {
             Menu {
                 Button("Delete \(name)…", role: .destructive) { confirmDelete = true }
             } label: {
-                LineIcon(.dots, size: 15).foregroundStyle(MiraTheme.sub).frame(minWidth: 44, minHeight: 34)
-                    .overlay(Capsule().strokeBorder(MiraTheme.line))
-                    .contentShape(Capsule())
+                HeaderMore()
             }
             .accessibilityLabel("More for \(name)")
         }
@@ -891,22 +889,31 @@ struct PersonPage: View {
 
     private var editButton: some View {
         Button { editing = true } label: { HStack(spacing: 5) { LineIcon(.pencil, size: 12); Text("Edit") } }
-            .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
+            .buttonStyle(MiraButtonStyle(kind: .ghost))
     }
 
-    private func tasksCard(_ tasks: [Entry]) -> some View {
+    /// A card's heading with its count (none at zero) and its add button on one baseline; with no
+    /// title, the add button alone at the right.
+    @ViewBuilder
+    private func cardHead(_ title: String?, count: Int, add: String, action: @escaping () -> Void) -> some View {
+        let button = Button(add, action: action)
+            .font(MiraTheme.Fonts.inter(12.5).weight(.semibold)).foregroundStyle(MiraTheme.accentInk).buttonStyle(.plain)
+            .frame(minHeight: 32).contentShape(Rectangle())
+        if let title {
+            CalCardHead(title, meta: count > 0 ? "\(count)" : "") { Spacer(minLength: 0); button }
+        } else {
+            HStack { Spacer(minLength: 0); button }
+        }
+    }
+
+    /// `titled: false` under the phone's tabs, which already say "Tasks". A count only when there
+    /// is one, and "+ Task" on the heading's baseline (UI review 35).
+    private func tasksCard(_ tasks: [Entry], titled: Bool = true) -> some View {
         Card {
-            HStack(alignment: .firstTextBaseline) {
-                CalCardHead("Tasks", meta: "\(tasks.count)")
-                Spacer()
-            }
-            .overlay(alignment: .topTrailing) {
-                Button("+ Task") {
-                    var d = EntryDraft(title: "", isAnytime: true)
-                    d.people = [person]
-                    openEntry = EditorTarget(mode: .new(d))
-                }
-                .font(MiraTheme.Fonts.inter(12.5).weight(.semibold)).foregroundStyle(MiraTheme.accentInk).buttonStyle(.plain)
+            cardHead(titled ? "Tasks" : nil, count: tasks.count, add: "+ Task") {
+                var d = EntryDraft(title: "", isAnytime: true)
+                d.people = [person]
+                openEntry = EditorTarget(mode: .new(d))
             }
             if tasks.isEmpty { Text("Nothing with \(name) yet.").font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub) }
             ForEach(tasks) { e in
@@ -937,13 +944,10 @@ struct PersonPage: View {
         }
     }
 
-    private func notesCard(_ notes: [Entry]) -> some View {
+    private func notesCard(_ notes: [Entry], titled: Bool = true) -> some View {
         Card {
-            HStack(alignment: .firstTextBaseline) {
-                CalCardHead("Notes", meta: "\(notes.count)")
-                Spacer()
-                Button("+ Note") { openEntry = EditorTarget(mode: .new(EntryDraft(kind: .note, title: "", people: [person]))) }
-                    .font(MiraTheme.Fonts.inter(12.5).weight(.semibold)).foregroundStyle(MiraTheme.accentInk).buttonStyle(.plain)
+            cardHead(titled ? "Notes" : nil, count: notes.count, add: "+ Note") {
+                openEntry = EditorTarget(mode: .new(EntryDraft(kind: .note, title: "", people: [person])))
             }
             if notes.isEmpty { Text("No notes about \(name) yet.").font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub) }
             ForEach(Array(notes.enumerated()), id: \.element.id) { i, n in

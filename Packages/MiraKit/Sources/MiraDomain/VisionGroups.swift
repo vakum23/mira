@@ -93,9 +93,11 @@ extension Queries {
         return out
     }
 
-    /// A number for each area, the same however she reorders them, for its colour.
+    /// Each area's colour slot, its own for good (QA Q2).
     public func areaTones() -> [UUID: Int] {
-        Dictionary(uniqueKeysWithValues: areas().map(\.id).sorted { $0.uuidString < $1.uuidString }.enumerated().map { ($1, $0) })
+        // Every area there is, archived and in Trash too: one leaving moves no one's colour.
+        let all = ((try? context.fetch(FetchDescriptor<Area>())) ?? []).map(\.id).sorted { $0.uuidString < $1.uuidString }
+        return StableTones.assign(all, count: AreaToneCount.count)
     }
 
     /// How a long list of habits folds: each routine's, then the ones due on `day`, then the rest.
@@ -127,3 +129,6 @@ extension Queries {
         return top.value * 2 > n ? top.key : nil
     }
 }
+
+/// How many area colours there are (`AreaTone` in Vision).
+public enum AreaToneCount { public static let count = 8 }

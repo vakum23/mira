@@ -295,7 +295,7 @@ public final class Commands {
     public func delete(_ entry: Entry) -> Undo {
         entry.deletedAt = Date()
         save()
-        return Undo("Deleted \(entry.title) · in Trash") { [self] in
+        return Undo(DeletedToast.words(entry.title)) { [self] in
             entry.deletedAt = nil
             self.save()
         }
