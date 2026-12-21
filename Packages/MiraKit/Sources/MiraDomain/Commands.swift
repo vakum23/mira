@@ -17,6 +17,12 @@ public final class Commands {
     private let container: ModelContainer
     /// Today's date. Injected so tests and previews can pin "today" to Thu Dec 17.
     public var today: () -> LocalDay
+    /// The minute of the day now. Injected beside `today` so a guess like "Sat 2 PM" read on a
+    /// Saturday afternoon knows whether 2 PM has passed.
+    public var minuteNow: () -> Int = {
+        let c = Calendar.current.dateComponents([.hour, .minute], from: Date())
+        return (c.hour ?? 0) * 60 + (c.minute ?? 0)
+    }
 
     /// Entries removed by Empty Trash, waiting for the toast to close before they're gone for good.
     private var pendingPurge: [Entry] = []
@@ -234,7 +240,7 @@ public final class Commands {
         entry.state = .filed
         entry.suggestion = nil
         let message = filedMessage(entry)
-        let mark = record(.sorted, what: entry.title, why: place(of: entry), target: entry.id)
+        let mark = record(.sorted, what: entry.title, why: filedTo(entry), target: entry.id)
         save()
         return Undo(message) { [self] in
             entry.state = .inbox
