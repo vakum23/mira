@@ -5,6 +5,9 @@ import MiraModel
 import MiraDomain
 import MiraServices
 import MiraDesign
+#if DEBUG
+import MiraPreviewData
+#endif
 
 /// Settings (prototype `/settings`): your account at the top, then groups of rows, each with an
 /// icon and a line saying how it is set now. On a wide screen the chosen page sits beside the
@@ -1377,7 +1380,8 @@ struct DataSettings: View {
 }
 
 #if DEBUG
-/// Test builds only: open on the prototype's sample day (Thu Dec 17), or see the welcome again.
+/// Test builds only (never in a release build): open on the prototype's sample day, or see the
+/// welcome again.
 struct SampleDayCard: View {
     @Environment(MiraSession.self) private var session
     @State private var on = UserDefaults.standard.bool(forKey: "MiraPreviewWorld")
@@ -1385,7 +1389,9 @@ struct SampleDayCard: View {
 
     var body: some View {
         SettingsCard(title: "Testing") {
-            SwitchRow(title: "Sample day", detail: "Open on Thursday, Dec 17 with sample tasks, projects and habits. Your own planner is kept as it is.",
+            // The sample world's own day (a backup run opens on today), not a fixed date (W22).
+            let day = PreviewWorld.today
+            SwitchRow(title: "Sample day", detail: "Open on \(day.weekday.fullName), \(Labels.monthDay(day)) with sample tasks, projects and habits. Your own planner is kept as it is.",
                       isOn: Binding(get: { on }, set: { value in
                           on = value
                           changed = true

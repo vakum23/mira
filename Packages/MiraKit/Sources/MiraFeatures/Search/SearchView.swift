@@ -57,7 +57,11 @@ public struct SearchView: View {
     static let recentKey = "mira.recentSearches"
     static func loadRecent() -> [String] {
         if let saved = UserDefaults.standard.stringArray(forKey: recentKey) { return saved }
+        #if DEBUG
         return UserDefaults.standard.bool(forKey: "MiraPreviewWorld") ? ["venue", "ch 7", "zoya", "pricing", "jan"] : []
+        #else
+        return []
+        #endif
     }
 
     private var phone: Bool { miraLayout.isPhone }
