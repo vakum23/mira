@@ -40,6 +40,8 @@ public struct FoldSection<Content: View>: View {
     let id: String
     let title: String
     let count: Int?
+    /// Words in the count's place, such as "2 of 5 done": kept whole on one line beside the title.
+    let meta: String?
     let dot: Color?
     let forceOpen: Bool
     @ViewBuilder let content: () -> Content
@@ -48,12 +50,13 @@ public struct FoldSection<Content: View>: View {
     /// - Parameter id: a stable name for remembering it, such as "anytime.area.<uuid>".
     /// - Parameter forceOpen: open whatever she last chose, while a search has matches in it. What
     ///   she chose is kept for when the search is cleared.
-    public init(_ title: String, id: String, count: Int? = nil, dot: Color? = nil, startsOpen: Bool = false,
+    public init(_ title: String, id: String, count: Int? = nil, meta: String? = nil, dot: Color? = nil, startsOpen: Bool = false,
                 forceOpen: Bool = false,
                 @ViewBuilder content: @escaping () -> Content) {
         self.id = id
         self.title = title
         self.count = count
+        self.meta = meta
         self.dot = dot
         self.forceOpen = forceOpen
         self.content = content
@@ -73,7 +76,10 @@ public struct FoldSection<Content: View>: View {
                     EmojiTitle(title).font(MiraTheme.Fonts.serifItalic(19)).foregroundStyle(MiraTheme.ink)
                         .multilineTextAlignment(.leading)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    if let count {
+                    if let meta {
+                        Text(meta).font(MiraTheme.Fonts.inter(12.5).weight(.semibold)).foregroundStyle(MiraTheme.sub)
+                            .lineLimit(1).fixedSize()
+                    } else if let count {
                         // Never one digit per line, however long the title is.
                         Text("\(count)").font(MiraTheme.Fonts.inter(12.5).weight(.semibold)).foregroundStyle(MiraTheme.sub)
                             .monospacedDigit().lineLimit(1).fixedSize()
@@ -88,7 +94,7 @@ public struct FoldSection<Content: View>: View {
             }
             .buttonStyle(.plain)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(count.map { "\(title), \($0)" } ?? title)
+            .accessibilityLabel(meta.map { "\(title), \($0)" } ?? count.map { "\(title), \($0)" } ?? title)
             .accessibilityValue(open ? "Open" : "Closed")
             .accessibilityAddTraits(.isButton)
             if open { content().transition(.identity) }

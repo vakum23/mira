@@ -78,10 +78,24 @@ extension Commands {
         project.finishedAt = Date()
         for e in open { e.status = .letGo }
         try? context.save()
-        return Undo("Finished \(project.title.withoutDoneMark)") { [self] in
+        // Says where the open tasks went (recheck N8).
+        return Undo(FinishWordsProject.toast(project.title.withoutDoneMark, letGo: open.count)) { [self] in
             project.status = before.0
             project.finishedAt = before.1
             for e in open { e.status = .open }
+            try? context.save()
+        }
+    }
+}
+
+extension Commands {
+    /// Brings a let-go task back as open, from a project's Let go list.
+    public func bringBack(_ entry: Entry) -> Undo {
+        let was = entry.status
+        entry.status = .open
+        try? context.save()
+        return Undo("\(entry.title.withoutDoneMark) brought back") { [self] in
+            entry.status = was
             try? context.save()
         }
     }
@@ -102,6 +116,20 @@ public enum FinishWordsProject {
         if tasks > 0 { parts.append("\(tasks) \(tasks == 1 ? "task" : "tasks")") }
         guard !parts.isEmpty else { return nil }
         return "\(parts.joined(separator: " and ")) \(milestones + tasks == 1 ? "is" : "are") still open."
+    }
+
+    /// The finish sheet's message: what's open, and where the tasks go for each choice (recheck N8).
+    public static func sheet(milestones: Int, tasks: Int) -> String? {
+        guard let open = stillOpen(milestones: milestones, tasks: tasks) else { return nil }
+        guard tasks > 0 else { return open }
+        let them = tasks == 1 ? "it" : "them", they = tasks == 1 ? "it leaves" : "they leave"
+        return open + " Let \(them) go and \(they) your lists; this page keeps \(them) under Let go, to bring back. "
+            + "Keep \(them) and \(tasks == 1 ? "it stays" : "they stay") where \(tasks == 1 ? "it is" : "they are"), on \(tasks == 1 ? "its day" : "their days") or in Anytime."
+    }
+
+    /// "Finished garden", or "Finished garden · let go of 3 tasks".
+    public static func toast(_ title: String, letGo n: Int) -> String {
+        n == 0 ? "Finished \(title)" : "Finished \(title) · let go of \(n) \(n == 1 ? "task" : "tasks")"
     }
 }
 

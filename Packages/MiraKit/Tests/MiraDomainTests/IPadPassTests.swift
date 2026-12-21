@@ -77,7 +77,7 @@ struct IPadPassTests {
         _ = commands.toggleDone(task)
         #expect(queries.isReached(m))
         let undo = commands.toggleReached(m)
-        #expect(undo.message == "Milestone reopened")
+        #expect(undo.message == "walls not reached")
         #expect(!queries.isReached(m))
         try undo.revert()
         #expect(queries.isReached(m))
@@ -88,7 +88,7 @@ struct IPadPassTests {
         context.insert(p)
         try context.save()
         let (m, _) = try commands.addMilestone("roof", to: p)
-        _ = commands.toggleReached(m)
+        #expect(commands.toggleReached(m).message == "roof reached")
         #expect(queries.isReached(m))
         let undo = commands.toggleReached(m)
         #expect(!queries.isReached(m))
@@ -99,6 +99,12 @@ struct IPadPassTests {
     @Test func aTitlesEmojiStaysWithItsFirstWord() {
         #expect("🏡 garden shed".emojiHeld == "🏡\u{00A0}garden shed")
         #expect("garden shed".emojiHeld == "garden shed")
+    }
+
+    @Test func deadlinesReadOneWay() {
+        let due = today.adding(days: 9)
+        #expect(DeadlineWords.line(due: due, hard: true, today: today).contains("hard deadline · 9 days"))
+        #expect(DeadlineWords.line(due: due, hard: false, today: today).hasSuffix("soft deadline"))
     }
 
     @Test func linesAreReadOneAtATime() {
