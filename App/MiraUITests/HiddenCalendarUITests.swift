@@ -20,7 +20,11 @@ final class HiddenCalendarUITests: XCTestCase {
         app.launchArguments += ["-MiraPreviewWorld", "YES", "-MiraStillMotion", "YES", "-MiraOpen", "today"]
         app.launch()
         // The sample day has 4 events of its own plus Work's "Team trivia" at 9 PM.
-        let five = app.staticTexts["5 events · 3 tasks"].firstMatch
+        // Only the events are counted here: the sample day's tasks change as the sample does.
+        func counted(_ n: Int) -> XCUIElement {
+            app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "\(n) events ·")).firstMatch
+        }
+        let five = counted(5)
         XCTAssertTrue(five.waitForExistence(timeout: 15), "The Work event isn't counted on Today to begin with")
         shot(app, "hidden-1-before")
 
@@ -35,14 +39,14 @@ final class HiddenCalendarUITests: XCTestCase {
 
         app.buttons["Today"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Schedule"].firstMatch.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["4 events · 3 tasks"].firstMatch.waitForExistence(timeout: 5), "A switched-off calendar's event still counts on Today (landscape)")
+        XCTAssertTrue(counted(4).waitForExistence(timeout: 5), "A switched-off calendar's event still counts on Today (landscape)")
         XCTAssertFalse(app.staticTexts["Team trivia"].exists)
         shot(app, "hidden-3-today-landscape")
 
         XCUIDevice.shared.orientation = .portrait
         Thread.sleep(forTimeInterval: 1.5)
         XCTAssertTrue(app.staticTexts["Schedule"].firstMatch.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["4 events · 3 tasks"].firstMatch.waitForExistence(timeout: 5), "A switched-off calendar's event still counts on Today (portrait)")
+        XCTAssertTrue(counted(4).waitForExistence(timeout: 5), "A switched-off calendar's event still counts on Today (portrait)")
         shot(app, "hidden-4-today-portrait")
     }
 }

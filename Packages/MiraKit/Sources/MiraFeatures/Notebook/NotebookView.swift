@@ -1227,21 +1227,32 @@ struct NotebookBar: View {
     private var leftHanded: Bool { Device.isPad && session.preferences.handedness == .left }
 
     var body: some View {
-        HStack(spacing: layout == .padL || layout == .mac ? 10 : 4) {
-            if leftHanded {
-                controls
-                Spacer(minLength: 0)
-                tools
-                Spacer(minLength: 0)
-                pageTitle
+        Group {
+            if Device.isPad {
+                // One row; beside another app in Split View, the pens take a second row, so Parse
+                // and More are never pushed off the edge.
+                Fits {
+                    HStack(spacing: layout == .padL ? 10 : 4) {
+                        if leftHanded { controls } else { pageTitle }
+                        Spacer(minLength: 0)
+                        tools
+                        Spacer(minLength: 0)
+                        if leftHanded { pageTitle } else { controls }
+                    }
+                } narrow: {
+                    VStack(alignment: leftHanded ? .trailing : .leading, spacing: 2) {
+                        HStack(spacing: 4) {
+                            if leftHanded { controls } else { pageTitle }
+                            Spacer(minLength: 0)
+                            if leftHanded { pageTitle } else { controls }
+                        }
+                        tools
+                    }
+                    .padding(.vertical, 4)
+                }
             } else {
-                pageTitle
-                if Device.isPad {
-                    Spacer(minLength: 0)
-                    tools
-                    Spacer(minLength: 0)
-                    controls
-                } else {
+                HStack(spacing: layout == .mac ? 10 : 4) {
+                    pageTitle
                     Spacer(minLength: 0)
                     HStack(spacing: 2) {
                         barButton(.type, label: "Type a line", size: 19, action: type)
@@ -1412,7 +1423,7 @@ struct NotebookBar: View {
                 } else {
                     LineIcon(.check, size: 13)
                 }
-                Text(parsing ? "Parsing" : un ? "Parse" : "Parsed")
+                Text(parsing ? "Parsing" : un ? "Parse" : "Parsed").lineLimit(1).fixedSize()
             }
             .font(un ? MiraTheme.Fonts.calloutStrong : MiraTheme.Fonts.callout.weight(.medium))
             .foregroundStyle(un ? MiraTheme.ink : MiraTheme.faint)
