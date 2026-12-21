@@ -134,7 +134,7 @@ extension Commands {
         let (_, made) = try addHabit(title: entry.title, rhythm: rhythm)
         entry.deletedAt = Date()
         try? context.save()
-        let mark = record(.sorted, what: entry.title, why: "Habits", target: entry.id)
+        let mark = record(.sorted, what: entry.title, why: "habit", target: entry.id)
         return Undo("Made a habit, \(rhythm.label(unit: nil).lowercased())") { [self] in
             mark.undoneAt = Date()
             entry.deletedAt = nil

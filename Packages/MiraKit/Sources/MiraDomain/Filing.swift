@@ -255,7 +255,7 @@ extension Commands {
                 capture.mark = confident ? mark(for: p, today: today) : "in Inbox"
                 if confident {
                     summary.filed += 1
-                    let what = kind == .note ? "a note" : kind == .event ? "a plan" : "a task"
+                    let what = kind == .note ? "a note" : kind == .event ? "an event" : "a task"
                     let place = e.project.map { " in \($0.title)" } ?? (e.topic.map { " under \($0)" } ?? "")
                     created.append(record(.filed, what: "Filed “\(e.title)” as \(what)\(place)",
                                           why: Self.why(for: p, rule: rule, heading: underHeading ? heading?.name : nil, today: today),
@@ -388,7 +388,7 @@ extension Queries {
     public func recentFilings(since day: LocalDay) -> [(at: Date, text: String, filedTo: String)] {
         pages().filter { p in p.parsedAt != nil && (LocalDay(iso: p.dayISO) ?? day) >= day }
             .flatMap { p in p.shownLines.filter { !$0.filedTo.isEmpty }.sorted { $0.order < $1.order }
-                .map { (at: p.parsedAt!, text: $0.text, filedTo: $0.filedTo) } }
+                .map { (at: p.parsedAt!, text: $0.entry?.title ?? $0.text, filedTo: $0.filedTo) } }
             .sorted { $0.at > $1.at }
     }
 
@@ -844,7 +844,7 @@ extension Commands {
             context.insert(e)
             created.append(e)
             summary.filed += 1
-            let what = kind == .note ? "a note" : kind == .event ? "a plan" : "a task"
+            let what = kind == .note ? "a note" : kind == .event ? "an event" : "a task"
             created.append(record(.filed, what: "Filed “\(e.title)” as \(what)",
                                   why: Self.why(for: p, rule: rule, heading: nil, today: today), target: e.id))
         }

@@ -450,7 +450,7 @@ public enum PreviewWorld {
             // The same answer as the page's margin and Filed today (QA: "walk" was a habit there
             // and a task here).
             let what = line.filedTo.lowercased().hasPrefix("habit") ? "a habit"
-                : e.kind == EntryKind.event ? "a plan" : e.kind == EntryKind.note ? "a note" : "a task"
+                : e.kind == EntryKind.event ? "an event" : e.kind == EntryKind.note ? "a note" : "a task"
             let place = e.project.map { " in \($0.title)" } ?? ""
             let why = e.project != nil ? "It names \(e.project!.title)"
                 : e.startMinute != nil ? "You wrote a time"

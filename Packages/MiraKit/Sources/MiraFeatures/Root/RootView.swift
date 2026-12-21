@@ -104,10 +104,13 @@ public struct RootView: View {
     /// Sheets open over the Mac window, so the menus stand down while one is up (Mac review 19).
     @State private var sheetsUp = 0
     @State private var place: Place
-    @State private var previous: Place = .today
+    /// Where the back link goes, and whether she came here from a search result (F10).
+    @State private var backs = BackTrail()
+    private var previous: Place { backs.previous }
+    private var fromSearch: Bool { backs.fromSearch }
     @State private var innerBack = false
-    /// She opened a search result here: "‹ Search" goes back to the results.
-    @State private var fromSearch = false
+    /// The page's own back link is showing "‹ Search", so the app's own isn't added.
+    @State private var innerSearchLink = false
     /// The Mira page to go back to from the notebook.
     @State private var lastMira: Place = .today
     @State private var onboarding = false
@@ -237,7 +240,7 @@ public struct RootView: View {
         // The Go and File menus act on this window, and stand down under a sheet or the welcome.
         .focusedSceneValue(\.miraWindow, menusLive ? MiraWindowActions(
             place: place, go: goFromMac, add: { adding = true },
-            back: Place.tools.contains(place) ? { go(previous) } : nil) : nil)
+            back: Place.tools.contains(place) ? { goBack() } : nil) : nil)
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willBeginSheetNotification)) { _ in sheetsUp += 1 }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEndSheetNotification)) { _ in sheetsUp = max(0, sheetsUp - 1) }
         // ⌘Z and Edit › Undo reach Mira's own Undo (Mac review 10).
@@ -357,11 +360,25 @@ public struct RootView: View {
 
     private func go(_ p: Place) {
         // Leaving Search for a result keeps a way back to it; any other move lets that go.
-        fromSearch = place == .search && SearchView.leavingForResult && p != .search
+        let forResult = SearchView.leavingForResult
         SearchView.leavingForResult = false
         guard p != place else { return }
-        if !Place.tools.contains(place) && place != .notebook { previous = place }
+        backs.go(from: place, to: p, forResult: forResult)
         withAnimation(MiraTheme.Motion.spring) { place = p }
+    }
+
+    /// The back link on Search, Inbox and Settings: the place she came from, notebook included.
+    private func goBack() {
+        SearchView.leavingForResult = false
+        let to = backs.back()
+        withAnimation(MiraTheme.Motion.spring) { place = to }
+    }
+
+    /// "‹ Search" on a result: Search again, its own back link as it was.
+    private func backToSearch() {
+        SearchView.leavingForResult = false
+        let to = backs.backToSearch()
+        withAnimation(MiraTheme.Motion.spring) { place = to }
     }
 
     /// The iPad's switch: Notebook keeps your place in Mira; Mira goes back to it.
@@ -385,14 +402,14 @@ public struct RootView: View {
         VStack(alignment: .leading, spacing: 0) {
             if Place.tools.contains(place) && !innerBack && !Device.isMac {
                 // "‹ Today": where you came from (`U.pageHead`).
-                MiraBackLink(previous.word, spoken: "Back to \(previous.word)") { go(previous) }
+                MiraBackLink(previous.word, spoken: "Back to \(previous.word)") { goBack() }
                     .keyboardShortcut(.escape, modifiers: [])
                     .padding(.horizontal, 20)
                     .padding(.top, 8)
                     .padding(.vertical, -10)
             }
-            if fromSearch && place != .search {
-                Button { go(.search) } label: {
+            if fromSearch && place != .search && !innerSearchLink {
+                Button { backToSearch() } label: {
                     HStack(spacing: 3) {
                         LineIcon(.chevL, size: 15)
                         Text("Search").font(MiraTheme.Fonts.inter(14).weight(.medium))
@@ -407,7 +424,10 @@ public struct RootView: View {
                 .accessibilityIdentifier("back.search")
             }
             screen.frame(maxWidth: .infinity, maxHeight: .infinity)
+                .environment(\.backOverride, fromSearch && place != .search
+                             ? BackOverride("Search") { backToSearch() } : nil)
                 .onPreferenceChange(HasOwnBackLink.self) { innerBack = $0 }
+                .onPreferenceChange(InnerBackLinkShown.self) { innerSearchLink = $0 }
         }
         // The page's own size, so the iPad's rail and bars are left out of the rule.
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
