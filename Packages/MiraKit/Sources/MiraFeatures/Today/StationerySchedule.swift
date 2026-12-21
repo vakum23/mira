@@ -317,16 +317,19 @@ struct StationerySchedule: View {
 
     /// Side by side in shared columns, as many as can be read; the rest are said as "+N" on the
     /// last column, which lists them (Dec 21: an event and a task at 9 PM read "9:0915:00").
-    private typealias Lanes = [String: (lane: Int, of: Int, more: [SchedEntry])]
+    private typealias Lanes = [String: (lane: Int, of: Int, more: [SchedEntry], first: Double)]
 
     private func laneMap(width w: CGFloat) -> Lanes {
         let full = w - (gut + 16) - right - 4
         let spans = visible.map { $0.start..<max($0.end, $0.start + 30) }
-        let places = TimeLanes.place(spans, max: max(1, Int(full / 120)))
-        var out: [String: (lane: Int, of: Int, more: [SchedEntry])] = [:]
+        let places = TimeLanes.place(spans, max: TimeLanes.most(room: full, word: WordWidth.whole("planner", serif: titleSize)))
+        // From XXL a task beside an event gets the wider share (UI final recheck R10).
+        let shares = TimeLanes.firstShare(spans, places: places, wantsRoom: visible.map { !isBlock($0) },
+                                          favour: typeSize >= .xxLarge ? 0.62 : 0.5)
+        var out: Lanes = [:]
         for (i, p) in places.enumerated() {
             guard let lane = p.lane else { continue }
-            out[visible[i].id] = (lane, p.of, [])
+            out[visible[i].id] = (lane, p.of, [], shares[i])
         }
         // The "+N" goes on the first column, which has the room to say it beside its title.
         for (i, p) in places.enumerated() where p.more > 0 {
@@ -355,12 +358,12 @@ struct StationerySchedule: View {
     /// columns; one under 30 minutes is a slim line, still tall enough to tap.
     @ViewBuilder
     private func block(_ e: SchedEntry, lanes: Lanes, width w: CGFloat) -> some View {
-        let ln = lanes[e.id] ?? (0, 1, [])
+        let ln = lanes[e.id] ?? (0, 1, [], 0.5)
         let left = gut + 16
         let full = w - left - right - 4
-        let gap: CGFloat = 4
-        let colW = ln.of < 2 ? full : (full - gap * CGFloat(ln.of - 1)) / CGFloat(ln.of)
-        let x = left + CGFloat(ln.lane) * (colW + gap)
+        let col = TimeLanes.column(lane: ln.lane, of: ln.of, width: full, gap: 4, firstShare: ln.first)
+        let colW = col.width
+        let x = left + col.x
         let bottom = min(e.end, to * 60)
         let h = max(24, y(bottom) - y(e.start) - 2)
         // Two lines (title, then note and time) only where both fit whole (QA Q18).
@@ -495,7 +498,7 @@ struct StationerySchedule: View {
 
     @ViewBuilder
     private func line(_ e: SchedEntry, index i: Int, lanes: Lanes, width w: CGFloat) -> some View {
-        let ln = lanes[e.id] ?? (0, 1, [])
+        let ln = lanes[e.id] ?? (0, 1, [], 0.5)
         // Room before the next entry, less the "free · 2h" line when one sits above it, so
         // nothing written here runs into that pencil note (Dec 19).
         let freeAbove = i + 1 < visible.count && visible[i + 1].start - e.end >= 59
@@ -506,9 +509,9 @@ struct StationerySchedule: View {
         // Sharing the hour: the same columns as the blocks beside it, each with its own time.
         let (x, width): (CGFloat, CGFloat) = {
             if ln.of < 2 { return (textX, full) }
-            let left = gut + 16, gap: CGFloat = 4
-            let colW = (w - left - right - 4 - gap * CGFloat(ln.of - 1)) / CGFloat(ln.of)
-            return (left + CGFloat(ln.lane) * (colW + gap) + 6, colW - 6)
+            let left = gut + 16
+            let col = TimeLanes.column(lane: ln.lane, of: ln.of, width: w - left - right - 4, gap: 4, firstShare: ln.first)
+            return (left + col.x + 6, col.width - 6)
         }()
         let isNow = now.map { e.start <= $0 && e.end > $0 } ?? false
         let nextIndex = now.flatMap { n in visible.firstIndex { $0.start > n } }
@@ -627,13 +630,20 @@ struct StationerySchedule: View {
             // One rule for ticks, as the Today list's Check: success on done, nothing on undo.
             .sensoryFeedback(trigger: e.done) { _, done in done ? .success : nil }
         case .loop:
+            // A repeating task is a task: the same box, ticking this day only; its ↻ is a small
+            // badge by the box, never in its place (astrid, build 7: "why can't I check off
+            // repeat tasks?").
             Button { toggle(e) } label: {
-                LoopGlyph(done: e.done).frame(width: 17, height: 17)
+                TaskBox(done: e.done).frame(width: 17, height: 17)
+                    .overlay(alignment: .bottomTrailing) {
+                        RepeatMark().scaleEffect(0.75).offset(x: 9, y: 5).accessibilityHidden(true)
+                    }
                     .padding(13).contentShape(Rectangle())
             }
             .buttonStyle(PressScale())
             .padding(-13)
-            .accessibilityLabel(e.done ? "Undo \(e.title)" : "Log \(e.title)")
+            .accessibilityLabel(e.done ? "Mark \(e.title) not done" : "Mark \(e.title) done")
+            .accessibilityValue("Repeats")
             .sensoryFeedback(trigger: e.done) { _, done in done ? .success : nil }
         case .routine:
             KindGlyph(.routine, size: 10).foregroundStyle(MiraTheme.ink).frame(width: 10)

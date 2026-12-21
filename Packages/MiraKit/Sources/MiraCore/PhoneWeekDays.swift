@@ -12,7 +12,23 @@ public enum PhoneWeekDays {
     }
 
     public static func days(page: CGFloat, word: CGFloat) -> Int {
-        column(page: page, days: 3) >= word ? 3 : 2
+        days(page: page, gutter: 40, need: word + 20, most: 3, least: 2)
+    }
+
+    /// The most days, from `most` down to `least`, whose columns each hold `need` points: on an
+    /// iPad or a narrow window a week of seven cut its chips to a few letters (UX final recheck,
+    /// still open 4), so the week shows fewer days with the strip to pick from.
+    public static func days(page: CGFloat, gutter: CGFloat, need: CGFloat, most: Int, least: Int) -> Int {
+        let room = page - 40 - gutter
+        for n in stride(from: most, through: max(1, least), by: -1) where room / CGFloat(n) >= need { return n }
+        return max(1, least)
+    }
+
+    /// The first word with a letter in it ("🔁 re-schedule" → "re-schedule"): what a chip must
+    /// show whole before anything else.
+    public static func firstWord(_ title: String) -> String {
+        let words = title.split(whereSeparator: \.isWhitespace).map(String.init)
+        return words.first { $0.contains { $0.isLetter } } ?? words.first ?? ""
     }
 
     /// The body style's sizes from xSmall to xLarge, where Calendar's grid stops growing.

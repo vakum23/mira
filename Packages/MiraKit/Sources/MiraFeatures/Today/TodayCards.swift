@@ -637,10 +637,15 @@ struct TasksCard: View {
             if anytimeOpen {
                 ForEach(anytime.prefix(6), id: \.id) { entry in
                     HStack(spacing: 12) {
-                        MiraTaskRow(entry.title, done: entry.isDone, density: .comfortable, open: { edit(entry) }) {
+                        let done = session.queries.isDone(entry, on: today)
+                        MiraTaskRow(entry.title, done: done, density: .comfortable, open: { edit(entry) }) {
                             // A ticked Anytime task leaves the fold, so it gets its Undo (as in Vision).
-                            Check(isDone: entry.isDone, size: RowDensity.comfortable.box, label: entry.title) { session.tick(entry, leaves: true) }
+                            Check(isDone: done, size: RowDensity.comfortable.box, label: entry.title) {
+                                session.tick(entry, on: entry.isRepeating ? today : nil, leaves: true)
+                            }
                                 .onFirstLine(.comfortable)
+                        } beside: {
+                            if entry.isRepeating { RepeatMark() }
                         }
                         if !entry.isDone {
                             Button("Today") { session.perform { $0.move(entry, to: .day(today)) } }

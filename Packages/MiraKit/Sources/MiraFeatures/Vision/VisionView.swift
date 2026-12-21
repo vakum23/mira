@@ -478,20 +478,28 @@ struct AreaPage: View {
                     Text("\(Labels.shortMonthName(d.day.month)) \(d.day.day)").font(MiraTheme.Fonts.inter(11.5).weight(.semibold)).foregroundStyle(MiraTheme.sub)
                         .frame(minWidth: 48, alignment: .leading)
                     VStack(alignment: .leading, spacing: 1) {
-                        EmojiTitle(d.title).font(MiraTheme.Fonts.serif(15.5)).foregroundStyle(MiraTheme.ink)
-                        Text(d.milestone != nil ? d.project.title : (d.kind == .hard ? "hard deadline" : "soft deadline"))
-                            .font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint)
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            // The deadline's mark, as on Calendar's Due: filled for hard, dashed for soft.
+                            DeadlineMark(hard: d.kind == .hard)
+                            EmojiTitle(d.title).font(MiraTheme.Fonts.serif(15.5)).foregroundStyle(MiraTheme.ink)
+                        }
+                        if let under = d.milestone != nil ? d.project.title : DeadlineWords.kind(hard: d.kind == .hard) {
+                            Text(under).font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint)
+                        }
                     }
                     Spacer(minLength: 0)
                     RelativeDate(DeadlinePace.label(due: d.day, today: session.today), soon: session.today.days(until: d.day) <= 7)
                 }
                 .padding(.vertical, 4)
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("\(d.title), \(d.milestone != nil ? d.project.title + ", " : "")\(DeadlineWords.spokenKind(hard: d.kind == .hard)), \(DeadlinePace.label(due: d.day, today: session.today))")
             }
         }
     }
 }
 
-/// The deadline's pace: "● Mar 31 · hard deadline · 104 days" or "◌ Jun 30 · soft deadline". A passed hard
+/// The deadline's pace: "● Mar 31 · hard deadline · 104 days" or "◌ Jun 30" (the dashed mark says
+/// soft; VoiceOver says it in words). A passed hard
 /// deadline reads "3 days late", the words Ask and the nudges use (MiraCore `DeadlinePace`).
 struct DeadlinePaceLine: View {
     let due: LocalDay
@@ -499,11 +507,12 @@ struct DeadlinePaceLine: View {
     let today: LocalDay
     var body: some View {
         HStack(spacing: 6) {
-            if kind == .hard { Circle().fill(MiraTheme.accent).frame(width: 7, height: 7) }
-            else { Circle().strokeBorder(MiraTheme.sub, style: StrokeStyle(lineWidth: 1.2, dash: [1.5, 1.5])).frame(width: 7, height: 7) }
+            DeadlineMark(hard: kind == .hard)
             Text(DeadlineWords.line(due: due, hard: kind == .hard, today: today))
                 .font(MiraTheme.Fonts.inter(12).weight(.medium)).foregroundStyle(kind == .hard ? MiraTheme.ink : MiraTheme.sub)
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(DeadlineWords.spoken(due: due, hard: kind == .hard, today: today))
     }
 }
 
@@ -1001,14 +1010,19 @@ struct ProjectPage: View {
     }
 
     private func taskRow(_ e: Entry) -> some View {
-        let onToday = e.day == session.today && !e.isDone
+        // A repeating task is ticked for today, read from today's occurrence (never the series').
+        let done = session.queries.isDone(e, on: session.today)
+        let onToday = e.day == session.today && !done
         return VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 10) {
-                Check(isDone: e.isDone, size: 18, label: e.title) { session.tick(e) }
+                Check(isDone: done, size: 18, label: e.title) { session.tick(e, on: e.isRepeating ? session.today : nil) }
                 Button { editing = EditorTarget(mode: .edit(e, day: e.day)) } label: {
                     VStack(alignment: .leading, spacing: 1) {
-                        EmojiTitle(e.title).font(MiraTheme.Fonts.serif(16.5))
-                            .foregroundStyle(e.isDone ? MiraTheme.pencil : MiraTheme.ink).strikethrough(e.isDone, color: MiraTheme.sub)
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            EmojiTitle(e.title).font(MiraTheme.Fonts.serif(16.5))
+                                .foregroundStyle(done ? MiraTheme.pencil : MiraTheme.ink).strikethrough(done, color: MiraTheme.sub)
+                            if e.isRepeating { RepeatMark() }
+                        }
                         if onToday {
                             Text("ON TODAY").font(MiraTheme.Fonts.inter(10).weight(.bold)).tracking(1).foregroundStyle(MiraTheme.accentInk)
                         }
@@ -1050,8 +1064,11 @@ struct ProjectPage: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text("NEXT STEP").font(MiraTheme.Fonts.inter(10.5).weight(.semibold)).tracking(1.5).foregroundStyle(MiraTheme.faint)
                 HStack(spacing: 12) {
-                    Check(isDone: next.isDone, size: 22, label: next.title) { session.tick(next, leaves: true) }
-                    Text(next.title).font(MiraTheme.Fonts.serif(21)).foregroundStyle(MiraTheme.ink).multilineTextAlignment(.leading)
+                    Check(isDone: session.queries.isDone(next, on: session.today), size: 22, label: next.title) {
+                        session.tick(next, on: next.isRepeating ? session.today : nil, leaves: true)
+                    }
+                    EmojiTitle(next.title).font(MiraTheme.Fonts.serif(21)).foregroundStyle(MiraTheme.ink).multilineTextAlignment(.leading)
+                    if next.isRepeating { RepeatMark() }
                 }
                 if let m = next.liveMilestone {
                     Text("· \(m.title)").font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.faint)
@@ -1113,16 +1130,28 @@ struct ProjectPage: View {
             Card {
                 CalCardHead("Linked")
                 ForEach(linked) { e in
-                    Button { editing = EditorTarget(mode: .edit(e, day: e.day)) } label: {
-                        HStack(spacing: 12) {
-                            if e.isRepeating { LineIcon(.loop, size: 13) } else { Circle().fill(MiraTheme.ink).frame(width: 6, height: 6).frame(width: 13) }
-                            EmojiTitle(e.title).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink).lineLimit(1)
-                            Spacer()
-                            Text(when(e)).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub).lineLimit(1)
+                    // A repeating task gets the task's box (today's occurrence) and a ↻ badge by
+                    // its title; an event keeps its dot.
+                    let task = e.kind == .task
+                    let done = task && session.queries.isDone(e, on: session.today)
+                    HStack(spacing: 12) {
+                        if task {
+                            Check(isDone: done, size: 18, label: e.title) { session.tick(e, on: session.today) }
                         }
-                        .foregroundStyle(MiraTheme.ink).padding(.vertical, 7).contentShape(Rectangle())
+                        Button { editing = EditorTarget(mode: .edit(e, day: e.day)) } label: {
+                            HStack(spacing: 12) {
+                                if !task { Circle().fill(MiraTheme.ink).frame(width: 6, height: 6).frame(width: 13) }
+                                EmojiTitle(e.title).font(MiraTheme.Fonts.serif(16))
+                                    .foregroundStyle(done ? MiraTheme.pencil : MiraTheme.ink).strikethrough(done, color: MiraTheme.sub)
+                                    .lineLimit(1)
+                                if e.isRepeating { RepeatMark() }
+                                Spacer()
+                                Text(when(e)).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub).lineLimit(1)
+                            }
+                            .foregroundStyle(MiraTheme.ink).padding(.vertical, 7).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
                 }
                 if !project.links.isEmpty {
                     Text("LINKS AND FILES").font(MiraTheme.Fonts.inter(10.5).weight(.semibold)).tracking(1.5).foregroundStyle(MiraTheme.faint).padding(.top, 8)
@@ -1432,5 +1461,18 @@ struct HeaderMore: View {
             .overlay { LineIcon(.dots, size: 15 * max(1, scale * 0.8)).foregroundStyle(MiraTheme.sub) }
             .overlay(Capsule().strokeBorder(MiraTheme.line))
             .contentShape(Capsule())
+    }
+}
+
+/// A deadline's mark: a filled dot for hard, a dashed ring for soft (which then needs no words).
+struct DeadlineMark: View {
+    let hard: Bool
+    var body: some View {
+        Group {
+            if hard { Circle().fill(MiraTheme.accent) }
+            else { Circle().strokeBorder(MiraTheme.sub, style: StrokeStyle(lineWidth: 1.2, dash: [1.5, 1.5])) }
+        }
+        .frame(width: 7, height: 7)
+        .accessibilityHidden(true)
     }
 }

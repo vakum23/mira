@@ -74,7 +74,7 @@ struct UIReviewB8Tests {
 
     @Test("42: the emoji in a title or a sentence are found for their dark-mode plate")
     func emojiRuns() {
-        #expect(EmojiRuns.ranges(in: "♟️ play one chess game").count == 1)
+        #expect(EmojiRuns.ranges(in: "♟️ solve a chess puzzle").count == 1)
         #expect(EmojiRuns.ranges(in: "Next: 🐾🐾 walk at 5.").count == 1)
         #expect(EmojiRuns.ranges(in: "plain words").isEmpty)
         #expect(EmojiRuns.ranges(in: "#1 and 2*3").isEmpty)
@@ -82,7 +82,7 @@ struct UIReviewB8Tests {
 
     @Test("41: a project's emoji isn't repeated under a task that starts with the same one")
     func sharedEmoji() {
-        #expect("♟️ learn chess".withoutEmoji(sharedWith: "♟️ play one chess game") == "learn chess")
+        #expect("♟️ learn chess".withoutEmoji(sharedWith: "♟️ solve a chess puzzle") == "learn chess")
         #expect("🎯 get the job".withoutEmoji(sharedWith: "♟️ play") == "🎯 get the job")
         #expect("learn chess".withoutEmoji(sharedWith: "♟️ play") == "learn chess")
     }

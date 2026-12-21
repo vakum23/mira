@@ -51,6 +51,8 @@ public final class ToastCenter {
     /// Just closed on its own: for a moment its place still takes taps, so a late tap on Undo
     /// never lands on the card underneath (UX review W3).
     public private(set) var justClosed = false
+    /// The toast's own size, so the catcher covers the toast and nothing beside it.
+    public var shownSize: CGSize = .zero
 
     public init() {}
 
@@ -192,14 +194,16 @@ extension View {
     public func toastHost(_ center: ToastCenter) -> some View {
         overlay(alignment: .bottom) {
             ZStack(alignment: .bottom) {
-                // A missed or late tap around the toast is caught here, never passed to what's
-                // under it (UX review W3: a late "Undo" opened the tracker editor).
-                if center.current != nil || center.justClosed {
-                    Color.clear.frame(maxWidth: 520).frame(height: 76)
+                // A late tap where the toast just was is caught here, never passed to what's
+                // under it (UX review W3: a late "Undo" opened the tracker editor). Only the
+                // toast's own place: a wider band ate the first tap on buttons beside it, such
+                // as a card's after a sheet closed with a toast (final recheck, still open #5).
+                if center.justClosed && center.shownSize != .zero {
+                    Color.clear.frame(width: center.shownSize.width, height: center.shownSize.height)
                         .contentShape(Rectangle())
                         .onTapGesture {}
                         .accessibilityHidden(true)
-                        .padding(.bottom, 12)
+                        .padding(.bottom, 28)
                 }
                 if let toast = center.current {
                     ToastView(toast: toast, undo: center.performUndo, open: center.performOpen)
@@ -210,6 +214,9 @@ extension View {
                         .onHover { center.hold($0) }
                         #endif
                         .onAppear { center.appeared(toast.id) }
+                        .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
+                            if center.shownSize != size { center.shownSize = size }
+                        }
                         .padding(.bottom, 28).padding(.horizontal, 14)
                         .transition(.offset(y: 16).combined(with: .opacity))
                         .id(toast.id)

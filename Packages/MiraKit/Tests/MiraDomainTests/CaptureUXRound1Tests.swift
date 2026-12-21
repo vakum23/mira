@@ -30,7 +30,7 @@ struct CaptureUXRound1Tests {
         let filed = queries.filedToday(today: today)
         #expect(filed.count == before + 1)
         #expect(filed.first?.text == "buy stamps")
-        #expect(filed.first?.filedTo == "Anytime")
+        #expect(filed.first?.filedTo == "task · anytime")   // what it became (final recheck F2)
         #expect(queries.filedTodayFraction(today: today) > 0)
         // Her own filing isn't something Mira did.
         #expect(!queries.miraDid().contains { $0.what == "buy stamps" })

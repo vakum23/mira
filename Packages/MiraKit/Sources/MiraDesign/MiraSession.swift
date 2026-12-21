@@ -124,6 +124,7 @@ public final class MiraSession {
     public init(context: ModelContext, today: @escaping () -> LocalDay = { LocalDay.today() },
                 minuteNow: @escaping () -> Int = MiraSession.clockMinute, defaults: UserDefaults = MiraDefaults.shared) {
         self.commands = MiraDomain.Commands(context: context, today: today)
+        commands.minuteNow = minuteNow
         self.minuteNow = minuteNow
         self.defaults = defaults
         self.preferences = Preferences.load(defaults)

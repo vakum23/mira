@@ -21,11 +21,14 @@ public struct MiraBackLink: View {
         self.action = action
     }
 
+    @Environment(\.backOverride) private var override
+
     public var body: some View {
-        Button(action: action) {
+        let shown = override?.label ?? label
+        Button { if let override { override.action() } else { action() } } label: {
             HStack(spacing: 3) {
                 LineIcon(.chevL, size: 14)
-                Text(label).font(MiraTheme.Fonts.inter(14).weight(.medium)).lineLimit(1)
+                Text(shown).font(MiraTheme.Fonts.inter(14).weight(.medium)).lineLimit(1)
                     .fixedSize(horizontal: false, vertical: true)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { lineHeight = $0 }
             }
@@ -34,7 +37,8 @@ public struct MiraBackLink: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(spoken ?? label)
+        .accessibilityLabel(override.map { "Back to \($0.label)" } ?? spoken ?? label)
+        .preference(key: InnerBackLinkShown.self, value: override != nil)
         .padding(.vertical, -MiraBackLink.trimmed(trim, lineHeight: lineHeight))
     }
 
@@ -42,6 +46,28 @@ public struct MiraBackLink: View {
     public static func trimmed(_ trim: CGFloat, lineHeight: CGFloat) -> CGFloat {
         max(0, min(trim, (44 - lineHeight) / 2))
     }
+}
+
+/// A page opened from somewhere else (a search result) takes over the page's own back link,
+/// so there's one link and it names where she came from (final recheck F10): a project opened
+/// from Search says "‹ Search", not "‹ Search" over "‹ Projects".
+public struct BackOverride {
+    public let label: String
+    public let action: @MainActor () -> Void
+    public init(_ label: String, action: @escaping @MainActor () -> Void) {
+        self.label = label
+        self.action = action
+    }
+}
+
+extension EnvironmentValues {
+    @Entry public var backOverride: BackOverride? = nil
+}
+
+/// True when a page's own back link is showing the override, so the app doesn't add another.
+public struct InnerBackLinkShown: PreferenceKey {
+    public static let defaultValue = false
+    public static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
 }
 
 /// The one link on a card's header that opens the whole list (UI review 7): always "All".

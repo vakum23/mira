@@ -450,7 +450,7 @@ public enum PreviewWorld {
             // The same answer as the page's margin and Filed today (QA: "walk" was a habit there
             // and a task here).
             let what = line.filedTo.lowercased().hasPrefix("habit") ? "a habit"
-                : e.kind == EntryKind.event ? "a plan" : e.kind == EntryKind.note ? "a note" : "a task"
+                : e.kind == EntryKind.event ? "an event" : e.kind == EntryKind.note ? "a note" : "a task"
             let place = e.project.map { " in \($0.title)" } ?? ""
             let why = e.project != nil ? "It names \(e.project!.title)"
                 : e.startMinute != nil ? "You wrote a time"
@@ -485,6 +485,12 @@ public enum PreviewWorld {
         for n in ["☮ peace", "⚡ brother", "⭐ zoya", "🌊 isemi", "🌙 nan", "🌳 dad", "🌻 mom", "🔥 kofi", "🎧 ama", "🪴 the whole book club group chat",
                   "🦋 lina", "🍀 theo", "🌈 priya", "🎨 noor", "🏀 malik", "📚 june", "🐚 sade", "🚲 omar", "🧁 bea", "👩🏾‍💻 the design team"] {
             add("🤝 Check in with \(n)", done: true)
+        }
+        // Repeating tasks with times and without, for ticking one day of a series (build 8).
+        for (title, start) in [("📖 read 10 pages", nil), ("💧 water the plants", nil), ("♟️ solve a chess puzzle", 21 * 60 + 15)] as [(String, Int?)] {
+            let e = Entry(kind: .task, title: title, day: today.adding(days: -3), startMinute: start)
+            e.repeatRule = .daily
+            context.insert(e)
         }
         add("🏡 work (from home) with the longest calendar name anyone ever gave a block", kind: .event, at: 9 * 60, for: 8 * 60)
         add("🗓️ planning next year, all twelve months of it, one after another", kind: .event, at: 15 * 60, for: 90, body: "in my wellness challenge for December and the whole of next year")

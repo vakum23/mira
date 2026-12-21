@@ -57,7 +57,8 @@ struct WidgetReader {
         let schedule = day.filter { $0.start != nil }.map(row)
         // The same tasks as Today's tasks card (`taskCount(on:scope: .untimed)`): a timed task
         // is in the schedule, never counted twice (architect 7).
-        let tasks = day.filter { $0.kind == .task && $0.start == nil && $0.item != nil }.map(row).sorted { !$0.done && $1.done }
+        // A repeating task (.loop) is a task too: it was left off the widget.
+        let tasks = day.filter { ($0.kind == .task || $0.kind == .loop) && $0.start == nil && $0.item != nil }.map(row).sorted { !$0.done && $1.done }
         return TodaySnap(day: today, sky: SkyShare.line(day: today.iso), schedule: schedule, tasks: tasks,
                          habits: habitsSnap().rows, trackers: trackers(trackerIDs, limit: trackerLimit))
     }
@@ -68,7 +69,7 @@ struct WidgetReader {
         return TodaySnap.Row(id: l.item?.entry.id.uuidString ?? l.id, title: l.title, start: l.start,
                              end: l.start.map { _ in l.end },
                              isEvent: l.kind == .event, done: l.done,
-                             note: note?.isEmpty == false ? note : nil)
+                             note: note?.isEmpty == false ? note : nil, repeats: l.kind == .loop)
     }
 
     // MARK: Habits

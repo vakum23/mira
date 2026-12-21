@@ -41,13 +41,12 @@ struct ThinBar: View {
 }
 
 enum ProjectWords {
-    /// Its status when it's resting, else its deadline: "paused", "Jun 30 · soft deadline", "Mar 31 · hard deadline · 9 days",
-    /// "finished Dec 12". Empty when there's nothing to say.
+    /// Its status when it's resting: "paused", "finished Dec 12". Empty otherwise; a deadline is
+    /// drawn by `DeadlinePaceLine`, with its mark.
     static func aside(_ p: Project, today: LocalDay) -> String {
         if p.status == .done { return p.finishedAt.map { "finished \($0.formatted(.dateTime.month(.abbreviated).day()))" } ?? "finished" }
         if p.status == .paused || p.status == .someday { return p.status.rawValue }
-        guard let due = p.deadline else { return "" }
-        return DeadlineWords.line(due: due, hard: p.deadlineKind == .hard, today: today)
+        return ""
     }
 
     /// One label for the whole row. The title alone when there's nothing else to say.
@@ -56,6 +55,7 @@ enum ProjectWords {
         if p.status != .done, !prog.isEmpty { parts.append("\(Int((prog.fraction * 100).rounded())) percent done") }
         let a = aside(p, today: today)
         if !a.isEmpty { parts.append(a) }
+        else if let due = p.deadline { parts.append(DeadlineWords.spoken(due: due, hard: p.deadlineKind == .hard, today: today)) }
         return parts.joined(separator: ", ")
     }
 }
@@ -83,7 +83,10 @@ struct ProjectRow: View {
                             .foregroundStyle(done ? MiraTheme.pencil : MiraTheme.ink)
                             .strikethrough(done, color: MiraTheme.sub)
                             .lineLimit(2).multilineTextAlignment(.leading)
-                        if !aside.isEmpty {
+                        if aside.isEmpty, let due = project.deadline {
+                            // The one deadline rule: "hard deadline" in words, a soft one only its mark.
+                            DeadlinePaceLine(due: due, kind: project.deadlineKind ?? .soft, today: session.today)
+                        } else if !aside.isEmpty {
                             Text(aside).font(MiraTheme.Fonts.inter(size.note)).foregroundStyle(MiraTheme.sub)
                                 .multilineTextAlignment(.leading)
                         }

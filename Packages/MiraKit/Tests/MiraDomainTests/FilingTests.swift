@@ -189,7 +189,9 @@ struct FilingTests {
         let (page, _, _) = file(["call the vet friday at 10am"])
         page.parsedAt = Date()
         let filed = Queries(context).recentFilings(since: today)
-        #expect(filed.contains { $0.text == "call the vet friday at 10am" && !$0.filedTo.isEmpty })
+        // The clean filed title, not the whole line with its date words (final recheck F5).
+        #expect(filed.contains { $0.text == "call the vet" && !$0.filedTo.isEmpty })
+        #expect(!filed.contains { $0.text == "call the vet friday at 10am" })
     }
 
     @Test func spokenLinesFileOrWaitInInbox() throws {

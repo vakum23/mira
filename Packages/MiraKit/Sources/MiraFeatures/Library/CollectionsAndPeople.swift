@@ -939,19 +939,19 @@ struct PersonPage: View {
             cardHead(titled ? "Tasks" : nil, count: tasks.count, add: "+ Task", action: newTask)
             if tasks.isEmpty { Text("Nothing with \(name) yet.").font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub) }
             ForEach(tasks) { e in
+                // The same box as every task (a repeating one ticks today's occurrence), never a
+                // round mark or a ↻ in its place.
+                let done = session.queries.isDone(e, on: session.today)
                 HStack(alignment: .top, spacing: 10) {
-                    Button { session.tick(e) } label: {
-                        ZStack {
-                            Circle().strokeBorder(e.isDone ? MiraTheme.ink : MiraTheme.faint, lineWidth: 1.4)
-                            if e.isDone { Circle().fill(MiraTheme.ink); TickShape().stroke(.white, lineWidth: 1.8).padding(5) }
-                        }
-                        .frame(width: 18, height: 18)
-                    }
-                    .buttonStyle(PressScale()).padding(.top, 2)
+                    Check(isDone: done, size: 18, label: e.title) { session.tick(e, on: e.isRepeating ? session.today : nil) }
+                        .padding(.top, 2)
                     Button { openEntry = EditorTarget(mode: .edit(e, day: e.day)) } label: {
                         VStack(alignment: .leading, spacing: 1) {
-                            EmojiTitle(e.title).font(MiraTheme.Fonts.serif(16)).foregroundStyle(e.isDone ? MiraTheme.pencil : MiraTheme.ink).strikethrough(e.isDone, color: MiraTheme.sub)
-                            if e.isDone, let at = e.doneAt {
+                            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                EmojiTitle(e.title).font(MiraTheme.Fonts.serif(16)).foregroundStyle(done ? MiraTheme.pencil : MiraTheme.ink).strikethrough(done, color: MiraTheme.sub)
+                                if e.isRepeating { RepeatMark() }
+                            }
+                            if !e.isRepeating, e.isDone, let at = e.doneAt {
                                 Text("done at \(at.formatted(date: .omitted, time: .shortened))").font(MiraTheme.Fonts.hand(15)).wholeLetters().foregroundStyle(MiraTheme.pencil)
                             } else if let d = e.day {
                                 Text(Labels.day(d, today: session.today)).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub)
