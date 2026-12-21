@@ -238,10 +238,10 @@ struct CollectionEditSheet: View {
                             pick: Binding(get: { finishTag }, set: { finishTag = $0; smartTouched = true }))
             }
             HStack(spacing: 10) {
-                Button(collection == nil ? "Create" : "Save", action: save).buttonStyle(MiraButtonStyle(kind: .dark))
-                    .keyboardShortcut(.defaultAction)
                 Button("Cancel") { dismiss() }.buttonStyle(MiraButtonStyle(kind: .ghost)).keyboardShortcut(.cancelAction)
                 Spacer()
+                Button(collection == nil ? "Create" : "Save", action: save).buttonStyle(MiraButtonStyle(kind: .dark))
+                    .keyboardShortcut(.defaultAction)
             }
             .padding(.top, 4)
         }
@@ -598,9 +598,9 @@ struct OwnItemForm: View {
                 }
             }
             HStack(spacing: 10) {
-                Button("Add", action: save).buttonStyle(MiraButtonStyle(kind: .dark)).keyboardShortcut(.defaultAction)
                 Button("Cancel") { cancel() }.buttonStyle(MiraButtonStyle(kind: .ghost)).keyboardShortcut(.cancelAction)
                 Spacer()
+                Button("Add", action: save).buttonStyle(MiraButtonStyle(kind: .dark)).keyboardShortcut(.defaultAction)
             }
         }
         .onChange(of: pick) { _, new in
@@ -666,8 +666,9 @@ struct RemoteCover: View {
     let ref: String?
     let title: String
     var width: CGFloat = 40
-    @State private var image: Image?
+    @State private var loaded: (ref: String, image: Image)?
     var body: some View {
+        let image = loaded.flatMap { $0.ref == ref ? $0.image : nil } ?? CoverShelf.shared.ready(ref)
         ZStack {
             RoundedRectangle(cornerRadius: 4).fill(MiraTheme.paper2)
             if let image { image.resizable().scaledToFill() }
@@ -676,8 +677,8 @@ struct RemoteCover: View {
         .frame(width: width, height: width * 1.5)
         .clipShape(RoundedRectangle(cornerRadius: 4))
         .task(id: ref) {
-            guard let ref, let data = await OpenLibrary.shared.cover(ref) else { return }
-            image = PhotoData.image(data)
+            guard let ref, let cover = await CoverShelf.shared.load(ref) else { return }
+            loaded = (ref, cover)
         }
         .accessibilityHidden(true)
     }

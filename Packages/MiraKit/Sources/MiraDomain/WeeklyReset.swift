@@ -79,7 +79,7 @@ extension Queries {
             guard let b = p.birthday else { continue }
             var day = b.next(onOrAfter: today)
             while day <= end {
-                out.append(AheadItem(id: "bd-\(p.id)-\(day.iso)", day: day, title: "\(p.name)’s birthday", kind: .birthday, detail: "Birthdays"))
+                out.append(AheadItem(id: "bd-\(p.id)-\(day.iso)", day: day, title: "\(p.name.withoutLeadingEmoji)’s birthday", kind: .birthday, detail: "Birthdays"))
                 day = b.next(onOrAfter: day.adding(days: 1))
             }
         }

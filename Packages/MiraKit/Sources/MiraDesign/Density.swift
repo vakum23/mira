@@ -41,25 +41,32 @@ public struct FoldSection<Content: View>: View {
     let title: String
     let count: Int?
     let dot: Color?
+    let forceOpen: Bool
     @ViewBuilder let content: () -> Content
     @State private var open: Bool
 
     /// - Parameter id: a stable name for remembering it, such as "anytime.area.<uuid>".
+    /// - Parameter forceOpen: open whatever she last chose, while a search has matches in it. What
+    ///   she chose is kept for when the search is cleared.
     public init(_ title: String, id: String, count: Int? = nil, dot: Color? = nil, startsOpen: Bool = false,
+                forceOpen: Bool = false,
                 @ViewBuilder content: @escaping () -> Content) {
         self.id = id
         self.title = title
         self.count = count
         self.dot = dot
+        self.forceOpen = forceOpen
         self.content = content
         _open = State(initialValue: FoldMemory.isOpen(id, startsOpen: startsOpen))
     }
 
     public var body: some View {
+        let open = self.open || forceOpen
         VStack(alignment: .leading, spacing: 0) {
             Button {
-                open.toggle()
-                FoldMemory.set(id, open: open)
+                guard !forceOpen else { return }
+                self.open.toggle()
+                FoldMemory.set(id, open: self.open)
             } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     if let dot { Circle().fill(dot).frame(width: 8, height: 8).alignmentGuide(.firstTextBaseline) { $0[.bottom] } }

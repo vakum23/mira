@@ -25,7 +25,7 @@ extension Queries {
             case let (x?, y?) where x != y: return x < y
             case (_?, nil): return true
             case (nil, _?): return false
-            default: return a.name.localizedStandardCompare(b.name) == .orderedAscending
+            default: return a.name.withoutLeadingEmoji.localizedStandardCompare(b.name.withoutLeadingEmoji) == .orderedAscending
             }
         }
     }
@@ -230,7 +230,7 @@ extension Commands {
     public func addPerson(name: String, birthday: MonthDay? = nil, about: String = "") throws -> (Person, Undo) {
         let p = try makePerson(name: name, birthday: birthday, about: about)
         commitLibrary()
-        return (p, Undo("\(p.name) added") { [self] in
+        return (p, Undo("\(p.name.withoutLeadingEmoji) added") { [self] in
             context.delete(p)
             commitLibrary()
         })
@@ -258,7 +258,7 @@ extension Commands {
         // Entry.livePeople leaves her out everywhere.
         person.deletedAt = Date()
         commitLibrary()
-        return Undo("\(person.name) deleted · in Trash") { [self] in
+        return Undo("\(person.name.withoutLeadingEmoji) deleted · in Trash") { [self] in
             person.deletedAt = nil
             commitLibrary()
         }

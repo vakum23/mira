@@ -7,36 +7,17 @@ import MiraDesign
 
 // MARK: - Covers
 
-/// A cover from Open Library, or the title set in type when there is none.
+/// A cover at a set width: the thing's own, or one drawn with its title and author when it has none.
 struct CoverView: View {
     let item: CollectionItem
     var width: CGFloat = 72
-    @State private var image: Image?
 
     var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 6).fill(MiraTheme.paper2)
-            if let image = image ?? PhotoData.image(item.photo) {
-                image.resizable().scaledToFill()
-            } else {
-                Text(item.title.emojiSpaced)
-                    .font(MiraTheme.Fonts.caption)
-                    .foregroundStyle(MiraTheme.sub)
-                    .multilineTextAlignment(.center)
-                    // Shrink long titles rather than split a word across lines.
-                    .lineLimit(3)
-                    .minimumScaleFactor(0.6)
-                    .padding(6)
-            }
-        }
-        .frame(width: width, height: width * 1.5)
-        .clipShape(RoundedRectangle(cornerRadius: 6))
-        .overlay { RoundedRectangle(cornerRadius: 6).stroke(MiraTheme.line) }
-        .task(id: item.coverRef) {
-            guard let ref = item.coverRef, let data = await OpenLibrary.shared.cover(ref) else { return }
-            if let cover = PlatformImage.image(data) { image = cover }
-        }
-        .accessibilityHidden(true)
+        ThingCover(item: item, style: item.collection?.style ?? .shelf)
+            .frame(width: width, height: width * 1.5)
+            .clipShape(RoundedRectangle(cornerRadius: 6))
+            .overlay { RoundedRectangle(cornerRadius: 6).stroke(MiraTheme.line) }
+            .accessibilityHidden(true)
     }
 }
 
@@ -56,6 +37,7 @@ struct CollectionsList: View {
     @State private var openItem: CollectionItem?
     @State private var justAdded: CollectionItem?
     @State private var width: CGFloat = 1000
+    @ScaledMetric(relativeTo: .body) private var tileWidth: CGFloat = 140
 
     var body: some View {
         let collections = session.queries.collections()
@@ -66,7 +48,7 @@ struct CollectionsList: View {
             }
             if sizeClass == .compact {
                 // iPhone: two-up mini tiles that open the collection (prototype `.cl-tiles`).
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: 2), spacing: 12) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: min(tileWidth, 300)), spacing: 12, alignment: .top)], spacing: 12) {
                     ForEach(collections) { c in tile(c) }
                 }
             } else {
@@ -90,8 +72,8 @@ struct CollectionsList: View {
         return Button { open(c) } label: {
             VStack(alignment: .leading, spacing: 8) {
                 if ordered.isEmpty {
-                    Text("Nothing here yet").font(MiraTheme.Fonts.hand(17)).wholeLetters().foregroundStyle(MiraTheme.pencil)
-                        .frame(maxWidth: .infinity, minHeight: 90)
+                    Text("No items yet").font(MiraTheme.Fonts.hand(19)).wholeLetters().foregroundStyle(MiraTheme.pencil)
+                        .frame(maxWidth: .infinity, minHeight: 124)
                 } else {
                     // Only the shelf needs scaling here; the others scale themselves, and scaled
                     // twice they shrank to specks (Dec 20).
@@ -105,11 +87,13 @@ struct CollectionsList: View {
                         .frame(height: 124).clipped()
                         .allowsHitTesting(false)
                 }
-                Text(c.title).font(MiraTheme.Fonts.serifItalic(18)).foregroundStyle(MiraTheme.ink).lineLimit(1)
-                CollectionNowLine(collection: c, items: ordered).lineLimit(1)
+                Text(c.title.emojiSpaced).font(MiraTheme.Fonts.serifItalic(18)).foregroundStyle(MiraTheme.ink)
+                    .lineLimit(2).multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+                if !ordered.isEmpty { CollectionNowLine(collection: c, items: ordered).lineLimit(1) }
             }
             .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(MiraTheme.card, in: RoundedRectangle(cornerRadius: MiraTheme.Metrics.cardRadius))
             .clipShape(RoundedRectangle(cornerRadius: MiraTheme.Metrics.cardRadius))
             .miraCardShadow()
@@ -126,7 +110,7 @@ struct CollectionsList: View {
         let ordered = CollectionStage.ordered(items)
         return VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
-                Button { open(c) } label: { Text(c.title).font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink) }.buttonStyle(.plain)
+                Button { open(c) } label: { Text(c.title.emojiSpaced).font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink).multilineTextAlignment(.leading) }.buttonStyle(.plain)
                 Spacer()
                 Button { adding = c } label: { LineIcon(.plus, size: 13) }.buttonStyle(.plain).foregroundStyle(MiraTheme.accentInk)
                     .accessibilityLabel("Add to \(c.title)")
@@ -134,13 +118,15 @@ struct CollectionsList: View {
             }
             if items.isEmpty {
                 Button { adding = c } label: {
-                    Text("Add the first one").font(MiraTheme.Fonts.hand(19)).wholeLetters().foregroundStyle(MiraTheme.pencil).frame(maxWidth: .infinity, minHeight: 160)
+                    Text("No items yet").font(MiraTheme.Fonts.hand(21)).wholeLetters().foregroundStyle(MiraTheme.pencil).frame(maxWidth: .infinity, minHeight: 160)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityHint("Adds the first one")
             } else {
                 CollectionStage(collection: c, items: ordered, max: c.style == .shelf ? (width < 1000 ? 7 : 9) : 3) { openItem = $0 }
             }
-            CollectionNowLine(collection: c, items: ordered).padding(.top, 4)
+            if !items.isEmpty { CollectionNowLine(collection: c, items: ordered).padding(.top, 4) }
         }
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -165,7 +151,8 @@ struct CollectionPage: View {
     @State private var confirmDelete = false
     @State private var openItem: CollectionItem?
     @State private var justAdded: CollectionItem?
-    @State private var width: CGFloat = 1000
+    /// Three covers across on iPhone, two at large text, more on iPad and the Mac.
+    @ScaledMetric(relativeTo: .body) private var coverWidth: CGFloat = 98
 
     var body: some View {
         let kind = CollectionKind(collection)
@@ -174,18 +161,30 @@ struct CollectionPage: View {
         let found = searching ? session.queries.searchItems(in: collection, matching: query, tag: tag) : nil
         let items = found?.items ?? CollectionStage.ordered(session.queries.items(in: collection, tag: tag))
         let counts = session.queries.tagCounts(in: collection)
-        let cols = sizeClass == .compact ? 3 : max(4, min(8, Int(width / 125)))
+        let usual = session.queries.usualTag(in: collection)
         VStack(alignment: .leading, spacing: 18) {
-            HStack(alignment: .bottom) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(collection.title).font(MiraTheme.Fonts.serifItalic(34)).foregroundStyle(MiraTheme.ink)
-                    Text("\(all.count) \(all.count == 1 ? "item" : "items")").font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub)
+            VStack(alignment: .leading, spacing: 10) {
+                Text(collection.title.emojiSpaced).font(MiraTheme.Fonts.serifItalic(34)).foregroundStyle(MiraTheme.ink)
+                    .lineLimit(3).minimumScaleFactor(0.6)
+                // The name has the whole width; the count and buttons wrap under it.
+                FlowRow(spacing: 10) {
+                    if !all.isEmpty {
+                        Text("\(all.count) \(all.count == 1 ? "item" : "items")").font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub)
+                            .frame(minHeight: 34)
+                    }
+                    Button { editing = true } label: { HStack(spacing: 5) { LineIcon(.pencil, size: 12); Text("Edit") } }
+                        .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
+                    Button { adding = true } label: { HStack(spacing: 5) { LineIcon(.plus, size: 12); Text("Add") } }
+                        .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
+                    Menu {
+                        Button("Delete collection…", role: .destructive) { confirmDelete = true }
+                    } label: {
+                        LineIcon(.dots, size: 15).foregroundStyle(MiraTheme.sub).frame(minWidth: 40, minHeight: 34)
+                            .overlay(Capsule().strokeBorder(MiraTheme.line))
+                            .contentShape(Capsule())
+                    }
+                    .accessibilityLabel("More for \(collection.title.withoutLeadingEmoji)")
                 }
-                Spacer()
-                Button { editing = true } label: { HStack(spacing: 5) { LineIcon(.pencil, size: 12); Text("Edit") } }
-                    .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
-                Button { adding = true } label: { HStack(spacing: 5) { LineIcon(.plus, size: 12); Text("Add") } }
-                    .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
             }
             if let cur = all.first(where: \.isStarted) { nowStrip(cur, kind) }
             // Tap a tag to see only those; tap it again, or All, to see everything.
@@ -205,17 +204,17 @@ struct CollectionPage: View {
                 Text("Nothing in \(collection.title) for “\(query.trimmingCharacters(in: .whitespaces))”")
                     .font(MiraTheme.Fonts.hand(20)).wholeLetters().foregroundStyle(MiraTheme.pencil)
             } else if items.isEmpty {
-                Text("Nothing here yet.").font(MiraTheme.Fonts.hand(20)).wholeLetters().foregroundStyle(MiraTheme.pencil)
+                Text("No items yet").font(MiraTheme.Fonts.hand(22)).wholeLetters().foregroundStyle(MiraTheme.pencil)
             }
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16, alignment: .top), count: cols), alignment: .leading, spacing: 22) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: cellWidth, maximum: 180), spacing: 16, alignment: .top)], alignment: .leading, spacing: 22) {
                 ForEach(items) { item in
-                    Button { openItem = item } label: { cell(item, kind) }.buttonStyle(PressScale())
+                    Button { openItem = item } label: { cell(item, kind, usual: usual) }.buttonStyle(PressScale())
                 }
             }
-            Rectangle().fill(MiraTheme.line).frame(height: 1).padding(.top, 10)
-            HStack { Spacer(); Button("Delete collection") { confirmDelete = true }.font(MiraTheme.Fonts.inter(12.5).weight(.semibold)).foregroundStyle(MiraTheme.danger).buttonStyle(.plain) }
         }
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        // The covers this device has are there as the page opens; the rest follow, top first.
+        .onAppear { CoverShelf.shared.warm(items.compactMap(\.coverRef)) }
+        .task(id: collection.id) { await CoverShelf.shared.prepare(CollectionStage.ordered(all), in: session) }
         // After Add, the new thing's sheet opens so she can tag it (prototype library.js:1088).
         .sheet(isPresented: $adding, onDismiss: { if let i = justAdded { justAdded = nil; openItem = i } }) {
             AddItemSheet(collection: collection) { justAdded = $0 }
@@ -224,6 +223,13 @@ struct CollectionPage: View {
         .sheet(item: $openItem) { ItemSheet(item: $0) }
         .task(id: showing?.id) { if let showing { openItem = showing } }
         .sheet(isPresented: $confirmDelete) { DeleteCollectionSheet(collection: collection) }
+    }
+
+    /// Room for one cover. Photos, recipe cards and stamps are drawn wider than a book. Never more
+    /// than a phone has, whatever the text size.
+    private var cellWidth: CGFloat {
+        let wider = collection.source == .photoList || collection.style == .card || collection.style == .stamp
+        return min(170, coverWidth * (wider ? 1.28 : sizeClass == .compact ? 1 : 1.2))
     }
 
     /// Finds things by title, who made them, or her note. Works with a tag chip on.
@@ -245,7 +251,7 @@ struct CollectionPage: View {
     }
 
     @ViewBuilder
-    private func cell(_ item: CollectionItem, _ kind: CollectionKind) -> some View {
+    private func cell(_ item: CollectionItem, _ kind: CollectionKind, usual: String?) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             Group {
                 if item.photo != nil || collection.source == .photoList {
@@ -256,10 +262,7 @@ struct CollectionPage: View {
                 case .stamp: StampArt(item: item, width: 92).frame(maxWidth: .infinity)
                 case .record: CoverFront(title: item.title, creator: item.creator, style: .record).aspectRatio(1, contentMode: .fit)
                 default:
-                    ZStack {
-                        CoverFront(title: item.title, creator: item.creator, style: collection.style)
-                        if item.coverRef != nil { CoverView(item: item, width: 120).allowsHitTesting(false) }
-                    }
+                    ThingCover(item: item, style: collection.style)
                     .aspectRatio(collection.style == .box ? 0.74 : 0.67, contentMode: .fit)
                 }
                 }
@@ -273,14 +276,18 @@ struct CollectionPage: View {
                 Text(item.title.emojiSpaced).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink).lineLimit(2).multilineTextAlignment(.leading).padding(.top, 8)
             }
             if let c = item.creator, !c.isEmpty { Text(c).font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub).lineLimit(1) }
-            // Tags on their own line, so a long one never squeezes the stars.
+            // Tags on their own line, so a long one never squeezes the stars. The one most of the
+            // collection has says nothing on every cover, so it's left out.
+            let tags = item.tags.filter { $0 != usual }.prefix(2)
+            if !tags.isEmpty {
             FlowLayout(spacing: 4, rowSpacing: 4) {
-                ForEach(item.tags.prefix(2), id: \.self) { t in
+                ForEach(tags, id: \.self) { t in
                     Text(t).font(MiraTheme.Fonts.inter(10.5).weight(.semibold)).foregroundStyle(MiraTheme.chipInk).lineLimit(1)
                         .padding(.horizontal, 7).padding(.vertical, 2).background(MiraTheme.chip, in: Capsule())
                 }
             }
             .padding(.top, 2)
+            }
             if kind.rates, let r = item.rating, r > 0 {
                 Stars(rating: r, size: 10)
             }
@@ -308,7 +315,7 @@ struct CollectionPage: View {
         let thingType = tracker.flatMap { session.queries.thing(of: $0)?.type ?? $0.config.itemType } ?? item.itemType
         let color = MiraTheme.Tracker.of(thingType)
         HStack(alignment: .top, spacing: 14) {
-            CoverFront(title: item.title, creator: item.creator, style: collection.style).frame(width: 46, height: collection.style == .record ? 46 : 66)
+            ThingCover(item: item, style: collection.style).frame(width: 46, height: collection.style == .record ? 46 : 66)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline) {
                     Text((collection.startTag ?? "Now").uppercased()).font(MiraTheme.Fonts.inter(10).weight(.bold)).tracking(1.4).foregroundStyle(color)
@@ -500,6 +507,7 @@ struct PeopleList: View {
     let open: (Person) -> Void
     @Environment(MiraSession.self) private var session
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var width: CGFloat = 1000
 
     var body: some View {
@@ -515,7 +523,7 @@ struct PeopleList: View {
             }
             if !soon.isEmpty {
                 Text("BIRTHDAYS COMING UP").font(MiraTheme.Fonts.inter(10.5).weight(.semibold)).tracking(1.6).foregroundStyle(MiraTheme.faint)
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: compact ? 10 : 14), count: compact ? 3 : 5), spacing: 14) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: compact ? 10 : 14, alignment: .top), count: compact ? (typeSize > .xLarge ? 2 : 3) : 5), spacing: 14) {
                     ForEach(soon) { p in birthdayCard(p, today: today, compact: compact) }
                 }
             }
@@ -541,7 +549,8 @@ struct PeopleList: View {
         return Button { open(p) } label: {
             VStack(spacing: 6) {
                 PersonAvatar(name: p.name, size: compact ? 42 : 48, arc: max(0.04, 1 - Double(days) / 120))
-                Text(p.name).font(MiraTheme.Fonts.serifItalic(compact ? 16 : 18)).foregroundStyle(MiraTheme.ink).padding(.top, 4).lineLimit(1)
+                Text(p.name.withoutLeadingEmoji).font(MiraTheme.Fonts.serifItalic(compact ? 16 : 18)).foregroundStyle(MiraTheme.ink).padding(.top, 4)
+                    .lineLimit(2).multilineTextAlignment(.center)
                 ViewThatFits {
                     HStack(spacing: 3) {
                         Text("\(Labels.shortMonthName(next.month)) \(next.day) ·").foregroundStyle(MiraTheme.sub)
@@ -564,20 +573,28 @@ struct PeopleList: View {
             .miraCardShadow()
         }
         .buttonStyle(PressScale())
-        .accessibilityLabel("\(p.name), birthday \(Labels.shortMonthName(next.month)) \(next.day), \(relativeDays(days))")
+        .accessibilityLabel("\(p.name.withoutLeadingEmoji), birthday \(Labels.shortMonthName(next.month)) \(next.day), \(relativeDays(days))")
     }
 
     private func row(_ p: Person, today: LocalDay) -> some View {
         let mentions = session.queries.entries(about: p).count
+        let about = PersonAbout(p.about)
         return Button { open(p) } label: {
             HStack(spacing: 14) {
                 PersonAvatar(name: p.name, size: 36)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(p.name).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
-                    if !p.about.isEmpty { Text(p.about).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub).lineLimit(1) }
+                    // Her emoji is in the avatar, so the name here goes without it.
+                    Text(p.name.withoutLeadingEmoji).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
+                        .multilineTextAlignment(.leading)
+                    if let role = about.role {
+                        Text(role).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub).lineLimit(2).multilineTextAlignment(.leading)
+                    }
                 }
-                Spacer(minLength: 6)
-                if mentions > 0 { Text("\(mentions) \(mentions == 1 ? "mention" : "mentions")").font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint) }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if mentions > 0 {
+                    Text("\(mentions) \(mentions == 1 ? "mention" : "mentions")").font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint)
+                        .lineLimit(1).fixedSize()
+                }
                 if let b = p.birthday {
                     let next = b.next(onOrAfter: today)
                     DateBadge(day: next, hot: today.days(until: next) <= 30)
@@ -593,14 +610,14 @@ struct PeopleList: View {
 
 func relativeDays(_ n: Int) -> String { n == 0 ? "today" : n == 1 ? "tomorrow" : "in \(n) days" }
 
-/// A round avatar with the person's initial in italic serif. `arc` (0…1) draws how close her
+/// A round avatar with the emoji the person's name starts with, else their initial in italic serif. `arc` (0…1) draws how close her
 /// birthday is as an amber arc around it.
 struct PersonAvatar: View {
     let name: String
     var size: CGFloat = 36
     var arc: Double? = nil
     var body: some View {
-        Text(String(name.prefix(1)).uppercased())
+        Text(name.leadingEmoji.map { String($0.prefix(1)) } ?? String(name.prefix(1)).uppercased())
             .font(MiraTheme.Fonts.serifItalic(size * 0.42)).foregroundStyle(MiraTheme.Library.avatarInk)
             .frame(width: size, height: size)
             .background(RadialGradient(colors: [MiraTheme.Library.avatarA, MiraTheme.Library.avatarB], center: .topLeading, startRadius: 0, endRadius: size), in: Circle())
@@ -650,7 +667,7 @@ struct PersonEditSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(person.map { "Edit \($0.name)" } ?? "Add a person").font(MiraTheme.Fonts.sheetTitle).foregroundStyle(MiraTheme.ink)
+            Text(person.map { "Edit \($0.name.withoutLeadingEmoji)" } ?? "Add a person").font(MiraTheme.Fonts.sheetTitle).foregroundStyle(MiraTheme.ink)
             FieldLabel("Name")
             PlainField(placeholder: "Name", text: $name, failed: failed, submit: save)
             if failed { Text("Add a name").font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.danger) }
@@ -658,11 +675,10 @@ struct PersonEditSheet: View {
             PlainField(placeholder: "How you know them", text: $about)
             FieldLabel("Birthday")
             BirthdayPicker(birthday: $birthday, today: session.today)
-            // The prototype's order: the main action, then Cancel.
             HStack(spacing: 10) {
-                Button("Save", action: save).buttonStyle(MiraButtonStyle(kind: .dark)).keyboardShortcut(.defaultAction)
                 Button("Cancel") { dismiss() }.buttonStyle(MiraButtonStyle(kind: .ghost)).keyboardShortcut(.cancelAction)
                 Spacer()
+                Button("Save", action: save).buttonStyle(MiraButtonStyle(kind: .dark)).keyboardShortcut(.defaultAction)
             }
             .padding(.top, 6)
         }
@@ -723,36 +739,43 @@ struct PersonPage: View {
         let projects = Dictionary(tagged.compactMap(\.project).filter { $0.deletedAt == nil }.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
             .values.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
         let wide = width >= 760
+        let about = PersonAbout(person.about)
         VStack(alignment: .leading, spacing: 18) {
-            HStack(alignment: .top, spacing: 22) {
-                PersonAvatar(name: person.name, size: 76)
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(person.name).font(MiraTheme.Fonts.serifItalic(34)).foregroundStyle(MiraTheme.ink)
-                    if !person.about.isEmpty { Text(person.about).font(MiraTheme.Fonts.serifItalic(16)).foregroundStyle(MiraTheme.sub) }
-                    HStack(spacing: 12) {
-                        if let b = person.birthday {
-                            let next = b.next(onOrAfter: today)
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(alignment: .center, spacing: 16) {
+                    PersonAvatar(name: person.name, size: wide ? 76 : 60)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(name).font(MiraTheme.Fonts.serifItalic(wide ? 34 : 28)).foregroundStyle(MiraTheme.ink)
+                        if let role = about.role { Text(role).font(MiraTheme.Fonts.serifItalic(16)).foregroundStyle(MiraTheme.sub) }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    if wide { editButton }
+                }
+                if let notes = about.notes { Text(notes).font(MiraTheme.Fonts.inter(14)).foregroundStyle(MiraTheme.sub) }
+                if let checkIn = about.checkIn { Text(checkIn).font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.accentInk) }
+                FlowRow(spacing: 12) {
+                    if let b = person.birthday {
+                        let next = b.next(onOrAfter: today)
+                        HStack(spacing: 12) {
                             DateBadge(day: next, hot: today.days(until: next) <= 30).scaleEffect(1.15)
                             VStack(alignment: .leading, spacing: 0) {
                                 Text("Birthday \(Labels.shortMonthName(next.month)) \(next.day)").font(MiraTheme.Fonts.inter(13.5).weight(.semibold)).foregroundStyle(MiraTheme.ink)
                                 Text(relativeDays(today.days(until: next))).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub)
                             }
                         }
-                        // Each project opens in Vision (prototype library.js:1127).
-                        ForEach(projects) { p in
-                            Button { session.opening = .project(p.id); openPlace(.vision) } label: {
-                                Text(p.title.emojiSpaced).font(MiraTheme.Fonts.inter(11).weight(.semibold)).foregroundStyle(MiraTheme.chipInk)
-                                    .padding(.horizontal, 9).padding(.vertical, 3).background(MiraTheme.chip, in: Capsule())
-                            }
-                            .buttonStyle(PressScale())
-                            .accessibilityHint("Opens the project")
-                        }
                     }
-                    .padding(.top, 4)
+                    // Each project opens in Vision (prototype library.js:1127).
+                    ForEach(projects) { p in
+                        Button { session.opening = .project(p.id); openPlace(.vision) } label: {
+                            Text(p.title.emojiSpaced).font(MiraTheme.Fonts.inter(11).weight(.semibold)).foregroundStyle(MiraTheme.chipInk)
+                                .lineLimit(1)
+                                .padding(.horizontal, 9).padding(.vertical, 3).background(MiraTheme.chip, in: Capsule())
+                        }
+                        .buttonStyle(PressScale())
+                        .accessibilityHint("Opens the project")
+                    }
+                    if !wide { editButton }
                 }
-                Spacer()
-                Button { editing = true } label: { HStack(spacing: 5) { LineIcon(.pencil, size: 12); Text("Edit") } }
-                    .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
             }
             .padding(22)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -771,22 +794,30 @@ struct PersonPage: View {
                 case .notes: notesCard(notes)
                 case .pages:
                     if lines.isEmpty {
-                        Text("Nothing on your pages names \(person.name) yet.").font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub)
+                        Text("Nothing on your pages names \(name) yet.").font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub)
                     } else {
                         linesCard(lines)
                     }
                 }
             }
-            HStack { Spacer(); Button("Delete \(person.name)") { confirmDelete = true }.font(MiraTheme.Fonts.inter(12.5).weight(.semibold)).foregroundStyle(MiraTheme.danger).buttonStyle(.plain) }
+            HStack { Spacer(); Button("Delete \(name)") { confirmDelete = true }.font(MiraTheme.Fonts.inter(12.5).weight(.semibold)).foregroundStyle(MiraTheme.danger).buttonStyle(.plain) }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .sheet(isPresented: $editing) { PersonEditSheet(person: person) }
         .sheet(item: $openEntry) { EditorSheet(target: $0) }
         .sheet(isPresented: $confirmDelete) {
-            ConfirmSheet(title: "Delete \(person.name)?", message: "Their items stay.", confirmLabel: "Delete") {
+            ConfirmSheet(title: "Delete \(name)?", message: "Their items stay.", confirmLabel: "Delete") {
                 session.perform { $0.delete(person) }
             }
         }
+    }
+
+    /// Their name without its emoji, which the avatar shows.
+    private var name: String { person.name.withoutLeadingEmoji }
+
+    private var editButton: some View {
+        Button { editing = true } label: { HStack(spacing: 5) { LineIcon(.pencil, size: 12); Text("Edit") } }
+            .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
     }
 
     private func tasksCard(_ tasks: [Entry]) -> some View {
@@ -803,7 +834,7 @@ struct PersonPage: View {
                 }
                 .font(MiraTheme.Fonts.inter(12.5).weight(.semibold)).foregroundStyle(MiraTheme.accentInk).buttonStyle(.plain)
             }
-            if tasks.isEmpty { Text("Nothing with \(person.name) yet.").font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub) }
+            if tasks.isEmpty { Text("Nothing with \(name) yet.").font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub) }
             ForEach(tasks) { e in
                 HStack(alignment: .top, spacing: 10) {
                     Button { session.tick(e) } label: {
@@ -835,7 +866,7 @@ struct PersonPage: View {
     private func notesCard(_ notes: [Entry]) -> some View {
         Card {
             CalCardHead("Notes", meta: "\(notes.count)")
-            if notes.isEmpty { Text("No notes about \(person.name) yet.").font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub) }
+            if notes.isEmpty { Text("No notes about \(name) yet.").font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub) }
             ForEach(Array(notes.enumerated()), id: \.element.id) { i, n in
                 Button { openNote(n) } label: { NoteRow(note: n) }.buttonStyle(.plain)
                     .overlay(alignment: .top) { if i > 0 { Rectangle().fill(MiraTheme.line).frame(height: 1) } }

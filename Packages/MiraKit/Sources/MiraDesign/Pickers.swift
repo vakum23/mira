@@ -231,10 +231,12 @@ public struct MonthGrid: View {
 // MARK: - Birthday picker
 
 /// A birthday: a month, then its day (Feb 29 allowed), no year needed. Not tied to this week,
-/// because a birthday is a date in the year, not a day coming up.
+/// because a birthday is a date in the year, not a day coming up. It reads as `DayPicker` does: None,
+/// or a date that opens the months and days.
 public struct BirthdayPicker: View {
     @Binding var birthday: MonthDay?
     @State private var month: Int
+    @State private var open = false
 
     public init(birthday: Binding<MonthDay?>, today: LocalDay) {
         self._birthday = birthday
@@ -245,17 +247,39 @@ public struct BirthdayPicker: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text(birthday.map { "\(Labels.monthName($0.month)) \($0.day)" } ?? "Pick a date")
-                    .font(MiraTheme.Fonts.serifItalic(19))
-                    .foregroundStyle(birthday == nil ? MiraTheme.faint : MiraTheme.ink)
-                Spacer()
-                if birthday != nil {
-                    Button("Clear") { birthday = nil }
-                        .font(MiraTheme.Fonts.inter(12.5).weight(.semibold)).foregroundStyle(MiraTheme.sub)
-                        .buttonStyle(.plain)
+            HStack(spacing: 8) {
+                ChipButton("None", isOn: birthday == nil) {
+                    birthday = nil
+                    open = false
                 }
+                Button {
+                    if let birthday { month = birthday.month }
+                    open.toggle()
+                } label: {
+                    HStack(spacing: 8) {
+                        LineIcon(.calendar, size: 14).foregroundStyle(MiraTheme.sub)
+                        Text(birthday.map { "\(Labels.monthName($0.month)) \($0.day)" } ?? "Pick a date")
+                            .font(MiraTheme.Fonts.body)
+                            .foregroundStyle(birthday == nil ? MiraTheme.faint : MiraTheme.ink)
+                            .lineLimit(1)
+                        LineIcon(.chev, size: 12).foregroundStyle(MiraTheme.sub)
+                            .rotationEffect(.degrees(open ? 180 : 0))
+                    }
+                    .padding(.horizontal, 12).frame(minHeight: 34)
+                    .background(MiraTheme.paper2, in: RoundedRectangle(cornerRadius: MiraTheme.Metrics.smallRadius))
+                    .overlay(RoundedRectangle(cornerRadius: MiraTheme.Metrics.smallRadius).stroke(birthday != nil || open ? MiraTheme.ink.opacity(0.5) : MiraTheme.line))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Birthday")
+                .accessibilityValue(birthday.map { "\(Labels.monthName($0.month)) \($0.day)" } ?? "None")
             }
+            if open { calendar }
+        }
+        .sensoryFeedback(.selection, trigger: birthday)
+    }
+
+    private var calendar: some View {
+        VStack(alignment: .leading, spacing: 10) {
             let months = Array(repeating: GridItem(.flexible(), spacing: 6), count: 6)
             LazyVGrid(columns: months, spacing: 6) {
                 ForEach(1...12, id: \.self) { m in
@@ -290,7 +314,6 @@ public struct BirthdayPicker: View {
         }
         .padding(12)
         .background(MiraTheme.paper2, in: RoundedRectangle(cornerRadius: MiraTheme.Metrics.smallRadius))
-        .sensoryFeedback(.selection, trigger: birthday)
     }
 }
 

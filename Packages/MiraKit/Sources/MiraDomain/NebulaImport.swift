@@ -304,6 +304,8 @@ public final class NebulaImporter {
         return (c.hour ?? 0) * 60 + (c.minute ?? 0)
     }
 
+    /// A title, without a leading ✅ (`withoutDoneMark`).
+    private func name(_ s: String?) -> String { clean(s).withoutDoneMark }
     private func clean(_ s: String?) -> String { (s ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
 
     private func area(_ a: NebulaBackup.Area, make: Bool) {
@@ -329,7 +331,7 @@ public final class NebulaImporter {
     private func project(_ g: NebulaBackup.Goal) {
         guard let id = g.id else { return }
         if found(Project.self, id) != nil { linkExisting(goal: g); return }
-        let title = clean(g.title)
+        let title = name(g.title)
         let area = g.area.flatMap { areaByNebula[$0] }
         // A project she already has by this name in the same area is the same project.
         if let same = Queries(context).projects().first(where: { Self.key($0.title) == Self.key(title) && $0.area === area }) {
@@ -356,7 +358,7 @@ public final class NebulaImporter {
     private func milestone(_ m: NebulaBackup.Milestone) {
         guard let id = m.id, let goal = m.goal, let p = projectByNebula[goal] else { return }
         if let existing = found(Milestone.self, id) { milestoneByNebula[id] = existing; return }
-        guard let ms = try? commands.makeMilestone(clean(m.title), to: p, day: day(m.dueDate)) else { return }
+        guard let ms = try? commands.makeMilestone(name(m.title), to: p, day: day(m.dueDate)) else { return }
         ms.isDone = m.isDone == true
         made(ms, \.nebulaID, from: id, group: nil)
         summary.milestones += 1
@@ -370,7 +372,7 @@ public final class NebulaImporter {
         // A time only when one was set: midnight means "that day".
         let timed = t.scheduledAt.map { minute($0) != 0 } ?? false
         let project = t.goal.flatMap { projectByNebula[$0] }
-        var draft = EntryDraft(kind: .task, title: clean(t.title), body: clean(t.notes), day: d,
+        var draft = EntryDraft(kind: .task, title: name(t.title), body: clean(t.notes), day: d,
                                startMinute: timed ? t.scheduledAt.map(minute) : nil,
                                durationMinutes: timed && (t.durationMinutes ?? 0) > 0 ? t.durationMinutes : nil,
                                isAnytime: d == nil, project: project, milestone: t.milestone.flatMap { milestoneByNebula[$0] },
@@ -414,7 +416,7 @@ public final class NebulaImporter {
         let duration = ev.endDate.map { max(0, Int($0.timeIntervalSince(startDate) / 60)) }
         if rules.isEmpty { rules = [(RepeatRule.once, start)] }
         for (i, r) in rules.enumerated() {
-            var draft = EntryDraft(kind: .event, title: clean(ev.title), body: clean(ev.notes), day: r.start,
+            var draft = EntryDraft(kind: .event, title: name(ev.title), body: clean(ev.notes), day: r.start,
                                    startMinute: allDay ? nil : minute(startDate),
                                    durationMinutes: allDay ? nil : duration.flatMap { $0 > 0 ? min($0, 24 * 60) : nil },
                                    area: ev.area.flatMap { areaByNebula[$0] })
@@ -433,7 +435,7 @@ public final class NebulaImporter {
     private func habit(_ h: NebulaBackup.Habit, make: Bool) {
         guard let id = h.id else { return }
         if let existing = found(Habit.self, id) { habitByNebula[id] = existing; return }
-        let title = clean(h.title)
+        let title = name(h.title)
         // A habit she already has by this name is the same habit: its history stays hers.
         if let same = Queries(context).habits(includeArchived: true).first(where: { Self.key($0.title) == Self.key(title) }) {
             habitByNebula[id] = same
@@ -462,7 +464,7 @@ public final class NebulaImporter {
 
     private func routine(_ r: NebulaBackup.Routine) {
         guard let id = r.id, !alreadyIn(id) else { return }
-        let title = clean(r.title)
+        let title = name(r.title)
         if let same = Queries(context).routines().first(where: { Self.key($0.title) == Self.key(title) }) {
             matched(same, \.nebulaID, to: id)
             return

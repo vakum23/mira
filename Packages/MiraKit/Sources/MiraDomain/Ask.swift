@@ -199,7 +199,7 @@ public struct AskEngine {
         guard !soon.isEmpty else { return AskAnswer(text: "No birthdays in the next two months.", citations: [], action: nil, facts: []) }
         let lines = soon.prefix(5).map { p in
             let next = p.birthday!.next(onOrAfter: today)
-            return "\(p.name): \(Labels.day(next, today: today))"
+            return "\(p.name.withoutLeadingEmoji): \(Labels.day(next, today: today))"
         }
         let cites = soon.prefix(5).map { SearchDoc(id: "p:\($0.id.uuidString)", kind: .person, title: $0.name) }
         return AskAnswer(text: lines.map { "• \($0)" }.joined(separator: "\n"), citations: cites, action: nil, facts: lines)

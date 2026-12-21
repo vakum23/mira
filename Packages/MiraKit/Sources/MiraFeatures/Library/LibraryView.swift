@@ -13,6 +13,7 @@ public struct LibraryView: View {
     @Environment(\.openPlace) private var openPlace
     @State private var section: Section = .notebook
     @State private var detail: Detail?
+    @State private var scroll = ScrollPosition(edge: .top)
     @State private var notesByTopic = true
     @State private var addingCollection = false
     @State private var addingPerson = false
@@ -118,6 +119,10 @@ public struct LibraryView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .miraPagePadding(miraLayout, top: 20, bottom: 80)
             }
+            // A new tab or page starts at its top.
+            .scrollPosition($scroll)
+            .onChange(of: section) { scroll.scrollTo(edge: .top) }
+            .onChange(of: detail) { scroll.scrollTo(edge: .top) }
             .background(MiraTheme.paper)
             .sheet(isPresented: $addingCollection) { CollectionEditSheet(collection: nil, created: { detail = .collection($0) }) }
             .sheet(isPresented: $addingPerson) { PersonEditSheet(person: nil, created: { detail = .person($0) }) }
@@ -150,7 +155,8 @@ public struct LibraryView: View {
         case .notebook:
             if !compact { NotebookButtons(openNotebook: { detail = .page(nil) }, newPage: newPage) }
         case .notes:
-            HStack(spacing: 10) {
+            // Side by side, or one under the other at large text.
+            FlowRow(spacing: 10) {
                 MiraSegment([.init(true, "By topic"), .init(false, "By date")], selection: $notesByTopic, small: true).fixedSize()
                 Button {
                     if let made = try? session.commands.addNote(title: "Untitled note") { session.show(made.1); detail = .note(made.0) }
