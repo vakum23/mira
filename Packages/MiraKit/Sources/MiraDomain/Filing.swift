@@ -451,7 +451,8 @@ extension Queries {
     public func routines() -> [Routine] {
         (try? context.fetch(FetchDescriptor<Routine>(
             predicate: #Predicate { $0.deletedAt == nil },
-            sortBy: [SortDescriptor(\.timeMinute)]))) ?? []
+            // Her order first (they can be dragged), then by time as before.
+            sortBy: [SortDescriptor(\.sortOrder), SortDescriptor(\.timeMinute)]))) ?? []
     }
 }
 

@@ -280,7 +280,7 @@ public struct AskEngine {
         }
         var lines = [first]
         var cites = [SearchDoc(id: "j:\(p.id.uuidString)", kind: .project, title: p.title)]
-        if let next = queries.nextTask(of: p) {
+        if let next = queries.nextTask(of: p, today: today) {
             lines.append("Next up: \(next.title)")
             cites.append(SearchDoc(id: "e:\(next.id.uuidString)", kind: .item, title: next.title, day: next.day))
         } else if let next = progress.nextStep {
@@ -371,15 +371,7 @@ public struct AskEngine {
 
     /// A repeating item's next day still to do: today's when it's open, else the next one.
     public func nextOpenDay(of e: Entry) -> LocalDay? {
-        guard e.isRepeating, let start = e.day else { return nil }
-        for n in 0..<370 {
-            let d = today.adding(days: n)
-            if d >= start, RecurrenceEngine.occurs(e.repeatRule, start: start, on: d, weekStart: queries.weekStart), !queries.isDone(e, on: d),
-               e.occurrence(on: d)?.isSkipped != true, e.occurrence(on: d)?.status != .letGo {
-                return d
-            }
-        }
-        return nil
+        queries.nextOpenDay(of: e, from: today)
     }
 
     private func matchingEntries(_ text: String) -> [Entry] {
