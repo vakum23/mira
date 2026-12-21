@@ -131,12 +131,13 @@ public enum PageReader {
     }
 
     public static func read(_ page: Page, day: LocalDay, queries: Queries, ink: (any InkLineReader)?,
-                            lineHeight: Double, pipeline: ParsePipeline = ParsePipeline(),
+                            lineHeight: Double, typedTops: [Double] = [], pipeline: ParsePipeline = ParsePipeline(),
                             cloud: (any CloudHelper)? = nil) async -> [LineToFile] {
         var lines = typedLines(page)
         if let ink, let data = page.drawing, !data.isEmpty {
             lines += await ink.lines(in: data, customWords: customWords(queries))
         }
+        lines = inPageOrder(lines, typedTops: typedTops)
         // Lines already filed from this page are left out before reading on, so Parse only spends
         // time (and the on-device model) on what's new.
         lines = unread(lines, on: page)
@@ -161,6 +162,21 @@ public enum PageReader {
         return zip(lines, parsed).map { line, p in
             LineToFile(parsed: p, bounds: line.bounds, legibility: line.legibility, typedIndex: line.typedIndex)
         }
+    }
+
+    /// Typed lines and ink as they come down the page. `typedTops` is where each typed line starts,
+    /// in the ink's own points; without it typed lines come first, as they were given.
+    public static func inPageOrder(_ lines: [ReadLine], typedTops: [Double]) -> [ReadLine] {
+        guard !typedTops.isEmpty else { return lines }
+        func place(_ l: ReadLine) -> Double {
+            if let b = l.bounds { return b.y + b.height / 2 }
+            guard let i = l.typedIndex, typedTops.indices.contains(i) else { return -.infinity }
+            return typedTops[i]
+        }
+        return lines.enumerated().sorted { a, b in
+            let (x, y) = (place(a.element), place(b.element))
+            return x == y ? a.offset < b.offset : x < y
+        }.map(\.element)
     }
 
     static func grouped(_ lines: [ReadLine], lineHeight: Double, cloud: (any CloudHelper)? = nil) async -> [ReadLine] {

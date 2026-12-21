@@ -262,18 +262,20 @@ enum PagePDF {
         let top: CGFloat = NotebookView.Layout.top
         var ink: Image?
         var inkRect = CGRect.zero
+        var writing: [LineBounds] = []
         #if canImport(PencilKit)
         if let data = page.drawing, let d = try? PKDrawing(data: data), !d.strokes.isEmpty {
             inkRect = d.bounds.insetBy(dx: -4, dy: -4)
             ink = inkImage(d, rect: inkRect)
+            writing = PageInk.writingBounds(d)
         }
         #endif
         let lines = page.textLines
         let width = max(820, inkRect.maxX + 40)
-        let rowsNeeded = max(CGFloat(lines.count + 2) * lh + top, inkRect.maxY + lh)
-        let height = max(1060, rowsNeeded + 34)
-        let sheet = PagePDFSheet(page: page, lines: lines, typedFont: typedFont, ink: ink, inkRect: inkRect,
-                                 size: CGSize(width: width, height: height))
+        // At least this tall; typed lines that sit under the ink, or wrap, make it taller.
+        let height = max(1060, inkRect.maxY + lh + 34)
+        let sheet = PagePDFSheet(page: page, lines: lines, typedFont: typedFont, ink: ink, inkRect: inkRect, writing: writing,
+                                 width: width, minHeight: height, minRows: Int(((height - top - 34) / lh).rounded(.down)))
             .environment(\.colorScheme, .light)
         let renderer = ImageRenderer(content: sheet)
         var written = false
@@ -328,7 +330,10 @@ private struct PagePDFSheet: View {
     let typedFont: String?
     let ink: Image?
     let inkRect: CGRect
-    let size: CGSize
+    let writing: [LineBounds]
+    let width: CGFloat
+    let minHeight: CGFloat
+    let minRows: Int
 
     private let lh = NotebookView.Layout.inkLineHeight
     private let gutter = NotebookView.Layout.inkGutter
@@ -336,32 +341,44 @@ private struct PagePDFSheet: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            MiraTheme.cardWarm
-            paper
-            // Mira's margin rule.
-            MiraTheme.margin.frame(width: 1.5, height: size.height).offset(x: size.width - 250)
-            // The heading on the first row, in amber.
-            if let head = page.heading {
-                row(Text(head).font(.custom("Caveat", size: 36)).foregroundStyle(MiraTheme.accentInk), bottom: top + lh)
+            // The heading in amber and the typed lines, clear of the ink as on the page.
+            let places = page.textLineRows
+            TypedRows(step: lh, top: top, leading: gutter, trailing: Self.margin, ink: writing, minRows: minRows, spare: 1) {
+                row(Text(page.heading ?? "").font(.custom("Caveat", size: 36)).foregroundStyle(MiraTheme.accentInk))
+                    .typedPart(.heading(words: page.heading != nil))
+                ForEach(Array(lines.enumerated()), id: \.offset) { i, line in
+                    row(Text(line.text).font(line.inHand ? .custom("Caveat", size: 31) : PagePDF.font(typedFont))
+                        .foregroundStyle(Color.miraNavy))
+                        .typedPart(.line(minRow: places.indices.contains(i) ? places[i] : 0))
+                }
             }
-            ForEach(Array(lines.enumerated()), id: \.offset) { i, line in
-                row(Text(line.text).font(line.inHand ? .custom("Caveat", size: 31) : PagePDF.font(typedFont))
-                        .foregroundStyle(Color.miraNavy),
-                    bottom: top + lh * CGFloat(i + 2))
-            }
+            .padding(.top, top)
+            .padding(.bottom, 34)
             if let ink {
                 ink.resizable().frame(width: inkRect.width, height: inkRect.height)
                     .offset(x: inkRect.minX, y: inkRect.minY)
             }
         }
-        .frame(width: size.width, height: size.height, alignment: .topLeading)
+        .frame(width: width, alignment: .topLeading)
+        .frame(minHeight: minHeight, alignment: .topLeading)
+        .background(alignment: .topLeading) {
+            // Mira's margin rule.
+            MiraTheme.margin.frame(width: 1.5).frame(maxHeight: .infinity).offset(x: width - Self.margin)
+        }
+        .background { paper }
+        .background(MiraTheme.cardWarm)
+        .fixedSize(horizontal: false, vertical: true)
     }
 
+    private static let margin: CGFloat = 250
+
     /// A line sitting on its row, 7 points above the rule, as on the page.
-    private func row(_ text: some View, bottom: CGFloat) -> some View {
-        text.fixedSize()
-            .frame(height: lh, alignment: .bottomLeading)
-            .offset(x: gutter + 4, y: bottom - 7 - lh)
+    private func row(_ text: Text) -> some View {
+        text.fixedSize(horizontal: false, vertical: true)
+            .padding(.leading, gutter + 4)
+            .padding(.trailing, Self.margin + 14)
+            .padding(.bottom, 7)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
     }
 
     private var paper: some View {
@@ -390,7 +407,6 @@ private struct PagePDFSheet: View {
             default: break
             }
         }
-        .frame(width: size.width, height: size.height)
     }
 }
 

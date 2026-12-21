@@ -17,9 +17,12 @@ enum PageParser {
     /// Every page's ink is written on 54-point lines (iPad and Mac, in either orientation).
     static let inkLineHeight: Double = 54
 
-    static func read(_ page: Page, day: LocalDay, session: MiraSession) async -> [LineToFile] {
+    /// `typedTops` is where each typed line starts on the page on show, in the ink's points, so
+    /// typed lines and ink are read in the order they come down the page.
+    static func read(_ page: Page, day: LocalDay, session: MiraSession, typedTops: [Double]? = nil) async -> [LineToFile] {
         // Her Claude key when it's on (Settings › AI), else the on-device model, else the rules.
         await PageReader.read(page, day: day, queries: session.queries, ink: inkReader, lineHeight: inkLineHeight,
+                              typedTops: typedTops ?? PageInk.typedTops(page),
                               pipeline: ParsePipeline(refiner: session.refiner), cloud: session.cloud)
     }
 
@@ -45,9 +48,9 @@ enum PageParser {
 extension MiraSession {
     /// Parse from anywhere (the Notebook's bar, a Library tile): reads the page and hands back
     /// what Mira found for her to check. With nothing new, the page counts as read and says so.
-    func readForReview(_ page: Page) async -> ReviewBatch? {
+    func readForReview(_ page: Page, typedTops: [Double]? = nil) async -> ReviewBatch? {
         let day = page.day ?? today
-        let lines = await PageParser.read(page, day: day, session: self)
+        let lines = await PageParser.read(page, day: day, session: self, typedTops: typedTops)
         guard !lines.isEmpty else {
             _ = commands.markRead(page)
             changed()
