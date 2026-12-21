@@ -32,6 +32,10 @@ public struct AreaGroup: Identifiable {
     public let areas: [Area]
     public let projects: [Project]
 
+    public init(id: String, name: String, areas: [Area], projects: [Project]) {
+        self.id = id; self.name = name; self.areas = areas; self.projects = projects
+    }
+
     public static let noAreaID = "no-area"
     /// What projects with no area are called, in every view.
     public static let noAreaName = "No area"
