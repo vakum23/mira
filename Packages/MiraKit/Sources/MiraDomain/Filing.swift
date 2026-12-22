@@ -132,6 +132,7 @@ extension Commands {
                p.repeatRule == nil {
                 let title = (p.title.isEmpty ? p.source : p.title).trimmingCharacters(in: .whitespacesAndNewlines)
                 let thing = CollectionItem(title: title, creator: nil, status: "", collection: col)
+                thing.sortOrder = Commands.lastItemOrder(in: col, besides: thing)
                 context.insert(thing)
                 created.append(thing)
                 capture.mark = "\(col.title.lowercased()) · added"
@@ -368,11 +369,20 @@ extension Queries {
             sortBy: [SortDescriptor(\.createdAt, order: .reverse)])))?.first
     }
 
-    /// Every page, newest first.
+    /// Every page, newest first by the page's own date (`Page.dateOrder`), whatever was edited last.
     public func pages() -> [Page] {
-        (try? context.fetch(FetchDescriptor<Page>(
-            predicate: #Predicate { $0.deletedAt == nil },
-            sortBy: [SortDescriptor(\.dayISO, order: .reverse), SortDescriptor(\.createdAt, order: .reverse)]))) ?? []
+        Page.dateOrder((try? context.fetch(FetchDescriptor<Page>(predicate: #Predicate { $0.deletedAt == nil }))) ?? [])
+    }
+
+    /// Library › Notebook's months: newest month first, each month's pages newest first by date.
+    /// Pages with no readable date come last, in a group of their own (month nil).
+    public func pagesByMonth(matching text: String = "") -> [(month: LocalDay?, pages: [Page])] {
+        var out: [(month: LocalDay?, pages: [Page])] = []
+        for p in pages(matching: text) {
+            let month = p.day.flatMap { LocalDay(year: $0.year, month: $0.month, day: 1) }
+            if let i = out.lastIndex(where: { $0.month == month }) { out[i].pages.append(p) } else { out.append((month, [p])) }
+        }
+        return out
     }
 
     /// Pages whose words (written or typed) contain the text, newest first.
@@ -457,6 +467,22 @@ extension Queries {
 }
 
 extension Page {
+    /// Newest first by the page's date (the day it is for, not when it was made or edited); two
+    /// pages of one day newest made first; then by id, so the order never shuffles. A page with
+    /// no readable date goes last.
+    public static func dateOrder(_ pages: [Page]) -> [Page] {
+        pages.map { ($0, $0.day) }.sorted { a, b in
+            switch (a.1, b.1) {
+            case let (x?, y?) where x != y: return x > y
+            case (_?, nil): return true
+            case (nil, _?): return false
+            default:
+                if a.0.createdAt != b.0.createdAt { return a.0.createdAt > b.0.createdAt }
+                return a.0.id.uuidString < b.0.id.uuidString
+            }
+        }.map(\.0)
+    }
+
     public var day: LocalDay? { LocalDay(iso: dayISO) }
 }
 

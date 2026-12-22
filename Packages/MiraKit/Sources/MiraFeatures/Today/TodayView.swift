@@ -26,6 +26,8 @@ public struct TodayView: View {
     @State private var sideHeight: CGFloat = 0
     /// Sheets and half-typed lines, kept above the layouts so a turn keeps them (review UI 1).
     @State private var ui = TodayState()
+    /// Her order of Today's cards, kept on this device (build 12); empty is the usual order.
+    @AppStorage("mira.todayCards") private var cardOrderRaw = ""
 
     enum PhoneTab: Hashable { case day, todo, habits }
     enum Layout { case mac, padL, padP, phone }
@@ -178,14 +180,12 @@ public struct TodayView: View {
             VStack(spacing: 18) {
                 RitualCard(today: today, minute: minute)
                 NoticedLine(today: today)
-                tasks(today)
-                HabitsCard(today: today)
+                cards([.tasks, .habits], today: today, trackerColumns: 2, pageMax: 4)
             }
             .frame(maxWidth: .infinity)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { sideHeight = $0 }
             VStack(spacing: 18) {
-                TrackersCard(today: today, columns: 2)
-                FromYourPage(today: today, max: 4)
+                cards([.trackers, .fromPage], today: today, trackerColumns: 2, pageMax: 4)
             }
             .frame(maxWidth: 424)
         }
@@ -210,9 +210,7 @@ public struct TodayView: View {
             VStack(spacing: 18) {
                 RitualCard(today: today, minute: minute)
                 NoticedLine(today: today)
-                tasks(today)
-                HabitsCard(today: today)
-                FromYourPage(today: today, max: 14, fills: true)
+                cards([.tasks, .habits, .fromPage], today: today, trackerColumns: 3, pageMax: 14, fills: true)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
@@ -232,9 +230,7 @@ public struct TodayView: View {
         HStack(alignment: .top, spacing: 16) {
             tasks(today).frame(maxWidth: .infinity, alignment: .top)
             VStack(spacing: 16) {
-                HabitsCard(today: today)
-                TrackersCard(today: today, columns: 2)
-                FromYourPage(today: today, max: 14, fills: true)
+                cards([.habits, .trackers, .fromPage], today: today, trackerColumns: 2, pageMax: 14, fills: true)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
@@ -260,19 +256,64 @@ public struct TodayView: View {
                 if phase != .evening, record?.startedAt != nil {
                     IntentLine(record: record)
                 }
-                tasks(today)
-                FromYourPage(today: today, max: 3)
+                cards([.tasks, .fromPage], today: today, trackerColumns: 2, pageMax: 3)
             case .habits:
-                HabitsCard(today: today)
-                VStack(alignment: .leading, spacing: 0) {
-                    TrackersHeader()
-                    TrackersGrid(today: today, columns: 2)
-                }
+                cards([.habits, .trackers], today: today, trackerColumns: 2, pageMax: 3, bareTrackers: true)
             }
         }
         // One tab at a time: they swap at once, so two never show over each other.
         .id(section)
         .transition(.identity)
+    }
+
+    // MARK: Her order of the cards (build 12)
+
+    /// The cards of one column in her order. A long press on a card (away from its own rows)
+    /// offers Move up / Move down among the cards shown there, and VoiceOver has the same; the
+    /// order is kept on this device and the toast offers Undo. From your page fills what's left
+    /// of its column only when it is last.
+    @ViewBuilder
+    private func cards(_ column: [TodayCard], today: LocalDay, trackerColumns: Int, pageMax: Int,
+                       fills: Bool = false, bareTrackers: Bool = false) -> some View {
+        let order = TodayCardOrder(cardOrderRaw)
+        // A card with nothing to show isn't there to move past.
+        let shown = column.filter { $0 != .fromPage || FromYourPage.shows(session.queries, today: today) }
+        let arranged = order.arrange(shown)
+        ForEach(arranged, id: \.self) { card in
+            switch card {
+            case .tasks: tasks(today).modifier(TodayCardMoves(card: card, moves: cardMoves(card, order, shown)))
+            case .habits: HabitsCard(today: today).modifier(TodayCardMoves(card: card, moves: cardMoves(card, order, shown)))
+            case .trackers:
+                Group {
+                    if bareTrackers {
+                        VStack(alignment: .leading, spacing: 0) {
+                            TrackersHeader()
+                            TrackersGrid(today: today, columns: trackerColumns)
+                        }
+                    } else {
+                        TrackersCard(today: today, columns: trackerColumns)
+                    }
+                }
+                .modifier(TodayCardMoves(card: card, moves: cardMoves(card, order, shown)))
+            case .fromPage:
+                FromYourPage(today: today, max: pageMax, fills: fills && card == arranged.last)
+                    .modifier(TodayCardMoves(card: card, moves: cardMoves(card, order, shown)))
+            }
+        }
+    }
+
+    private func cardMoves(_ card: TodayCard, _ order: TodayCardOrder, _ column: [TodayCard]) -> ReorderMoves {
+        let up = order.moving(card, by: -1, in: column)
+        let down = order.moving(card, by: 1, in: column)
+        return ReorderMoves(up: up.map { o in { setCardOrder(o, card) } }, down: down.map { o in { setCardOrder(o, card) } })
+    }
+
+    /// Saves the new order and shows "Habits · moved" with Undo, which puts the old one back.
+    private func setCardOrder(_ order: TodayCardOrder, _ card: TodayCard) {
+        let was = cardOrderRaw
+        withAnimation(.snappy) { cardOrderRaw = order.stored }
+        let store = $cardOrderRaw
+        session.show(Undo("\(card.name) · moved") { withAnimation(.snappy) { store.wrappedValue = was } })
     }
 
     private func open(_ item: DayItem) {
@@ -562,5 +603,26 @@ struct ItemDetailSheet: View {
         }
         .padding(.vertical, 9)
         .overlay(alignment: .bottom) { Rectangle().fill(MiraTheme.line).frame(height: 1) }
+    }
+}
+
+/// A Today card's Move up / Move down: its long-press menu (rows with menus of their own keep
+/// theirs) and the same as VoiceOver actions.
+private struct TodayCardMoves: ViewModifier {
+    let card: TodayCard
+    let moves: ReorderMoves
+    func body(content: Content) -> some View {
+        if moves.isEmpty {
+            content
+        } else {
+            content
+                #if !os(watchOS)
+                .contextMenu { ReorderMenuItems(moves) }
+                #endif
+                .accessibilityActions {
+                    if let up = moves.up { Button("Move \(card.name) up", action: up) }
+                    if let down = moves.down { Button("Move \(card.name) down", action: down) }
+                }
+        }
     }
 }

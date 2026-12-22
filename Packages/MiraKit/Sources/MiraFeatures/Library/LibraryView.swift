@@ -235,16 +235,16 @@ struct NotebookOverview: View {
 
     var body: some View {
         let all = session.queries.pages()
-        let pages = session.queries.pages(matching: query)
+        // By the page's date, newest month first, whatever was edited last (build 12).
+        let months = session.queries.pagesByMonth(matching: query)
         let cols = sizeClass == .compact ? 2 : max(3, min(5, Int(width / 190)))
         VStack(alignment: .leading, spacing: 18) {
-            if pages.isEmpty {
+            if months.isEmpty {
                 Text(query.isEmpty ? "Pages you write show here, by month." : "No page has those words.")
                     .font(MiraTheme.Fonts.hand(20)).wholeLetters().foregroundStyle(MiraTheme.pencil)
             }
-            let months = Dictionary(grouping: pages) { LocalDay(iso: $0.dayISO)?.monthsSinceEpoch ?? 0 }.sorted { $0.key > $1.key }
-            ForEach(months, id: \.key) { _, group in
-                if let d = LocalDay(iso: group[0].dayISO) {
+            ForEach(months, id: \.month) { month, group in
+                if let d = month {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(Labels.monthName(d.month)).font(MiraTheme.Fonts.serifItalic(30)).foregroundStyle(MiraTheme.ink)
                         Text(CountRules.section(group.count, page: all.count).map { "\(String(d.year)) · \($0) \($0 == 1 ? "page" : "pages")" } ?? String(d.year)).font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub)

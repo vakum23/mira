@@ -168,7 +168,9 @@ struct CollectionPage: View {
         let all = session.queries.items(in: collection)
         let searching = !query.trimmingCharacters(in: .whitespaces).isEmpty
         let found = searching ? session.queries.searchItems(in: collection, matching: query, tag: tag) : nil
-        let items = found?.items ?? CollectionStage.ordered(session.queries.items(in: collection, tag: tag))
+        let items = found?.items ?? session.queries.shelf(in: collection, tag: tag)
+        // The whole shelf, for moving: a tag's view moves among its own, the rest keep their places.
+        let shelf = searching ? nil : session.queries.shelf(in: collection)
         let counts = session.queries.tagCounts(in: collection)
         let usual = session.queries.usualTag(in: collection)
         VStack(alignment: .leading, spacing: 18) {
@@ -214,7 +216,8 @@ struct CollectionPage: View {
             }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: cellWidth, maximum: 180), spacing: 16, alignment: .top)], alignment: .leading, spacing: 22) {
                 ForEach(items) { item in
-                    Button { openItem = item } label: { cell(item, kind, usual: usual) }.buttonStyle(PressScale())
+                    movable(Button { openItem = item } label: { cell(item, kind, usual: usual) }.buttonStyle(PressScale()),
+                            item, shown: items, shelf: shelf)
                 }
             }
         }
@@ -231,6 +234,24 @@ struct CollectionPage: View {
         .sheet(item: $openItem) { ItemSheet(item: $0) }
         .task(id: showing?.id) { if let showing { openItem = showing } }
         .sheet(isPresented: $confirmDelete) { DeleteCollectionSheet(collection: collection) }
+    }
+
+    /// Drag a thing onto another, or Move up / Move down from its long press, among the things in
+    /// the same part of the shelf (under way, finished, waiting, set aside), through `moveItem`
+    /// with its Undo. Not while searching: results come newest first, not in her order.
+    @ViewBuilder
+    private func movable(_ cell: some View, _ item: CollectionItem, shown: [CollectionItem], shelf: [CollectionItem]?) -> some View {
+        if let shelf {
+            let part = shown.filter { $0.shelfPart == item.shelfPart }
+            let wholePart = shelf.filter { $0.shelfPart == item.shelfPart }
+            cell.reorderable("mira.item:", id: item.id.uuidString,
+                             moves: listMoves(session, part, item, within: wholePart) { c, i, _, t in c.moveItem(i, in: shelf, before: t) }) { id in
+                guard let moved = shelf.first(where: { $0.id.uuidString == id }), moved.shelfPart == item.shelfPart else { return }
+                listDrop(session, shelf, id: id, idOf: { $0.id }, before: item) { $0.moveItem($1, in: $2, before: $3) }
+            }
+        } else {
+            cell
+        }
     }
 
     /// Room for one cover. Photos, recipe cards and stamps are drawn wider than a book. Never more
@@ -525,9 +546,11 @@ struct PeopleList: View {
         let compact = sizeClass == .compact || width < 700
         // Three in a row on iPhone, five elsewhere (prototype library.js:1121).
         let soon = people.filter { $0.birthday != nil }.prefix(compact ? 3 : 5)
-        let found = query.trimmingCharacters(in: .whitespaces).isEmpty ? people
-            : people.filter { $0.name.localizedStandardContains(query.trimmingCharacters(in: .whitespaces)) || $0.about.localizedStandardContains(query.trimmingCharacters(in: .whitespaces)) }
-        let everyone = found.sorted { $0.name.withoutLeadingEmoji.localizedStandardCompare($1.name.withoutLeadingEmoji) == .orderedAscending }
+        // Everyone in her order (A to Z until she moves someone; build 12).
+        let ordered = session.queries.everyone()
+        let found = query.trimmingCharacters(in: .whitespaces).isEmpty ? ordered
+            : ordered.filter { $0.name.localizedStandardContains(query.trimmingCharacters(in: .whitespaces)) || $0.about.localizedStandardContains(query.trimmingCharacters(in: .whitespaces)) }
+        let everyone = found
         VStack(alignment: .leading, spacing: 16) {
             if people.isEmpty {
                 Text("No people yet.").font(MiraTheme.Fonts.hand(20)).wholeLetters().foregroundStyle(MiraTheme.pencil)
@@ -548,11 +571,12 @@ struct PeopleList: View {
                     } else if let groups = PeopleGroups.byRole(everyone, role: { PersonAbout($0.about).role }), query.isEmpty {
                         ForEach(groups, id: \.role) { g in
                             FoldSection(g.role, id: "people.\(g.role.lowercased())", count: g.people.count, startsOpen: groups.count <= 3) {
-                                columns(g.people, compact: compact, today: today).padding(.bottom, 8)
+                                columns(g.people, whole: ordered, compact: compact, today: today).padding(.bottom, 8)
                             }
                         }
                     } else {
-                        columns(everyone, compact: compact, today: today)
+                        // Moving needs everyone in view: not while a search narrows the list.
+                        columns(everyone, whole: query.isEmpty ? ordered : nil, compact: compact, today: today)
                     }
                 }
             }
@@ -576,14 +600,30 @@ struct PeopleList: View {
         .overlay(RoundedRectangle(cornerRadius: MiraTheme.Metrics.smallRadius).stroke(MiraTheme.line))
     }
 
-    /// Two columns read down, a to m then n to z, not across.
-    private func columns(_ people: [Person], compact: Bool, today: LocalDay) -> some View {
+    /// Two columns read down, a to m then n to z, not across. With `whole` (everyone, in her
+    /// order) each row can be dragged onto another or moved up and down from its long press.
+    private func columns(_ people: [Person], whole: [Person]?, compact: Bool, today: LocalDay) -> some View {
         let half = compact ? people.count : (people.count + 1) / 2
         return HStack(alignment: .top, spacing: 28) {
-            LazyVStack(alignment: .leading, spacing: 0) { ForEach(people.prefix(half)) { row($0, today: today) } }
+            LazyVStack(alignment: .leading, spacing: 0) { ForEach(people.prefix(half)) { movable($0, people, whole, today: today) } }
             if !compact {
-                LazyVStack(alignment: .leading, spacing: 0) { ForEach(people.dropFirst(half)) { row($0, today: today) } }
+                LazyVStack(alignment: .leading, spacing: 0) { ForEach(people.dropFirst(half)) { movable($0, people, whole, today: today) } }
             }
+        }
+    }
+
+    /// A row that moves among `shown` (its role's people, or everyone), written into everyone's
+    /// order through `movePerson` with its Undo.
+    @ViewBuilder
+    private func movable(_ p: Person, _ shown: [Person], _ whole: [Person]?, today: LocalDay) -> some View {
+        if let whole {
+            row(p, today: today)
+                .reorderable("mira.person:", id: p.id.uuidString,
+                             moves: listMoves(session, shown, p, within: whole) { c, p, _, t in c.movePerson(p, in: whole, before: t) }) { id in
+                    listDrop(session, whole, id: id, idOf: { $0.id }, before: p) { $0.movePerson($1, in: $2, before: $3) }
+                }
+        } else {
+            row(p, today: today)
         }
     }
 

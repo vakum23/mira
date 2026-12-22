@@ -510,7 +510,9 @@ struct CollectionStage: View {
     var small = false
     var open: (CollectionItem) -> Void = { _ in }
 
-    static func ordered(_ items: [CollectionItem]) -> [CollectionItem] { CollectionItem.shelfOrder(items) }
+    /// The shelf's parts (under way, finished, waiting, set aside), her order inside each
+    /// (`Queries.shelf(in:)`, build 12).
+    static func ordered(_ items: [CollectionItem]) -> [CollectionItem] { CollectionItem.shelfOrder(CollectionItem.herOrder(items)) }
 
     var body: some View {
         let shown = Array(Self.ordered(items).prefix(max))
