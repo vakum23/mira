@@ -83,12 +83,19 @@ struct ProjectRow: View {
                             .foregroundStyle(done ? MiraTheme.pencil : MiraTheme.ink)
                             .strikethrough(done, color: MiraTheme.sub)
                             .lineLimit(2).multilineTextAlignment(.leading)
-                        if aside.isEmpty, let due = project.deadline {
-                            // The one deadline rule: "hard deadline" in words, a soft one only its mark.
-                            DeadlinePaceLine(due: due, kind: project.deadlineKind ?? .soft, today: session.today)
-                        } else if !aside.isEmpty {
-                            Text(aside).font(MiraTheme.Fonts.inter(size.note)).foregroundStyle(MiraTheme.sub)
-                                .multilineTextAlignment(.leading)
+                        // Under the full-width title: its date and "14 of 18", never beside it (Dec 21).
+                        FlowRow(spacing: 8) {
+                            if aside.isEmpty, let due = project.deadline {
+                                // The one deadline rule: "hard deadline" in words, a soft one only its mark.
+                                DeadlinePaceLine(due: due, kind: project.deadlineKind ?? .soft, today: session.today)
+                            } else if !aside.isEmpty {
+                                Text(aside).font(MiraTheme.Fonts.inter(size.note)).foregroundStyle(MiraTheme.sub)
+                                    .multilineTextAlignment(.leading)
+                            }
+                            if !done, prog.total > 0 {
+                                Text("\(prog.done) of \(prog.total)").font(MiraTheme.Fonts.inter(size.note)).foregroundStyle(MiraTheme.faint)
+                                    .monospacedDigit().fixedSize()
+                            }
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)

@@ -170,6 +170,12 @@ final class PhoneWordSweepTests: XCTestCase {
     func testToastFits() {
         everySize { size in
             open(size, ["-MiraOpen", "calendar", "-MiraCalPeriod", "day", "-MiraCalStyle", "Agenda", "-MiraFullDay", "YES", "-MiraToastSeconds", "30"])
+            // A full day folds its untimed tasks under "Any time": open it (it remembers being opened).
+            let anyTime = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Any time'")).firstMatch
+            if anyTime.waitForExistence(timeout: 4), anyTime.value as? String == "Closed" {
+                guard tap("Any time", scroll: 10) else { return }
+            }
+            XCTAssertEqual(anyTime.value as? String, "Open", "\(tag): Any time didn't open")
             guard tap("Mark 🏡 clean the whole apartment", scroll: 10) else { return }
             let undo = app.buttons["Undo"].firstMatch
             guard undo.waitForExistence(timeout: 5) else { XCTFail("\(tag): no Undo after ticking"); return }

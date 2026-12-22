@@ -70,7 +70,9 @@ final class WelcomeNameAndCalendarsTests: XCTestCase {
         app.buttons["Not now"].firstMatch.tap()
         app.buttons["Continue"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Bring your calendar?"].waitForExistence(timeout: 5))
-        app.buttons["Connect calendar"].firstMatch.tap()
+        let connect = app.buttons["Connect calendars"].firstMatch
+        XCTAssertTrue(connect.exists, "No Connect calendars")
+        connect.tap()
         // Every calendar listed, by account, all off.
         let work = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Work'")).firstMatch
         XCTAssertTrue(work.waitForExistence(timeout: 5), "No calendar list after access")

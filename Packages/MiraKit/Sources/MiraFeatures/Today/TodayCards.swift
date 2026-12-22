@@ -428,7 +428,7 @@ struct ScheduleCard: View {
             if entries.isEmpty {
                 PencilNote("Nothing planned. Write it on your page and I’ll put it here.", size: 19).padding(.top, 8)
             } else {
-                StationerySchedule(entries: entries, now: minute, hourHeight: hourHeight, gutter: gutter, marginWidth: marginWidth,
+                StationerySchedule(entries: entries, now: minute, day: today, hourHeight: hourHeight, gutter: gutter, marginWidth: marginWidth,
                                    compact: compact, foldBefore: foldBefore, startsNearNow: true, sunset: sky?.sunset, asleep: asleep, notes: notes,
                                    toggle: { e in
                                        if let item = items.first(where: { $0.id == e.id }) {
@@ -526,16 +526,23 @@ struct TasksCard: View {
     /// The rows in sight, so a ticked one stays where it is.
     @State private var holding: [String] = []
 
-    private func rows(_ items: [DayItem], today: LocalDay, carried: [UUID: LocalDay]) -> some View {
-        VStack(spacing: 0) {
+    private func rows(_ items: [DayItem], today: LocalDay, carried: [UUID: LocalDay], order: [Entry]) -> some View {
+        let shown = items.map(\.entry)
+        let reorderMove = { (c: MiraDomain.Commands, e: Entry, _: [Entry], before: Entry?) in c.moveDayTask(e, in: order, before: before) }
+        return VStack(spacing: 0) {
             ForEach(Array(items.enumerated()), id: \.element.id) { i, item in
+                // Her order (Dec 21): drag a task onto another, or Move up / down in its menu.
+                let moves = listMoves(session, shown, item.entry, within: order, reorderMove)
                 TodayTaskRow(item: item, today: today, last: i == items.count - 1,
                              toggle: { toggleTask(item) },
                              open: { open(item) },
                              move: { move(item) },
                              tomorrow: { session.perform { $0.move(item.entry, to: .day(today.adding(days: 1)), scope: item.isOccurrence ? .thisDayOnly : .everyTime, from: item.day) } },
                              letGo: { session.perform { $0.letGo(item.entry, on: item.day) } },
-                             carried: carried[item.entry.id])
+                             moves: moves, carried: carried[item.entry.id])
+                .reorderable("mira.daytask:", id: item.entry.id.uuidString, moves: moves, menu: false) { id in
+                    listDrop(session, order, id: id, idOf: { $0.id }, before: item.entry, reorderMove)
+                }
             }
         }
     }
@@ -550,13 +557,14 @@ struct TasksCard: View {
         let anytime = session.queries.anytime()
 
         Card {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
+            TitleRow {
                 Text("Today").font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink)
+            } meta: {
                 if !tasks.isEmpty {
                     // "36 to do", as the Schedule and Plan my day count (UX recheck P1).
                     Text(DayCountWords.list(total: count.total, done: doneCount)).font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.sub).contentTransition(.numericText())
                 }
-                Spacer()
+            } trailing: {
                 Button("+ Add") { openAdd() }.buttonStyle(MiraButtonStyle(kind: .link, small: true))
             }
             .padding(.bottom, 6)
@@ -589,21 +597,22 @@ struct TasksCard: View {
             let restOpen = tasks.filter { !$0.isDone && !inSight.contains($0.id) }
             let loose = rest.filter { !$0.isDone }
             let ticked = rest.filter(\.isDone)
-            rows(shown, today: today, carried: carried)
+            let order = Self.uniqueEntries(tasks)
+            rows(shown, today: today, carried: carried, order: order)
                 .onChange(of: inSight, initial: true) { _, ids in holding = ids }
             ForEach(groups, id: \.name) { g in
                 FoldSection(g.name, id: "today.tasks.group.\(g.name.lowercased())", count: g.ids.count) {
-                    rows(restOpen.filter { g.ids.contains($0.id) }, today: today, carried: carried)
+                    rows(restOpen.filter { g.ids.contains($0.id) }, today: today, carried: carried, order: order)
                 }
             }
             if !loose.isEmpty {
                 FoldSection(shown.isEmpty ? "To do" : "More to do", id: "today.tasks.more", count: loose.count) {
-                    rows(loose, today: today, carried: carried)
+                    rows(loose, today: today, carried: carried, order: order)
                 }
             }
             if !ticked.isEmpty {
                 FoldSection("Done", id: "today.tasks.done", count: ticked.count) {
-                    rows(ticked, today: today, carried: carried)
+                    rows(ticked, today: today, carried: carried, order: order)
                 }
             }
             if !anytime.isEmpty { anytimeFold(anytime) }
@@ -611,6 +620,12 @@ struct TasksCard: View {
         .overlay { Confetti(trigger: cleared ? 1 : 0) }
         .sensoryFeedback(.success, trigger: cleared) { _, new in new }
         .miraEntrance(delay: 0.08)
+    }
+
+    /// The day's tasks once each, in the day's order: what a move is placed among.
+    static func uniqueEntries(_ items: [DayItem]) -> [Entry] {
+        var seen = Set<UUID>()
+        return items.map(\.entry).filter { seen.insert($0.id).inserted }
     }
 
     /// One rule for ticks, on every device: quiet, the check is the feedback (call-outs 2 and 10).
@@ -678,6 +693,8 @@ struct TodayTaskRow: View {
     let move: () -> Void
     let tomorrow: () -> Void
     let letGo: () -> Void
+    /// Move up / Move down in her order, in the long-press menu.
+    var moves = ReorderMoves()
     /// The day it was carried from, read once for the whole list (a fetch per row made ticks slow).
     var carried: LocalDay? = nil
     @Environment(MiraSession.self) private var session
@@ -725,6 +742,7 @@ struct TodayTaskRow: View {
             Button("Edit", action: open)
             Button("Tomorrow", action: tomorrow)
             Button("Move to…", action: move)
+            ReorderMenuItems(moves)
             Button("Let go", role: .destructive, action: letGo)
         }
         .animation(MiraTheme.Motion.ease, value: item.isDone)
@@ -756,12 +774,13 @@ struct HabitsCard: View {
         let first = due.filter { inSight.contains($0.id) }
         let rest = due.filter { !inSight.contains($0.id) }
         Card {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text("Habits").font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+            TitleRow {
+                Text("Habits").font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink)
+            } meta: {
                 if !due.isEmpty {
-                    Text("\(due.filter(\.stats.isDoneToday).count) of \(due.count) today").font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.sub).lineLimit(1)
+                    Text("\(due.filter(\.stats.isDoneToday).count) of \(due.count) today").font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.sub)
                 }
-                Spacer(minLength: 0)
+            } trailing: {
                 Button("All") { session.opening = .habits; openPlace(.vision) }.buttonStyle(MiraButtonStyle(kind: .link, small: true))
             }
             if due.isEmpty {
@@ -867,9 +886,9 @@ struct FromYourPage: View {
         let lines = Self.lines(session.queries.pages().filter { $0.dayISO == today.iso }.last ?? session.queries.pages().first, max: max)
         if !lines.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
-                HStack {
+                TitleRow {
                     Kicker("From your page")
-                    Spacer()
+                } trailing: {
                     Button("Open in Planner →") { openPlace(.notebook) }.buttonStyle(MiraButtonStyle(kind: .link, small: true))
                 }
                 .frame(height: 24)
@@ -980,9 +999,9 @@ struct TrackersCard: View {
 struct TrackersHeader: View {
     @Environment(TodayState.self) private var ui
     var body: some View {
-        HStack(alignment: .firstTextBaseline) {
+        TitleRow {
             Text("Trackers").font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink)
-            Spacer()
+        } trailing: {
             Button("Edit") { ui.library = true }.buttonStyle(MiraButtonStyle(kind: .link, small: true))
         }
     }

@@ -83,8 +83,13 @@ public protocol CalendarSource: AnyObject {
     func events(from start: LocalDay, through end: LocalDay) -> [CalendarEvent]
     /// The same events, read off the main thread where the source can (EventKit can).
     func eventsInBackground(from start: LocalDay, through end: LocalDay) async -> [CalendarEvent]
-    /// Creates an event and returns its identifier, for the entry's calendarItemID.
-    func createEvent(title: String, day: LocalDay, startMinute: Int, durationMinutes: Int, calendarID: String) throws -> String
+    /// One event with everything the form shows; nil when it's gone.
+    func details(of event: CalendarEvent) -> EventDetails?
+    /// Changes to the calendars. Each returns how to put it back, or nil where that can't be done.
+    /// Call them through Commands (CalendarWrites.swift).
+    func createEvent(_ draft: EventDraft) throws -> CalendarRevert?
+    func updateEvent(_ event: CalendarEvent, from old: EventDraft, to draft: EventDraft, scope: EventScope) throws -> CalendarRevert?
+    func deleteEvent(_ event: CalendarEvent, scope: EventScope) throws -> CalendarRevert?
 }
 
 public extension CalendarSource {
@@ -159,8 +164,20 @@ public final class VisibleCalendarSource: CalendarSource {
     public func loaded(from start: LocalDay, through end: LocalDay) -> [CalendarEvent]? {
         cache[key(start, end)].map(visible)
     }
-    public func createEvent(title: String, day: LocalDay, startMinute: Int, durationMinutes: Int, calendarID: String) throws -> String {
-        try inner.createEvent(title: title, day: day, startMinute: startMinute, durationMinutes: durationMinutes, calendarID: calendarID)
+    public func details(of event: CalendarEvent) -> EventDetails? { inner.details(of: event) }
+
+    /// A change, or its Undo, drops what was read before, so the next screen reads it fresh.
+    private func written(_ revert: CalendarRevert?) -> CalendarRevert? {
+        invalidate()
+        guard let revert else { return nil }
+        return { try revert(); self.invalidate() }
+    }
+    public func createEvent(_ draft: EventDraft) throws -> CalendarRevert? { written(try inner.createEvent(draft)) }
+    public func updateEvent(_ event: CalendarEvent, from old: EventDraft, to draft: EventDraft, scope: EventScope) throws -> CalendarRevert? {
+        written(try inner.updateEvent(event, from: old, to: draft, scope: scope))
+    }
+    public func deleteEvent(_ event: CalendarEvent, scope: EventScope) throws -> CalendarRevert? {
+        written(try inner.deleteEvent(event, scope: scope))
     }
 }
 
@@ -186,12 +203,60 @@ public final class FixedCalendarSource: CalendarSource {
         guard hasAccess else { return [] }
         return stored.filter { e in e.day <= end && e.day.adding(days: e.extraDays) >= start }
     }
-    public func createEvent(title: String, day: LocalDay, startMinute: Int, durationMinutes: Int, calendarID: String) throws -> String {
+    /// What an event was saved with, by `itemID`: the row alone doesn't hold a place or notes.
+    private var saved: [String: EventDraft] = [:]
+
+    public func details(of event: CalendarEvent) -> EventDetails? {
+        guard let e = stored.first(where: { $0.id == event.id }) else { return nil }
+        var d = e.startMinute.map { EventDraft(title: e.title, startDay: e.day, startMinute: $0, minutes: e.durationMinutes ?? 60, calendarID: e.calendarID) }
+            ?? EventDraft(title: e.title, allDay: e.day, through: e.day.adding(days: e.extraDays), calendarID: e.calendarID)
+        if let s = saved[e.itemID] { (d.location, d.notes, d.repeatRule, d.alert) = (s.location, s.notes, s.repeatRule, s.alert) }
+        let writes = list.first { $0.id == e.calendarID }?.allowsWrites == true
+        return EventDetails(draft: d, readOnly: writes ? nil : EventDetails.calendarReadOnly, repeats: e.repeats,
+                            ownRepeat: e.repeats && d.repeatRule == nil, canBringBack: !e.repeats)
+    }
+
+    private func row(_ d: EventDraft, id: String, itemID: String) throws -> CalendarEvent {
+        guard let cal = list.first(where: { $0.id == d.calendarID }), cal.allowsWrites else { throw CalendarWriteError.readOnly }
+        return CalendarEvent(id: id, title: d.title, day: d.startDay, startMinute: d.isAllDay ? nil : d.startMinute,
+                             durationMinutes: d.isAllDay ? nil : d.minutes, calendarID: cal.id, calendarTitle: cal.title, colorHex: cal.colorHex,
+                             extraDays: TimelineRules.extraDays(firstDay: d.startDay, lastDay: d.endDay, isAllDay: d.isAllDay, minutes: d.minutes),
+                             itemID: itemID, repeats: d.repeatRule != nil)
+    }
+
+    /// Runs a change and hands back the rows as they were.
+    private func changing(_ change: () throws -> Void) rethrows -> CalendarRevert {
+        let (rows, drafts) = (stored, saved)
+        try change()
+        return { self.stored = rows; self.saved = drafts }
+    }
+
+    public func createEvent(_ draft: EventDraft) throws -> CalendarRevert? {
         let id = UUID().uuidString
-        let cal = list.first { $0.id == calendarID }
-        stored.append(CalendarEvent(id: id, title: title, day: day, startMinute: startMinute, durationMinutes: durationMinutes,
-                                    calendarID: calendarID, calendarTitle: cal?.title ?? "", colorHex: cal?.colorHex ?? "#8A8A8A"))
-        return id
+        return try changing {
+            stored.append(try row(draft, id: id, itemID: id))
+            saved[id] = draft
+        }
+    }
+
+    public func updateEvent(_ event: CalendarEvent, from old: EventDraft, to draft: EventDraft, scope: EventScope) throws -> CalendarRevert? {
+        guard let i = stored.firstIndex(where: { $0.id == event.id }) else { throw CalendarWriteError.notFound }
+        let whole = scope == .allFuture || draft.repeatRule != old.repeatRule
+        let revert = try changing {
+            var new = try row(draft, id: event.id, itemID: event.itemID)
+            new.repeats = draft.repeatRule != nil || (event.repeats && draft.repeatRule == old.repeatRule)
+            stored[i] = new
+            saved[event.itemID] = draft
+        }
+        return event.repeats && whole ? nil : revert
+    }
+
+    public func deleteEvent(_ event: CalendarEvent, scope: EventScope) throws -> CalendarRevert? {
+        guard stored.contains(where: { $0.id == event.id }) else { throw CalendarWriteError.notFound }
+        let revert = changing {
+            stored.removeAll { $0.id == event.id || (scope == .allFuture && $0.itemID == event.itemID && $0.day >= event.day) }
+        }
+        return event.repeats ? nil : revert
     }
 }
 
@@ -199,7 +264,7 @@ public final class FixedCalendarSource: CalendarSource {
 /// Reads and writes the device's calendars through EventKit.
 @MainActor
 public final class EventKitCalendarSource: CalendarSource {
-    private let store = EKEventStore()
+    let store = EKEventStore()
     /// Follows a time zone change (architect 7): read fresh each time, never fixed at launch.
     private var calendar: Calendar { Calendar.autoupdatingCurrent }
 
@@ -260,16 +325,6 @@ public final class EventKitCalendarSource: CalendarSource {
                                  extraDays: TimelineRules.extraDays(firstDay: day, lastDay: endDay, isAllDay: e.isAllDay, minutes: minutes),
                                  itemID: item, repeats: e.hasRecurrenceRules)
         }
-    }
-
-    public func createEvent(title: String, day: LocalDay, startMinute: Int, durationMinutes: Int, calendarID: String) throws -> String {
-        let event = EKEvent(eventStore: store)
-        event.title = title
-        event.startDate = day.date(calendar: calendar, minute: startMinute)
-        event.endDate = event.startDate.addingTimeInterval(TimeInterval(durationMinutes * 60))
-        event.calendar = store.calendar(withIdentifier: calendarID) ?? store.defaultCalendarForNewEvents
-        try store.save(event, span: .thisEvent)
-        return event.eventIdentifier
     }
 
     nonisolated static func hex(_ color: CGColor?) -> String {

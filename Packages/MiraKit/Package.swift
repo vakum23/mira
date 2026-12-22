@@ -45,7 +45,8 @@ let package = Package(
         // Every shared MiraDesign piece measured on its own at five widths, every text size, light
         // and dark (component tests): a layout break fails `swift test`.
         .testTarget(name: "MiraDesignTests", dependencies: ["MiraCore", "MiraModel", "MiraDomain", "MiraDesign"]),
-        .testTarget(name: "MiraDomainTests", dependencies: ["MiraCore", "MiraModel", "MiraDomain", "MiraParse", "MiraServices", "MiraPreviewData", "MiraDesign", "MiraFeatures"]),
+        .testTarget(name: "MiraDomainTests", dependencies: ["MiraCore", "MiraModel", "MiraDomain", "MiraParse", "MiraServices", "MiraPreviewData", "MiraDesign", "MiraFeatures"],
+                    exclude: ["DesignGuardAllowlist.txt"]),
     ],
     swiftLanguageModes: [.v6]
 )
