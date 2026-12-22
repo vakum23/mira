@@ -161,6 +161,8 @@ struct MiraApp: App {
                 // Two devices that each imported from Nebula make doubles once iCloud syncs:
                 // merge them at launch and after every import from iCloud (or other process).
                 session.commands.mergeNebulaDoubles()
+                // Projects is one list: projects numbered per area get one order across areas, once.
+                _ = session.commands.flattenProjectOrder()
                 if storeListener == nil {
                     storeListener = StoreChanges.observe { [session] in
                         session.commands.mergeNebulaDoubles()

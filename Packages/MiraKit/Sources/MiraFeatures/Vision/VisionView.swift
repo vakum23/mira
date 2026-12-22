@@ -240,10 +240,11 @@ struct ProjectsList: View {
                 }
             }
             if !rest.isEmpty {
-                // The folds are areas, so the title says so, not "Projects" over a list of areas (recheck N18).
-                sectionTitle(searching ? "Projects" : focus.isEmpty ? "By area" : "Everything else, by area",
+                // One list across areas, in her order (astrid, Dec 21: "pull them out of the area
+                // headings"). Areas is the page that groups by area.
+                sectionTitle(focus.isEmpty ? "Projects" : "Everything else",
                              count: CountRules.section(rest.count, page: shown.count))
-                ProjectFolds(projects: rest, columns: compact || width < 1000 ? 1 : 2, filter: filter, searching: searching, open: open)
+                ProjectList(projects: rest, filter: filter, open: open)
             }
         }
     }

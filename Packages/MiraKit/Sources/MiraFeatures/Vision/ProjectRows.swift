@@ -163,6 +163,46 @@ struct FocusProjectCard: View {
     }
 }
 
+/// Every project not in focus as one list across areas, in her order, each with its area's dot
+/// (none without an area); finished ones fold at the end. Drag, or Move up / Move down, moves a
+/// project in this one order, with Undo.
+struct ProjectList: View {
+    let projects: [Project]
+    /// The status picked: asked for the finished ones, they list like the rest.
+    let filter: ProjectStatus?
+    let open: (Project) -> Void
+    @Environment(MiraSession.self) private var session
+
+    var body: some View {
+        let tones = session.queries.areaTones()
+        let apart = filter != .done
+        let live = apart ? projects.filter { $0.status != .done } : projects
+        let done = apart ? projects.filter { $0.status == .done } : []
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(live) { p in
+                ProjectRow(project: p, dot: AreaTone.color(p.liveArea, tones), open: { open(p) })
+                    .reorderable(VisionDrag.project, id: p.id.uuidString,
+                                 moves: reorderMoves(p, in: live) { p, l, t in session.perform { $0.moveProject(p, in: l, before: t) } },
+                                 drags: false) { id in
+                        guard let moved = live.first(where: { $0.id.uuidString == id }) else { return }
+                        session.perform { $0.moveProject(moved, in: live, before: p) }
+                    }
+            }
+            if !done.isEmpty {
+                FoldSection("Done", id: "projects.done", count: done.count, startsOpen: false) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(done) { p in ProjectRow(project: p, dot: AreaTone.color(p.liveArea, tones), open: { open(p) }) }
+                    }
+                }
+                .overlay(alignment: .top) { if !live.isEmpty { Rectangle().fill(MiraTheme.line).frame(height: MiraTheme.Metrics.hairline) } }
+            }
+        }
+        .padding(.horizontal, 18).padding(.vertical, 6)
+        .background(MiraTheme.cardWarm, in: RoundedRectangle(cornerRadius: MiraTheme.Metrics.cardRadius))
+        .miraCardShadow()
+    }
+}
+
 /// Every project not in focus, folded by area with Done at the end. Dropping a project on an area
 /// files it there.
 struct ProjectFolds: View {

@@ -84,6 +84,24 @@ extension Commands {
         reorder(list, moving: project, before: target, order: \.sortOrder, message: "\(project.title.withoutDoneMark) · moved")
     }
 
+    /// Projects is one list (astrid, Dec 21: "pull them out of the area headings"), so their order
+    /// is one order across areas. Until now each area numbered its own, so values repeat across
+    /// areas: number them once, area by area in the Areas order, each area's in its own order, with
+    /// no area last. Nothing to do (nil) once every live project has its own place.
+    public func flattenProjectOrder() -> Undo? {
+        let q = Queries(context)
+        let all = q.projects().filter { $0.deletedAt == nil }
+        guard Set(all.map(\.sortOrder)).count < all.count else { return nil }
+        let inOrder = q.areaGroups(all.sorted { $0.sortOrder < $1.sortOrder }).flatMap(\.projects)
+        let before = inOrder.map { ($0, $0.sortOrder) }
+        for (i, p) in inOrder.enumerated() { p.sortOrder = Double(i + 1) }
+        try? context.save()
+        return Undo("Projects · one order") { [self] in
+            for (p, o) in before { p.sortOrder = o }
+            try? self.context.save()
+        }
+    }
+
     public func moveHabit(_ habit: Habit, in list: [Habit], before target: Habit?) -> Undo {
         reorder(list, moving: habit, before: target, order: \.sortOrder, message: "\(habit.title) · moved")
     }

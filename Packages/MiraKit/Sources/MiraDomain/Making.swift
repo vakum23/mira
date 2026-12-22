@@ -28,6 +28,8 @@ extension Commands {
         p.deadline = deadline
         p.deadlineKind = deadline == nil ? nil : (deadlineKind ?? .soft)
         p.area = area
+        // A new project goes at the end of Projects, which is one list across areas.
+        p.sortOrder = (Queries(context).projects().map(\.sortOrder).max() ?? 0) + 1
         context.insert(p)
         return p
     }
