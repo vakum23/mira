@@ -48,10 +48,33 @@ public struct SectionTabs<Section: Hashable>: View {
         self.sections = sections
         self._selection = selection
         self.size = size
+        _scale = ScaledMetric(wrappedValue: 1, relativeTo: TypeStep.style(for: size))
     }
 
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var wide: CGFloat = 0
+    @State private var shown: CGFloat = 0
+    /// Whether there is more past the leading and the trailing edge.
+    @State private var edges = [false, false]
+    /// Dynamic Type, as the words' own style grows.
+    @ScaledMetric private var scale: CGFloat
+
+    /// The words' size: as large as the text size asks, but at the largest sizes only as large as
+    /// lets every word show across the row, never below the default size; past that the row
+    /// scrolls and its edges fade (final recheck: "Day Week Month" with Year off screen, Vision's
+    /// "jects … Hc" cut at both edges).
+    private var base: CGFloat { tight ? min(size, 18) : size }
+    private var fitted: CGFloat { min(base * scale, fit ?? .infinity) }
+    /// Set only when the words run past the row: worked out from the row's width then, so a row
+    /// that fits is never measured against itself (it is as wide as its words).
+    @State private var fit: CGFloat?
+
+    private func refit() {
+        guard sizeClass == .compact, shown > 0, wide > shown + 1 else { return }
+        let next = SectionTabsFit.size(words: sections.map(\.1), width: shown, wanted: fitted, floor: base,
+                                       gap: tight ? 14 : 22)
+        if next < fitted { fit = next }
+    }
 
     /// iPhone with four words or more: the prototype's smaller words, closer together
     /// (library.css:552, 18 px and 14 px apart).
@@ -67,6 +90,16 @@ public struct SectionTabs<Section: Hashable>: View {
                         words.onGeometryChange(for: CGFloat.self) { $0.size.width } action: { wide = $0 }
                     }
                     .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+                    // When the words run past the edge (the largest text), the edge fades, so the
+                    // row reads as one that scrolls, not as cut off (UI recheck R5).
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { shown = $0 }
+                    .onScrollGeometryChange(for: [Bool].self) { g in
+                        [g.contentOffset.x > 1, g.contentOffset.x + g.containerSize.width < g.contentSize.width - 1]
+                    } action: { _, e in edges = e }
+                    .edgeFade(32, leading: edges[0], trailing: edges[1])
+                    .onChange(of: wide) { refit() }
+                    .onChange(of: shown) { refit() }
+                    .onChange(of: scale) { fit = nil }
                     .frame(maxWidth: wide > 0 ? wide : .infinity)
                     .fixedSize(horizontal: false, vertical: true)
                     .alignmentGuide(.firstTextBaseline) { $0.height * 0.76 }
@@ -86,10 +119,12 @@ public struct SectionTabs<Section: Hashable>: View {
             ForEach(sections, id: \.0) { section, label in
                 let on = selection == section
                 Button {
-                    withAnimation(MiraTheme.Motion.ease) { selection = section }
+                    // The words change at once and only the highlighter moves: animating the choice
+                    // itself cross-faded two whole pages over each other (astrid, Dec 21).
+                    selection = section
                 } label: {
                     Text(label)
-                        .font(MiraTheme.Fonts.serifItalic(tight ? min(size, 18) : size).weight(on ? .medium : .regular))
+                        .font(Font.custom("Fraunces", fixedSize: fitted).italic().weight(on ? .medium : .regular))
                         .foregroundStyle(on ? MiraTheme.ink : MiraTheme.faint)
                         .lineLimit(1).fixedSize()
                         .padding(.horizontal, 2)
@@ -101,6 +136,20 @@ public struct SectionTabs<Section: Hashable>: View {
                 .id(section)
             }
         }
+        .animation(MiraTheme.Motion.ease, value: selection)
+    }
+}
+
+/// The size at which a row of tab words fits its width (`SectionTabs`).
+public enum SectionTabsFit {
+    /// The largest size up to `wanted`, and not below `floor`, at which `words` fit `width`.
+    public static func size(words: [String], width: CGFloat, wanted: CGFloat, floor: CGFloat, gap: CGFloat) -> CGFloat {
+        var size = (wanted * 2).rounded(.down) / 2
+        while size > floor {
+            if WordBarFit.needed(words: words, size: size, extra: 4, fixed: 0, gap: gap) <= width { return size }
+            size -= 0.5
+        }
+        return min(wanted, floor)
     }
 }
 
@@ -121,37 +170,48 @@ public struct MiraSegment<Value: Hashable>: View {
     let options: [Option]
     @Binding var selection: Value
     let small: Bool
+    /// Icons without their words, where the words don't fit; the words are still spoken.
+    let iconsOnly: Bool
 
-    public init(_ options: [Option], selection: Binding<Value>, small: Bool = false) {
+    public init(_ options: [Option], selection: Binding<Value>, small: Bool = false, iconsOnly: Bool = false) {
         self.options = options
         self._selection = selection
         self.small = small
+        self.iconsOnly = iconsOnly
     }
 
     @Namespace private var ns
+    @Environment(\.colorScheme) private var scheme
 
     public var body: some View {
         HStack(spacing: 2) {
             ForEach(Array(options.enumerated()), id: \.offset) { _, o in
                 let on = o.value == selection
                 Button {
-                    withAnimation(MiraTheme.Motion.spring) { selection = o.value }
+                    // Only the switch itself moves; what it shows swaps at once.
+                    selection = o.value
                 } label: {
                     HStack(spacing: small ? 5 : 7) {
                         if o.orb { OrbDot(size: small ? 11 : 13) }
                         else if let icon = o.icon { LineIcon(icon, size: 14) }
-                        Text(o.label)
-                            .font(Font.custom("Inter", size: small ? 13 : 14, relativeTo: .callout).weight(on ? .semibold : .medium))
-                            .lineLimit(1).minimumScaleFactor(0.7)
+                        if !iconsOnly || (o.icon == nil && !o.orb) {
+                            Text(o.label)
+                                .font(Font.custom("Inter", size: small ? 13 : 14, relativeTo: .callout).weight(on ? .semibold : .medium))
+                                .lineLimit(1).minimumScaleFactor(0.7)
+                        }
                     }
                     .foregroundStyle(on ? MiraTheme.ink : MiraTheme.sub)
                     .padding(.horizontal, small ? 11 : 18)
                     .frame(height: small ? 28 : 34)
                     .background {
                         if on {
+                            // In dark mode the card is barely lighter than the well, so the chosen
+                            // half is lifted with the ink and edged (UI review 45).
                             Capsule().fill(MiraTheme.card)
+                                .overlay(Capsule().fill(MiraTheme.ink.opacity(scheme == .dark ? 0.12 : 0)))
                                 .shadow(color: Color(red: 60 / 255, green: 40 / 255, blue: 20 / 255).opacity(0.18), radius: 4, y: 2)
-                                .overlay(Capsule().strokeBorder(Color(red: 60 / 255, green: 40 / 255, blue: 20 / 255).opacity(0.05)))
+                                .overlay(Capsule().strokeBorder(scheme == .dark ? MiraTheme.ink.opacity(0.22)
+                                                                : Color(red: 60 / 255, green: 40 / 255, blue: 20 / 255).opacity(0.05)))
                                 .matchedGeometryEffect(id: "seg", in: ns)
                         }
                     }
@@ -162,6 +222,7 @@ public struct MiraSegment<Value: Hashable>: View {
                 .accessibilityAddTraits(on ? [.isSelected, .isButton] : .isButton)
             }
         }
+        .animation(MiraTheme.Motion.spring, value: selection)
         .padding(small ? 3 : 4)
         .background(MiraTheme.paper2, in: Capsule())
         .overlay(Capsule().strokeBorder(Color(red: 60 / 255, green: 40 / 255, blue: 20 / 255).opacity(0.06)))
@@ -339,10 +400,23 @@ extension View {
     }
 }
 
+/// A phone sheet's own height: what it holds, and a little room under it.
+public enum SheetFit {
+    public static func detent(content height: CGFloat) -> PresentationDetent { .height(height + 12) }
+    /// Before it is measured, the medium detent; after, its own height alone.
+    public static func detents(content height: CGFloat) -> Set<PresentationDetent> {
+        height > 0 ? [detent(content: height)] : [.medium]
+    }
+}
+
 private struct MiraSheetModifier: ViewModifier {
     let size: SheetSize
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var fitted: CGFloat = 0
+    /// The detent it shows at. Held here so it opens at its own height, not at full height while
+    /// it is measured, and stays there when the keyboard comes up (UI 37, QA N4); a drag to the
+    /// top is kept.
+    @State private var detent: PresentationDetent = .medium
 
     func body(content: Content) -> some View {
         #if os(macOS)
@@ -357,9 +431,17 @@ private struct MiraSheetModifier: ViewModifier {
             content
                 .padding(EdgeInsets(top: 26, leading: 22, bottom: 40, trailing: 22))
                 .fixedSize(horizontal: false, vertical: true)
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { fitted = $0 }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { h in
+                    fitted = h
+                    detent = SheetFit.detent(content: h)
+                }
                 .frame(maxHeight: .infinity, alignment: .top)
-                .presentationDetents(fitted > 0 ? [.height(fitted + 12), .large] : [.large])
+                // Its own height only, no .large beside it: with a larger detent on offer, the
+                // sheet went to it whenever the keyboard came up, leaving ~430 pt of blank paper
+                // over the keys (UI 37, QA N4, iPad narrow window #9). The system lifts a sheet of
+                // one height above the keyboard instead, and a height taller than the screen is
+                // held to full height, where the content scrolls.
+                .presentationDetents(SheetFit.detents(content: fitted), selection: $detent)
                 .presentationBackground(MiraTheme.cardWarm)
                 .presentationCornerRadius(28)
                 .presentationDragIndicator(.visible)

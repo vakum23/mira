@@ -165,7 +165,10 @@ public enum PreviewWorld {
 
         // Today's tasks
         _ = entry("cat food for nebula", body: "petco is on your walk")
-        _ = entry("text zoya re: co-host", done: true, people: [zoya])
+        // Done at 12:40, kept as its done time, never as words in a margin note (QA Q5): a note
+        // would stay after it was unticked.
+        let texted = entry("text zoya re: co-host", done: true, people: [zoya])
+        texted.doneAt = today.date(minute: 12 * 60 + 40)
         _ = entry("venue shortlist", project: club, milestone: venue, body: "3 saved in Library")
         _ = entry("wedding guest dress")
         _ = entry("mistakes log template", day: day(1))
@@ -387,7 +390,7 @@ public enum PreviewWorld {
         }
         page("2026-10-18 10:12", "someday", "lined", [("lisbon someday", "note · lists", ""), ("learn to dj", "anytime", "")])
         page("2026-10-30 18:30", "mira", "dotted", [("the planner i actually want", "project · Mira app", ""),
-                                                    ("sketch the today page", "task · Mira app", "done Nov 3")])
+                                                    ("sketch the today page", "task · Mira app", "")])
         page("2026-11-04 22:10", "tuesday", "blank", [("harbor lights ep 1, so good", "shows · in progress", ""),
                                                       ("back up phone photos", "task · anytime", "")])
         page("2026-11-12 07:45", "morning pages", "lined", [("spanish every day", "habit · every day", ""),
@@ -424,7 +427,7 @@ public enum PreviewWorld {
                                                           ("tired. bed early", "mood · tired", "")])
         page("2026-12-17 07:52", "wfh, bible study tonight", "lined", [
             ("cat food for nebula!!", "task · today", "petco is on your walk route, open till 9"),
-            ("text zoya re: co-host", "task", "done at 12:40"),
+            ("text zoya re: co-host", "task", ""),
             ("venue shortlist, 3 max", "task · social club", "3 venues already saved in Library"),
             ("walk at 5:30 → 15k", "habit · 5:30", "feeds your steps"),
             ("draft ch 7 after dinner", "8:00 PM", "blocked 8 to 9"),
@@ -444,7 +447,10 @@ public enum PreviewWorld {
             .sorted { $0.order < $1.order } ?? []
         for (i, line) in pageLines.prefix(4).enumerated() {
             guard let e = line.entry else { continue }
-            let what = e.kind == EntryKind.event ? "a plan" : e.kind == EntryKind.note ? "a note" : "a task"
+            // The same answer as the page's margin and Filed today (QA: "walk" was a habit there
+            // and a task here).
+            let what = line.filedTo.lowercased().hasPrefix("habit") ? "a habit"
+                : e.kind == EntryKind.event ? "an event" : e.kind == EntryKind.note ? "a note" : "a task"
             let place = e.project.map { " in \($0.title)" } ?? ""
             let why = e.project != nil ? "It names \(e.project!.title)"
                 : e.startMinute != nil ? "You wrote a time"
@@ -479,6 +485,12 @@ public enum PreviewWorld {
         for n in ["☮ peace", "⚡ brother", "⭐ zoya", "🌊 isemi", "🌙 nan", "🌳 dad", "🌻 mom", "🔥 kofi", "🎧 ama", "🪴 the whole book club group chat",
                   "🦋 lina", "🍀 theo", "🌈 priya", "🎨 noor", "🏀 malik", "📚 june", "🐚 sade", "🚲 omar", "🧁 bea", "👩🏾‍💻 the design team"] {
             add("🤝 Check in with \(n)", done: true)
+        }
+        // Repeating tasks with times and without, for ticking one day of a series (build 8).
+        for (title, start) in [("📖 read 10 pages", nil), ("💧 water the plants", nil), ("♟️ solve a chess puzzle", 21 * 60 + 15)] as [(String, Int?)] {
+            let e = Entry(kind: .task, title: title, day: today.adding(days: -3), startMinute: start)
+            e.repeatRule = .daily
+            context.insert(e)
         }
         add("🏡 work (from home) with the longest calendar name anyone ever gave a block", kind: .event, at: 9 * 60, for: 8 * 60)
         add("🗓️ planning next year, all twelve months of it, one after another", kind: .event, at: 15 * 60, for: 90, body: "in my wellness challenge for December and the whole of next year")

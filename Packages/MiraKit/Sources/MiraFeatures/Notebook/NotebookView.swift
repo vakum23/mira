@@ -22,7 +22,6 @@ public struct NotebookView: View {
     @State private var typed = ""
     @FocusState private var typing: Bool
     @State private var parsing = false
-    @State private var chip: ParseChip?
     @State private var speaking = false
     @State private var pop: UUID?
     /// Where the line whose mark was tapped ends, in the page's own points, to hang the pop-over from.
@@ -59,14 +58,13 @@ public struct NotebookView: View {
     /// The line she tapped with the Text tool, or the one under the line just typed there. nil:
     /// typing goes on after everything on the page.
     @State private var typeSpot: Int?
+    /// She tapped "Add a heading": the next line typed is the page's heading.
+    @State private var headingMode = false
+    /// The last line Return added, so one press reported twice adds it once (UX review N1).
+    @State private var lastReturn: TypedReturn.Last?
     /// Where the typed lines sit, kept by the layout for Return, Parse and the zoom box.
     @State private var placed = PlacedRows()
 
-    struct ParseChip: Equatable {
-        let id = UUID()
-        let text: String
-        static func == (a: ParseChip, b: ParseChip) -> Bool { a.id == b.id }
-    }
 
     public init() {}
 
@@ -104,10 +102,12 @@ public struct NotebookView: View {
                         allPages: { flushInk(); openPlace(.library) },
                         undo: { undoPage(page) }, redo: { redoPage(page) }, canUndo: canUndo, canRedo: canRedo,
                         type: { typing = true },
-                        parse: { Task { await parse(page) } },
+                        // A line still being typed is added first, then read with the rest (N9).
+                        parse: { Task { await parse(commitTyped(page) ?? page) } },
                         more: { flushInk(); showMore = true },
                         speak: { speaking = true },
-                        zoomBox: { toggleZoomBox(page) }, zoomBoxOn: zoomTrack != nil)
+                        zoomBox: { toggleZoomBox(page) }, zoomBoxOn: zoomTrack != nil,
+                        pendingLine: !typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             ScrollView(zoom > 1.01 ? [.vertical, .horizontal] : .vertical) {
                 sheet(page)
                     .padding(.horizontal, layout.sheetInset)
@@ -163,6 +163,7 @@ public struct NotebookView: View {
         .onChange(of: page?.id, initial: true) { _, id in
             shownPageID = id
             typeSpot = nil
+            headingMode = false
             readUndo()
         }
         // "Open the page" on a Calendar day opens that day's page.
@@ -243,10 +244,7 @@ public struct NotebookView: View {
         // go on: in Scroll mode the page grows as you write near its foot.
         let inkRows = inkBottom > 0 ? Int(((inkBottom - Layout.top) / lh).rounded(.up)) + (scrolls ? 3 : 1) : 0
         let base = scrolls ? (layout == .phone ? 18 : 22) : (layout == .phone ? 14 : 20)
-        let writing = PageInk.writingBounds(page).map { b -> LineBounds in
-            let r = placement.rect(b)
-            return LineBounds(x: r.minX, y: r.minY, width: r.width, height: r.height)
-        }
+        let writing = TextBoxes.Ink(PageInk.writing(page).map { placement.stroke($0) }, lineHeight: Double(lh), top: Double(Layout.top))
         let parsed = page?.parsedAt != nil
         ZStack(alignment: .topLeading) {
             if layout != .phone {
@@ -272,7 +270,7 @@ public struct NotebookView: View {
             // The rows sit over the ink: their words don't take touches, so the Pencil writes
             // through them, but Mira's marks do, so they open their pop-over with the pen in hand.
             // Typed lines are boxes that keep clear of the ink, on whole ruled lines.
-            TypedRows(step: lh, top: Layout.top, leading: layout.gutter, trailing: layout.marginWidth, ink: writing,
+            TypedRows(step: lh, leading: layout.gutter, trailing: layout.marginWidth, ink: writing,
                       typing: typingPlace(page),
                       minRows: max(base, inkRows), spare: layout == .phone ? 6 : 12, placed: placed) {
                 headRow(page).typedPart(.heading(words: page?.heading != nil))
@@ -328,14 +326,6 @@ public struct NotebookView: View {
                     .environment(\.colorScheme, .light)
             }
         }
-        .overlay(alignment: .top) {
-            if let chip {
-                FiledChip(text: chip.text) { undoParse() }
-                    .padding(.top, 12)
-                    .id(chip.id)
-                    .transition(.offset(y: -8).combined(with: .opacity))
-            }
-        }
         .overlay(alignment: .bottomTrailing) {
             // Flip mode (`.nb-curl`): the corner turns to the next page, or a new one at the end.
             if !scrolls { PageCurl(makesNew: isNewest(page), action: turnPage).environment(\.colorScheme, .light) }
@@ -355,10 +345,10 @@ public struct NotebookView: View {
 
     static let space = "notebook-sheet"
 
-    /// Where the type field sits: the heading's line on an empty page, the line she tapped, or
-    /// under everything on the page.
+    /// Where the type field sits: the heading's line when she's adding a heading, the line she
+    /// tapped, or under everything on the page.
     private func typingPlace(_ page: Page?) -> TextBoxes.Typing {
-        if page?.isUntouched ?? true { return .heading }
+        if headingMode && page?.heading == nil { return .heading }
         if let typeSpot { return .near(typeSpot) }
         return .end
     }
@@ -421,9 +411,22 @@ public struct NotebookView: View {
     private func headRow(_ page: Page?) -> some View {
         let filed = (page?.shownLines ?? []).filter { !$0.filedTo.isEmpty && !$0.isInInbox }.count
         return row {
+            if page?.heading == nil && showsTypeRow && !headingMode {
+                // A heading only when she asks for one (N3).
+                Button("Add a heading") {
+                    typeSpot = nil
+                    headingMode = true
+                    typing = true
+                }
+                .font(MiraTheme.Fonts.hand(layout.handSize)).wholeLetters()
+                .foregroundStyle(MiraTheme.faint)
+                .buttonStyle(.plain)
+                .padding(.horizontal, 4)
+            }
             if let head = page?.heading {
                 Text(head)
                     .font(MiraTheme.Fonts.hand(layout.headingSize)).wholeLetters()
+                    .typedWords()
                     .foregroundStyle(MiraTheme.accentInk)
                     .padding(.horizontal, 4)
                     .lineLimit(layout == .phone ? nil : 1)
@@ -458,6 +461,7 @@ public struct NotebookView: View {
                             .font(line.inHand ? MiraTheme.Fonts.hand(layout.handSize) : TypedFont.font(session.preferences.typedFont, size: layout.typedSize))
                             .foregroundStyle(Color.miraNavy)
                             .fixedSize(horizontal: false, vertical: true)
+                            .typedWords()
                             .padding(.horizontal, 4)
                             .highlighter(marks && filed && !inbox, opacity: 0.58)
                             .layoutPriority(1)
@@ -509,20 +513,24 @@ public struct NotebookView: View {
 
     private func typeRow(_ page: Page?) -> some View {
         row {
-            TextField(Device.isPad ? "Type a line…" : "Type a line onto the page…", text: $typed, axis: .vertical)
+            TextField(headingMode && page?.heading == nil ? "Type the heading…" : Device.isPad ? "Type a line…" : "Type a line onto the page…",
+                      text: $typed, axis: .vertical)
                 .font(TypedFont.font(session.preferences.typedFont, size: layout.typedSize))
                 .foregroundStyle(Color.miraNavy)
                 .textFieldStyle(.plain)
                 .focused($typing)
+                // Her words as she types them: no "buy" turned into "By" (N5).
+                .autocorrectionDisabled()
+                .lowercaseInput()
                 .submitLabel(.return)
                 .onChange(of: typed) { _, now in
                     // Return adds the line (a vertical field takes it as a new line).
                     if now.contains("\n") {
                         typed = now.replacingOccurrences(of: "\n", with: "")
-                        addLine(to: page)
+                        commitTyped(page)
                     }
                 }
-                .onSubmit { addLine(to: page) }
+                .onSubmit { commitTyped(page) }
                 .padding(.horizontal, 4)
                 .padding(.bottom, 2)
                 .accessibilityLabel("Type a line")
@@ -572,10 +580,13 @@ public struct NotebookView: View {
         let writingRight = pageWidthInSheet - layout.marginWidth - 14
         ForEach(lines) { line in
             let r = placement.rect(line.bounds!)
+            // Its own size up to the room left before the margin rule, then shortened: a
+            // fixed size ran a long line's "→ event · Fri 6 PM" across the rule (UX review F9).
+            let x = min(r.maxX + 10, max(layout.gutter, writingRight - 110))
             markButton(line, done: line.entry?.status == .done, anchor: r.maxY)
-                .fixedSize()
-                .frame(maxWidth: max(80, writingRight - r.maxX - 10), alignment: .leading)
-                .offset(x: min(r.maxX + 10, max(layout.gutter, writingRight - 110)), y: r.maxY - 30)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: max(60, writingRight - x), alignment: .leading)
+                .offset(x: x, y: r.maxY - 30)
                 .accessibilityLabel("\(line.text). \(line.isInInbox ? "In Inbox" : "Filed: \(line.filedTo)")")
         }
         if layout != .phone {
@@ -679,20 +690,44 @@ public struct NotebookView: View {
         withAnimation(MiraTheme.Motion.ease) { pageID = p.id }
     }
 
-    private func addLine(to page: Page?) {
+    /// Adds what's typed, once per Return: iOS can report one press as both a submit and a new
+    /// line, and the same line arriving again at once is that press (N1). Returns the page.
+    @discardableResult
+    private func commitTyped(_ page: Page?) -> Page? {
         let text = typed.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return }
+        guard TypedReturn.isNew(text, after: lastReturn, now: Date()) else {
+            typed = ""
+            return nil
+        }
+        lastReturn = TypedReturn.Last(text: text, at: Date())
+        return addLine(to: page)
+    }
+
+    @discardableResult
+    private func addLine(to page: Page?) -> Page? {
+        let text = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return nil }
         let p = page ?? makeTodaysPage()
         let commands = session.commands
-        // Just where the field shows it.
-        let spot = placed.now?.field == nil ? nil : placed.now
-        let add: @MainActor () -> Undo = {
-            commands.typeLine(text, on: p, before: spot?.fieldIndex, row: spot?.fieldPlace, headingIfFirst: true)
+        if headingMode && p.heading == nil {
+            headingMode = false
+            let add: @MainActor () -> Undo = { commands.setHeading(text, on: p) }
+            PageHistory.record(add(), again: add, on: undoStacks.manager(p.id), session: session, toast: false)
+        } else {
+            headingMode = false
+            // Just where the field shows it. A typed line is always a line (N3).
+            let spot = placed.now?.field == nil ? nil : placed.now
+            let add: @MainActor () -> Undo = {
+                commands.typeLine(text, on: p, before: spot?.fieldIndex, row: spot?.fieldPlace)
+            }
+            // No toast: the line appearing is the feedback, and the bar's Undo (or ⌘Z) takes it
+            // back (UX review F8).
+            PageHistory.record(add(), again: add, on: undoStacks.manager(p.id), session: session, toast: false)
+            if typeSpot != nil { typeSpot = spot?.fieldEnd }
         }
-        PageHistory.record(add(), again: add, on: undoStacks.manager(p.id), session: session)
-        if typeSpot != nil { typeSpot = spot?.fieldEnd }
         typed = ""
         typing = true
+        return p
     }
 
     private func addSpoken(_ said: [String], to page: Page?) {
@@ -709,7 +744,6 @@ public struct NotebookView: View {
         PageHistory.record(add(), again: add, on: undoStacks.manager(p.id), session: session)
     }
 
-    @State private var lastParse: Undo?
 
     private func parse(_ page: Page?) async {
         guard let page, page.hasUnparsedChanges else { return }
@@ -725,27 +759,11 @@ public struct NotebookView: View {
         review = await session.readForReview(page, typedTops: tops.count == page.textLines.count ? tops : nil)
     }
 
+    /// One Undo after "Add to Mira": the shared toast's, which says what was filed (UX review
+    /// W17: a second "Filed N · Undo" pill over the page showed at the same time).
     private func finishParse(_ summary: FileSummary, _ undo: Undo) {
-        // One Undo, offered on the chip and the toast, as from the Library.
-        let once = PageHistory.once(undo)
-        lastParse = once
-        session.show(once)
+        session.show(Undo(summary.label, revert: PageHistory.once(undo).revert))
         parsedTick += 1
-        let c = ParseChip(text: summary.label)
-        withAnimation(MiraTheme.Motion.spring) { chip = c }
-        Task {
-            try? await Task.sleep(for: .seconds(5.2))
-            if chip == c { withAnimation(MiraTheme.Motion.ease) { chip = nil } }
-        }
-    }
-
-    private func undoParse() {
-        guard let lastParse else { return }
-        try? lastParse.revert()
-        self.lastParse = nil
-        session.changed()
-        session.toasts.show(message: "Parse undone")
-        withAnimation(MiraTheme.Motion.ease) { chip = nil }
     }
 
     private func undoPage(_ page: Page?) {
@@ -842,6 +860,15 @@ struct InkPlacement: Equatable {
     var to: CGPoint
 
     static let identity = InkPlacement(scale: 1, from: .zero, to: .zero)
+
+    func stroke(_ s: InkStroke) -> InkStroke {
+        if self == .identity { return s }
+        func box(_ b: LineBounds) -> LineBounds {
+            let r = rect(b)
+            return LineBounds(x: r.minX, y: r.minY, width: r.width, height: r.height)
+        }
+        return InkStroke(bounds: box(s.bounds), parts: s.parts.map(box), isMark: s.isMark)
+    }
 
     func rect(_ b: LineBounds) -> CGRect {
         CGRect(x: to.x + (b.x - from.x) * scale, y: to.y + (b.y - from.y) * scale, width: b.width * scale, height: b.height * scale)
@@ -1080,35 +1107,6 @@ struct PaperPattern: View {
     }
 }
 
-/// "Filed 6 · 1 in Inbox  Undo", over the page after Parse.
-struct FiledChip: View {
-    let text: String
-    let undo: () -> Void
-    var body: some View {
-        HStack(spacing: 8) {
-            OrbDot(size: 11)
-            Text(text)
-            Rectangle().fill(MiraTheme.accentInk.opacity(0.25)).frame(width: 1, height: 14)
-            Button("Undo", action: undo)
-                .font(MiraTheme.Fonts.meta.weight(.semibold))
-                .foregroundStyle(MiraTheme.accent)
-                .buttonStyle(.plain)
-        }
-        .font(MiraTheme.Fonts.calloutStrong)
-        .foregroundStyle(MiraTheme.accentInk)
-        .padding(.leading, 12)
-        .padding(.trailing, 16)
-        .padding(.vertical, 6)
-        .frame(minHeight: 32)
-        .background(MiraTheme.accentSoft, in: Capsule())
-        .overlay(Capsule().strokeBorder(MiraTheme.accent.opacity(0.2)))
-        .shadow(color: MiraTheme.accent.opacity(0.35), radius: 10, y: 8)
-        // "Filed 5 · 2 in Inbox", then Undo as its own button.
-        .accessibilityElement(children: .contain)
-        .accessibilityAction(named: "Undo", undo)
-    }
-}
-
 /// Tap a mark: what Mira made of the line, and how to change it. The same four choices as the
 /// review before filing (Task, Event, Note, Inbox), so a line can go back to the Inbox from here.
 struct MarkPopover: View {
@@ -1237,6 +1235,8 @@ struct NotebookBar: View {
     var speak: () -> Void = {}
     var zoomBox: () -> Void = {}
     var zoomBoxOn = false
+    /// A line is being typed: Parse adds it, then reads (N9).
+    var pendingLine = false
     @Environment(MiraSession.self) private var session
 
     /// Left-handed: the bar mirrors, so undo, Read and More sit by the left hand that holds the
@@ -1327,7 +1327,8 @@ struct NotebookBar: View {
                         .foregroundStyle(MiraTheme.ink)
                         .lineLimit(1)
                         .fixedSize()
-                    Text(pageNumber.map { "page \($0)" } ?? "new page")
+                    // Sentence case, as every other subtitle (UI review 13).
+                    Text(pageNumber.map { "Page \($0)" } ?? "New page")
                         .font(MiraTheme.Fonts.inter(10.5).weight(.medium))
                         .foregroundStyle(MiraTheme.faint)
                 }
@@ -1430,17 +1431,19 @@ struct NotebookBar: View {
     }
 
     private var parseButton: some View {
-        let un = page?.hasUnparsedChanges ?? false
+        let state: ParseState = pendingLine ? .new : page?.parseState ?? .blank
+        let un = state == .new
         return Button(action: parse) {
             HStack(spacing: 7) {
                 if parsing {
                     ProgressView().controlSize(.mini)
                 } else if un {
                     Circle().fill(MiraTheme.accent2).frame(width: 8, height: 8)
-                } else {
+                } else if state == .parsed {
                     LineIcon(.check, size: 13)
                 }
-                Text(parsing ? "Parsing" : un ? "Parse" : "Parsed").lineLimit(1).fixedSize()
+                // A blank page has nothing to parse and nothing parsed: a quiet Parse, not "Parsed".
+                Text(parsing ? "Parsing" : state == .parsed ? "Parsed" : "Parse").lineLimit(1).fixedSize()
             }
             .font(un ? MiraTheme.Fonts.calloutStrong : MiraTheme.Fonts.callout.weight(.medium))
             .foregroundStyle(un ? MiraTheme.ink : MiraTheme.faint)
@@ -1455,8 +1458,8 @@ struct NotebookBar: View {
         }
         .buttonStyle(PressScale())
         .disabled(!un || parsing)
-        .accessibilityLabel(un ? "Parse" : "Parsed")
-        .accessibilityHint(un ? "Parse what is new" : "Nothing new to parse")
+        .accessibilityLabel(state == .parsed ? "Parsed" : "Parse")
+        .accessibilityHint(un ? "Parse what is new" : state == .blank ? "Nothing written yet" : "Nothing new to parse")
     }
 
     private func barButton(_ icon: MiraIcon, label: String, size: CGFloat, action: @escaping () -> Void) -> some View {

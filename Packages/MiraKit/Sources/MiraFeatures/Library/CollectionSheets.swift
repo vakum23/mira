@@ -238,10 +238,10 @@ struct CollectionEditSheet: View {
                             pick: Binding(get: { finishTag }, set: { finishTag = $0; smartTouched = true }))
             }
             HStack(spacing: 10) {
-                Button(collection == nil ? "Create" : "Save", action: save).buttonStyle(MiraButtonStyle(kind: .dark))
-                    .keyboardShortcut(.defaultAction)
                 Button("Cancel") { dismiss() }.buttonStyle(MiraButtonStyle(kind: .ghost)).keyboardShortcut(.cancelAction)
                 Spacer()
+                Button(collection == nil ? "Create" : "Save", action: save).buttonStyle(MiraButtonStyle(kind: .dark))
+                    .keyboardShortcut(.defaultAction)
             }
             .padding(.top, 4)
         }
@@ -340,6 +340,7 @@ struct AddItemSheet: View {
     @State private var problem: CatalogueProblem?
     @State private var adding: String?
     @State private var searchesOff = false
+    @FocusState private var typing: Bool
     private let catalogues = Catalogues()
 
     private var source: CollectionSource { collection.source }
@@ -362,11 +363,10 @@ struct AddItemSheet: View {
                 OwnItemForm(collection: collection, byLink: byLink, added: finish)
             }
             if searches {
-                // The prototype's order: the main way on first, then Cancel.
+                // The other way in. Closing is the "×" alone, not a Cancel beside it (UI recheck R12).
                 HStack(spacing: 10) {
                     Button { searchesOff = true } label: { HStack(spacing: 6) { LineIcon(.camera, size: 14); Text("Add your own") } }
                         .buttonStyle(MiraButtonStyle(kind: .ghost))
-                    Button("Cancel") { dismiss() }.buttonStyle(MiraButtonStyle(kind: .link)).keyboardShortcut(.cancelAction)
                     Spacer()
                 }
             }
@@ -390,6 +390,10 @@ struct AddItemSheet: View {
             TextField(collection.itemType == .book ? "Title or author" : "Title", text: $query)
                 .font(MiraTheme.Fonts.body).textFieldStyle(.plain)
                 .autocorrectionDisabled()
+                #if os(iOS)
+                .textInputAutocapitalization(.never)
+                #endif
+                .focused($typing)
                 .onSubmit { Task { await search() } }
             if searching { ProgressView().controlSize(.small) }
         }
@@ -428,7 +432,8 @@ struct AddItemSheet: View {
                     ForEach(matches.filter { m in mine(m).map { i in !own.contains { $0.id == i.id } } ?? true }) { m in resultRow(m) }
                 }
             }
-            .frame(maxHeight: 420)
+            // Shorter while the keyboard is up, so the sheet's title stays on screen (QA N3).
+            .frame(maxHeight: typing ? 200 : 420)
         }
         if let problem, !searching {
             // One line in the sheet, not a toast on every pause, and never "Nothing found".
@@ -445,7 +450,7 @@ struct AddItemSheet: View {
             HStack(spacing: 12) {
                 CoverView(item: i, width: 40)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(i.title.emojiSpaced).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink).lineLimit(2)
+                    EmojiTitle(i.title).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink).lineLimit(2)
                     if let c = i.creator, !c.isEmpty { Text(c).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub).lineLimit(1) }
                 }
                 Spacer(minLength: 8)
@@ -598,9 +603,9 @@ struct OwnItemForm: View {
                 }
             }
             HStack(spacing: 10) {
-                Button("Add", action: save).buttonStyle(MiraButtonStyle(kind: .dark)).keyboardShortcut(.defaultAction)
                 Button("Cancel") { cancel() }.buttonStyle(MiraButtonStyle(kind: .ghost)).keyboardShortcut(.cancelAction)
                 Spacer()
+                Button("Add", action: save).buttonStyle(MiraButtonStyle(kind: .dark)).keyboardShortcut(.defaultAction)
             }
         }
         .onChange(of: pick) { _, new in
@@ -666,8 +671,9 @@ struct RemoteCover: View {
     let ref: String?
     let title: String
     var width: CGFloat = 40
-    @State private var image: Image?
+    @State private var loaded: (ref: String, image: Image)?
     var body: some View {
+        let image = loaded.flatMap { $0.ref == ref ? $0.image : nil } ?? CoverShelf.shared.ready(ref)
         ZStack {
             RoundedRectangle(cornerRadius: 4).fill(MiraTheme.paper2)
             if let image { image.resizable().scaledToFill() }
@@ -676,8 +682,8 @@ struct RemoteCover: View {
         .frame(width: width, height: width * 1.5)
         .clipShape(RoundedRectangle(cornerRadius: 4))
         .task(id: ref) {
-            guard let ref, let data = await OpenLibrary.shared.cover(ref) else { return }
-            image = PhotoData.image(data)
+            guard let ref, let cover = await CoverShelf.shared.load(ref) else { return }
+            loaded = (ref, cover)
         }
         .accessibilityHidden(true)
     }

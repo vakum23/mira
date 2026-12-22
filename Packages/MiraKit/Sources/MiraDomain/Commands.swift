@@ -17,6 +17,12 @@ public final class Commands {
     private let container: ModelContainer
     /// Today's date. Injected so tests and previews can pin "today" to Thu Dec 17.
     public var today: () -> LocalDay
+    /// The minute of the day now. Injected beside `today` so a guess like "Sat 2 PM" read on a
+    /// Saturday afternoon knows whether 2 PM has passed.
+    public var minuteNow: () -> Int = {
+        let c = Calendar.current.dateComponents([.hour, .minute], from: Date())
+        return (c.hour ?? 0) * 60 + (c.minute ?? 0)
+    }
 
     /// Entries removed by Empty Trash, waiting for the toast to close before they're gone for good.
     private var pendingPurge: [Entry] = []
@@ -227,17 +233,30 @@ public final class Commands {
         return entry.kind == .note ? "Notes" : "Anytime"
     }
 
-    /// Files an Inbox entry as it stands: "Filed · task · Fri".
+    /// Files an Inbox entry as it stands, in plain words: "Filed for Fri", "Filed to Anytime",
+    /// "Filed as a note". It counts in "Filed today"; Undo takes it out again.
     public func file(_ entry: Entry) -> Undo {
         let suggestion = entry.suggestion
         entry.state = .filed
         entry.suggestion = nil
+        let message = filedMessage(entry)
+        let mark = record(.sorted, what: entry.title, why: filedTo(entry), target: entry.id)
         save()
-        return Undo("Filed · \(entry.kind.label.lowercased()) · \(place(of: entry))") { [self] in
+        return Undo(message) { [self] in
             entry.state = .inbox
             entry.suggestion = suggestion
+            mark.undoneAt = Date()
             self.save()
         }
+    }
+
+    /// "Filed for tomorrow", "Filed for Sat at 3 PM", "Filed to Anytime", "Filed to social club",
+    /// "Filed as a note", "Filed as a note in Ideas".
+    func filedMessage(_ entry: Entry) -> String {
+        let place = place(of: entry)
+        if entry.kind == .note { return place == "Notes" ? "Filed as a note" : "Filed as a note in \(place)" }
+        if entry.project != nil || entry.isAnytime || entry.day == nil { return "Filed to \(place)" }
+        return "Filed for \(place)" + (entry.startMinute.map { " at \(Labels.time(minute: $0))" } ?? "")
     }
 
     /// Replaces an Inbox line's words (an illegible line typed out, say), reads them again
@@ -274,7 +293,8 @@ public final class Commands {
 
     /// Files every Inbox entry at once, with one Undo.
     public func fileAll(_ entries: [Entry]) -> Undo {
-        let parts = entries.map { file($0) }
+        // Each line as its guess says, as Accept on its card does.
+        let parts = entries.map { accept($0) }
         return Undo.combined("Filed \(entries.count)", parts)
     }
 
@@ -295,7 +315,7 @@ public final class Commands {
     public func delete(_ entry: Entry) -> Undo {
         entry.deletedAt = Date()
         save()
-        return Undo("Deleted \(entry.title) · in Trash") { [self] in
+        return Undo(DeletedToast.words(entry.title)) { [self] in
             entry.deletedAt = nil
             self.save()
         }

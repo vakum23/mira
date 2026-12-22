@@ -13,6 +13,21 @@ public struct LineToFile: Sendable {
     /// For a typed line, which of the page's typed lines it is (0 is the first). Two typed lines
     /// with the same words are two lines, so each is filed once.
     public var typedIndex: Int?
+    /// What she settled in the review rows; nil for a line filed without one.
+    public var review: Review?
+
+    /// She has checked this line, so it's filed as it stands: a learned rule or a heading on the
+    /// page never changes what she picked, and a line she left for Inbox waits there.
+    public struct Review: Sendable, Equatable {
+        /// She said what it is.
+        public var pickedKind: Bool
+        /// She picked its project, or "No project".
+        public var pickedProject: Bool
+        public init(pickedKind: Bool = false, pickedProject: Bool = false) {
+            self.pickedKind = pickedKind
+            self.pickedProject = pickedProject
+        }
+    }
 
     public init(parsed: ParsedLine, bounds: LineBounds? = nil, legibility: Double = 1, typedIndex: Int? = nil) {
         self.parsed = parsed
@@ -88,9 +103,18 @@ extension Commands {
                 continue
             }
 
+            // Left for Inbox in the review: it waits there, whatever a rule or a heading says.
+            if item.review != nil, p.confidence < gate {
+                created.append(inboxEntry(p, capture: capture, today: today))
+                capture.mark = "in Inbox"
+                summary.inInbox += 1
+                continue
+            }
+            let picked = item.review?.pickedKind == true
+
             let bare = p.source.trimmingCharacters(in: .whitespacesAndNewlines)
                 .trimmingCharacters(in: CharacterSet(charactersIn: ":")).lowercased()
-            if p.day == nil, p.startMinute == nil, !bare.isEmpty {
+            if !picked, p.day == nil, p.startMinute == nil, !bare.isEmpty {
                 if let project = projects.first(where: { $0.title.lowercased() == bare }) {
                     heading = (project.title, project, nil)
                     capture.mark = "heading · \(project.title)"
@@ -104,7 +128,7 @@ extension Commands {
             }
 
             // Under a collection's heading, plain lines are things for it ("Books:" then "Piranesi").
-            if let col = heading?.collection, p.kind == .task || p.kind == .note, p.day == nil, p.startMinute == nil,
+            if !picked, let col = heading?.collection, p.kind == .task || p.kind == .note, p.day == nil, p.startMinute == nil,
                p.repeatRule == nil {
                 let title = (p.title.isEmpty ? p.source : p.title).trimmingCharacters(in: .whitespacesAndNewlines)
                 let thing = CollectionItem(title: title, creator: nil, status: "", collection: col)
@@ -117,9 +141,10 @@ extension Commands {
                 continue
             }
 
-            let rule = applyRule(to: &p, projects: projects)
+            // Checked lines already show what the rule says, so it's only counted when it still holds.
+            let rule = item.review == nil ? applyRule(to: &p, projects: projects) : creditRule(for: p, projects: projects)
             if let rule { reverts.append { rule.uses -= 1 } }
-            let underHeading = heading?.project != nil && p.project == nil
+            let underHeading = heading?.project != nil && p.project == nil && item.review?.pickedProject != true
             if underHeading { p.project = heading?.name }
 
             switch p.kind {
@@ -162,7 +187,7 @@ extension Commands {
                     summary.inInbox += 1
                 }
 
-            case _ where p.source.lowercased().hasPrefix("finished ") && finishedItem(p.source) != nil:
+            case _ where !picked && p.source.lowercased().hasPrefix("finished ") && finishedItem(p.source) != nil:
                 // "finished ember year!!": mark it finished in its collection.
                 let item = finishedItem(p.source)!
                 let before = (item.tags, item.finishedAt)
@@ -180,7 +205,7 @@ extension Commands {
                 created.append(done)
                 summary.filed += 1
 
-            case _ where Self.startWords.contains(where: { p.source.lowercased().hasPrefix($0) }) && finishedItem(p.source) != nil:
+            case _ where !picked && Self.startWords.contains(where: { p.source.lowercased().hasPrefix($0) }) && finishedItem(p.source) != nil:
                 // "started piranesi": tag it started in its collection.
                 let item = finishedItem(p.source)!
                 let before = (item.tags, item.startedAt)
@@ -198,7 +223,7 @@ extension Commands {
                 created.append(started)
                 summary.filed += 1
 
-            case .task where p.repeatRule != nil && p.startMinute == nil && p.confidence >= gate:
+            case .task where !picked && p.repeatRule != nil && p.startMinute == nil && p.confidence >= gate:
                 // "call mom every sunday": a new habit with the rhythm the words give, made the
                 // way Add makes one (review 04, architect 2).
                 let title = p.title.isEmpty ? p.source : p.title
@@ -230,7 +255,7 @@ extension Commands {
                 capture.mark = confident ? mark(for: p, today: today) : "in Inbox"
                 if confident {
                     summary.filed += 1
-                    let what = kind == .note ? "a note" : kind == .event ? "a plan" : "a task"
+                    let what = kind == .note ? "a note" : kind == .event ? "an event" : "a task"
                     let place = e.project.map { " in \($0.title)" } ?? (e.topic.map { " under \($0)" } ?? "")
                     created.append(record(.filed, what: "Filed “\(e.title)” as \(what)\(place)",
                                           why: Self.why(for: p, rule: rule, heading: underHeading ? heading?.name : nil, today: today),
@@ -363,7 +388,7 @@ extension Queries {
     public func recentFilings(since day: LocalDay) -> [(at: Date, text: String, filedTo: String)] {
         pages().filter { p in p.parsedAt != nil && (LocalDay(iso: p.dayISO) ?? day) >= day }
             .flatMap { p in p.shownLines.filter { !$0.filedTo.isEmpty }.sorted { $0.order < $1.order }
-                .map { (at: p.parsedAt!, text: $0.text, filedTo: $0.filedTo) } }
+                .map { (at: p.parsedAt!, text: $0.entry?.title ?? $0.text, filedTo: $0.filedTo) } }
             .sorted { $0.at > $1.at }
     }
 
@@ -426,7 +451,8 @@ extension Queries {
     public func routines() -> [Routine] {
         (try? context.fetch(FetchDescriptor<Routine>(
             predicate: #Predicate { $0.deletedAt == nil },
-            sortBy: [SortDescriptor(\.timeMinute)]))) ?? []
+            // Her order first (they can be dragged), then by time as before.
+            sortBy: [SortDescriptor(\.sortOrder), SortDescriptor(\.timeMinute)]))) ?? []
     }
 }
 
@@ -819,7 +845,7 @@ extension Commands {
             context.insert(e)
             created.append(e)
             summary.filed += 1
-            let what = kind == .note ? "a note" : kind == .event ? "a plan" : "a task"
+            let what = kind == .note ? "a note" : kind == .event ? "an event" : "a task"
             created.append(record(.filed, what: "Filed “\(e.title)” as \(what)",
                                   why: Self.why(for: p, rule: rule, heading: nil, today: today), target: e.id))
         }

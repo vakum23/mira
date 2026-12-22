@@ -60,7 +60,7 @@ extension Commands {
     public func delete(_ list: MasterList) -> Undo {
         list.deletedAt = Date()
         commit()
-        return Undo("List deleted · in Trash") { [self] in
+        return Undo(DeletedToast.words(list.title)) { [self] in
             list.deletedAt = nil
             self.commit()
         }

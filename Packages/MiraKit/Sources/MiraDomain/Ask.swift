@@ -44,6 +44,11 @@ public struct AskAnswer {
     public var alreadyDone = false
     /// "Plan my day" when today holds more than fits: the answer shows the Plan my day card.
     public var plansDay = false
+    /// A list answer's sentence and lines, which `text` spells out; empty for a plain sentence.
+    public var lead = ""
+    public var rows: [AskRow] = []
+    /// What the answer left out, and where all of it is.
+    public var more: AskMore?
 
     public init(text: String, citations: [SearchDoc], action: ProposedAction?, facts: [String], alreadyDone: Bool = false) {
         self.text = text
@@ -111,16 +116,21 @@ public struct AskEngine {
         if let a = actionAnswer(q, original: question) { return a }
         if Self.asksForPlan(q) { return planAnswer() }
         if q.contains("birthday") {
-            return readsPeople ? birthdays()
-                : AskAnswer(text: "I don’t read People. You can let me in Settings › AI.", citations: [], action: nil, facts: [])
+            guard readsPeople else {
+                return AskAnswer(text: "I don’t read People. You can let me in Settings › AI.", citations: [], action: nil, facts: [])
+            }
+            return birthdayOf(q) ?? birthdays()
         }
         if q.contains("inbox") { return inbox() }
+        // A project, area, person or day by name comes before her planner in general.
+        if let a = specific(q) { return a }
         if q.contains("habit") || q.contains("streak") { return habits() }
-        if q.contains("due") || q.contains("deadline") { return due() }
-        if let a = projectAnswer(q) { return a }
+        if q.contains("due") || q.contains("deadline") { return due(q) }
+        if q.contains("anytime") { return anytimeAnswer() }
         if q.contains("tomorrow") { return day(today.adding(days: 1), name: "tomorrow") }
-        if q.contains("today") || q.contains("left") || q.contains("my day") || q.contains("on now") { return day(today, name: "today") }
-        if q.contains("this week") || q.contains("week") { return week() }
+        if q.contains("today") { return day(today, name: "today") }
+        if q.contains("week") { return week() }
+        if q.contains("left") || q.contains("my day") || q.contains("on now") { return day(today, name: "today") }
         return searchAnswer(question)
     }
 
@@ -134,7 +144,7 @@ public struct AskEngine {
     private func planAnswer() -> AskAnswer {
         guard planToday() != nil else {
             var a = day(today, name: "today")
-            if !a.facts.isEmpty { a.text = "Nothing needs to move today.\n" + a.text }
+            if !a.facts.isEmpty { a.text = "Nothing needs to move today.\n" + a.text; a.lead = "Nothing needs to move today. " + a.lead }
             return a
         }
         var a = AskAnswer(text: "Today holds more than fits. Here’s a plan:", citations: [], action: nil, facts: [])
@@ -142,7 +152,7 @@ public struct AskEngine {
         return a
     }
 
-    private func day(_ d: LocalDay, name: String) -> AskAnswer {
+    func day(_ d: LocalDay, name: String) -> AskAnswer {
         let items = queries.items(on: d).filter { $0.kind != .note && $0.status == .open }
         // "Left" means it hasn't ended: an event under way still counts, as Today shows it "now".
         let upcoming = d == today ? items.filter { i in
@@ -156,85 +166,112 @@ public struct AskEngine {
         guard !upcoming.isEmpty || !device.isEmpty else {
             return AskAnswer(text: d == today ? "Nothing left today." : "Nothing planned for \(name).", citations: [], action: nil, facts: [])
         }
-        var rows: [(minute: Int?, line: String)] = upcoming.map { i in
-            (i.startMinute, i.startMinute.map { "\(Labels.time(minute: $0)): \(i.title)" } ?? i.title)
-        }
-        rows += device.map { e in (e.startMinute, e.startMinute.map { "\(Labels.time(minute: $0)): \(e.title)" } ?? e.title) }
-        rows.sort { ($0.minute ?? 24 * 60) < ($1.minute ?? 24 * 60) }
-        let lines = rows.map(\.line)
-        let lead = lines.count == 1 ? "One thing \(name):" : "\(lines.count) things \(name):"
-        return AskAnswer(text: ([lead] + lines.map { "• \($0)" }).joined(separator: "\n"),
-                         citations: upcoming.map(doc), action: nil, facts: lines)
+        let things = upcoming.map { AskThing(title: $0.title, minute: $0.startMinute, doc: doc($0)) }
+            + device.map { AskThing(title: $0.title, minute: $0.startMinute, doc: nil) }
+        let s = AskSummary.rows(things, place: .day(d))
+        // The count first; on a full day, how much of it has a time.
+        let timed = things.filter { $0.minute != nil }.count
+        let lead = things.count == 1 ? "One thing \(name):"
+            : "\(things.count) things \(name)\(s.hidden > 0 && timed > 0 && timed < things.count ? ", \(timed) with a time" : ""):"
+        return AskAnswer(lead: lead, rows: s.rows, more: s.hidden > 0 ? AskMore(s.hidden, .day(d)) : nil, total: things.count)
     }
 
+    /// A line for each day left this week: what has a time first, then how many more.
     private func week() -> AskAnswer {
         let start = today.startOfWeek(weekStart)
-        var lines: [String] = []
-        var cites: [SearchDoc] = []
+        var rows: [AskRow] = []
+        var total = 0
         for n in 0..<7 {
             let d = start.adding(days: n)
             guard d >= today else { continue }
-            let items = queries.items(on: d).filter { $0.kind != .note && $0.status == .open }
-            if items.isEmpty { continue }
-            lines.append("\(Labels.day(d, today: today)): \(items.prefix(3).map(\.title).joined(separator: ", "))\(items.count > 3 ? " and \(items.count - 3) more" : "")")
-            cites += items.prefix(3).map(doc)
+            let things = queries.items(on: d).filter { $0.kind != .note && $0.status == .open }.map { AskThing(title: $0.title, minute: $0.startMinute, doc: nil) }
+                + calendarEvents(d).map { AskThing(title: $0.title, minute: $0.startMinute, doc: nil) }
+            if things.isEmpty { continue }
+            total += things.count
+            let lines = AskSummary.grouped(things).sorted { ($0.minute ?? 1440) < ($1.minute ?? 1440) }
+            let shown = lines.prefix(3)
+            let hidden = things.count - shown.reduce(0) { $0 + $1.count }
+            rows.append(AskRow("\(Labels.day(d, today: today)): \(shown.map(\.title).joined(separator: ", "))\(hidden > 0 ? " and \(hidden) more" : "")",
+                               place: .day(d)))
         }
-        guard !lines.isEmpty else { return AskAnswer(text: "The rest of the week is clear.", citations: [], action: nil, facts: []) }
-        return AskAnswer(text: lines.map { "• \($0)" }.joined(separator: "\n"), citations: cites, action: nil, facts: lines)
+        guard !rows.isEmpty else { return AskAnswer(text: "The rest of the week is clear.", citations: [], action: nil, facts: []) }
+        return AskAnswer(lead: total == 1 ? "One thing left this week:" : "\(total) things left this week:", rows: rows)
     }
 
-    private func due() -> AskAnswer {
-        let list = queries.deadlines(in: today...today.adding(days: 60))
-        guard !list.isEmpty else { return AskAnswer(text: "Nothing is due in the next two months.", citations: [], action: nil, facts: []) }
-        let lines = list.prefix(6).map { d in
-            "\(d.title)\(d.milestone != nil ? " (\(d.project.title))" : ""): \(DeadlinePace.label(due: d.day, today: today))\(d.kind == .hard ? ", hard" : "")"
+    private func due(_ q: String) -> AskAnswer {
+        let (end, when): (LocalDay, String) = q.contains("today") ? (today, "today")
+            : q.contains("tomorrow") ? (today.adding(days: 1), "by tomorrow")
+            : q.contains("week") && !q.contains("next") ? (today.startOfWeek(weekStart).adding(days: 6), "this week")
+            : (today.adding(days: 60), "in the next two months")
+        let list = queries.deadlines(in: today...end)
+        guard !list.isEmpty else { return AskAnswer(text: "Nothing is due \(when).", citations: [], action: nil, facts: []) }
+        let rows = list.prefix(AskSummary.restShown).map { d in
+            AskRow("\(d.title)\(d.milestone != nil ? " (\(d.project.title))" : ""): \(DeadlinePace.label(due: d.day, today: today))\(d.kind == .hard ? ", hard" : "")",
+                   doc: SearchDoc(id: "j:\(d.project.id.uuidString)", kind: .project, title: d.project.title, day: d.day))
         }
-        let cites = list.prefix(6).map { SearchDoc(id: "j:\($0.project.id.uuidString)", kind: .project, title: $0.project.title, day: $0.day) }
-        return AskAnswer(text: lines.map { "• \($0)" }.joined(separator: "\n"), citations: cites, action: nil, facts: lines)
+        let hidden = list.count - rows.count
+        return AskAnswer(lead: list.count == 1 ? "One thing is due \(when):" : "\(list.count) things are due \(when):", rows: Array(rows),
+                         more: hidden > 0 ? AskMore(hidden, .vision) : nil, total: list.count)
     }
 
     private func birthdays() -> AskAnswer {
         let people = queries.people(today: today).filter { $0.birthday != nil }
         let soon = people.filter { today.days(until: $0.birthday!.next(onOrAfter: today)) <= 60 }
         guard !soon.isEmpty else { return AskAnswer(text: "No birthdays in the next two months.", citations: [], action: nil, facts: []) }
-        let lines = soon.prefix(5).map { p in
-            let next = p.birthday!.next(onOrAfter: today)
-            return "\(p.name): \(Labels.day(next, today: today))"
+        let rows = soon.prefix(AskSummary.restShown).map { p in
+            AskRow("\(p.name.withoutLeadingEmoji): \(Labels.day(p.birthday!.next(onOrAfter: today), today: today))",
+                   doc: SearchDoc(id: "p:\(p.id.uuidString)", kind: .person, title: p.name))
         }
-        let cites = soon.prefix(5).map { SearchDoc(id: "p:\($0.id.uuidString)", kind: .person, title: $0.name) }
-        return AskAnswer(text: lines.map { "• \($0)" }.joined(separator: "\n"), citations: cites, action: nil, facts: lines)
+        let hidden = soon.count - rows.count
+        return AskAnswer(lead: soon.count == 1 ? "One birthday in the next two months:" : "\(soon.count) birthdays in the next two months:",
+                         rows: Array(rows), more: hidden > 0 ? AskMore(hidden, .people) : nil, total: soon.count)
     }
 
     private func inbox() -> AskAnswer {
         // Settings › What Ask may read: with Notes off, Inbox notes stay out too.
         let items = queries.inbox().filter { readsNotes || $0.kind != .note }
         guard !items.isEmpty else { return AskAnswer(text: "Your Inbox is empty.", citations: [], action: nil, facts: []) }
-        let lines = items.prefix(6).map(\.title)
-        return AskAnswer(text: (["\(items.count) waiting in Inbox:"] + lines.map { "• \($0)" }).joined(separator: "\n"),
-                         citations: items.prefix(6).map { doc(entry: $0) }, action: nil, facts: lines)
+        let s = AskSummary.rows(items.map { AskThing(title: $0.title, minute: nil, doc: doc(entry: $0)) }, place: .inbox)
+        return AskAnswer(lead: "\(items.count) waiting in Inbox:", rows: s.rows,
+                         more: s.hidden > 0 ? AskMore(s.hidden, .inbox) : nil, total: items.count)
     }
 
     private func habits() -> AskAnswer {
-        let habits = queries.habits().filter { !$0.isPaused }
+        habits(queries.habits().filter { !$0.isPaused })
+    }
+
+    /// The ones still to do today first, then done, then those not due today.
+    func habits(_ habits: [Habit]) -> AskAnswer {
         guard !habits.isEmpty else { return AskAnswer(text: "You have no habits yet.", citations: [], action: nil, facts: []) }
         // Only habits due today are "done today" or "not yet today", as on Today; the rest
         // show just their streak.
         let due = Set(queries.habitsDue(on: today).map(\.id))
-        let lines = habits.map { h -> String in
+        var lines: [(rank: Int, row: AskRow)] = []
+        for h in habits {
             let s = queries.stats(for: h, today: today, weekStart: weekStart)
             let streakWords = s.streak > 0 ? "\(s.streak)-\(s.streakUnit == .day ? "day" : "week") streak" : nil
-            guard due.contains(h.id) else { return "\(h.title): \(streakWords ?? "not due today")" }
-            return "\(h.title): \(s.isDoneToday ? "done today" : "not yet today")\(streakWords.map { ", \($0)" } ?? "")"
+            let isDue = due.contains(h.id)
+            let words = isDue ? "\(s.isDoneToday ? "done today" : "not yet today")\(streakWords.map { ", \($0)" } ?? "")" : streakWords ?? "not due today"
+            lines.append((isDue ? (s.isDoneToday ? 1 : 0) : 2,
+                          AskRow("\(h.title): \(words)", doc: SearchDoc(id: "h:\(h.id.uuidString)", kind: .habit, title: h.title))))
         }
-        return AskAnswer(text: lines.map { "• \($0)" }.joined(separator: "\n"), citations: [], action: nil, facts: lines)
+        let sorted = (0...2).flatMap { r in lines.filter { $0.rank == r }.map(\.row) }
+        if sorted.count == 1 {
+            return AskAnswer(text: sorted[0].text + ".", citations: sorted.compactMap(\.doc), action: nil, facts: [sorted[0].text])
+        }
+        let done = lines.filter { $0.rank == 1 }.count, today = lines.filter { $0.rank < 2 }.count
+        let hidden = max(0, sorted.count - AskSummary.restShown)
+        return AskAnswer(lead: today == 0 ? "None of your \(sorted.count) habits is due today:" : "\(done) of \(today) habits done today:",
+                         rows: Array(sorted.prefix(AskSummary.restShown)),
+                         more: hidden > 0 ? AskMore(hidden, .habits) : nil, total: sorted.count)
     }
 
-    private func projectAnswer(_ q: String) -> AskAnswer? {
-        guard let p = queries.projects().first(where: { q.contains($0.title.lowercased()) }) else { return nil }
+    func project(_ p: Project) -> AskAnswer {
         let progress = queries.progress(of: p)
         // As the prototype: "Social club is 3 of 12 done, with a hard deadline of March 31.
         // Next up: visit three venues."
-        var first = "\(p.title.prefix(1).uppercased() + p.title.dropFirst()) is \(progress.done) of \(progress.total) done"
+        let name = p.title.emojiSpaced
+        var first = "\(name.prefix(1).uppercased() + name.dropFirst()) is \(progress.done) of \(progress.total) done"
         if let due = p.deadline {
             let f = DateFormatter()
             f.locale = Locale(identifier: "en_US")
@@ -243,24 +280,28 @@ public struct AskEngine {
         }
         var lines = [first]
         var cites = [SearchDoc(id: "j:\(p.id.uuidString)", kind: .project, title: p.title)]
-        if let next = queries.nextTask(of: p) {
+        if let next = queries.nextTask(of: p, today: today) {
             lines.append("Next up: \(next.title)")
             cites.append(SearchDoc(id: "e:\(next.id.uuidString)", kind: .item, title: next.title, day: next.day))
         } else if let next = progress.nextStep {
             lines.append("Next up: \(next)")
         }
-        return AskAnswer(text: lines.joined(separator: ". ") + ".", citations: cites, action: nil, facts: lines)
+        var a = AskAnswer(text: lines.joined(separator: ". ") + ".", citations: cites, action: nil, facts: lines)
+        let after = progress.total - progress.done - 1
+        if after > 0 { a.more = AskMore(after, .project(p.id), label: "+\(after) more to do") }
+        return a
     }
 
-    private func searchAnswer(_ question: String) -> AskAnswer {
+    func searchAnswer(_ question: String) -> AskAnswer {
         let stop: Set<String> = ["what", "whats", "what's", "when", "is", "my", "the", "a", "an", "about", "do", "i", "have", "any", "find", "show", "me", "where", "who", "did", "of", "for"]
         let words = question.lowercased().split(whereSeparator: { $0.isWhitespace || $0 == "?" }).map(String.init).filter { !stop.contains($0) }
         let hits = queries.search(words.joined(separator: " "), today: today, weekStart: weekStart)
             .filter { (readsNotes || $0.doc.kind != .note) && (readsPeople || $0.doc.kind != .person) }
         guard !hits.isEmpty else { return AskAnswer(text: "I couldn't find anything about that.", citations: [], action: nil, facts: []) }
-        let top = hits.prefix(5).map(\.doc)
-        return AskAnswer(text: (["Here's what I found:"] + top.map { "• \($0.title)" }).joined(separator: "\n"),
-                         citations: top, action: nil, facts: top.map(\.title))
+        let top = hits.prefix(AskSummary.restShown).map(\.doc)
+        let hidden = hits.count - top.count
+        return AskAnswer(lead: hidden > 0 ? "\(hits.count) things match:" : "Here's what I found:", rows: top.map { AskRow($0.title, doc: $0) },
+                         more: hidden > 0 ? AskMore(hidden, .search) : nil, total: hits.count)
     }
 
     // MARK: Changes
@@ -330,15 +371,7 @@ public struct AskEngine {
 
     /// A repeating item's next day still to do: today's when it's open, else the next one.
     public func nextOpenDay(of e: Entry) -> LocalDay? {
-        guard e.isRepeating, let start = e.day else { return nil }
-        for n in 0..<370 {
-            let d = today.adding(days: n)
-            if d >= start, RecurrenceEngine.occurs(e.repeatRule, start: start, on: d, weekStart: queries.weekStart), !queries.isDone(e, on: d),
-               e.occurrence(on: d)?.isSkipped != true, e.occurrence(on: d)?.status != .letGo {
-                return d
-            }
-        }
-        return nil
+        queries.nextOpenDay(of: e, from: today)
     }
 
     private func matchingEntries(_ text: String) -> [Entry] {
@@ -393,7 +426,7 @@ public struct AskEngine {
         SearchDoc(id: "e:\(item.entry.id.uuidString)", kind: .item, title: item.title, day: item.day)
     }
 
-    private func doc(entry e: Entry) -> SearchDoc {
+    func doc(entry e: Entry) -> SearchDoc {
         SearchDoc(id: "e:\(e.id.uuidString)", kind: e.kind == .note ? .note : .item, title: e.title, day: e.day)
     }
 }

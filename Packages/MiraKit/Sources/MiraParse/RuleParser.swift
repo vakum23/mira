@@ -208,8 +208,16 @@ public enum RuleParser {
         // "sat 2pm": a short weekday right before a time is a day. Read it before the time goes.
         let weekdayBeforeTime = lower.range(of: #"\b(sat|sun|wed)\s+(at\s+)?\d"#, options: .regularExpression) != nil
 
+        // Time ranges: "3pm to 4pm", "3-4pm", "from 12 to 1:30pm". Both ends leave the title.
+        if let (minute, length, range) = timeRange(in: lower) {
+            out.startMinute = minute
+            if out.durationMinutes == nil { out.durationMinutes = length }
+            text.removeSubrange(convert(range, in: lower, to: text))
+            lower = text.lowercased()
+        }
+
         // Times.
-        if let (minute, range) = time(in: lower) {
+        if out.startMinute == nil, let (minute, range) = time(in: lower) {
             out.startMinute = minute
             text.removeSubrange(convert(range, in: lower, to: text))
             lower = text.lowercased()
@@ -225,7 +233,7 @@ public enum RuleParser {
             let lo = lower.utf16.index(lower.startIndex, offsetBy: head.utf16.distance(from: head.startIndex, to: r.lowerBound))
             let hi = lower.utf16.index(lower.startIndex, offsetBy: head.utf16.distance(from: head.startIndex, to: r.upperBound))
             return (d, lo..<hi)
-        } ?? day(in: lower, today: today, weekdayBeforeTime: weekdayBeforeTime)
+        } ?? spanDay(in: lower, today: today) ?? day(in: lower, today: today, weekdayBeforeTime: weekdayBeforeTime)
         if let (d, range) = dayHit {
             out.day = d
             text.removeSubrange(convert(range, in: lower, to: text))
@@ -315,9 +323,49 @@ public enum RuleParser {
         return lo..<hi
     }
 
+    /// "3pm to 4pm", "3-4pm", "6:30pm - 7:45pm", "from 12 to 1:30pm", "10pm to 2am": the start,
+    /// the length in minutes and the words. One end needs am, pm or minutes, so "2 to 3 lemons"
+    /// and "pages 10-20" stay counts. An end without am or pm takes the other end's.
+    static func timeRange(in lower: String) -> (Int, Int, Range<String.Index>)? {
+        let clock = #"(\d{1,2}(?::\d{2})?)\s*(am|pm|a|p)?"#
+        guard let regex = try? Regex(#"\b(?:from\s+|at\s+)?"# + clock + #"\s*(?:-|–|—|to|until|till)\s*"# + clock + #"(?![\w:])"#),
+              let m = lower.firstMatch(of: regex),
+              let a = m.output[1].substring.map(String.init),
+              let b = m.output[3].substring.map(String.init) else { return nil }
+        let aPeriod = m.output[2].substring.map(String.init)
+        let bPeriod = m.output[4].substring.map(String.init)
+        guard aPeriod != nil || bPeriod != nil || a.contains(":") || b.contains(":") else { return nil }
+        guard let end = WhenParser.minute(b + (bPeriod ?? aPeriod ?? "")) else { return nil }
+        var start: Int?
+        if let aPeriod {
+            start = WhenParser.minute(a + aPeriod)
+        } else if let bPeriod {
+            // "3-4pm" is 3 PM; "11 to 1pm" is 11 AM, since 11 PM would end before it started.
+            start = WhenParser.minute(a + bPeriod)
+            if let s = start, s > end, let am = WhenParser.minute(a + "am"), am < end { start = am }
+        } else {
+            start = WhenParser.minute(a)
+        }
+        guard let start else { return nil }
+        var length = end - start
+        if length <= 0 { length += 24 * 60 }
+        guard length > 0, length <= 16 * 60 else { return nil }
+        return (start, length, m.range)
+    }
+
     static func time(in lower: String) -> (Int, Range<String.Index>)? {
         for (phrase, minute) in daypartTimes {
             if let r = lower.range(of: phrase) { return (minute, r) }
+        }
+        // "tomorrow morning", "friday evening": the part of the day after a day word is a time,
+        // and the day word stays for the day reader.
+        let parts: [(String, Int)] = [("morning", 9 * 60), ("afternoon", 14 * 60), ("evening", 19 * 60), ("night", 20 * 60)]
+        if let regex = try? Regex(#"\b(?:today|tomorrow|tmrw|mon|monday|tue|tues|tuesday|wed|wednesday|thu|thur|thurs|thursday|fri|friday|sat|saturday|sun|sunday)\s+(morning|afternoon|evening|night)\b"#),
+           let m = lower.firstMatch(of: regex), let part = m.output[1].substring, let r = m.output[1].range,
+           let minute = parts.first(where: { $0.0 == part })?.1 {
+            // Take the space before it too, so the day word is left on its own.
+            let lo = lower.index(before: r.lowerBound)
+            return (minute, lo..<r.upperBound)
         }
         // "at 5:30", "6:15", "6pm", "at 7", "noon".
         let patterns = [
@@ -332,6 +380,33 @@ public enum RuleParser {
                   let group = m.output[1].substring,
                   let minute = WhenParser.minute(String(group)) else { continue }
             return (minute, m.range)
+        }
+        return nil
+    }
+
+    /// Spans of days (UX review, Dec 21: "book a dentist visit this week" went to Anytime). Each
+    /// gives a sensible day: what's left of this week or month starts today, next week on its
+    /// Monday, a weekend on its Saturday, and "end of the month" (or "by" one) on its last day.
+    /// A leading "by", "in", "for", "during" or "before" goes with the words.
+    static func spanDay(in lower: String, today: LocalDay) -> (LocalDay, Range<String.Index>)? {
+        let wd = today.weekday.rawValue   // Monday 0 … Sunday 6
+        let saturday = today.adding(days: wd == 6 ? -1 : (5 - wd + 7) % 7)
+        let lastOfMonth = today.firstOfMonth.addingClamped(months: 1).adding(days: -1)
+        let spans: [(String, LocalDay)] = [
+            (#"(?:the\s+)?end\s+of\s+(?:the\s+)?month"#, lastOfMonth),
+            (#"(?:the\s+)?end\s+of\s+(?:the\s+)?year"#, LocalDay(year: today.year, month: 12, day: 31) ?? today),
+            (#"(?:the\s+)?end\s+of\s+(?:the\s+)?week"#, wd <= 4 ? today.adding(days: 4 - wd) : today),
+            (#"next\s+weekend"#, saturday.adding(days: 7)),
+            // "this weekend", "over the weekend"; a bare "weekend" ("a weekend trip") is not a day.
+            (#"(?:this|the)\s+weekend"#, wd >= 5 ? today : saturday),
+            (#"this\s+week"#, today),
+            (#"this\s+month"#, today),
+            (#"next\s+year"#, LocalDay(year: today.year + 1, month: 1, day: 1) ?? today),
+        ]
+        for (words, day) in spans {
+            guard let regex = try? Regex(#"\b(?:(?:by|in|for|during|before|over)\s+)?(?:the\s+)?"# + words + #"\b"#),
+                  let m = lower.firstMatch(of: regex) else { continue }
+            return (day, m.range)
         }
         return nil
     }
@@ -355,10 +430,12 @@ public enum RuleParser {
                 if size == 1, phrase.range(of: #"^\d{1,2}(st|nd|rd|th)$"#, options: .regularExpression) != nil,
                    i == 0 || String(lower[tokens[i - 1]]) != "the" { continue }
                 guard let d = WhenParser.day(phrase, today: today) else { continue }
-                // Take a leading "on" or "by" with it.
-                if i > 0 {
-                    let prev = String(lower[tokens[i - 1]])
-                    if prev == "on" || prev == "by" { lo = tokens[i - 1].lowerBound }
+                // Take a leading "the" ("on the 1st"), then a leading "on" or "by", with it.
+                var j = i
+                if j > 0, String(lower[tokens[j - 1]]) == "the" { j -= 1; lo = tokens[j].lowerBound }
+                if j > 0 {
+                    let prev = String(lower[tokens[j - 1]])
+                    if prev == "on" || prev == "by" { lo = tokens[j - 1].lowerBound }
                 }
                 return (d, lo..<hi)
             }

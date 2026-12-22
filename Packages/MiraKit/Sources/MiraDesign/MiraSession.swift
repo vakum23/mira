@@ -65,6 +65,8 @@ public final class MiraSession {
         case page(UUID)
         /// A tracker on Today, from its widget: its sheet, or "Mark as finished?" (`finish`).
         case tracker(UUID, finish: Bool)
+        /// One task or event, over whatever page she's on (Quick Add's toast "Open").
+        case entry(UUID)
     }
     public var opening: Opening?
 
@@ -122,6 +124,7 @@ public final class MiraSession {
     public init(context: ModelContext, today: @escaping () -> LocalDay = { LocalDay.today() },
                 minuteNow: @escaping () -> Int = MiraSession.clockMinute, defaults: UserDefaults = MiraDefaults.shared) {
         self.commands = MiraDomain.Commands(context: context, today: today)
+        commands.minuteNow = minuteNow
         self.minuteNow = minuteNow
         self.defaults = defaults
         self.preferences = Preferences.load(defaults)
@@ -193,15 +196,18 @@ public final class MiraSession {
         return undo
     }
 
-    /// One rule for ticks (call-outs 2 and 10): a tick is quiet, the check itself is the feedback
-    /// and tapping again takes it back. Only when the ticked thing leaves the screen (the next
-    /// step moves on, Anytime drops it) is there a toast, since Undo is then the only way back.
+    /// One rule for ticks, the most common change there is: ticking and unticking each show the
+    /// shared toast with Undo, like every other change (UX review W2). `leaves` is kept for callers
+    /// whose row leaves the screen; the toast is the same either way.
     public func tick(_ entry: Entry, on day: LocalDay? = nil, leaves: Bool = false) {
         let undo = commands.toggleDone(entry, on: day)
         changed()
-        if leaves, undo.message == "Done" {
-            showTracked(Undo("\(entry.title) · done", revert: undo.revert))
-        }
+        showTracked(Undo(Self.tickMessage(entry.title, done: undo.message == "Done"), revert: undo.revert))
+    }
+
+    /// "Call the bank · done", "Call the bank · not done".
+    public static func tickMessage(_ title: String, done: Bool) -> String {
+        "\(title.trimmingCharacters(in: .whitespacesAndNewlines)) · \(done ? "done" : "not done")"
     }
 
     /// Shows a toast for an Undo made elsewhere (a parse, say), and keeps views in step.
@@ -221,8 +227,15 @@ public final class MiraSession {
         performQuietly { $0.clearLog(habit, on: day) }
     }
 
-    public func show(_ undo: Undo, onExpire: (() -> Void)? = nil) {
+    /// `open` adds "Open" beside Undo, to go to what was just added.
+    public func show(_ undo: Undo, onExpire: (() -> Void)? = nil, open: (() -> Void)? = nil) {
         changed()
+        if let open, onExpire == nil {
+            let entry = UndoEntry(tracked(undo))
+            entry.toastID = toasts.show(entry.fromToast(undoManager), open: open)
+            register(entry)
+            return
+        }
         // A toast that finishes something when it closes (emptying Trash for good) can't be undone
         // after that, so it stays off the ⌘Z stack.
         if onExpire != nil { toasts.show(tracked(undo), onExpire: onExpire) } else { showTracked(undo) }

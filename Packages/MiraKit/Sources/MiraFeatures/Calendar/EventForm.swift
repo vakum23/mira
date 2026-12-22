@@ -496,10 +496,28 @@ struct EventSlots: View {
     let day: LocalDay?
     let hours: Range<Int>
     let hourHeight: CGFloat
+    /// Where a minute sits, for a ruler that isn't even (Today's folds free stretches); nil for
+    /// even hours.
+    var place: ((Int) -> CGFloat)? = nil
     @Environment(\.newEvent) private var newEvent
 
     var body: some View {
-        if let day, let newEvent {
+        if let day, let newEvent, let place {
+            ZStack(alignment: .topLeading) {
+                ForEach(Array(hours.lowerBound * 2 ..< hours.upperBound * 2), id: \.self) { half in
+                    let top = place(half * 30), h = place(half * 30 + 30) - top
+                    if h > 4 {
+                        Color.clear
+                            .frame(height: h)
+                            .contentShape(Rectangle())
+                            .onLongPressGesture(minimumDuration: 0.4) { newEvent(day, half * 30) }
+                            .offset(y: top)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .accessibilityHidden(true)
+        } else if let day, let newEvent {
             VStack(spacing: 0) {
                 ForEach(Array(hours.lowerBound * 2 ..< hours.upperBound * 2), id: \.self) { half in
                     Color.clear

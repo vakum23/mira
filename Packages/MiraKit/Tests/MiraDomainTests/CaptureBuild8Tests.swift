@@ -306,8 +306,10 @@ struct CaptureBuild8Tests {
         for i in 0..<9 { _ = try commands.add(EntryDraft(kind: .task, title: "errand \(i)", day: day)) }
         let said = engine().spoken("what's on tomorrow?")
         #expect(!said.contains("•") && !said.contains("\n"))
-        #expect(said.contains("things tomorrow:"))
-        #expect(said.hasSuffix("more in Mira."))
+        // The count said is every thing on the day: six read out, the rest "in Mira".
+        let total = queries.items(on: day).filter { $0.kind != .note && $0.status == .open }.count
+        #expect(said.hasPrefix("\(total) things tomorrow"))
+        #expect(said.hasSuffix("And \(total - 6) more in Mira."))
     }
 
     @Test func siriOnlyAnswersAndChangesNothing() throws {

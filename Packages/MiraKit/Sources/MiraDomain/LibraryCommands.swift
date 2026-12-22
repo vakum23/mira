@@ -25,7 +25,7 @@ extension Queries {
             case let (x?, y?) where x != y: return x < y
             case (_?, nil): return true
             case (nil, _?): return false
-            default: return a.name.localizedStandardCompare(b.name) == .orderedAscending
+            default: return a.name.withoutLeadingEmoji.localizedStandardCompare(b.name.withoutLeadingEmoji) == .orderedAscending
             }
         }
     }
@@ -219,7 +219,7 @@ extension Commands {
         let to = topicAfterDeleting(topic)
         for n in notes { n.topic = to }
         commitLibrary()
-        return Undo("\(topic) deleted") { [self] in
+        return Undo(DeletedToast.words(topic, inTrash: false)) { [self] in
             for n in notes { n.topic = topic }
             commitLibrary()
         }
@@ -230,7 +230,7 @@ extension Commands {
     public func addPerson(name: String, birthday: MonthDay? = nil, about: String = "") throws -> (Person, Undo) {
         let p = try makePerson(name: name, birthday: birthday, about: about)
         commitLibrary()
-        return (p, Undo("\(p.name) added") { [self] in
+        return (p, Undo("\(p.name.withoutLeadingEmoji) added") { [self] in
             context.delete(p)
             commitLibrary()
         })
@@ -258,7 +258,7 @@ extension Commands {
         // Entry.livePeople leaves her out everywhere.
         person.deletedAt = Date()
         commitLibrary()
-        return Undo("\(person.name) deleted · in Trash") { [self] in
+        return Undo(DeletedToast.words(person.name.withoutLeadingEmoji)) { [self] in
             person.deletedAt = nil
             commitLibrary()
         }
@@ -356,8 +356,8 @@ extension Commands {
         collection.deletedAt = now
         commitLibrary()
         let message = alsoTrackers && !trackers.isEmpty
-            ? "\(collection.title) and its \(trackers.count == 1 ? "tracker" : "trackers") deleted · in Trash"
-            : "\(collection.title) deleted · in Trash"
+            ? DeletedToast.words(collection.title, with: "its " + DeletedToast.count(trackers.count, "tracker", "trackers"))
+            : DeletedToast.words(collection.title)
         return Undo(message) { [self] in
             collection.deletedAt = nil
             for (t, data, deleted) in before { t.configData = data; t.deletedAt = deleted }

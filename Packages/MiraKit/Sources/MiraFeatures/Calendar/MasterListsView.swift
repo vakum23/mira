@@ -133,8 +133,16 @@ struct MasterListCard: View {
         }
     }
 
+    /// A line's actions show on the line being edited, and on a long press or to VoiceOver on
+    /// every line; not as a column of the same amber words down each list (UI review 20).
     private func lineRow(_ index: Int, _ text: String) -> some View {
-        HStack(spacing: 6) {
+        let active = focus == .line(index)
+        let send = { _ = try? session.perform { try $0.sendToAnytime(lineAt: index, of: list) } }
+        let delete = {
+            edits[index] = nil
+            _ = try? session.perform { try $0.deleteLine(at: index, of: list) }
+        }
+        return HStack(spacing: 6) {
             TextField("", text: Binding(get: { edits[index] ?? text }, set: { edits[index] = $0 }))
                 .font(MiraTheme.Fonts.hand(22)).wholeLetters().foregroundStyle(MiraTheme.Today.pageInk)
                 .textFieldStyle(.plain)
@@ -143,25 +151,28 @@ struct MasterListCard: View {
                 .submitLabel(.done)
                 .onSubmit { saveLine(index) }
                 .accessibilityLabel("Edit line")
-            Button("→ Anytime") {
-                try? session.perform { try $0.sendToAnytime(lineAt: index, of: list) }
+            if active {
+                Button("→ Anytime", action: send)
+                    .font(MiraTheme.Fonts.inter(10.5).weight(.semibold)).foregroundStyle(MiraTheme.accent)
+                    .buttonStyle(.plain)
+                    .fixedSize()
+                    .accessibilityLabel("Send \(text) to Anytime")
+                Button(action: delete) {
+                    LineIcon(.close, size: 12).foregroundStyle(MiraTheme.faint).frame(width: 24, height: 24).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Delete \(text)")
             }
-            .font(MiraTheme.Fonts.inter(10.5).weight(.semibold)).foregroundStyle(MiraTheme.accent)
-            .buttonStyle(.plain)
-            .fixedSize()
-            .accessibilityLabel("Send \(text) to Anytime")
-            Button {
-                edits[index] = nil
-                try? session.perform { try $0.deleteLine(at: index, of: list) }
-            } label: {
-                LineIcon(.close, size: 12).foregroundStyle(MiraTheme.faint).frame(width: 24, height: 24).contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Delete \(text)")
         }
         .frame(height: 34, alignment: .bottom)
         .padding(.bottom, 2)
         .overlay(alignment: .bottom) { Rectangle().fill(MiraTheme.Today.pageRule).frame(height: 1) }
+        .contextMenu {
+            Button("Send to Anytime", action: send)
+            Button("Delete line", role: .destructive, action: delete)
+        }
+        .accessibilityAction(named: "Send to Anytime", send)
+        .accessibilityAction(named: "Delete line", delete)
     }
 
     private func rename() {

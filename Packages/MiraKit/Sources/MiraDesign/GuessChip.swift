@@ -29,7 +29,14 @@ public struct GuessChip: View {
 
     public var body: some View {
         HStack(spacing: 6) {
-            KindGlyph(Self.glyph(for: text), size: 10)
+            // Into a collection or onto a tracker: their own marks, not a task's square (recheck N15).
+            if text.lowercased().hasPrefix("collection") {
+                LineIcon(.book, size: 11)
+            } else if text.lowercased().hasPrefix("tracker") {
+                LineIcon(.data, size: 11)
+            } else {
+                KindGlyph(Self.glyph(for: text), size: 10)
+            }
             Text(text).lineLimit(2)
         }
         .font(MiraTheme.Fonts.inter(12).weight(.medium))

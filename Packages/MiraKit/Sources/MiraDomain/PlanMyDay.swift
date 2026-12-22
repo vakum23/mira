@@ -20,7 +20,11 @@ extension Queries {
         let free = DayPlanner.freeMinutes(busy: busy, awake: awake, from: now)
 
         let from = day.adding(days: -14)
-        let finished: [Entry] = (try? context.fetch(FetchDescriptor<Entry>(predicate: #Predicate { $0.deletedAt == nil && $0.doneAt != nil }))) ?? []
+        // Only the last fortnight's, not every task ever ticked: this runs each time Today draws (UX review W1).
+        let since = Calendar.current.date(from: DateComponents(year: from.year, month: from.month, day: from.day - 1)) ?? .distantPast
+        let finished: [Entry] = (try? context.fetch(FetchDescriptor<Entry>(predicate: #Predicate {
+            $0.deletedAt == nil && $0.doneAt != nil && ($0.doneAt ?? since) >= since
+        }))) ?? []
         var doneCount = 0
         for e in finished where e.kind == .task {
             guard let at = e.doneAt else { continue }
@@ -30,11 +34,12 @@ extension Queries {
         let usual = Double(doneCount) / 14
 
         let oldestFirst = open.sorted { $0.entry.createdAt < $1.entry.createdAt }
+        let carried = carriedFrom(oldestFirst.map(\.entry))
         let tasks = oldestFirst.enumerated().map { i, item -> DayPlanner.Task in
             let timed = item.startMinute != nil
             var weight = oldestFirst.count - i
             if timed { weight += 100 }
-            if carriedFrom(item.entry) != nil { weight += 20 }
+            if carried[item.entry.id] != nil { weight += 20 }
             if item.entry.project != nil { weight += 10 }
             return DayPlanner.Task(id: item.entry.id, title: item.entry.title, weight: weight,
                                    movable: !timed && !item.entry.isRepeating)
@@ -43,7 +48,8 @@ extension Queries {
         let weekEnd = day.startOfWeek(weekStart).adding(days: 6)
         var laterDays = day < weekEnd ? (1...day.days(until: weekEnd)).map { day.adding(days: $0) } : []
         if laterDays.count < 2 { laterDays = (1...3).map { day.adding(days: $0) } }
-        let later = laterDays.map { d in (day: d, load: self.items(on: d).filter { $0.kind == .task && !$0.isDone }.count) }
+        let laterItems = laterDays.isEmpty ? [:] : self.items(in: laterDays[0]...laterDays[laterDays.count - 1])
+        let later = laterDays.map { d in (day: d, load: (laterItems[d] ?? []).filter { $0.kind == .task && !$0.isDone }.count) }
         return DayPlanner.plan(tasks: tasks, freeMinutes: free, usualPerDay: usual, later: later)
     }
 }

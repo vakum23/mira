@@ -19,20 +19,23 @@ struct TrackersGrid: View {
     @Environment(TodayState.self) private var ui
     @State private var counts: [UUID: Int] = [:]
     @State private var width: CGFloat = 0
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let _ = session.revision
         let trackers = session.queries.trackers().filter { $0.placement == .today }
-        let rows = pack(trackers)
-        let cell = max(0, (width - CGFloat(columns - 1) * 12) / CGFloat(columns))
-        VStack(alignment: .leading, spacing: 12) {
-            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                HStack(alignment: .top, spacing: 12) {
-                    ForEach(row, id: \.key) { c in
+        let columns = TileGrid.columns(width: width, most: self.columns, largeText: typeSize.isAccessibilitySize)
+        let cells = cells(trackers, columns: columns)
+        VStack(alignment: .leading, spacing: TileGrid.gap) {
+            ForEach(Array(TileGrid.rows(spans: cells.map(\.span), columns: columns).enumerated()), id: \.offset) { _, row in
+                HStack(alignment: .top, spacing: TileGrid.gap) {
+                    ForEach(row.map { cells[$0] }, id: \.key) { c in
+                        let wide = TileGrid.width(span: c.span, columns: columns, of: width)
                         Group {
                             if let t = c.tracker { tile(t) } else { addTile }
                         }
-                        .frame(width: width > 0 ? cell * CGFloat(c.span) + CGFloat(c.span - 1) * 12 : nil)
+                        .frame(width: width > 0 ? wide : nil)
+                        .environment(\.narrowTile, width > 0 && wide < TileGrid.narrow)
                     }
                 }
             }
@@ -47,22 +50,17 @@ struct TrackersGrid: View {
 
     struct Cell { let key: String; let tracker: Tracker?; let span: Int }
 
-    /// Rows of cells; steps, reading and watching take two columns when there are two or more.
-    private func pack(_ trackers: [Tracker]) -> [[Cell]] {
+    /// Steps, reading and watching take two columns when there are two or more; so do five
+    /// numbers in a row, where one column is too narrow for them.
+    private func cells(_ trackers: [Tracker], columns: Int) -> [Cell] {
+        let one = TileGrid.width(span: 1, columns: columns, of: width)
         var cells = trackers.map { t in
-            Cell(key: t.id.uuidString, tracker: t, span: columns >= 2 && ([.steps, .reading, .watching].contains(t.kind) || t.mode == .thing) ? 2 : 1)
+            let scale = t.kind == .custom && t.config.resolvedMode == .check && t.config.check == .scale && one < 212
+            let wide = scale || [.steps, .reading, .watching].contains(t.kind) || t.mode == .thing
+            return Cell(key: t.id.uuidString, tracker: t, span: columns >= 2 && wide ? 2 : 1)
         }
         if showsAdd { cells.append(Cell(key: "add", tracker: nil, span: 1)) }
-        // Dense packing, like CSS grid-auto-flow: dense, so a wide tile never leaves a hole.
-        var rows: [[Cell]] = []
-        for c in cells {
-            if let i = rows.firstIndex(where: { $0.reduce(0) { $0 + $1.span } + c.span <= columns }) {
-                rows[i].append(c)
-            } else {
-                rows.append([c])
-            }
-        }
-        return rows
+        return cells
     }
 
     private func readHealth(_ trackers: [Tracker]) async {
@@ -125,9 +123,12 @@ struct TrackersGrid: View {
             ThingTile(tracker: t, today: today)
         } else if t.config.resolvedTile != .widget, t.mode == .number || t.config.check == .count {
             let fromElsewhere = t.config.from == .health || t.config.from == .calendar
+            // One tap adds the usual amount; a tap on the tile types an exact one (UX review W6).
+            let step = session.queries.quickStep(for: t)
             GoalTile(name: t.name, value: t.config.from == .calendar ? Double(counts[t.id] ?? 0) : value, goal: t.goal,
                      unit: t.unit ?? "", style: t.config.resolvedTile, color: MiraTheme.accent,
-                     tap: fromElsewhere ? nil : { ui.amount = t })
+                     tap: fromElsewhere ? nil : { ui.amount = t },
+                     add: fromElsewhere ? nil : (TrackerWords.step(step), { session.perform { $0.add(step, to: t, on: today) } }))
         } else {
             kindTile(t, value: value)
         }
@@ -160,6 +161,7 @@ struct TrackersGrid: View {
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
                         BigValue(Int(value).formatted())
                         Text(p >= 1 ? "goal reached" : "\(Int(goal - value).formatted()) to go").font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint)
+                            .lineLimit(1).minimumScaleFactor(0.8)
                     }
                     Spacer()
                     if let from = t.readOnlySource {
@@ -179,15 +181,15 @@ struct TrackersGrid: View {
             let sleep = value > 0 ? SleepReading(minutes: value * 60, goalHours: goal) : nil
             let score = sleep?.score
             TrackerShell {
-                HStack(spacing: 12) {
+                PictureTile {
                     SleepRing(score: score).frame(width: 66, height: 66)
-                    VStack(alignment: .leading, spacing: 3) {
-                        TileKicker("Sleep", color: MiraTheme.Tracker.sleep)
-                        BigValue(value > 0 ? Labels.duration(minutes: Int(value * 60)) : "—", size: 22)
-                        Text("goal \(Labels.duration(minutes: Int(goal * 60)))\(sleep?.word.map { " · \($0)" } ?? "")")
-                            .font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint).lineLimit(1)
-                        if let from = t.readOnlySource { SourceNote(source: from, empty: value == 0) }
-                    }
+                } main: {
+                    TileKicker("Sleep", color: MiraTheme.Tracker.sleep)
+                    BigValue(value > 0 ? Labels.duration(minutes: Int(value * 60)) : "—", size: 22)
+                } more: {
+                    Text("goal \(Labels.duration(minutes: Int(goal * 60)))\(sleep?.word.map { " · \($0)" } ?? "")")
+                        .font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint).lineLimit(1).minimumScaleFactor(0.8)
+                    if let from = t.readOnlySource { SourceNote(source: from, empty: value == 0) }
                 }
             }
             .contentShape(Rectangle())
@@ -200,16 +202,16 @@ struct TrackersGrid: View {
             let manual = t.takesManualLogs
             Button { if manual { log(t, 2) } else { ui.library = true } } label: {
                 TrackerShell {
-                    HStack(spacing: 12) {
+                    PictureTile {
                         MindfulOrb(full: value >= goal).frame(width: 54, height: 54)
-                        VStack(alignment: .leading, spacing: 3) {
-                            TileKicker("Mindful", color: MiraTheme.Tracker.mindful)
-                            BigValue("\(Int(value))", small: " of \(Int(goal))m")
-                            if let from = t.readOnlySource {
-                                SourceNote(source: from, empty: value == 0)
-                            } else {
-                                Text(value >= goal ? "done today" : "+2 min").font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint)
-                            }
+                    } main: {
+                        TileKicker("Mindful", color: MiraTheme.Tracker.mindful)
+                        BigValue("\(Int(value))", small: " of \(Int(goal))m")
+                    } more: {
+                        if let from = t.readOnlySource {
+                            SourceNote(source: from, empty: value == 0)
+                        } else {
+                            Text(value >= goal ? "done today" : "+2 min").font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint)
                         }
                     }
                 }
@@ -227,7 +229,10 @@ struct TrackersGrid: View {
                     // never repeats it.
                     TileKicker(t.name, color: MiraTheme.accent)
                     Text(words.big).font(MiraTheme.Fonts.serif(44)).foregroundStyle(MiraTheme.ink).monospacedDigit()
+                        // One word ("Passed", "Today", a number): it shrinks to fit, never breaks (F3).
+                        .lineLimit(1).minimumScaleFactor(0.45).allowsTightening(true)
                     Text(words.line).font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub).lineLimit(1)
+                    if DayCount.hasPassed(t.targetDay, today: today) { PassedActions(tracker: t) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -261,16 +266,18 @@ struct FaceTile: View {
     let color: Color
     let mood: Mood?
     let action: () -> Void
+    @Environment(\.narrowTile) private var narrow
     var body: some View {
         Button(action: action) {
             TrackerShell {
-                HStack(spacing: 12) {
-                    MoodFace(mood ?? Mood.named("calm")!, size: 58).opacity(mood == nil ? 0.45 : 1)
+                PictureTile {
+                    MoodFace(mood ?? Mood.named("calm")!, size: narrow ? 46 : 58).opacity(mood == nil ? 0.45 : 1)
                         .pop(on: mood != nil)
-                    VStack(alignment: .leading, spacing: 3) {
-                        TileKicker(name, color: color)
-                        Text(mood?.label ?? "How are you?").font(MiraTheme.Fonts.serifItalic(mood == nil ? 17 : 22)).foregroundStyle(MiraTheme.ink).lineLimit(1)
-                    }
+                } main: {
+                    TileKicker(name, color: color)
+                } more: {
+                    Text(mood?.label ?? "How are you?").font(MiraTheme.Fonts.serifItalic(mood == nil ? 17 : 22)).foregroundStyle(MiraTheme.ink)
+                        .lineLimit(1).minimumScaleFactor(0.7)
                 }
             }
         }
@@ -313,6 +320,37 @@ struct SourceNote: View {
             .buttonStyle(.plain)
             .padding(.vertical, -12)
             .accessibilityHint("Opens Settings, Connections")
+        }
+    }
+}
+
+extension EnvironmentValues {
+    /// A tile too narrow for its words to sit beside its picture (two to a row on iPhone).
+    @Entry var narrowTile = false
+}
+
+/// A tile with a picture: its words beside it, or, in a narrow tile, the longer ones across the
+/// whole tile under it, so none of them is cut.
+struct PictureTile<Picture: View, Main: View, More: View>: View {
+    @ViewBuilder let picture: Picture
+    @ViewBuilder let main: Main
+    @ViewBuilder let more: More
+    @Environment(\.narrowTile) private var narrow
+
+    var body: some View {
+        if narrow {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 10) {
+                    picture
+                    VStack(alignment: .leading, spacing: 3) { main }
+                }
+                VStack(alignment: .leading, spacing: 3) { more }
+            }
+        } else {
+            HStack(spacing: 12) {
+                picture
+                VStack(alignment: .leading, spacing: 3) { main; more }
+            }
         }
     }
 }

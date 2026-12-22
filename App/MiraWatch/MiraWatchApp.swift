@@ -401,6 +401,8 @@ struct TodoCard: View {
                     HStack(alignment: .top, spacing: 10) {
                         WCheck(done: false)
                         Text(item.title.emojiSpaced).font(WatchType.serif(15)).foregroundStyle(MiraTheme.ink).multilineTextAlignment(.leading)
+                        // A repeating task has the same check; its ↻ is a badge (this day only).
+                        if item.isOccurrence { RepeatMark().padding(.top, 4) }
                         Spacer(minLength: 0)
                     }
                     .contentShape(Rectangle())

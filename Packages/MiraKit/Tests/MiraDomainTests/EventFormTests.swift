@@ -8,6 +8,7 @@ import MiraCore
 @testable import MiraServices
 import MiraParse
 import MiraPreviewData
+@testable import MiraFeatures
 #if canImport(EventKit)
 import EventKit
 #endif
@@ -142,6 +143,84 @@ struct EventFormTests {
         #expect(made.kind == .event && made.day == day.adding(days: 7) && made.startMinute == 18 * 60 && made.durationMinutes == 120)
         #expect(made.repeatRule == .monthly && made.body == "book a table")
         try undo.revert()
+    }
+
+    @Test("Each way in starts the form right: Calendar's +, holding an empty slot, a review row, an event")
+    func eachOpeningPath() throws {
+        let c = commands(), s = source()
+        // Calendar's + on another day: 9 AM, an hour long.
+        let plus = EventDraft.new(on: day.adding(days: 2), today: day, now: 14 * 60 + 10)
+        #expect(plus.startDay == day.adding(days: 2) && plus.startMinute == 9 * 60 && plus.minutes == 60)
+        // Calendar's + today: the next whole hour.
+        #expect(EventDraft.new(on: day, today: day, now: 14 * 60 + 10).startMinute == 15 * 60)
+        // Holding the 2:30 slot: prefilled at 2:30, on that day.
+        let held = EventDraft.new(on: day.adding(days: 1), at: 14 * 60 + 30, today: day, now: 600)
+        #expect(held.startDay == day.adding(days: 1) && held.startMinute == 14 * 60 + 30 && held.endMinute == 15 * 60 + 30)
+        // Edit details on a review row: the parsed time (covered in full by theReviewRowTakesTheDetailsAndFilesThem).
+        var row = ReviewLine(LineToFile(parsed: Queries(c.context).readCaptured("call with ana tuesday at 4pm", on: day)), capturedOn: day)
+        row.choose(.event)
+        #expect(EventDraft(row, today: day).startMinute == 16 * 60)
+        // Tapping an event in a device calendar: the form shows what's there.
+        _ = try c.addEvent(EventDraft(title: "Yoga", startDay: day, startMinute: 7 * 60, minutes: 45, calendarID: "home", location: "Studio"), to: s)
+        let e = try #require(s.events(from: day, through: day).first)
+        let shown = try #require(s.details(of: e)).draft
+        #expect(shown.title == "Yoga" && shown.startMinute == 7 * 60 && shown.minutes == 45 && shown.location == "Studio" && shown.calendarID == "home")
+        // Tapping an event kept in Mira.
+        let (entry, _) = try c.add(EntryDraft(kind: .event, title: "Lunch", day: day, startMinute: 12 * 60, durationMinutes: 90))
+        let mira = EventDraft(EntryDraft(entry, on: day), today: day)
+        #expect(mira.title == "Lunch" && mira.startMinute == 12 * 60 && mira.minutes == 90)
+    }
+
+    @Test("A repeating event kept in Mira: this day only, or every time, each with Undo")
+    func miraRepeatChoices() throws {
+        let c = commands()
+        let (entry, _) = try c.add(EntryDraft(kind: .event, title: "Swim", day: day, startMinute: 7 * 60, durationMinutes: 60,
+                                              repeatRule: .weekly([.friday])))
+        #expect(entry.isRepeating)
+        let next = day.adding(days: 7)
+        // This day only: that Friday moves to 8, the series stays at 7.
+        var form = EventDraft(EntryDraft(entry, on: next), today: day)
+        form.setStart(minute: 8 * 60)
+        var d = EntryDraft(entry, on: next)
+        d.take(form)
+        let one = try c.save(entry, draft: d, scope: .thisDayOnly, day: next)
+        #expect(entry.startMinute == 7 * 60)
+        #expect(c.occurrence(of: entry, on: next).startMinuteOverride == 8 * 60)
+        try one.revert()
+        #expect(c.occurrence(of: entry, on: next).startMinuteOverride == nil)
+        // Every time: the series moves to 8.
+        let all = try c.save(entry, draft: d, scope: .everyTime, day: next)
+        #expect(entry.startMinute == 8 * 60)
+        try all.revert()
+        #expect(entry.startMinute == 7 * 60)
+        // Deleting this day only, then the whole series, each undone.
+        let skip = c.deleteOccurrence(entry, on: next)
+        #expect(c.occurrence(of: entry, on: next).isSkipped)
+        try skip.revert()
+        #expect(!c.occurrence(of: entry, on: next).isSkipped)
+        let gone = c.delete(entry)
+        #expect(entry.deletedAt != nil)
+        try gone.revert()
+        #expect(entry.deletedAt == nil)
+    }
+
+    @Test("A repeating device-calendar event: this event undoes; a series change or delete says it can't, before it's done")
+    func calendarRepeatChoices() throws {
+        let c = commands(), s = source()
+        _ = try c.addEvent(EventDraft(title: "Standup", startDay: day, startMinute: 9 * 60, calendarID: "work", repeatRule: .weekdays), to: s)
+        let e = try #require(s.events(from: day, through: day).first)
+        let old = try #require(s.details(of: e)).draft
+        var moved = old
+        moved.setStart(minute: 10 * 60)
+        let one = try c.updateEvent(e, from: old, to: moved, scope: .thisEvent, in: s)
+        #expect(s.events(from: day, through: day).first?.startMinute == 10 * 60)
+        try #require(one.undo).revert()
+        #expect(s.events(from: day, through: day).first?.startMinute == 9 * 60)
+        // EventKit can't bring back a changed or deleted series: no Undo, and the form's confirm
+        // says "This can't be undone." before it's done.
+        #expect(try c.updateEvent(e, from: old, to: moved, scope: .allFuture, in: s).undo == nil)
+        let deleted = try c.deleteEvent(e, scope: .thisEvent, in: s)
+        #expect(deleted.undo == nil)
     }
 
     #if canImport(EventKit)

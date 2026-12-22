@@ -65,10 +65,11 @@ public struct CalendarView: View {
     private func dayViews(_ day: LocalDay, today: LocalDay) -> [DayStyle] {
         var v: [DayStyle] = [.agenda, .blocks]
         if session.queries.page(on: day) != nil { v.append(.journal) }
-        if phone && day != today { v += [.todo, .habits] }
+        if phone && day != today { v += [.habits, .todo] }
         return v
     }
-    private var weekViews: [WeekStyle] { phone ? [.list, .blocks, .spread, .habits, .projects] : [.spread, .blocks, .list] }
+    // Day and Week name and order their views alike: Agenda, Blocks, Pages, Habits… (UX review P12).
+    private var weekViews: [WeekStyle] { phone ? [.list, .blocks, .spread, .habits, .projects] : [.list, .blocks, .spread] }
     private var monthViews: [MonthStyle] { phone ? [.grid, .due, .spread, .habits, .projects] : [.spread, .grid, .due] }
 
     private func dayStyle(_ day: LocalDay, today: LocalDay) -> DayStyle {
@@ -130,7 +131,8 @@ public struct CalendarView: View {
                                 showJournal: { remember { $0.setView(DayStyle.journal.rawValue, for: "day", phone: phone) } })
                     case .week:
                         WeekPage(start: day.startOfWeek(session.weekStart), today: today, style: weekStyle, layout: layout, reader: reader,
-                                 trayInline: layout == .padP, floatingTray: floatingTray, open: open, openDay: { go($0, .day) })
+                                 trayInline: layout == .padP, floatingTray: floatingTray, open: open, openDay: { go($0, .day) },
+                                 startReset: { sheet = .reset })
                     case .month:
                         MonthPage(month: day.firstOfMonth, selected: day, today: today, style: monthStyle, layout: layout, reader: reader,
                                   open: open, select: { setAnchor($0) }, openDay: { go($0, .day) }, add: { sheet = .add($0) })
@@ -139,14 +141,17 @@ public struct CalendarView: View {
                                  openMonth: { go($0, .month) }, openDay: { go($0, .day) })
                     }
                 }
-                .id("\(period)-\(day.iso)")
-                .transition(.opacity.combined(with: .offset(y: 6)))
+                // One page at a time: another view, day or scale swaps at once, never two lists faded
+                // over each other (Design/process/adaptive-layout.md, 7).
+                .id("\(period)-\(views(day: day, today: today).current)-\(day.iso)")
+                .transition(.identity)
             }
             .miraPagePadding(miraLayout, top: phone ? 12 : 22, bottom: 28)
         }
         .overlay(alignment: .bottom) {
             if floatingTray {
-                WeekTray(open: open).padding(.horizontal, 36).padding(.bottom, 12)
+                WeekTray(open: open, week: (0..<7).map { day.startOfWeek(session.weekStart).adding(days: $0) })
+                    .padding(.horizontal, 36).padding(.bottom, 12)
             }
         }
         .background(MiraTheme.paper)
@@ -169,11 +174,15 @@ public struct CalendarView: View {
             case .calendars: CalendarsSheet()
             case .views: viewsSheet(day: day, today: today)
             case .add(let d): AddAnythingSheet(day: d)
-            case .tray: TraySheet()
+            case .tray: TraySheet(week: (0..<7).map { day.startOfWeek(session.weekStart).adding(days: $0) })
+            case .reset: WeeklyResetSheet(today: today)
             }
         }
         .sheet(item: $editing) { EditorSheet(target: $0) }
-        .sheet(item: $showing) { EventSheet(event: $0, today: today, openDay: { go($0, .day) }) }
+        // No "Open the day" for the day already open (UX recheck N14).
+        .sheet(item: $showing) { e in
+            EventSheet(event: e, today: today, openDay: period == .day && e.day == day ? nil : { go($0, .day) })
+        }
         .sheet(item: $routine) { RoutineSheet(routine: $0.routine, day: $0.day) }
         .offersNewEvent()
     }
@@ -188,8 +197,12 @@ public struct CalendarView: View {
         }
     }
 
+    /// A new scale swaps header and page together, at once: animated, the header lagged and Day's
+    /// page showed under Week's title for a moment (UX recheck N22).
     private func go(_ d: LocalDay, _ p: Period) {
-        withAnimation(MiraTheme.Motion.spring) {
+        var t = Transaction()
+        t.disablesAnimations = true
+        withTransaction(t) {
             remember { $0.scale = p.rawValue; $0.setAnchor(d, today: session.today) }
         }
     }
@@ -203,10 +216,10 @@ public struct CalendarView: View {
     private func views(day: LocalDay, today: LocalDay) -> (all: [(id: String, label: String)], current: String) {
         switch period {
         case .day:
-            let label = { (v: DayStyle) in v == .todo && day < today ? "Done" : v.rawValue }
+            let label = { (v: DayStyle) in v == .todo && day < today ? "Done" : CalStyleNames.label(v.rawValue) }
             return (dayViews(day, today: today).map { ($0.rawValue, label($0)) }, dayStyle(day, today: today).rawValue)
-        case .week: return (weekViews.map { ($0.rawValue, $0.rawValue) }, weekStyle.rawValue)
-        case .month: return (monthViews.map { ($0.rawValue, $0.rawValue) }, monthStyle.rawValue)
+        case .week: return (weekViews.map { ($0.rawValue, CalStyleNames.label($0.rawValue)) }, weekStyle.rawValue)
+        case .month: return (monthViews.map { ($0.rawValue, CalStyleNames.label($0.rawValue)) }, monthStyle.rawValue)
         case .year: return (YearStyle.allCases.map { ($0.rawValue, $0.rawValue) }, yearStyle.rawValue)
         }
     }
@@ -230,7 +243,11 @@ public struct CalendarView: View {
     }
 
     private var scaleBinding: Binding<Period> {
-        Binding(get: { period }, set: { p in withAnimation(MiraTheme.Motion.spring) { remember { $0.scale = p.rawValue } } })
+        Binding(get: { period }, set: { p in
+            var t = Transaction()
+            t.disablesAnimations = true
+            withTransaction(t) { remember { $0.scale = p.rawValue } }
+        })
     }
 
     private func weekLabel(_ start: LocalDay) -> String {
@@ -283,7 +300,8 @@ public struct CalendarView: View {
         switch thing {
         case .item(let item):
             // Opened from Calendar: the card offers "Open the day", and "Check off late" on a past day (UI 14).
-            editing = EditorTarget(mode: .edit(item.entry, day: item.day), openDay: { go($0, .day) })
+            editing = EditorTarget(mode: .edit(item.entry, day: item.day), openDay: { go($0, .day) },
+                                   shownDay: period == .day ? item.day : nil)
         case .event(let e): showing = e
         // A routine opens its steps for that day, as on Today (UI 2).
         case .routine(let r, let d): routine = RoutineOnDay(routine: r, day: d)
@@ -293,7 +311,7 @@ public struct CalendarView: View {
 
 /// The Calendar's sheets, one at a time.
 enum CalSheet: Identifiable {
-    case jump, calendars, views, tray
+    case jump, calendars, views, tray, reset
     case add(LocalDay)
     var id: String {
         switch self {
@@ -301,6 +319,7 @@ enum CalSheet: Identifiable {
         case .calendars: "calendars"
         case .views: "views"
         case .tray: "tray"
+        case .reset: "reset"
         case .add(let d): "add-\(d.iso)"
         }
     }

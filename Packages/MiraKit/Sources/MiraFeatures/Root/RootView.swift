@@ -104,8 +104,13 @@ public struct RootView: View {
     /// Sheets open over the Mac window, so the menus stand down while one is up (Mac review 19).
     @State private var sheetsUp = 0
     @State private var place: Place
-    @State private var previous: Place = .today
+    /// Where the back link goes, and whether she came here from a search result (F10).
+    @State private var backs = BackTrail()
+    private var previous: Place { backs.previous }
+    private var fromSearch: Bool { backs.fromSearch }
     @State private var innerBack = false
+    /// The page's own back link is showing "‹ Search", so the app's own isn't added.
+    @State private var innerSearchLink = false
     /// The Mira page to go back to from the notebook.
     @State private var lastMira: Place = .today
     @State private var onboarding = false
@@ -114,6 +119,8 @@ public struct RootView: View {
     @State private var quickSearch = false
     @State private var linkCapture: AddAnythingSheet.CaptureMode?
     @State private var storeProblemSeen = false
+    /// A task or event opened from anywhere, such as Quick Add's toast.
+    @State private var openedEntry: EditorTarget?
     private var showsStoreProblem: Bool {
         guard !storeProblemSeen, let p = session.storeProblem else { return false }
         return p != .syncOff
@@ -142,10 +149,12 @@ public struct RootView: View {
                             content
                         }
                     }
-                } else if Device.isPad {
-                    padShell(landscape: landscape && sizeClass != .compact)
+                } else if Device.isPad && sizeClass != .compact {
+                    padShell(landscape: landscape, corner: geo.containerCornerInsets.topLeading.width)
                 } else {
-                    phoneShell
+                    // A narrow iPad window (Slide Over, Split View, a resized window) is laid out
+                    // as the iPhone, words, switch and all (final recheck F1).
+                    phoneShell(corner: geo.containerCornerInsets.topLeading.width)
                 }
             }
             // A new theme or accent redraws everything in its colours; the place you are on stays.
@@ -170,21 +179,32 @@ public struct RootView: View {
         .environment(\.openAdd) { adding = true }
         .sensoryFeedback(.selection, trigger: place)
         .preferredColorScheme(session.preferences.colorScheme)
-        .overlay(alignment: .bottomLeading) {
-            // Audit, Dec 18: writing on the sample day vanished when Mira closed, unannounced.
+        // Audit, Dec 18: writing on the sample day vanished when Mira closed, unannounced. A slim
+        // strip above everything, which moves the page down instead of sitting on it (QA Q12:
+        // over the bar it hid Search in the iPad's landscape sidebar).
+        .safeAreaInset(edge: .top, spacing: 0) {
             if session.onSampleDay {
                 Text("Sample day · not saved")
                     .font(MiraTheme.Fonts.inter(11.5).weight(.semibold))
                     .foregroundStyle(MiraTheme.accentInk)
-                    .padding(.horizontal, 10).frame(height: 24)
+                    .lineLimit(1)
+                    .padding(.horizontal, 10).frame(height: 22)
                     .background(MiraTheme.accentSoft, in: Capsule())
-                    // Just above the word bar on iPhone and iPad; at the foot of the Mac window, which has none.
-                    .padding(.leading, 14).padding(.bottom, Device.isMac ? 14 : 96)
+                    .padding(.vertical, 3)
+                    .frame(maxWidth: .infinity)
                     .allowsHitTesting(false)
                     .accessibilityIdentifier("Sample day badge")
             }
         }
         .sheet(isPresented: $adding) { AddAnythingSheet() }
+        .sheet(item: $openedEntry) { EditorSheet(target: $0) }
+        .onChange(of: session.opening) {
+            guard case .entry(let id)? = session.opening else { return }
+            session.opening = nil
+            if let e = session.queries.entry(id: id.uuidString), e.deletedAt == nil {
+                openedEntry = EditorTarget(mode: .edit(e, day: e.day))
+            }
+        }
         .sheet(isPresented: Binding(get: { showsStoreProblem }, set: { if !$0 { storeProblemSeen = true } })) {
             if let p = session.storeProblem { StoreProblemSheet(problem: p) }
         }
@@ -222,7 +242,7 @@ public struct RootView: View {
         // The Go and File menus act on this window, and stand down under a sheet or the welcome.
         .focusedSceneValue(\.miraWindow, menusLive ? MiraWindowActions(
             place: place, go: goFromMac, add: { adding = true },
-            back: Place.tools.contains(place) ? { go(previous) } : nil) : nil)
+            back: Place.tools.contains(place) ? { goBack() } : nil) : nil)
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willBeginSheetNotification)) { _ in sheetsUp += 1 }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEndSheetNotification)) { _ in sheetsUp = max(0, sheetsUp - 1) }
         // ⌘Z and Edit › Undo reach Mira's own Undo (Mac review 10).
@@ -246,10 +266,12 @@ public struct RootView: View {
     // MARK: Shells
 
     @ViewBuilder
-    private func padShell(landscape: Bool) -> some View {
+    private func padShell(landscape: Bool, corner: CGFloat) -> some View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
                 MonogramButton(name: session.preferences.name, size: 34, isOn: place == .settings) { go(.settings) }
+                    // A window's own controls sit in its top corner; the monogram steps past them.
+                    .padding(.leading, max(0, corner - 12))
                 Spacer()
                 if landscape && place != .notebook {
                     PlusButton(size: 40, solo: true) { adding = true }
@@ -263,6 +285,8 @@ public struct RootView: View {
             }
             .padding(.horizontal, 20)
             .frame(height: 58)
+            // One row of fixed height, as on the iPhone: its words stop growing where they'd collide.
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             if place == .notebook {
                 NotebookView()
                     .toastHost(session.toasts)
@@ -274,22 +298,32 @@ public struct RootView: View {
                     content
                 }
                 .safeAreaInset(edge: .bottom, spacing: 0) {
-                    if !landscape && !keyboardUp { WordBar(selection: placeBinding, size: 20, centred: true) }
+                    if !landscape && !keyboardUp { WordBar(selection: placeBinding, size: 20, centred: true, within: previous) }
                 }
             }
         }
     }
 
-    private var phoneShell: some View {
+    /// The iPhone's frame, and a narrow iPad window's. `corner` is the room a window's own
+    /// controls take in its top-leading corner (none on an iPhone).
+    private func phoneShell(corner: CGFloat) -> some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
                 MonogramButton(name: session.preferences.name, size: 32, isOn: place == .settings) { go(.settings) }
+                    .padding(.leading, max(0, corner - 6))
                 Spacer(minLength: 0)
                 if place == .today || place == .notebook {
-                    MiraSegment([.init(true, "Planner", icon: .pencil), .init(false, "Mira", orb: true)],
-                                selection: Binding(get: { place == .notebook },
-                                                   set: { $0 ? go(.notebook) : go(.today) }),
-                                small: true)
+                    let pad = Device.isPad
+                    let half = Binding(get: { place == .notebook },
+                                       set: { n in pad ? switchHalf(toNotebook: n) : (n ? go(.notebook) : go(.today)) })
+                    let options: [MiraSegment<Bool>.Option] = [.init(true, pad ? "Notebook" : "Planner", icon: .pencil),
+                                                               .init(false, "Mira", orb: true)]
+                    // Where the words don't fit beside the tools, the switch shows its icons only,
+                    // so it never sits on Search and Inbox (final recheck F1).
+                    ViewThatFits(in: .horizontal) {
+                        MiraSegment(options, selection: half, small: true)
+                        MiraSegment(options, selection: half, small: true, iconsOnly: true)
+                    }
                     Spacer(minLength: 0)
                 }
                 ToolsPill(place: place, inboxCount: inboxCount, size: 32, go: go, add: { adding = true })
@@ -299,9 +333,11 @@ public struct RootView: View {
             .frame(height: 50)
             // One row of fixed height: its words stop growing where they would run together.
             .dynamicTypeSize(...DynamicTypeSize.xLarge)
+            // Above the page, so the pill's shadow falls on it instead of stopping in a hard line.
+            .zIndex(1)
             content
                 .safeAreaInset(edge: .bottom, spacing: 0) {
-                    if !keyboardUp { WordBar(selection: placeBinding, size: 17, centred: false).dynamicTypeSize(...DynamicTypeSize.xLarge) }
+                    if !keyboardUp { WordBar(selection: placeBinding, size: 17, centred: false, within: previous) }
                 }
         }
     }
@@ -337,9 +373,26 @@ public struct RootView: View {
     }
 
     private func go(_ p: Place) {
+        // Leaving Search for a result keeps a way back to it; any other move lets that go.
+        let forResult = SearchView.leavingForResult
+        SearchView.leavingForResult = false
         guard p != place else { return }
-        if !Place.tools.contains(place) && place != .notebook { previous = place }
+        backs.go(from: place, to: p, forResult: forResult)
         withAnimation(MiraTheme.Motion.spring) { place = p }
+    }
+
+    /// The back link on Search, Inbox and Settings: the place she came from, notebook included.
+    private func goBack() {
+        SearchView.leavingForResult = false
+        let to = backs.back()
+        withAnimation(MiraTheme.Motion.spring) { place = to }
+    }
+
+    /// "‹ Search" on a result: Search again, its own back link as it was.
+    private func backToSearch() {
+        SearchView.leavingForResult = false
+        let to = backs.backToSearch()
+        withAnimation(MiraTheme.Motion.spring) { place = to }
     }
 
     /// The iPad's switch: Notebook keeps your place in Mira; Mira goes back to it.
@@ -363,22 +416,31 @@ public struct RootView: View {
         VStack(alignment: .leading, spacing: 0) {
             if Place.tools.contains(place) && !innerBack && !Device.isMac {
                 // "‹ Today": where you came from (`U.pageHead`).
-                Button { go(previous) } label: {
+                MiraBackLink(previous.word, spoken: "Back to \(previous.word)", trim: 10) { goBack() }
+                    .keyboardShortcut(.escape, modifiers: [])
+                    .padding(.horizontal, 20)
+                    .padding(.top, 8)
+            }
+            if fromSearch && place != .search && !innerSearchLink {
+                Button { backToSearch() } label: {
                     HStack(spacing: 3) {
                         LineIcon(.chevL, size: 15)
-                        Text(previous.word).font(MiraTheme.Fonts.inter(14).weight(.medium))
+                        Text("Search").font(MiraTheme.Fonts.inter(14).weight(.medium))
                     }
                     .foregroundStyle(MiraTheme.accentInk)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .keyboardShortcut(.escape, modifiers: [])
                 .padding(.horizontal, 20)
                 .padding(.top, 8)
-                .accessibilityLabel("Back to \(previous.word)")
+                .accessibilityLabel("Back to Search")
+                .accessibilityIdentifier("back.search")
             }
             screen.frame(maxWidth: .infinity, maxHeight: .infinity)
+                .environment(\.backOverride, fromSearch && place != .search
+                             ? BackOverride("Search") { backToSearch() } : nil)
                 .onPreferenceChange(HasOwnBackLink.self) { innerBack = $0 }
+                .onPreferenceChange(InnerBackLinkShown.self) { innerSearchLink = $0 }
         }
         // The page's own size, so the iPad's rail and bars are left out of the rule.
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
@@ -508,35 +570,55 @@ struct WordBar: View {
     @Binding var selection: Place
     let size: CGFloat
     let centred: Bool
+    /// In Search, Inbox or Settings: the place she came from, which "‹ back" returns to, stays
+    /// marked, so the bar never shows nothing selected (UX review).
+    var within: Place? = nil
+
+    /// Dynamic Type, as the headline style grows; the bar then takes as much of it as fits (UI 46).
+    @ScaledMetric(relativeTo: .headline) private var scale: CGFloat = 1
+    @State private var room: CGFloat = 0
+
+    /// The size that fits: Dynamic Type's, unless five words and their gaps would no longer fit.
+    private var fitted: CGFloat {
+        WordBarFit.size(words: Place.bar.map(\.word), width: room - (centred ? 0 : 28), wanted: size * scale,
+                        gap: centred ? 56 : WordBarFit.minimumGap)
+    }
 
     var body: some View {
         HStack(spacing: centred ? 56 : 0) {
-            ForEach(Place.bar) { p in
+            ForEach(Array(Place.bar.enumerated()), id: \.element) { i, p in
+                // Room shared between the words, not five equal slots: "Calendar" is wider than a
+                // fifth of the bar and was cut to "Calen…" (UI recheck R4).
+                if i > 0 && !centred { Spacer(minLength: WordBarFit.minimumGap) }
                 let on = selection == p || (p == .today && selection == .notebook && !Device.isPad)
+                    || (Place.tools.contains(selection) && within == p)
                 Button { selection = p } label: {
                     HStack(spacing: 6) {
                         if p == .ask { Orb(size: 14) }
                         Text(p.word)
-                            .font(MiraTheme.Fonts.wordBar(size).weight(on ? .semibold : .regular))
+                            .font(MiraTheme.Fonts.wordBar(fixed: fitted).weight(on ? .semibold : .regular))
                             .foregroundStyle(on ? MiraTheme.ink : MiraTheme.sub)
                             .padding(.horizontal, 3)
                             .highlighter(on, opacity: 0.6)
+                            // Not fixedSize: five words wider than the screen made every page wider
+                            // than the screen at the largest sizes (QA Q1). The size above fits them.
                             .lineLimit(1)
-                            .fixedSize()
                     }
                     .padding(.vertical, 4)
-                    .frame(maxWidth: centred ? nil : .infinity)
-                    .contentShape(Rectangle())
+                    .contentShape(Rectangle().inset(by: -6))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(p == .ask ? "Ask Mira" : p.word)
                 .accessibilityAddTraits(on ? [.isSelected, .isButton] : .isButton)
+                // At the largest sizes the words stop growing; a long press shows them big.
+                .accessibilityShowsLargeContentViewer()
             }
         }
         .padding(.horizontal, centred ? 0 : 14)
         .padding(.top, centred ? 12 : 10)
         .padding(.bottom, centred ? 8 : 4)
         .frame(maxWidth: .infinity)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { room = $0 }
         .background {
             LinearGradient(stops: [.init(color: MiraTheme.paper.opacity(0.7), location: 0),
                                    .init(color: MiraTheme.paper.opacity(0.96), location: 0.4)],

@@ -20,6 +20,9 @@ struct AddAnythingSheet: View {
     @State private var invalid = false
     @FocusState private var focused: Bool
     @State private var capture: CaptureMode?
+    /// Her people, projects and habits, read once when Add opens, not on every keystroke (the
+    /// chips trailed her typing while each letter fetched them again).
+    @State private var names: ParseContext?
 
     enum AddKind: String, CaseIterable, Identifiable {
         case task, event, habit, note, project
@@ -42,7 +45,8 @@ struct AddAnythingSheet: View {
                                   lineWidth: focused || invalid ? 1.5 : 1))
                 .shake(when: invalid)
                 .focused($focused)
-                .submitLabel(.done)
+                // The plain return key, not the system's blue Done, which is off the palette (UI 37).
+                .submitLabel(.return)
                 .onSubmit(save)
                 .onChange(of: text) { invalid = false; if text.isEmpty { kindOverride = nil } }
                 .padding(.top, 16)
@@ -51,24 +55,29 @@ struct AddAnythingSheet: View {
                 .frame(minHeight: 38, alignment: .leading)
                 .padding(.top, 10)
                 .padding(.bottom, 6)
-            HStack(spacing: 8) {
-                // Say it, or a photo of paper (`add-modes`).
-                Button { capture = .voice } label: { LineIcon(.mic, size: 17).frame(width: 38, height: 38) }
-                    .buttonStyle(PillIconStyle()).accessibilityLabel("Voice")
-                Button { capture = .photo } label: { LineIcon(.camera, size: 17).frame(width: 38, height: 38) }
-                    .buttonStyle(PillIconStyle()).accessibilityLabel("Photo of paper")
-                Spacer()
-                Button("Not sure? Keep in Inbox", action: keepInInbox)
-                    .buttonStyle(MiraButtonStyle(kind: .link))
-                Button("Add", action: save)
-                    .buttonStyle(MiraButtonStyle(kind: .dark))
-                    .keyboardShortcut(.defaultAction)
-                    .accessibilityIdentifier("capture.add")
+            // On one line where it fits, else Keep in Inbox goes under (large text, a narrow phone).
+            // Not `Fits`: its hidden measuring copy would hold a second Return shortcut for Add.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { sayOrSnap; Spacer(minLength: 8); keepButton; addButton }
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 8) { sayOrSnap; Spacer(minLength: 8); addButton }
+                    keepButton
+                }
             }
             .padding(.top, 12)
         }
         .miraSheet(.medium)
+        // The field is ready the moment the sheet shows, and again once the sheet has settled,
+        // so the first keystrokes after + land (recheck N6, QA N4). Her names are read a moment
+        // later, off the way of the keyboard.
+        .defaultFocus($focused, true)
         .onAppear { focused = true }
+        .task {
+            await Task.yield()
+            if names == nil { names = session.queries.parseContext(day: day ?? session.today) }
+            try? await Task.sleep(for: .milliseconds(350))
+            if !focused { focused = true }
+        }
         .sheet(item: $capture) { mode in
             switch mode {
             // Filed from here, Add closes too, and lines with no day land on the day Add was
@@ -79,6 +88,26 @@ struct AddAnythingSheet: View {
         }
     }
 
+    /// Say it, or a photo of paper (`add-modes`).
+    @ViewBuilder private var sayOrSnap: some View {
+        Button { capture = .voice } label: { LineIcon(.mic, size: 17).frame(width: 38, height: 38) }
+            .buttonStyle(PillIconStyle()).accessibilityLabel("Voice")
+        Button { capture = .photo } label: { LineIcon(.camera, size: 17).frame(width: 38, height: 38) }
+            .buttonStyle(PillIconStyle()).accessibilityLabel("Photo of paper")
+    }
+
+    private var keepButton: some View {
+        Button("Not sure? Keep in Inbox", action: keepInInbox)
+            .buttonStyle(MiraButtonStyle(kind: .link))
+    }
+
+    private var addButton: some View {
+        Button("Add", action: save)
+            .buttonStyle(MiraButtonStyle(kind: .dark))
+            .keyboardShortcut(.defaultAction)
+            .accessibilityIdentifier("capture.add")
+    }
+
     enum CaptureMode: String, Identifiable { case voice, photo; var id: String { rawValue } }
 
     // MARK: What Mira heard
@@ -86,24 +115,29 @@ struct AddAnythingSheet: View {
     @ViewBuilder
     private var heard: some View {
         if let p = parsed {
-            HStack(alignment: .center, spacing: 10) {
-                Text("MIRA HEARD").font(Font.custom("Inter", size: 10.5, relativeTo: .caption2).weight(.bold))
-                    .tracking(1.4).foregroundStyle(MiraTheme.faint)
-                FlowLayout(spacing: 6) {
-                    ForEach(AddKind.allCases) { k in
-                        Button { kindOverride = k } label: {
-                            Chip(k.label, kind: k == kind(for: p) ? .on : .suggested)
+            // What it is, as a switch; what Mira heard, on its own line (UI review 37).
+            VStack(alignment: .leading, spacing: 8) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    MiraSegment(AddKind.allCases.map { .init($0, $0.label) },
+                                selection: Binding(get: { kind(for: p) }, set: { kindOverride = $0 }), small: true)
+                        .padding(.trailing, 24)
+                }
+                .trailingFade()
+                let bits = details(p)
+                if !bits.isEmpty {
+                    HStack(alignment: .center, spacing: 10) {
+                        Text("MIRA HEARD").font(Font.custom("Inter", size: 10.5, relativeTo: .caption2).weight(.bold))
+                            .tracking(1.4).foregroundStyle(MiraTheme.faint).lineLimit(1).fixedSize()
+                        FlowLayout(spacing: 6) {
+                            ForEach(bits, id: \.self) { Chip($0, kind: .suggested).pop(on: true) }
                         }
-                        .buttonStyle(PressScale())
-                        .accessibilityAddTraits(k == kind(for: p) ? .isSelected : [])
                     }
-                    ForEach(details(p), id: \.self) { Chip($0, kind: .suggested).pop(on: true) }
                 }
             }
         } else {
             HStack(alignment: .center, spacing: 10) {
                 Text("TRY").font(Font.custom("Inter", size: 10.5, relativeTo: .caption2).weight(.bold))
-                    .tracking(1.4).foregroundStyle(MiraTheme.faint)
+                    .tracking(1.4).foregroundStyle(MiraTheme.faint).lineLimit(1).fixedSize()
                 FlowLayout(spacing: 6) {
                     ForEach(["walk at 10am tomorrow", "ch 8 beats for the novel", "call mom friday"], id: \.self) { t in
                         Button { text = t } label: { Chip(t) }.buttonStyle(PressScale())
@@ -114,7 +148,7 @@ struct AddAnythingSheet: View {
     }
 
     /// One list of her names for the parser, from Queries (review 04, architect 13).
-    private var context: ParseContext { session.queries.parseContext(day: day ?? session.today) }
+    private var context: ParseContext { names ?? session.queries.parseContext(day: day ?? session.today) }
 
     private var parsed: ParsedLine? {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -133,7 +167,9 @@ struct AddAnythingSheet: View {
 
     private func details(_ p: ParsedLine) -> [String] {
         var out: [String] = []
-        if let m = p.startMinute { out.append(Labels.time(minute: m)) }
+        // The whole span she said: "3 – 4 PM", not just "3 PM".
+        if let m = p.startMinute { out.append(Labels.timeSpan(start: m, length: p.durationMinutes)) }
+        else if let len = p.durationMinutes, len > 0 { out.append("for " + Labels.duration(minutes: len)) }
         if let d = p.day { out.append(Labels.day(d, today: session.today).lowercasedFirstIfRelative) }
         if let project = p.project { out.append(project) }
         out += p.people
@@ -142,7 +178,11 @@ struct AddAnythingSheet: View {
 
     // MARK: Saving
 
-    private func keepInInbox() {
+    /// The field gives up the keyboard first, so the last word typed (or an autocorrection still
+    /// pending) is in the text that's saved, and one tap on Add is enough.
+    private func keepInInbox() { Typing.commit { keepNow() } }
+
+    private func keepNow() {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { invalid = true; focused = true; return }
         // Kept with Mira's guess, so the card can be accepted in one tap (review 04, architect 12).
@@ -152,21 +192,32 @@ struct AddAnythingSheet: View {
         dismiss()
     }
 
-    private func save() {
+    private func save() { Typing.commit { saveNow() } }
+
+    private func saveNow() {
         guard let p = parsed else { invalid = true; focused = true; return }
         let k = kind(for: p)
         let title = p.title.isEmpty ? p.source : p.title
         do {
             switch k {
             case .habit:
-                let (_, undo) = try session.commands.addHabit(title: title, rhythm: HabitRhythm(repeat: p.repeatRule, start: p.day ?? session.today))
-                session.show(Undo("Habit added", revert: undo.revert))
+                let (habit, undo) = try session.commands.addHabit(title: title, rhythm: HabitRhythm(repeat: p.repeatRule, start: p.day ?? session.today))
+                let id = habit.id
+                session.show(Undo("Habit added", revert: undo.revert), open: { [session] in
+                    session.opening = .habit(id); Place.open(.vision)
+                })
             case .project:
-                let (_, undo) = try session.commands.addProject(title: p.source)
-                session.show(Undo("Project added", revert: undo.revert))
+                let (project, undo) = try session.commands.addProject(title: p.source)
+                let id = project.id
+                session.show(Undo("Project added", revert: undo.revert), open: { [session] in
+                    session.opening = .project(id); Place.open(.vision)
+                })
             case .note:
-                let (_, undo) = try session.commands.addNote(title: title, body: p.detail ?? "", topic: p.topic)
-                session.show(Undo("Saved as a note", revert: undo.revert))
+                let (note, undo) = try session.commands.addNote(title: title, body: p.detail ?? "", topic: p.topic)
+                let id = note.id
+                session.show(Undo("Saved as a note", revert: undo.revert), open: { [session] in
+                    session.opening = .note(id); Place.open(.library)
+                })
             case .task, .event:
                 // As the prototype: no day said means today (or the day page it was opened from),
                 // unless it says "anytime" or "someday".
@@ -177,8 +228,11 @@ struct AddAnythingSheet: View {
                                    isAnytime: onDay == nil, repeatRule: p.repeatRule)
                 d.project = session.queries.projects().first { $0.title == p.project }
                 d.people = session.queries.people(named: p.people)
-                let (_, undo) = try session.commands.add(d)
-                session.show(Undo(message(for: d, eventWithoutTime: k == .event && p.startMinute == nil), revert: undo.revert))
+                let (made, undo) = try session.commands.add(d)
+                let id = made.id
+                // "Open" opens the thing itself, over the page she's on (recheck N14).
+                session.show(Undo(message(for: d, eventWithoutTime: k == .event && p.startMinute == nil), revert: undo.revert),
+                             open: { [session] in session.opening = .entry(id) })
             }
             dismiss()
         } catch {

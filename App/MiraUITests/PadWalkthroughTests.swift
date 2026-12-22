@@ -462,13 +462,13 @@ final class PadWalkthroughTests: XCTestCase {
         app.buttons["Show me"].tap()
         XCTAssertTrue(answered.waitForExistence(timeout: 20))
         app.buttons["Open Today"].tap()
-        // The iPad opens on the notebook; the card is on Mira's Today.
+        // Open Today lands on Today (UX review B4); the switch is only a fallback.
         let mira = app.buttons["Mira"].firstMatch
         if mira.waitForExistence(timeout: 5) { mira.tap() }
         let card = app.staticTexts["These are sample things so you can see how Mira works."]
         XCTAssertTrue(card.waitForExistence(timeout: 8), "No sample card on Today")
         shot("sample-4-today-card")
-        app.buttons["Clear sample"].tap()
+        app.buttons["Clear the sample"].tap()
         XCTAssertTrue(card.waitForNonExistence(timeout: 5), "The sample card stayed after clearing")
         XCTAssertFalse(app.staticTexts["water the plants"].exists, "A sample task is still on Today")
         // The sample world's own things are untouched.
@@ -564,6 +564,35 @@ final class PadWalkthroughTests: XCTestCase {
         hit.tap()
         XCTAssertTrue(app.buttons["Delete Maria"].waitForExistence(timeout: 6), "Maria's page didn't open")
         shot("lib-02-person")
+    }
+
+    /// Typed text never sits on handwriting (astrid, Dec 21): ink written over a typed line moves
+    /// the line to the next clear one, the ink stays, and it still holds after a turn.
+    func testTypedTextMovesClearOfInk() {
+        app.launchArguments += ["-MiraFingerInk", "YES"]
+        app.launch()
+        let line = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "finished ember year")).firstMatch
+        XCTAssertTrue(line.waitForExistence(timeout: 10), "The sample page has no typed line to write on")
+        let before = line.frame
+        shot("boxes-1-before")
+        let w = app.windows.firstMatch
+        func at(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate { w.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y)) }
+        // A few tall strokes across the words, as writing is.
+        for i in 0..<5 {
+            let x = before.minX + 10 + CGFloat(i) * 24
+            at(x, before.minY + 6).press(forDuration: 0.05, thenDragTo: at(x + 16, before.maxY - 6))
+        }
+        // It moves once the pen lifts and the page has saved.
+        Thread.sleep(forTimeInterval: 3)
+        shot("boxes-2-after")
+        XCTAssertGreaterThan(line.frame.minY, before.minY + before.height * 0.6, "The typed line stayed under the ink")
+        XCUIDevice.shared.orientation = .portrait
+        Thread.sleep(forTimeInterval: 2)
+        shot("boxes-3-portrait")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        Thread.sleep(forTimeInterval: 2)
+        shot("boxes-4-landscape")
+        XCTAssertTrue(line.exists, "The typed line went missing after a turn")
     }
 
     /// Scrolls the page by its right edge, clear of the schedule.

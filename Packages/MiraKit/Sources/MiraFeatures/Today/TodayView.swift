@@ -104,9 +104,12 @@ public struct TodayView: View {
         .sheet(item: $ui.amount) { t in
             AmountSheet(tracker: t) { v in
                 if t.mode == .thing { session.perform { $0.logThing(t, amount: v, on: today).undo } }
-                else { session.perform { $0.log(t, on: today, value: v) } }
+                else if t.kind == .sleep { session.perform { $0.log(t, on: today, value: v) } }
+                // Adds, and the toast says what and the new total (UX review W6).
+                else { session.perform { $0.add(v, to: t, on: today) } }
             }
         }
+        .sheet(item: $ui.redating) { t in NewDateSheet(tracker: t, today: today) }
         .sheet(item: $ui.stopping) { t in WhereDidYouStopSheet(tracker: t, today: today) }
         .sheet(item: $ui.findingNext) { t in
             let type = session.queries.thing(of: t)?.type ?? t.config.itemType ?? .book
@@ -221,17 +224,19 @@ public struct TodayView: View {
             NoticedLine(today: today)
             schedule(today, minute, hourHeight: padHour(size.height), margin: 150, fold: eveningFold(minute))
         }
+        // Trackers sit beside the list, under Habits, and From your page takes what's left: the
+        // right column runs as long as the left instead of stopping after Habits (UX recheck P2).
         HStack(alignment: .top, spacing: 16) {
             tasks(today).frame(maxWidth: .infinity, alignment: .top)
             VStack(spacing: 16) {
                 HabitsCard(today: today)
+                TrackersCard(today: today, columns: 2)
                 FromYourPage(today: today, max: 14, fills: true)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
         .fixedSize(horizontal: false, vertical: true)
         .padding(.top, 18)
-        TrackersCard(today: today, columns: 3).padding(.top, 18)
     }
 
     @ViewBuilder
@@ -256,12 +261,15 @@ public struct TodayView: View {
                 FromYourPage(today: today, max: 3)
             case .habits:
                 HabitsCard(today: today)
-                TrackersGrid(today: today, columns: 2)
+                VStack(alignment: .leading, spacing: 0) {
+                    TrackersHeader()
+                    TrackersGrid(today: today, columns: 2)
+                }
             }
         }
+        // One tab at a time: they swap at once, so two never show over each other.
         .id(section)
-        .transition(.opacity.combined(with: .offset(y: 8)))
-        .animation(MiraTheme.Motion.ease, value: section)
+        .transition(.identity)
     }
 
     private func open(_ item: DayItem) {
@@ -300,7 +308,9 @@ struct TodayHeader: View {
             HStack(spacing: 10) {
                 Text("\(Weekday.name(today.weekday)) · \(Labels.monthName(today.month)) \(today.day) · \(Labels.time(minute: minute))".uppercased())
                     .font(MiraTheme.Fonts.kicker).tracking(1.5).foregroundStyle(MiraTheme.sub)
-                    .lineLimit(1).minimumScaleFactor(0.7)
+                    // Wraps whole at the largest sizes, never "MONDAY · DECEMBER 21…": three lines
+                    // there (UI recheck R5, final recheck).
+                    .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
                 Button { session.opening = .day(tomorrow); openPlace(.calendar) } label: {
                     Text("\(Weekday.name(tomorrow.weekday).prefix(3)) ›").font(MiraTheme.Fonts.inter(11).weight(.semibold)).tracking(1.1)
                         .foregroundStyle(MiraTheme.accent)
@@ -316,7 +326,7 @@ struct TodayHeader: View {
             if !line.isEmpty {
                 HStack(alignment: phone ? .top : .center, spacing: 9) {
                     Orb(size: 13).padding(.top, phone ? 3 : 0)
-                    Text(line).font(MiraTheme.Fonts.serifItalic(phone ? 14 : 16)).foregroundStyle(MiraTheme.accentInk)
+                    EmojiTitle(line, spaced: false).font(MiraTheme.Fonts.serifItalic(phone ? 14 : 16)).foregroundStyle(MiraTheme.accentInk)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -364,16 +374,18 @@ struct SkyChip: View {
             if !short, let d = sky.summary {
                 Text(night && sky.symbol == .sun ? "Clear evening" : d)
             }
-            if light != nil {
+            if let light {
                 Rectangle().fill(MiraTheme.line).frame(width: 1, height: 18)
-                light
+                // As many lines as it takes at the largest sizes, not "2h 33m of ligh…" (UI R5).
+                light.lineLimit(nil).fixedSize(horizontal: false, vertical: true)
             }
         }
         .font(MiraTheme.Fonts.inter(short ? 12 : 13))
         .foregroundStyle(MiraTheme.sub)
         .lineLimit(1)
         .padding(.horizontal, short ? 12 : 18)
-        .frame(height: short ? 38 : 44)
+        .padding(.vertical, 6)
+        .frame(minHeight: short ? 38 : 44)
         .background(
             LinearGradient(colors: night ? [MiraTheme.Today.skyNightA, MiraTheme.Today.skyNightB]
                                          : [MiraTheme.Today.skyA, MiraTheme.Today.skyB, MiraTheme.Today.skyC],
@@ -416,6 +428,8 @@ struct EditorTarget: Identifiable {
     /// Opened from Calendar: the card offers "Open the day" and, on a past day, "Check off late"
     /// without Tomorrow or Move to (calendar review, UI 14; prototype `cal-item`).
     var openDay: ((LocalDay) -> Void)? = nil
+    /// The day Calendar is already showing: no "Open the day" for it (UX recheck N14).
+    var shownDay: LocalDay? = nil
 }
 
 /// What a tap on an item opens: the item itself first, then the editor from its Edit button.
@@ -429,7 +443,7 @@ struct EditorSheet: View {
     var body: some View {
         let context = session.commands.context
         if case .edit(let entry, let day) = target.mode, !target.direct, !editing, entry.kind != .note {
-            ItemDetailSheet(entry: entry, day: day, openDay: target.openDay) { withAnimation(MiraTheme.Motion.ease) { editing = true } }
+            ItemDetailSheet(entry: entry, day: day, openDay: target.openDay, shownDay: target.shownDay) { withAnimation(MiraTheme.Motion.ease) { editing = true } }
         } else if case .edit(let entry, let day) = target.mode, !everything, entry.kind == .event, entry.state == .filed, entry.isTimed {
             EventForm(mode: .mira(entry, day: day), today: session.today, openDay: nil,
                       more: { withAnimation(MiraTheme.Motion.ease) { everything = true } })
@@ -449,6 +463,7 @@ struct ItemDetailSheet: View {
     let day: LocalDay?
     /// From Calendar: "Open the day", and a past day's task is checked off late.
     var openDay: ((LocalDay) -> Void)? = nil
+    var shownDay: LocalDay? = nil
     let edit: () -> Void
     @Environment(MiraSession.self) private var session
     @Environment(\.dismiss) private var dismiss
@@ -464,7 +479,7 @@ struct ItemDetailSheet: View {
         let late = openDay != nil && on < session.today
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(entry.title.emojiSpaced).font(MiraTheme.Fonts.sheetTitle).foregroundStyle(done ? MiraTheme.sub : MiraTheme.ink)
+                EmojiTitle(entry.title).font(MiraTheme.Fonts.sheetTitle).foregroundStyle(done ? MiraTheme.sub : MiraTheme.ink)
                     .strikethrough(done, color: MiraTheme.ink.opacity(0.5))
                 if let mark = entry.sourceLine?.marginNote, !done { PencilNote(mark, size: 18) }
             }
@@ -472,7 +487,7 @@ struct ItemDetailSheet: View {
                 if let when = whenLine(on) { row("When", Text(when).font(MiraTheme.Fonts.inter(14)).foregroundStyle(MiraTheme.ink)) }
                 if let p = entry.project {
                     row("Project", Button { dismiss(); session.opening = .project(p.id); openPlace(.vision) } label: {
-                        Text("\(p.title) →").font(MiraTheme.Fonts.inter(14).weight(.semibold)).foregroundStyle(MiraTheme.accentInk)
+                        Text("\(p.title.withoutEmoji(sharedWith: entry.title)) →").font(MiraTheme.Fonts.inter(14).weight(.semibold)).foregroundStyle(MiraTheme.accentInk)
                     }.buttonStyle(.plain))
                 }
                 if !entry.livePeople.isEmpty {
@@ -502,7 +517,7 @@ struct ItemDetailSheet: View {
                 if !late {
                     Button("Move to…") { moving = true }.buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
                 }
-                if let openDay {
+                if let openDay, shownDay != on {
                     Button("Open the day") { dismiss(); openDay(on) }.buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
                 }
                 if entry.kind == .task, entry.day != nil, !entry.isRepeating, !late {

@@ -101,7 +101,10 @@ struct AskSearchReviewTests {
     @Test func habitsNotDueTodayAreNotCalledNotYetToday() throws {
         let other = today.adding(days: 1).weekday
         _ = try commands.addHabit(title: "pottery wheel", rhythm: .onDays([other]))
-        let a = engine().answer("how are my habits going?")
+        // The list shows five, the ones due today first; asked about by name, it's always answered.
+        let all = engine().answer("how are my habits going?")
+        #expect(!all.facts.contains { $0.hasPrefix("pottery wheel") && $0.contains("not yet today") })
+        let a = engine().answer("how is pottery wheel going?")
         let line = try #require(a.facts.first { $0.hasPrefix("pottery wheel") })
         #expect(!line.contains("not yet today"))
     }

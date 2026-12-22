@@ -41,12 +41,18 @@ struct ReviewRows: View {
         let projects = session.queries.projects().filter { $0.status != .done }
         return VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .center, spacing: 10) {
-                Check(isDone: r.include, size: 22, label: r.text) { row.wrappedValue.toggle() }
+                IncludeBox(isOn: r.include, words: r.text) { row.wrappedValue.toggle() }
                 words(row)
                     .lineLimit(1...4)
                     .submitLabel(.done)
                     .opacity(r.include ? 1 : 0.45)
                     .accessibilityLabel("What Mira read")
+            }
+            if r.sameAsAbove {
+                Text(r.include ? "Same words as a line above. Both will be added."
+                               : "Same words as a line above, so it's left out. Tick it to add it too.")
+                    .font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub)
+                    .padding(.leading, 32)
             }
             if r.include {
                 FlowLayout(spacing: 6) {
@@ -61,6 +67,13 @@ struct ReviewRows: View {
                         DayPicker(day: Binding(get: { r.day }, set: { row.wrappedValue.pick(day: $0) }),
                                   today: session.today, noneLabel: r.canBeAnytime ? "Anytime" : nil, weekStart: session.weekStart)
                     }
+                    // The time it will be filed at, and hers to change ("friday at 6pm" is 6 PM).
+                    if r.day != nil {
+                        labelled("Time") {
+                            MiraTimePicker(minute: Binding(get: { r.startMinute }, set: { row.wrappedValue.pick(time: $0) }),
+                                           noneLabel: "No time", style: .compact)
+                        }
+                    }
                 }
                 if r.choice == .event { labelled("Time") { eventLine(row) } }
                 if !projects.isEmpty && r.choice != .inbox && r.choice != .habit {
@@ -68,7 +81,6 @@ struct ReviewRows: View {
                         MiraDropdown("Pick a project", options: projects.map { .init(id: $0.title, label: $0.title) },
                                      selection: Binding(get: { r.project }, set: { row.wrappedValue.pick(project: $0) }),
                                      noneLabel: "No project")
-                            .frame(minWidth: 160, alignment: .leading)
                     }
                 }
             }
@@ -95,7 +107,8 @@ struct ReviewRows: View {
             Text(label.uppercased())
                 .font(MiraTheme.Fonts.inter(10.5).weight(.bold))
                 .tracking(1.4).foregroundStyle(MiraTheme.faint)
-                .frame(width: 58, alignment: .leading)
+                .lineLimit(1).fixedSize()
+                .frame(minWidth: 58, alignment: .leading)
             content()
         }
         .padding(.leading, 32)

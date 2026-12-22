@@ -68,8 +68,18 @@ extension Queries {
     }
 
     /// How much of today's sorting is done: filed ÷ (filed + waiting), for the Filed today ring.
+    /// Everything filed today, newest first: lines Parse filed from today's pages and Inbox lines
+    /// she filed herself, each with where it went. "Filed today" lists and counts this.
+    public func filedToday(today: LocalDay) -> [(at: Date, text: String, filedTo: String)] {
+        let start = today.date()
+        let sorted = MiraAction.Kind.sorted.rawValue
+        let d = FetchDescriptor<MiraAction>(predicate: #Predicate { $0.kindRaw == sorted && $0.undoneAt == nil && $0.at >= start })
+        let mine = ((try? context.fetch(d)) ?? []).map { (at: $0.at, text: $0.what, filedTo: $0.why) }
+        return (recentFilings(since: today) + mine).sorted { $0.at > $1.at }
+    }
+
     public func filedTodayFraction(today: LocalDay) -> Double {
-        let filed = recentFilings(since: today).count
+        let filed = filedToday(today: today).count
         let waiting = waitingCount(today: today)
         return filed + waiting == 0 ? 0 : Double(filed) / Double(filed + waiting)
     }
@@ -124,7 +134,9 @@ extension Commands {
         let (_, made) = try addHabit(title: entry.title, rhythm: rhythm)
         entry.deletedAt = Date()
         try? context.save()
-        return Undo("Filed · habit · \(rhythm.label(unit: nil))") { [self] in
+        let mark = record(.sorted, what: entry.title, why: "habit", target: entry.id)
+        return Undo("Made a habit, \(rhythm.label(unit: nil).lowercased())") { [self] in
+            mark.undoneAt = Date()
             entry.deletedAt = nil
             try? made.revert()
             try? self.context.save()

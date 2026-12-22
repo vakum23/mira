@@ -70,7 +70,7 @@ struct TrackerFlowSheet: View {
                 .animation(MiraTheme.Motion.ease, value: choice)
             }
         }
-        .miraSheet(.large)
+        .miraSheet(.medium)
         .sheet(isPresented: $finding) {
             ThingFindSheet(title: name.capitalizedFirst, type: lookup ?? .other) { p in
                 pick = p
@@ -136,6 +136,12 @@ struct TrackerFlowSheet: View {
         }
     }
 
+    /// Return on the keyboard does what Next or Add does, so a typed field needs no reach for
+    /// the header (UX review N10).
+    private func goOn() {
+        if canGoOn { next() }
+    }
+
     private func next() {
         switch step {
         case .name:
@@ -155,32 +161,39 @@ struct TrackerFlowSheet: View {
 
     // MARK: Step 2: name it, then pick what kind
 
+    /// What kind first, then its name (UX review P6). Typing a name still suggests a kind until
+    /// she picks one herself.
     @ViewBuilder
     private var nameStep: some View {
-        PlainField(placeholder: "Reading, energy, water…", text: $name, failed: failed)
+        FieldLabel("What will you track?")
+        VStack(spacing: 8) {
+            ForEach(TrackerChoice.allCases, id: \.self) { c in
+                // "Suggested" only while the name is choosing: never on a kind she picked (N10).
+                choiceRow(c.title, c.about, on: choice == c, suggested: !pickedByHand && suggestion?.choice == c) {
+                    choice = c
+                    if name.isEmpty { nameFocused = true }
+                }
+            }
+        }
+        FieldLabel("Its name")
+        PlainField(placeholder: "Reading, energy, water…", text: $name, failed: failed, submit: goOn)
             .focused($nameFocused)
-            .onAppear { nameFocused = true }
             .onChange(of: name) { _, n in suggest(n) }
             .accessibilityIdentifier("Tracker name")
         Text("Shows on the tile and when Close out the day asks about it.")
             .font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.faint)
-        FieldLabel("What will you track?")
-        VStack(spacing: 8) {
-            ForEach(TrackerChoice.allCases, id: \.self) { c in
-                choiceRow(c.title, c.about, on: choice == c, suggested: suggestion?.choice == c) { choice = c }
-            }
-        }
     }
 
     /// The name picks for her until she picks herself.
     @State private var pickedByHand = false
+    @State private var lookupByHand = false
     @FocusState private var nameFocused: Bool
     private func suggest(_ n: String) {
         failed = false
         suggestion = TrackerSuggest.from(name: n)
         guard let s = suggestion else { return }
         if !pickedByHand { choice = s.choice }
-        if let t = s.itemType { lookup = TrackerSuggest.lookupRow(for: t) }
+        if let t = s.itemType, !lookupByHand { lookup = TrackerSuggest.lookupRow(for: t) }
         if let c = s.check { check = c }
         if let k = s.kind {
             switch k {
@@ -230,7 +243,10 @@ struct TrackerFlowSheet: View {
         VStack(spacing: 8) {
             ForEach(TrackerSuggest.lookups, id: \.title) { row in
                 choiceRow(row.title, about(row), on: lookup == row.type,
-                          suggested: suggestion?.itemType.map(TrackerSuggest.lookupRow) == row.type) { lookup = row.type }
+                          suggested: !lookupByHand && suggestion?.itemType.map(TrackerSuggest.lookupRow) == row.type) {
+                    lookup = row.type
+                    lookupByHand = true
+                }
             }
         }
         if let lookup, let c = session.queries.collection(for: lookup) {
@@ -253,11 +269,11 @@ struct TrackerFlowSheet: View {
         case .number: numberSetup
         case .words:
             FieldLabel("The words")
-            PlainField(placeholder: "One breath at a time", text: $words)
+            PlainField(placeholder: "One breath at a time", text: $words, submit: goOn)
             Text("They sit on Today as you wrote them.").font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.faint)
         case .place:
             FieldLabel("Where")
-            PlainField(placeholder: "Lisbon", text: $words)
+            PlainField(placeholder: "Lisbon", text: $words, submit: goOn)
             FieldLabel("Until (optional)")
             DayPicker(day: $day, today: session.today, noneLabel: "None", weekStart: session.weekStart)
         case nil: EmptyView()
@@ -317,6 +333,7 @@ struct TrackerFlowSheet: View {
                     ChipButton(s.label(for: mode), isOn: tile == s) { tile = s }
                 }
             }
+            Text(tile.about(for: mode)).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.faint)
         }
     }
 
@@ -329,14 +346,14 @@ struct TrackerFlowSheet: View {
             }
         }
         if check == .scale {
-            HStack(spacing: 8) {
-                PlainField(placeholder: "1 means… (low)", text: $low)
-                PlainField(placeholder: "5 means… (high)", text: $high)
+            HStack(alignment: .top, spacing: 8) {
+                LabeledField("1 means") { PlainField(placeholder: "Low", text: $low) }
+                LabeledField("5 means") { PlainField(placeholder: "High", text: $high) }
             }
         } else if check == .count {
-            HStack(spacing: 8) {
-                NumberField(placeholder: "Daily goal", text: $goal)
-                PlainField(placeholder: "Unit (glasses)", text: $unit)
+            HStack(alignment: .top, spacing: 8) {
+                LabeledField("Daily goal") { NumberField(placeholder: "8", text: $goal) }
+                LabeledField("Unit") { PlainField(placeholder: "glasses", text: $unit, submit: goOn).lowercaseInput() }
             }
         }
         Text("One tap a day. Close out the day asks if you haven't.").font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.faint)
@@ -375,9 +392,13 @@ struct TrackerFlowSheet: View {
         }
         switch from {
         case .typed:
-            HStack(spacing: 8) {
-                NumberField(placeholder: suggestion?.kind == .water ? "8" : "Goal (optional)", text: $goal)
-                PlainField(placeholder: suggestion?.kind == .water ? "glasses" : "Unit ($, km, books)", text: $unit)
+            HStack(alignment: .top, spacing: 8) {
+                LabeledField(suggestion?.kind == .water ? "Goal" : "Goal (optional)") {
+                    NumberField(placeholder: suggestion?.kind == .water ? "8" : "20", text: $goal)
+                }
+                LabeledField("Unit") {
+                    PlainField(placeholder: suggestion?.kind == .water ? "glasses" : "$, km, books", text: $unit, submit: goOn).lowercaseInput()
+                }
             }
         case .health:
             FlowLayout(spacing: 6) {
@@ -389,7 +410,7 @@ struct TrackerFlowSheet: View {
                 .font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.faint)
             if connections?.healthConnected != true { SourceNote(source: .health) }
         case .calendar:
-            PlainField(placeholder: "Events called… (date night)", text: $phrase)
+            LabeledField("Events called") { PlainField(placeholder: "date night", text: $phrase) }
             FlowLayout(spacing: 6) {
                 ForEach(CountPeriod.allCases, id: \.self) { p in ChipButton(p.label.capitalizedFirst, isOn: period == p) { period = p } }
             }
@@ -762,6 +783,11 @@ struct ThingTile: View {
                                     if !line.isEmpty {
                                         Text(line).font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub).lineLimit(1)
                                     }
+                                    // A book with no page count can't show progress: ask for it.
+                                    if type == .book, total == nil, session.queries.item(of: tracker) != nil {
+                                        Button("Add the page count") { ui.stopping = tracker }
+                                            .buttonStyle(MiraButtonStyle(kind: .link, small: true))
+                                    }
                                     if let total, total > 0 {
                                         GeometryReader { g in
                                             Capsule().fill(color.opacity(0.18))
@@ -866,7 +892,8 @@ struct ThingTile: View {
                 }
                 .frame(minHeight: 28)
             } else {
-                TileButton(type == .game ? "Played today" : "Done today", color: color) {
+                // A verb, so it reads as a button and not as a status (UX review P7).
+                TileButton(type == .game ? "Log a session" : "Log today", color: color) {
                     session.perform { $0.logThing(tracker, amount: 1, on: today).undo }
                 }
                 .accessibilityIdentifier("Log today")
@@ -914,6 +941,8 @@ struct WhereDidYouStopSheet: View {
     @State private var typed = ""
     @State private var confirmFinish = false
     @State private var loaded = false
+    /// A book's page count, asked for when it isn't known.
+    @State private var length = ""
 
     var body: some View {
         let thing = session.queries.thing(of: tracker)
@@ -961,6 +990,12 @@ struct WhereDidYouStopSheet: View {
                     Text(WhereStopped.todayLine(from: start, to: page, unit: unitWord)).font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
                 }
             }
+            if total == nil, thing?.type == .book, session.queries.item(of: tracker) != nil {
+                HStack(spacing: 8) {
+                    Text("Pages in the book").font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub)
+                    NumberField(placeholder: "320", text: $length).frame(maxWidth: 110)
+                }
+            }
             if total != nil {
                 Button("I finished it") { confirmFinish = true }.buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
             }
@@ -999,6 +1034,9 @@ struct WhereDidYouStopSheet: View {
 
     private func save() {
         commitTyped()
+        if let n = Double(length.replacingOccurrences(of: ",", with: "")), n > 0, let item = session.queries.item(of: tracker) {
+            session.perform { $0.setLength(of: item, to: n) }
+        }
         guard page != start else { dismiss(); return }
         var ask = false
         session.perform { c in
@@ -1022,31 +1060,45 @@ struct GoalTile: View {
     let style: TileStyle
     let color: Color
     var tap: (() -> Void)?
+    /// A one-tap button, such as "+1", beside the value.
+    var add: (label: String, action: () -> Void)? = nil
 
     var body: some View {
-        Button { tap?() } label: {
-            TrackerShell {
-                HStack(spacing: 12) {
-                    if style == .ring {
-                        ZStack {
-                            Circle().stroke(color.opacity(0.18), lineWidth: 7)
-                            Circle().trim(from: 0, to: goal.map { min(1, value / max($0, 1)) } ?? 0)
-                                .stroke(color, style: StrokeStyle(lineWidth: 7, lineCap: .round)).rotationEffect(.degrees(-90))
-                            Text(goal.map { "\(Int(min(100, value / max($0, 1) * 100)))%" } ?? "").font(MiraTheme.Fonts.inter(11).weight(.semibold)).foregroundStyle(MiraTheme.sub)
-                        }
-                        .frame(width: 58, height: 58)
-                        .animation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.9), value: value)
-                    }
-                    VStack(alignment: .leading, spacing: 3) {
-                        TileKicker(name.capitalizedFirst, color: color)
-                        BigValue(Labels.number(value), small: goal.map { " of \(Labels.number($0))\(unit.isEmpty ? "" : " \(unit)")" } ?? (unit.isEmpty ? "" : " \(unit)"))
-                    }
-                    Spacer(minLength: 0)
+        if let add {
+            TrackerShell { content(add) }
+                .contentShape(Rectangle())
+                .onTapGesture { tap?() }
+                .accessibilityElement(children: .contain)
+                .accessibilityAction(named: "Type an amount") { tap?() }
+        } else {
+            Button { tap?() } label: { TrackerShell { content(nil) } }
+                .buttonStyle(PressScale())
+                .disabled(tap == nil)
+        }
+    }
+
+    private func content(_ add: (label: String, action: () -> Void)?) -> some View {
+        HStack(spacing: 12) {
+            if style == .ring {
+                ZStack {
+                    Circle().stroke(color.opacity(0.18), lineWidth: 7)
+                    Circle().trim(from: 0, to: goal.map { min(1, value / max($0, 1)) } ?? 0)
+                        .stroke(color, style: StrokeStyle(lineWidth: 7, lineCap: .round)).rotationEffect(.degrees(-90))
+                    Text(goal.map { "\(Int(min(100, value / max($0, 1) * 100)))%" } ?? "").font(MiraTheme.Fonts.inter(11).weight(.semibold)).foregroundStyle(MiraTheme.sub)
+                }
+                .frame(width: 58, height: 58)
+                .animation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.9), value: value)
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                TileKicker(name.capitalizedFirst, color: color)
+                BigValue(Labels.number(value), small: goal.map { " of \(Labels.number($0))\(unit.isEmpty ? "" : " \(unit)")" } ?? (unit.isEmpty ? "" : " \(unit)"))
+                if let add {
+                    TileButton(add.label, color: color, action: add.action)
+                        .accessibilityLabel("Add \(add.label.dropFirst()) to \(name)")
                 }
             }
+            Spacer(minLength: 0)
         }
-        .buttonStyle(PressScale())
-        .disabled(tap == nil)
     }
 }
 

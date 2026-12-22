@@ -35,28 +35,29 @@ struct ParseReviewSheet: View {
     let batch: ReviewBatch
     let file: ([LineToFile]) -> Void
     @Environment(\.dismiss) private var dismiss
+    @Environment(MiraSession.self) private var session
     @State private var rows: [ReviewLine] = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Here's what I found").font(MiraTheme.Fonts.sheetTitle).foregroundStyle(MiraTheme.ink)
-                Text("Edit as you please, then add it to Mira.").font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub)
+                // How many, so a line below the fold is never a surprise (recheck N4).
+                Text(rows.count > 3 ? "\(rows.count) lines. Edit as you please, then add them to Mira." : "Edit as you please, then add it to Mira.").font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub)
             }
-            ScrollView {
-                ReviewRows(rows: $rows) { text in batch.context.map { RuleParser.parse(text, context: $0) } }
+            SheetRows(besides: 270, most: 520) {
+                ReviewRows(rows: $rows) { text in batch.context.map { session.queries.asLearned(RuleParser.parse(text, context: $0)) } }
             }
-            .frame(minHeight: 260, maxHeight: 520)
-            HStack(spacing: 10) {
+            FlowRow(spacing: 10) {
                 let n = rows.filter(\.isGoing).count
-                Button("Add to Mira") { finish(allToInbox: false) }
+                Button("Add to Mira") { Typing.commit { finish(allToInbox: false) } }
                     .buttonStyle(MiraButtonStyle(kind: .dark))
                     .disabled(n == 0)
-                Button("Send all to Inbox") { finish(allToInbox: true) }
+                Button("Send all to Inbox") { Typing.commit { finish(allToInbox: true) } }
                     .buttonStyle(MiraButtonStyle(kind: .ghost))
-                Spacer()
                 if n > 0 && n < rows.count {
                     Text("\(n) of \(rows.count)").font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.faint)
+                        .lineLimit(1).frame(minHeight: 34)
                 }
             }
         }
@@ -64,7 +65,11 @@ struct ParseReviewSheet: View {
         .miraSheet(.medium)
         .onAppear {
             guard rows.isEmpty else { return }
-            rows = batch.lines.map { ReviewLine($0) }
+            rows = ReviewLine.markingRepeats(batch.lines.map { line in
+                var line = line
+                line.parsed = session.queries.asLearned(line.parsed)
+                return ReviewLine(line)
+            })
         }
     }
 
@@ -108,12 +113,12 @@ enum PagePDF {
         let top: CGFloat = NotebookView.Layout.top
         var ink: Image?
         var inkRect = CGRect.zero
-        var writing: [LineBounds] = []
+        var writing = TextBoxes.Ink()
         #if canImport(PencilKit)
         if let data = page.drawing, let d = try? PKDrawing(data: data), !d.strokes.isEmpty {
             inkRect = d.bounds.insetBy(dx: -4, dy: -4)
             ink = inkImage(d, rect: inkRect)
-            writing = PageInk.writingBounds(d)
+            writing = TextBoxes.Ink(PageInk.writing(d), lineHeight: Double(lh), top: Double(top))
         }
         #endif
         let lines = page.textLines
@@ -176,7 +181,7 @@ private struct PagePDFSheet: View {
     let typedFont: String?
     let ink: Image?
     let inkRect: CGRect
-    let writing: [LineBounds]
+    let writing: TextBoxes.Ink
     let width: CGFloat
     let minHeight: CGFloat
     let minRows: Int
@@ -189,7 +194,7 @@ private struct PagePDFSheet: View {
         ZStack(alignment: .topLeading) {
             // The heading in amber and the typed lines, clear of the ink as on the page.
             let places = page.textLineRows
-            TypedRows(step: lh, top: top, leading: gutter, trailing: Self.margin, ink: writing, minRows: minRows, spare: 1) {
+            TypedRows(step: lh, leading: gutter, trailing: Self.margin, ink: writing, minRows: minRows, spare: 1) {
                 row(Text(page.heading ?? "").font(.custom("Caveat", size: 36)).foregroundStyle(MiraTheme.accentInk))
                     .typedPart(.heading(words: page.heading != nil))
                 ForEach(Array(lines.enumerated()), id: \.offset) { i, line in
@@ -221,6 +226,7 @@ private struct PagePDFSheet: View {
     /// A line sitting on its row, 7 points above the rule, as on the page.
     private func row(_ text: Text) -> some View {
         text.fixedSize(horizontal: false, vertical: true)
+            .typedWords()
             .padding(.leading, gutter + 4)
             .padding(.trailing, Self.margin + 14)
             .padding(.bottom, 7)

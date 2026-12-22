@@ -5,6 +5,9 @@ import XCTest
 /// over two lines, or a short tab or button label wraps. Run it before every build, on an
 /// iPhone 17 and on the narrowest iPhone, in light and dark. TEST_RUNNER_MIRA_APPEARANCE names the
 /// pictures (Design/compare/iphone-sweep/); TEST_RUNNER_MIRA_SIZES=default runs one size only.
+/// TEST_RUNNER_MIRA_WORLD=big runs it on a full-size made-up planner (20 projects, 45 habits,
+/// 244 Anytime tasks), and =full on a day with 34 tasks. It also fails where words or a button
+/// run past the edge of the screen (astrid's iPhone, Dec 21).
 @MainActor
 final class PhoneWordSweepTests: XCTestCase {
     private struct Broken: Hashable { let screen, label, why: String }
@@ -35,6 +38,16 @@ final class PhoneWordSweepTests: XCTestCase {
 
     /// Names from the sample world. A name may take two lines, between its words.
     private let names: Set<String> = ["Player vs. Love", "Puerto Rico trip", "walk 15k steps", "The Salt Orchard", "Of All the Stars", "social club"]
+
+    /// Words or a button past the side of the screen, unless they sit in a row that scrolls sideways.
+    private func edges(_ e: XCUIElementSnapshot, screen: String, window: CGRect) {
+        if e.elementType == .scrollView, e.frame.height < 120 { return }
+        if e.elementType == .staticText || e.elementType == .button, e.frame.width > 0, e.frame.intersects(window), !e.label.isEmpty,
+           e.frame.minX < window.minX - 2 || e.frame.maxX > window.maxX + 2 {
+            found[Broken(screen: screen, label: e.label, why: "runs off the side of the screen")] = e.frame
+        }
+        for c in e.children { edges(c, screen: screen, window: window) }
+    }
 
     private func check(_ e: XCUIElementSnapshot, button: String?, screen: String, window: CGRect) {
         let button = e.elementType == .button ? e.label : button
@@ -80,6 +93,7 @@ final class PhoneWordSweepTests: XCTestCase {
             Thread.sleep(forTimeInterval: i == 0 ? 1.2 : 0.7)
             guard let s = try? app.snapshot() else { XCTFail("\(tag) \(name): no screen to read"); return }
             check(s, button: nil, screen: "\(tag) \(name)", window: app.windows.firstMatch.frame)
+            edges(s, screen: "\(tag) \(name)", window: app.windows.firstMatch.frame)
             // The bar at the foot is as wide as the page: past the edge, the page is too wide.
             let window = app.windows.firstMatch.frame
             for word in ["Today", "Library"] {
@@ -97,6 +111,11 @@ final class PhoneWordSweepTests: XCTestCase {
         app = XCUIApplication()
         app.launchArguments = ["-MiraPreviewWorld", "YES", "-MiraStillMotion", "YES", "-MiraScheduleStress", "YES",
                                "-UIPreferredContentSizeCategoryName", category] + args
+        switch ProcessInfo.processInfo.environment["MIRA_WORLD"] {
+        case "big": app.launchArguments += ["-MiraBigWorld", "YES"]
+        case "full": app.launchArguments += ["-MiraFullDay", "YES"]
+        default: break
+        }
         app.launch()
         XCTAssertTrue(app.buttons.firstMatch.waitForExistence(timeout: 20), "Mira didn't open")
     }
@@ -144,6 +163,19 @@ final class PhoneWordSweepTests: XCTestCase {
             if tap("sprint planning") { look("sheet-event", pages: 2) }
             open(size, ["-MiraOpen", "today"])
             if tap("Habits"), tap("Add a tracker", scroll: 14) { look("sheet-tracker", pages: 2) }
+        }
+    }
+
+    /// A long message at the foot shortens, and Undo stays on screen (astrid's iPhone, Dec 21).
+    func testToastFits() {
+        everySize { size in
+            open(size, ["-MiraOpen", "calendar", "-MiraCalPeriod", "day", "-MiraCalStyle", "Agenda", "-MiraFullDay", "YES", "-MiraToastSeconds", "30"])
+            guard tap("Mark 🏡 clean the whole apartment", scroll: 10) else { return }
+            let undo = app.buttons["Undo"].firstMatch
+            guard undo.waitForExistence(timeout: 5) else { XCTFail("\(tag): no Undo after ticking"); return }
+            let w = app.windows.firstMatch.frame
+            XCTAssertTrue(undo.frame.minX > w.minX && undo.frame.maxX < w.maxX, "\(tag): Undo is off the screen (\(undo.frame))")
+            look("toast")
         }
     }
 

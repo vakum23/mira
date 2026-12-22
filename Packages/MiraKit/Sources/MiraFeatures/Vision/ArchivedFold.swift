@@ -36,7 +36,7 @@ struct ArchivedFold: View {
                     ForEach(rows) { r in
                         HStack(spacing: 10) {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(r.title.emojiSpaced).font(MiraTheme.Fonts.serifItalic(17)).foregroundStyle(MiraTheme.sub)
+                                EmojiTitle(r.title).font(MiraTheme.Fonts.serifItalic(17)).foregroundStyle(MiraTheme.sub)
                                 if let d = r.detail { Text(d).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.faint) }
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -58,46 +58,71 @@ struct ArchivedFold: View {
     }
 }
 
+enum AreaAction { case rename, archive, delete }
+
 /// An area's ⋯ menu: rename, archive, delete. The last two ask first, then go back to the areas.
 struct AreaMenu: View {
     let group: AreaGroup
     let gone: () -> Void
-    @Environment(MiraSession.self) private var session
-    @State private var renaming = false
-    @State private var confirmArchive = false
-    @State private var confirmDelete = false
+    @State private var acting: (group: AreaGroup, action: AreaAction)?
 
     var body: some View {
-        let n = group.projects.count
         Menu {
-            Button("Rename…") { renaming = true }
-            Button("Archive…") { confirmArchive = true }
-            Button("Delete…", role: .destructive) { confirmDelete = true }
+            Button("Rename…") { acting = (group, .rename) }
+            Button("Archive…") { acting = (group, .archive) }
+            Button("Delete…", role: .destructive) { acting = (group, .delete) }
         } label: {
-            LineIcon(.dots, size: 15).foregroundStyle(MiraTheme.sub).frame(minWidth: 36, minHeight: 30)
-                .overlay(Capsule().strokeBorder(MiraTheme.line))
-                .contentShape(Capsule())
+            HeaderMore()
         }
         .accessibilityLabel("More for \(group.name)")
-        .sheet(isPresented: $renaming) { RenameAreaSheet(group: group) }
-        .sheet(isPresented: $confirmArchive) {
-            ConfirmSheet(title: "Archive \(group.name)?",
-                         message: n == 0 ? "You can bring it back from Archived, at the end of your areas."
-                             : "Its \(n == 1 ? "project shows" : "\(n) projects show") under “\(AreaGroup.noAreaName)” until you unarchive it.",
-                         confirmLabel: "Archive", danger: false) {
-                session.perform { $0.archive(group.areas) }
-                gone()
+        .areaActions(Binding(get: { acting }, set: { acting = $0 }), gone: gone)
+    }
+}
+
+extension View {
+    /// The sheets behind an area's Rename, Archive and Delete, wherever they're asked for: its ⋯
+    /// on its page, or holding its card.
+    func areaActions(_ acting: Binding<(group: AreaGroup, action: AreaAction)?>, gone: @escaping () -> Void = {}) -> some View {
+        modifier(AreaSheets(acting: acting, gone: gone))
+    }
+}
+
+private struct AreaSheets: ViewModifier {
+    @Binding var acting: (group: AreaGroup, action: AreaAction)?
+    let gone: () -> Void
+    @Environment(MiraSession.self) private var session
+
+    private func shows(_ a: AreaAction) -> Binding<Bool> {
+        Binding(get: { acting?.action == a }, set: { if !$0 { acting = nil } })
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(isPresented: shows(.rename)) { if let g = acting?.group { RenameAreaSheet(group: g) } }
+            .sheet(isPresented: shows(.archive)) {
+                if let group = acting?.group {
+                    let n = group.projects.count
+                    ConfirmSheet(title: "Archive \(group.name)?",
+                                 message: n == 0 ? "You can bring it back from Archived, at the end of your areas."
+                                     : "Its \(n == 1 ? "project shows" : "\(n) projects show") under “\(AreaGroup.noAreaName)” until you unarchive it.",
+                                 confirmLabel: "Archive", danger: false) {
+                        session.perform { $0.archive(group.areas) }
+                        gone()
+                    }
+                }
             }
-        }
-        .sheet(isPresented: $confirmDelete) {
-            ConfirmSheet(title: "Delete \(group.name)?",
-                         message: n == 0 ? "Anything filed under it stays, with no area."
-                             : "Its \(n == 1 ? "project stays" : "\(n) projects stay"), with everything in \(n == 1 ? "it" : "them"). They just won’t have an area.",
-                         confirmLabel: "Delete") {
-                session.perform { $0.delete(group.areas) }
-                gone()
+            .sheet(isPresented: shows(.delete)) {
+                if let group = acting?.group {
+                    let n = group.projects.count
+                    ConfirmSheet(title: "Delete \(group.name)?",
+                                 message: n == 0 ? "Anything filed under it stays, with no area."
+                                     : "Its \(n == 1 ? "project stays" : "\(n) projects stay"), with everything in \(n == 1 ? "it" : "them"). They just won’t have an area.",
+                                 confirmLabel: "Delete") {
+                        session.perform { $0.delete(group.areas) }
+                        gone()
+                    }
+                }
             }
-        }
     }
 }
 
@@ -105,14 +130,31 @@ struct RenameAreaSheet: View {
     let group: AreaGroup
     @Environment(MiraSession.self) private var session
     @Environment(\.dismiss) private var dismiss
+    @State private var emoji = ""
     @State private var name = ""
     @State private var problem: String?
+    @FocusState private var naming: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Rename area").font(MiraTheme.Fonts.title).foregroundStyle(MiraTheme.ink)
-            PlainField(placeholder: "Name", text: $name, failed: problem != nil, submit: save)
-                .onChange(of: name) { problem = nil }
+            // Its emoji on its own, so a new one doesn't mean retyping the name (UX review P18).
+            HStack(spacing: 10) {
+                TextField("🙂", text: $emoji)
+                    .font(MiraTheme.Fonts.inter(22)).multilineTextAlignment(.center).textFieldStyle(.plain)
+                    .frame(width: 52, height: 36)
+                    .background(MiraTheme.paper2, in: RoundedRectangle(cornerRadius: MiraTheme.Metrics.smallRadius))
+                    .overlay(RoundedRectangle(cornerRadius: MiraTheme.Metrics.smallRadius).stroke(MiraTheme.line))
+                    .accessibilityLabel("Emoji")
+                    .onChange(of: emoji) { _, new in
+                        // One picture at most; a typed letter isn't one.
+                        let picked = new.leadingEmoji.map { String($0.suffix(1)) } ?? ""
+                        if picked != new { emoji = picked }
+                    }
+                PlainField(placeholder: "Name", text: $name, failed: problem != nil, submit: save)
+                    .focused($naming)
+                    .onChange(of: name) { problem = nil }
+            }
             if let problem { Text(problem).font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.danger) }
             HStack {
                 Button("Cancel") { dismiss() }.buttonStyle(MiraButtonStyle(kind: .ghost)).keyboardShortcut(.cancelAction)
@@ -121,11 +163,19 @@ struct RenameAreaSheet: View {
             }
         }
         .miraSheet(.small)
-        .onAppear { if name.isEmpty { name = group.name } }
+        .onAppear {
+            if name.isEmpty {
+                emoji = group.name.leadingEmoji ?? ""
+                name = group.name.withoutLeadingEmoji
+            }
+            naming = true
+        }
     }
 
     private func save() {
-        let t = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let words = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !words.isEmpty else { problem = "An area needs a name."; return }
+        let t = emoji.isEmpty ? words : "\(emoji) \(words)"
         guard t != group.name else { dismiss(); return }
         do {
             try session.perform { try $0.rename(group.areas, to: t) }

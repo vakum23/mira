@@ -14,20 +14,52 @@ struct PlanMyDayCard: View {
     @Environment(MiraSession.self) private var session
     @Environment(Connections.self) private var connections: Connections?
     @AppStorage("MiraPlanDismissed") private var dismissedISO = ""
+    /// The day she moved things with it, and what it said: the card folds to one line she can
+    /// open again for the rest of the day (UX recheck W4: after moving it vanished for good).
+    @AppStorage("MiraPlanDoneISO") private var doneISO = ""
+    @AppStorage("MiraPlanDoneWords") private var doneWords = ""
+    /// The move's row in What Mira did: once it's undone, the plan opens again (UX recheck W4).
+    @AppStorage("MiraPlanDoneID") private var doneID = ""
 
     var body: some View {
         let _ = session.revision
         let _ = connections?.revision
-        if today == session.today, session.preferences.proactivity != .quiet, dismissedISO != today.iso,
-           let plan = PlanMyDay.plan(session, connections) {
-            Card(warm: true) {
-                PlanMyDayContent(plan: plan, today: today, move: { PlanMyDay.accept(plan, session) }, notNow: {
-                    withAnimation(MiraTheme.Motion.ease) { dismissedISO = today.iso }
-                    session.show(Undo("Plan my day hidden") { dismissedISO = "" })
-                })
+        if today == session.today, session.preferences.proactivity != .quiet, dismissedISO != today.iso {
+            if PlanMyDay.folded(doneISO: doneISO, doneID: doneID, today: today, session) {
+                Card(warm: true) {
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        Text("Plan my day").font(MiraTheme.Fonts.serifItalic(19)).foregroundStyle(MiraTheme.ink).fixedSize()
+                        Text(doneWords).font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.sub).lineLimit(2)
+                        Spacer(minLength: 4)
+                        // Back for the rest of the day while there's still more than fits.
+                        if PlanMyDay.plan(session, connections) != nil {
+                            Button("Plan again") { withAnimation(MiraTheme.Motion.ease) { doneISO = "" } }
+                                .buttonStyle(MiraButtonStyle(kind: .link, small: true)).fixedSize()
+                        } else {
+                            Text("Today fits now.").font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.sub).fixedSize()
+                        }
+                    }
+                }
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("Plan my day")
+            } else if let plan = PlanMyDay.plan(session, connections) {
+                let timed = session.queries.items(on: today).filter { $0.kind == .task && !$0.isDone && $0.startMinute != nil }.count
+                Card(warm: true) {
+                    PlanMyDayContent(plan: plan, today: today, timed: timed, move: { choices in
+                        let id = PlanMyDay.accept(plan, choices, session)
+                        withAnimation(MiraTheme.Motion.ease) {
+                            doneID = id.uuidString
+                            doneWords = PlanChoices.done(plan.moves, choices)
+                            doneISO = today.iso
+                        }
+                    }, notNow: {
+                        withAnimation(MiraTheme.Motion.ease) { dismissedISO = today.iso }
+                        session.show(Undo("Plan my day hidden for today") { dismissedISO = "" })
+                    })
+                }
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("Plan my day")
             }
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("Plan my day")
         }
     }
 }
@@ -35,6 +67,11 @@ struct PlanMyDayCard: View {
 /// The plan Today's card and Ask share, and what saying yes to it does.
 @MainActor
 enum PlanMyDay {
+    /// The card stays folded to its one line on the day she moved things, until that move is undone.
+    static func folded(doneISO: String, doneID: String, today: LocalDay, _ session: MiraSession) -> Bool {
+        doneISO == today.iso && !(UUID(uuidString: doneID).map(session.isUndone) ?? false)
+    }
+
     static func plan(_ session: MiraSession, _ connections: Connections?) -> DayPlanner.Plan? {
         session.queries.planMyDay(on: session.today, now: session.minuteNow(), awake: session.preferences.awake,
                                   events: calendarEvents(connections, session.today), weekStart: session.weekStart)
@@ -42,8 +79,8 @@ enum PlanMyDay {
 
     /// Moves what she agreed to, with its Undo in the toast and in What Mira did. Returns its row there.
     @discardableResult
-    static func accept(_ plan: DayPlanner.Plan, _ session: MiraSession) -> UUID {
-        session.performFromAsk(why: "You said yes to Plan my day") { $0.apply(plan.moves) }
+    static func accept(_ plan: DayPlanner.Plan, _ choices: [UUID: PlanChoice] = [:], _ session: MiraSession) -> UUID {
+        session.performFromAsk(why: "You said yes to Plan my day") { $0.apply(plan.moves, choices: choices) }
     }
 }
 
@@ -52,17 +89,81 @@ enum PlanMyDay {
 struct PlanMyDayContent: View {
     let plan: DayPlanner.Plan
     let today: LocalDay
-    let move: () -> Void
+    /// Open tasks with a set time, to say how the day's count adds up (UX recheck P1).
+    var timed = 0
+    /// Moves what she chose: each row to its day, kept, or let go. Every row is in it.
+    let move: ([UUID: PlanChoice]) -> Void
     let notNow: () -> Void
     @Environment(MiraSession.self) private var session
     /// Her Claude key's one-line lead, when it's on; every number in it is Mira's own.
     @State private var lead: String?
+    /// Her choice per row; a row she leaves alone goes where Mira planned (UX review W4).
+    @State private var choices: [UUID: PlanChoice] = [:]
+    @State private var picking: PickDay?
+    /// The day Mira first offered each row: a tick elsewhere re-plans, but a date she's read
+    /// stays put (UX recheck N12).
+    @State private var offered: [UUID: LocalDay] = [:]
+
+    struct PickDay: Identifiable { let id: UUID; let title: String; var day: LocalDay? }
+
+    private func planned(_ m: DayPlanner.Move) -> LocalDay { offered[m.id] ?? m.to }
+    private func choice(_ m: DayPlanner.Move) -> PlanChoice { choices[m.id] ?? .move(planned(m)) }
+    /// Her choices for every row, untouched ones at the day first offered.
+    private var allChoices: [UUID: PlanChoice] {
+        Dictionary(plan.moves.map { ($0.id, choice($0)) }, uniquingKeysWith: { a, _ in a })
+    }
+
+    private func moveRow(_ m: DayPlanner.Move) -> some View {
+        let c = choice(m)
+        return HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(m.title).font(MiraTheme.Fonts.serif(15))
+                .foregroundStyle(c == .keep || c == .letGo ? MiraTheme.sub : MiraTheme.ink)
+                .strikethrough(c == .letGo, color: MiraTheme.sub)
+                .lineLimit(2)
+            Spacer(minLength: 4)
+            Menu {
+                Button("Keep it today") { set(m, .keep) }
+                Button("Move to \(Labels.day(planned(m), today: today))") { set(m, .move(planned(m))) }
+                Button("Pick a day…") { picking = PickDay(id: m.id, title: m.title, day: { if case .move(let d) = c { d } else { planned(m) } }()) }
+                // Said in the menu what it does (UX recheck W4).
+                Button(role: .destructive) { set(m, .letGo) } label: {
+                    Text("Let it go")
+                    Text("Off your lists, not deleted")
+                }
+            } label: {
+                HStack(spacing: 4) {
+                    Text(label(c)).font(MiraTheme.Fonts.inter(12).weight(.semibold))
+                    LineIcon(.chev, size: 10)
+                }
+                .foregroundStyle(c == .keep ? MiraTheme.sub : MiraTheme.accentInk)
+                .padding(.horizontal, 8).frame(minHeight: 30)
+                .background(MiraTheme.paper2, in: Capsule())
+                .fixedSize()
+                .contentShape(Rectangle())
+            }
+            .menuStyle(.button).buttonStyle(.plain)
+            .accessibilityLabel("\(m.title): \(label(c))")
+            .accessibilityHint("Choose to keep it today, move it, or let it go")
+        }
+    }
+
+    private func label(_ c: PlanChoice) -> String {
+        switch c {
+        case .keep: "stays today"
+        case .move(let d): "→ \(Labels.day(d, today: today))"
+        case .letGo: "let go"
+        }
+    }
+
+    private func set(_ m: DayPlanner.Move, _ c: PlanChoice) {
+        withAnimation(MiraTheme.Motion.ease) { choices[m.id] = c }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             FlowLayout(spacing: 10) {
                 Text("Plan my day").font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink)
-                Text("\(plan.open) things, room for about \(plan.room)")
+                Text(DayCountWords.plan(open: plan.open, timed: timed) + " · room for about \(plan.room)")
                     .font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.sub)
             }
             if let lead {
@@ -72,29 +173,71 @@ struct PlanMyDayContent: View {
             VStack(alignment: .leading, spacing: 4) {
                 Kicker("Do these first")
                 ForEach(Array(plan.keep.enumerated()), id: \.element.id) { i, t in
-                    Text("\(i + 1). \(t.title)").font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                    Text("\(i + 1). \(t.title)").font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink).lineLimit(2)
                 }
             }
             VStack(alignment: .leading, spacing: 4) {
                 Kicker("Could move")
-                ForEach(plan.moves, id: \.id) { m in
-                    HStack(spacing: 6) {
-                        Text(m.title).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink).lineLimit(1)
-                        Spacer(minLength: 4)
-                        Text("→ \(Labels.day(m.to, today: today))").font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub)
-                            .fixedSize()
+                let list = FullDay.split(plan.moves, limit: 4)
+                ForEach(list.first, id: \.id, content: moveRow)
+                if !list.rest.isEmpty {
+                    // Folded every time it opens, with its count: a plan is new each day (UX final recheck F7).
+                    FoldSection("More that could move", id: "today.plan.moves", count: list.rest.count, remembers: false) {
+                        VStack(alignment: .leading, spacing: 4) { ForEach(list.rest, id: \.id, content: moveRow) }
                     }
                 }
             }
             HStack(spacing: 10) {
-                Button(plan.moves.count == 1 ? "Move it" : "Move them", action: move)
+                // Says what a tap does: "Move 30 · let go of 1" (UX recheck W4: "Do these 31").
+                let all = allChoices
+                Button(PlanChoices.button(plan.moves, all)) { move(all) }
                     .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
-                Button("Not now", action: notNow)
+                    .disabled(PlanChoices.changes(plan.moves, all) == 0)
+                Button("Hide for today", action: notNow)
                     .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
+            }
+        }
+        .onChange(of: plan.moves.map(\.id), initial: true) { _, _ in
+            for m in plan.moves where offered[m.id] == nil { offered[m.id] = m.to }
+        }
+        .sheet(item: $picking) { p in
+            PlanDaySheet(title: p.title, day: p.day, today: today, weekStart: session.weekStart) { d in
+                if let d { withAnimation(MiraTheme.Motion.ease) { choices[p.id] = .move(d) } }
             }
         }
         .task(id: "\(plan.open)|\(plan.room)|\(plan.keep.map(\.title))") {
             lead = await CloudSentence.planMyDay(open: plan.open, room: plan.room, first: plan.keep.map(\.title), cloud: session.cloud)
         }
+    }
+}
+
+/// Picks one row's day with the shared day picker; Move and Cancel always in sight.
+private struct PlanDaySheet: View {
+    let title: String
+    @State var day: LocalDay?
+    let today: LocalDay
+    let weekStart: Weekday
+    let done: (LocalDay?) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    init(title: String, day: LocalDay?, today: LocalDay, weekStart: Weekday, done: @escaping (LocalDay?) -> Void) {
+        self.title = title
+        self._day = State(initialValue: day)
+        self.today = today
+        self.weekStart = weekStart
+        self.done = done
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            SheetHeader("Move \(title)")
+            ScrollView { DayPicker(day: $day, today: today, noneLabel: nil, weekStart: weekStart, startsOpen: true) }
+            HStack {
+                Spacer()
+                Button("Cancel") { dismiss() }.buttonStyle(MiraButtonStyle(kind: .ghost))
+                Button("Move") { done(day); dismiss() }.buttonStyle(MiraButtonStyle(kind: .dark)).disabled(day == nil)
+            }
+        }
+        .miraSheet(.medium)
     }
 }

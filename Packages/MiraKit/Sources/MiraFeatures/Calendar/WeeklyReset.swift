@@ -8,8 +8,10 @@ import MiraDesign
 /// the reset day, "done · see you Sunday" once finished, and a quiet "Start early" otherwise.
 struct WeeklyResetCard: View {
     let today: LocalDay
+    /// Opens the reset. The Calendar page owns the sheet, as it does every other one, so the
+    /// tap always lands (UX review B1: "Start early" did nothing).
+    let start: () -> Void
     @Environment(MiraSession.self) private var session
-    @State private var open = false
 
     var body: some View {
         let p = session.preferences
@@ -26,14 +28,32 @@ struct WeeklyResetCard: View {
                 }
                 .font(MiraTheme.Fonts.serifItalic(14)).foregroundStyle(MiraTheme.sub)
             } else if !reached || p.resetDismissedWeek == week.iso {
-                HStack(spacing: 8) {
-                    LineIcon(.loop, size: 13)
-                    Text("Weekly reset · \(day.fullName)")
-                    Button("Start early") { open = true }.buttonStyle(MiraButtonStyle(kind: .link, small: true))
+                // A pill where it fits on one line; at the largest sizes, two plain lines in a
+                // rounded box instead of a pill three lines tall (UI recheck R5).
+                Fits {
+                    HStack(spacing: 8) {
+                        LineIcon(.loop, size: 13)
+                        Text("Weekly reset · \(day.fullName)").lineLimit(1)
+                        Button("Start early", action: start).buttonStyle(MiraButtonStyle(kind: .link, small: true)).fixedSize()
+                    }
+                    .fixedSize()
+                    .padding(.horizontal, 14).padding(.vertical, 6)
+                    .background(MiraTheme.paper2, in: Capsule())
+                } narrow: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            LineIcon(.loop, size: 13)
+                            // One line, a little smaller if it must: two lines in all, never three
+                            // with a cut (final recheck).
+                            Text("Weekly reset · \(day.fullName)").lineLimit(1).minimumScaleFactor(0.45)
+                        }
+                        Button("Start early", action: start).buttonStyle(MiraButtonStyle(kind: .link, small: true))
+                    }
+                    .padding(.horizontal, 14).padding(.vertical, 8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(MiraTheme.paper2, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
                 .font(MiraTheme.Fonts.serifItalic(14)).foregroundStyle(MiraTheme.sub)
-                .padding(.horizontal, 14).padding(.vertical, 6)
-                .background(MiraTheme.paper2, in: Capsule())
             } else {
                 Card {
                     HStack(alignment: .firstTextBaseline) {
@@ -53,7 +73,7 @@ struct WeeklyResetCard: View {
                         }
                     }
                     HStack {
-                        Button("Start the reset") { open = true }.buttonStyle(MiraButtonStyle(kind: .dark, small: true))
+                        Button("Start the reset", action: start).buttonStyle(MiraButtonStyle(kind: .dark, small: true))
                         Spacer()
                         let n = session.queries.openThisWeek(today: today, weekStart: session.weekStart).count
                         if n > 0 {
@@ -63,7 +83,6 @@ struct WeeklyResetCard: View {
                 }
             }
         }
-        .sheet(isPresented: $open) { WeeklyResetSheet(today: today) }
     }
 
     private func dismissForWeek(_ week: LocalDay) {
@@ -178,7 +197,7 @@ struct WeeklyResetSheet: View {
         }
         ForEach(open) { e in
             VStack(alignment: .leading, spacing: 6) {
-                Text(e.title.emojiSpaced).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
+                EmojiTitle(e.title).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
                 HStack(spacing: 6) {
                     Button("Next week") { session.perform { $0.move(e, to: .day(next)) } }
                         .buttonStyle(MiraButtonStyle(kind: .soft, small: true))
@@ -209,7 +228,7 @@ struct WeeklyResetSheet: View {
             let prog = session.queries.progress(of: p)
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(p.title.emojiSpaced).font(MiraTheme.Fonts.serifItalic(17)).foregroundStyle(MiraTheme.ink)
+                    EmojiTitle(p.title).font(MiraTheme.Fonts.serifItalic(17)).foregroundStyle(MiraTheme.ink)
                     Text("\(prog.done) of \(prog.total)").font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub)
                 }
                 Spacer()
@@ -229,7 +248,7 @@ struct WeeklyResetSheet: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("\(d.weekday.short) \(d.day)").font(MiraTheme.Fonts.inter(11).weight(.semibold)).foregroundStyle(MiraTheme.sub)
                     ForEach(session.queries.items(on: d).filter { !$0.isOccurrence }.prefix(2)) { item in
-                        Text(item.title.emojiSpaced).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                        EmojiTitle(item.title).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.ink).lineLimit(1)
                     }
                 }
                 .padding(8).frame(maxWidth: .infinity, minHeight: 56, alignment: .topLeading)

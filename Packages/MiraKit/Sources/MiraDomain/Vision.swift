@@ -76,7 +76,7 @@ extension Commands {
     public func delete(_ routine: Routine) -> Undo {
         routine.deletedAt = Date()
         commitVision()
-        return Undo("Routine deleted · in Trash") { [self] in
+        return Undo(DeletedToast.words(routine.title)) { [self] in
             routine.deletedAt = nil
             commitVision()
         }
@@ -140,8 +140,31 @@ extension Commands {
     public func toggleDone(_ milestone: Milestone) -> Undo {
         milestone.isDone.toggle()
         commitVision()
-        return Undo(milestone.isDone ? "Milestone done" : "Milestone reopened") { [self] in
+        // Its name and the header's word, "reached" (recheck N17).
+        return Undo(MilestoneWords.toast(milestone.title, reached: milestone.isDone)) { [self] in
             milestone.isDone.toggle()
+            commitVision()
+        }
+    }
+
+    /// The milestone's circle: reaches it, or un-reaches it (QA Q14). One reached because every
+    /// task is done is un-reached by reopening the task done last, so it reads as open again.
+    public func toggleReached(_ milestone: Milestone) -> Undo {
+        let queries = Queries(context)
+        guard queries.isReached(milestone) else { return toggleDone(milestone) }
+        let wasMarked = milestone.isDone
+        milestone.isDone = false
+        var reopened: Undo?
+        if queries.isReached(milestone) {
+            let last = (milestone.entries ?? [])
+                .filter { $0.deletedAt == nil && $0.kind == .task && $0.status != .letGo && $0.isDone && !$0.isRepeating }
+                .max { ($0.doneAt ?? .distantPast) < ($1.doneAt ?? .distantPast) }
+            if let last { reopened = toggleDone(last) }
+        }
+        commitVision()
+        return Undo(MilestoneWords.toast(milestone.title, reached: false)) { [self] in
+            try reopened?.revert()
+            milestone.isDone = wasMarked
             commitVision()
         }
     }
@@ -151,7 +174,7 @@ extension Commands {
     public func delete(_ milestone: Milestone) -> Undo {
         milestone.deletedAt = Date()
         commitVision()
-        return Undo("Milestone deleted · in Trash") { [self] in
+        return Undo(DeletedToast.words(milestone.title)) { [self] in
             milestone.deletedAt = nil
             commitVision()
         }
@@ -161,5 +184,13 @@ extension Commands {
     public func addTask(_ title: String, to project: Project, milestone: Milestone? = nil) throws -> Undo {
         let (_, undo) = try add(EntryDraft(title: title, project: project, milestone: milestone))
         return undo
+    }
+}
+
+/// "Walls reached", "Walls not reached".
+public enum MilestoneWords {
+    public static func toast(_ title: String, reached: Bool) -> String {
+        let t = title.withoutDoneMark.trimmingCharacters(in: .whitespaces)
+        return "\(t.isEmpty ? "Milestone" : t) \(reached ? "reached" : "not reached")"
     }
 }

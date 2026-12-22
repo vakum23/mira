@@ -57,8 +57,8 @@ struct CustomTile: View {
                 }
                 .padding(.top, 6)
                 if c.scaleLow != nil || c.scaleHigh != nil {
-                    HStack { Text(c.scaleLow ?? ""); Spacer(); Text(c.scaleHigh ?? "") }
-                        .font(MiraTheme.Fonts.inter(10.5)).foregroundStyle(MiraTheme.faint).frame(width: 190)
+                    HStack { Text(c.scaleLow ?? ""); Spacer(minLength: 8); Text(c.scaleHigh ?? "") }
+                        .font(MiraTheme.Fonts.inter(10.5)).foregroundStyle(MiraTheme.faint).lineLimit(1).frame(maxWidth: 190)
                 }
             }
         case .yesNo:
@@ -69,6 +69,7 @@ struct CustomTile: View {
                         let on = latest?.value == v
                         Button { answer(v) } label: {
                             Text(label).font(MiraTheme.Fonts.inter(13).weight(.semibold)).foregroundStyle(on ? .white : MiraTheme.ink)
+                                .lineLimit(1).fixedSize()
                                 .padding(.horizontal, 16).frame(height: 32)
                                 .background(on ? tint : MiraTheme.paper2, in: Capsule())
                         }
@@ -122,8 +123,11 @@ struct CustomTile: View {
                     VStack(alignment: .leading, spacing: 3) {
                         TileKicker(tracker.name, color: tint)
                         Text(words.big).font(MiraTheme.Fonts.serif(40)).foregroundStyle(MiraTheme.ink).monospacedDigit()
+                        // One word ("Passed", "Today", a number): it shrinks to fit, never breaks (F3).
+                        .lineLimit(1).minimumScaleFactor(0.45).allowsTightening(true)
                         Text(words.line)
                             .font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub)
+                        if c.number == .until, DayCount.hasPassed(c.day ?? tracker.targetDay, today: today) { PassedActions(tracker: tracker) }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -141,7 +145,12 @@ struct CustomTile: View {
                             }
                             .frame(height: 5).padding(.vertical, 3)
                         }
-                        TileButton("+ Add", color: tint, action: askAmount)
+                        // The usual amount in one tap; Other amount types an exact one (UX review W6).
+                        let step = session.queries.quickStep(for: tracker)
+                        FlowLayout(spacing: 6) {
+                            TileButton(TrackerWords.step(step), color: tint) { log(step) }
+                            TileButton("Other amount", color: tint, quiet: true, action: askAmount)
+                        }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -170,7 +179,7 @@ struct CustomTile: View {
     }
 
     private func log(_ v: Double) {
-        session.perform { $0.log(tracker, on: today, value: v) }
+        session.perform { $0.add(v, to: tracker, on: today) }
     }
 }
 
@@ -178,6 +187,7 @@ struct CustomTile: View {
 struct AmountSheet: View {
     let tracker: Tracker
     let add: (Double) -> Void
+    @Environment(MiraSession.self) private var session
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
     @State private var failed = false
@@ -194,15 +204,25 @@ struct AmountSheet: View {
                 Button("Save", action: save).buttonStyle(MiraButtonStyle(kind: .dark, small: true)).keyboardShortcut(.defaultAction)
             }
             HStack(spacing: 10) {
-                NumberField(placeholder: "How much", text: $text, failed: failed)
+                NumberField(placeholder: tracker.kind == .sleep ? "Hours slept" : "How much to add", text: $text, failed: failed)
                     .focused($focused)
-                    .onAppear { focused = true }
                     .onChange(of: text) { failed = false }
                 if let unit { Text(unit).font(MiraTheme.Fonts.inter(14)).foregroundStyle(MiraTheme.sub) }
+            }
+            // Says whether it adds to today or to the running total.
+            if tracker.kind != .sleep {
+                let now = session.queries.shownValue(of: tracker, on: session.today)
+                Text(session.queries.runsOn(tracker) ? "Adds to your total of \(Labels.number(now))." : "Adds to today’s \(Labels.number(now)).")
+                    .font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .miraSheet(.small)
+        // Focused once the sheet is up: set while it's still coming in, the keyboard never showed.
+        .task {
+            try? await Task.sleep(for: .milliseconds(350))
+            focused = true
+        }
     }
 
     /// Empty or 0 is refused with the shake, never saved as if it worked.
@@ -221,7 +241,8 @@ struct FinishAsk: View {
     @Environment(MiraSession.self) private var session
     var body: some View {
         let item = session.queries.item(of: tracker)
-        HStack(spacing: 8) {
+        // Wraps in a narrow tile, so the question and its answers are never squeezed.
+        FlowLayout(spacing: 8) {
             Text("Mark as finished?").font(MiraTheme.Fonts.inter(12).weight(.semibold)).foregroundStyle(MiraTheme.ink)
             TileButton("Yes", color: color) {
                 session.perform { $0.answerFinish(tracker, finished: true) }

@@ -15,6 +15,8 @@ struct TodaySnap: Sendable {
         var done: Bool
         /// Mira's pencil mark from the page it came from, such as "deck is in Library".
         var note: String?
+        /// A repeating task: the same check, with a ↻ badge by its title.
+        var repeats = false
     }
     var day: LocalDay
     /// "57° · Clear and bright", as Today's sky chip read it; nil shows no weather.

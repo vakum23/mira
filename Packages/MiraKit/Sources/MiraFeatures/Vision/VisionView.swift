@@ -15,17 +15,26 @@ public struct VisionView: View {
     @State private var habit: Habit?
     /// An area's page: the id of its group (`AreaGroup.id`).
     @State private var area: String?
+    /// Focus or Areas on iPad and Mac Projects. Kept here, so back from an area comes back to
+    /// Areas, and opening on Areas picks it (QA Q9).
+    @State private var projectsMode: ProjectsList.Mode = .focus
     @State private var query = ""
     @State private var adding = false
+    @State private var scroll = ScrollPosition(edge: .top)
 
     enum Section: Hashable { case projects, areas, habits, anytime }
+
+    /// What's on show, for starting each page at its top.
+    private var place: String {
+        "\(section)|\(project?.id.uuidString ?? "")|\(habit?.id.uuidString ?? "")|\(area ?? "")"
+    }
 
     public init() {
         // Debug launch flag, for screenshots: -MiraVisionTab habits
         switch UserDefaults.standard.string(forKey: "MiraVisionTab") {
         case "habits": _section = State(initialValue: .habits)
         case "anytime": _section = State(initialValue: .anytime)
-        case "areas": _section = State(initialValue: .areas)
+        case "areas": _section = State(initialValue: .areas); _projectsMode = State(initialValue: .areas)
         default: break
         }
     }
@@ -54,7 +63,10 @@ public struct VisionView: View {
             }
         }
         // iPad to iPhone width: the Areas tab isn't there, so its list shows under Projects.
-        .onChange(of: sizeClass) { if sizeClass != .compact && section == .areas { section = .projects } }
+        // Initial too: opened straight on Areas on an iPad, Projects is lit with Areas picked.
+        .onChange(of: sizeClass, initial: true) {
+            if sizeClass != nil && sizeClass != .compact && section == .areas { section = .projects; projectsMode = .areas }
+        }
     }
 
     @ViewBuilder private var content: some View {
@@ -64,12 +76,13 @@ public struct VisionView: View {
             VStack(alignment: .leading, spacing: 16) {
                 if let project, project.deletedAt == nil {
                     PageHeader("Vision", sections: tabs,
-                               selection: Binding<Section>(get: { .projects }, set: { s in self.project = nil; section = s }))
-                    backLink(area != nil ? "Area" : "Projects") { self.project = nil }
+                               selection: Binding<Section>(get: { .projects }, set: { s in self.project = nil; area = nil; section = s }))
+                    // Back names where it goes: the area's name, not "Area" (recheck N16).
+                    backLink(area != nil ? (project.liveArea?.name.withoutLeadingEmoji ?? "Areas") : "Projects") { self.project = nil }
                     ProjectPage(project: project)
                 } else if let habit, habit.deletedAt == nil, habit.archivedAt == nil {
                     PageHeader("Vision", sections: tabs,
-                               selection: Binding<Section>(get: { .habits }, set: { s in self.habit = nil; section = s }))
+                               selection: Binding<Section>(get: { .habits }, set: { s in self.habit = nil; area = nil; section = s }))
                     backLink("Habits") { self.habit = nil }
                     HabitPage(habit: habit, gone: { self.habit = nil })
                 } else if let area {
@@ -79,7 +92,7 @@ public struct VisionView: View {
                     AreaPage(groupID: area, open: { project = $0 }, gone: { self.area = nil })
                 } else {
                     PageHeader("Vision", sections: tabs, selection: $section) {
-                        // iPhone has no room for search: the status filter carries the + (prototype phone shot).
+                        // iPhone has no room for search: its + is beside the count, under the tabs.
                         if section == .projects && !compact {
                             HStack(spacing: 10) {
                                 HStack(spacing: 8) {
@@ -96,8 +109,8 @@ public struct VisionView: View {
                         }
                     }
                     switch section {
-                    case .projects: ProjectsList(open: { project = $0 }, openArea: { area = $0 }, newProject: { adding = true }, query: compact ? "" : query)
-                    case .areas: AreasList(open: { project = $0 }, openArea: { area = $0 })
+                    case .projects: ProjectsList(open: { project = $0 }, openArea: { area = $0 }, newProject: { adding = true }, mode: $projectsMode, query: compact ? "" : query)
+                    case .areas: AreasList(openArea: { area = $0 })
                     case .habits: HabitsList(open: { habit = $0 })
                     case .anytime: AnytimeList()
                     }
@@ -107,6 +120,9 @@ public struct VisionView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .miraPagePadding(miraLayout, top: 20, bottom: 20)
         }
+        // A new tab or page starts at its top, not where the last one was scrolled to.
+        .scrollPosition($scroll)
+        .onChange(of: place) { scroll.scrollTo(edge: .top) }
         .background(MiraTheme.paper)
         .sheet(isPresented: $adding) { NewProjectSheet() }
         .task {
@@ -130,33 +146,27 @@ public struct VisionView: View {
     }
 
     private func backLink(_ label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 4) {
-                LineIcon(.chevL, size: 12)
-                Text(label).font(MiraTheme.Fonts.inter(13.5))
-            }
-            .foregroundStyle(MiraTheme.sub)
-        }
-        .buttonStyle(.plain)
-        .keyboardShortcut(.cancelAction)
+        MiraBackLink(label, trim: 10, action: action)
+            .keyboardShortcut(.cancelAction)
     }
 }
 
 // MARK: - Projects
 
 /// Projects (prototype `vision.css` .pj-*): on iPad and Mac a Focus | Areas switch and a status
-/// filter with counts; on iPhone the filter alone, with the round +. "In focus" cards with a %
-/// ring, the deadline's pace and the next step to tick; then "Everything else" grouped by area.
+/// filter with counts; on iPhone the filter alone, under the count and the round +. "In focus"
+/// cards; then "Everything else" folded by area. No milestones or tasks here: they're on the page.
 struct ProjectsList: View {
     let open: (Project) -> Void
     let openArea: (String) -> Void
     let newProject: () -> Void
+    @Binding var mode: Mode
     var query: String = ""
     @Environment(MiraSession.self) private var session
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var filter: ProjectStatus?
-    @State private var mode: Mode = .focus
     @State private var width: CGFloat = 1100
+    @ScaledMetric(relativeTo: .body) private var cardWidth: CGFloat = 260
 
     enum Mode: Hashable { case focus, areas }
 
@@ -168,61 +178,74 @@ struct ProjectsList: View {
         let shown = matching.filter { filter == nil || $0.status == filter }
         let compact = sizeClass == .compact
         VStack(alignment: .leading, spacing: 18) {
-            // Not ViewThatFits: a scroll view inside one is laid out off the main thread while
-            // an animation runs, and that crashed (Dec 18, accents in Settings).
             if compact {
+                // The + sits with the count, so the filter has the whole width and nothing of it
+                // is ever under the button.
                 HStack(spacing: 10) {
-                    ScrollView(.horizontal, showsIndicators: false) { statusSwitch(all, counts: false) }
+                    HStack(alignment: .firstTextBaseline, spacing: 5) {
+                        Text("\(shown.count)").font(MiraTheme.Fonts.serif(26)).foregroundStyle(MiraTheme.ink)
+                        Text(shown.count == 1 ? "project" : "projects").font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub)
+                    }
+                    .lineLimit(1).fixedSize()
+                    .accessibilityElement(children: .combine)
+                    Spacer(minLength: 0)
                     Button(action: newProject) {
                         LineIcon(.plus, size: 16).foregroundStyle(MiraTheme.onDark)
-                            .frame(width: 40, height: 40).background(MiraTheme.dark, in: Circle())
+                            .frame(width: 44, height: 44).background(MiraTheme.dark, in: Circle())
                     }
                     .buttonStyle(PressScale())
                     .accessibilityLabel("New project")
                 }
+                // Not ViewThatFits: a scroll view inside one is laid out off the main thread while
+                // an animation runs, and that crashed (Dec 18, accents in Settings).
+                ScrollView(.horizontal, showsIndicators: false) { statusSwitch(all, counts: false) }
+                    .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
             } else {
-                HStack(spacing: 12) { Spacer(minLength: 0); modeSwitch; statusSwitch(all, counts: true) }
+                // At the largest sizes the switch and the five statuses are wider than the iPad:
+                // the statuses go under the switch and scroll, so the page stays on screen (UI 7).
+                Fits {
+                    HStack(spacing: 12) { Spacer(minLength: 0); modeSwitch; statusSwitch(all, counts: true) }
+                } narrow: {
+                    VStack(alignment: .leading, spacing: 10) {
+                        modeSwitch
+                        ScrollView(.horizontal, showsIndicators: false) { statusSwitch(all, counts: true) }
+                            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+                    }
+                }
             }
-            if shown.isEmpty {
-                // A status picked with none in it says so, not "No projects yet." (QA, Dec 19).
+            if !compact && mode == .areas {
+                AreaCards(projects: shown, openArea: openArea)
+            } else if shown.isEmpty {
+                // A status picked with none in it says so, not "No projects yet." (QA, Dec 19). It
+                // takes the list's place, so it can never show over another one.
                 Text(!q.isEmpty ? "Nothing matches “\(query)”." : filter.map { "No \($0.rawValue) projects." } ?? "No projects yet.")
                     .font(MiraTheme.Fonts.hand(20)).wholeLetters().foregroundStyle(MiraTheme.pencil)
-            }
-            switch compact ? .focus : mode {
-            case .focus:
-                let focus = shown.filter(\.isInFocus)
-                let rest = shown.filter { !$0.isInFocus }
-                if !focus.isEmpty {
-                    sectionTitle("In focus", count: focus.count)
-                    if compact || width >= 1000 {
-                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 18, alignment: .top), count: compact ? 1 : min(3, max(2, focus.count))), spacing: 18) {
-                            ForEach(Array(focus.enumerated()), id: \.element.id) { i, p in
-                                FocusProjectCard(project: p, open: { open(p) }).miraEntrance(delay: 0.05 + Double(i) * 0.06)
-                            }
-                        }
-                    } else {
-                        // Portrait: the first card full width, then two by two.
-                        FocusProjectCard(project: focus[0], open: { open(focus[0]) }).miraEntrance(delay: 0.05)
-                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 18, alignment: .top), count: 2), spacing: 18) {
-                            ForEach(Array(focus.dropFirst().enumerated()), id: \.element.id) { i, p in
-                                FocusProjectCard(project: p, open: { open(p) }).miraEntrance(delay: 0.11 + Double(i) * 0.06)
-                            }
-                        }
-                    }
-                }
-                if !rest.isEmpty {
-                    sectionTitle(focus.isEmpty ? "Projects" : "Everything else", count: nil)
-                    if compact {
-                        RuledProjectList(projects: rest.filter { $0.status != .done } + rest.filter { $0.status == .done }, open: open)
-                    } else {
-                        EverythingElse(projects: rest, columns: width < 1000 ? 1 : 2, open: open)
-                    }
-                }
-            case .areas:
-                AreaCards(projects: shown, open: open, openArea: openArea)
+            } else {
+                lists(shown, searching: !q.isEmpty, compact: compact).id(filter)
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+    }
+
+    @ViewBuilder
+    private func lists(_ shown: [Project], searching: Bool, compact: Bool) -> some View {
+        let focus = shown.filter(\.isInFocus)
+        let rest = shown.filter { !$0.isInFocus }
+        let tones = session.queries.areaTones()
+        VStack(alignment: .leading, spacing: 18) {
+            if !focus.isEmpty {
+                sectionTitle("In focus", count: focus.count)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: min(cardWidth, 300)), spacing: 14, alignment: .top)], spacing: 14) {
+                    ForEach(focus) { p in FocusProjectCard(project: p, dot: AreaTone.color(p.liveArea, tones), open: { open(p) }) }
+                }
+            }
+            if !rest.isEmpty {
+                // The folds are areas, so the title says so, not "Projects" over a list of areas (recheck N18).
+                sectionTitle(searching ? "Projects" : focus.isEmpty ? "By area" : "Everything else, by area",
+                             count: CountRules.section(rest.count, page: shown.count))
+                ProjectFolds(projects: rest, columns: compact || width < 1000 ? 1 : 2, filter: filter, searching: searching, open: open)
+            }
+        }
     }
 
     private var modeSwitch: some View {
@@ -234,15 +257,14 @@ struct ProjectsList: View {
         return HStack(spacing: 2) {
             ForEach(opts, id: \.self) { s in
                 let n = all.filter { s == nil || $0.status == s }.count
-                Button {
-                    withAnimation(MiraTheme.Motion.spring) { filter = s }
-                } label: {
+                Button { filter = s } label: {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text(s?.label ?? "All").font(MiraTheme.Fonts.inter(14).weight(filter == s ? .semibold : .medium))
+                            .lineLimit(1).fixedSize()
                         if counts { Text("\(n)").font(MiraTheme.Fonts.inter(11)).foregroundStyle(MiraTheme.faint) }
                     }
                     .foregroundStyle(filter == s ? MiraTheme.ink : MiraTheme.sub)
-                    .padding(.horizontal, 16).padding(.vertical, 7).frame(minHeight: 34)
+                    .padding(.horizontal, counts ? 16 : 12).padding(.vertical, 7).frame(minHeight: 36)
                     .background {
                         if filter == s { Capsule().fill(MiraTheme.card).shadow(color: .black.opacity(0.08), radius: 4, y: 2) }
                     }
@@ -265,66 +287,86 @@ struct ProjectsList: View {
     }
 }
 
-/// Areas as cards, each opening its page; empty areas offer "add a project". The iPhone Areas
+/// Areas as small cards: the emoji, the name and how much is in it. Never the projects themselves
+/// (astrid, Dec 21). Two across on iPhone, one at large text. A tap opens the area. The iPhone Areas
 /// tab and the iPad and Mac Focus | Areas switch both show this.
 struct AreaCards: View {
     let projects: [Project]
-    let open: (Project) -> Void
     let openArea: (String) -> Void
     @Environment(MiraSession.self) private var session
     @Environment(\.horizontalSizeClass) private var sizeClass
-    @State private var adding: NewProjectTarget?
+    @ScaledMetric(relativeTo: .body) private var narrow: CGFloat = 140
+    @ScaledMetric(relativeTo: .body) private var roomy: CGFloat = 220
+    @State private var acting: (group: AreaGroup, action: AreaAction)?
 
     var body: some View {
         let groups = session.queries.areaGroups(projects, includeEmpty: true)
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 18, alignment: .top), count: sizeClass == .compact ? 1 : 2), spacing: 18) {
-            ForEach(Array(groups.enumerated()), id: \.element.id) { i, g in
+        let open = session.queries.openTasks(in: groups)
+        let tones = session.queries.areaTones()
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: min(300, sizeClass == .compact ? narrow : roomy)), spacing: 12, alignment: .top)], spacing: 12) {
+            ForEach(groups) { g in
                 AreaDropTarget(group: g) {
-                Card {
-                    Button { openArea(g.id) } label: {
-                        HStack(alignment: .firstTextBaseline, spacing: 10) {
-                            Text(g.name).font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink)
-                            Text("\(g.projects.count) \(g.projects.count == 1 ? "project" : "projects")").font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.sub)
-                            Spacer(minLength: 0)
-                            LineIcon(.chevR, size: 13).foregroundStyle(MiraTheme.faint)
+                    // Drag an area onto another to put it first (prototype vision.js:577-581).
+                    card(g, open: open[g.id] ?? 0, dot: AreaTone.color(g.area, tones)).modifier(DraggableArea(area: g.area))
+                        // Press and hold for the same as the area's ⋯ (UX review P18).
+                        .contextMenu {
+                            if g.area != nil {
+                                Button("Rename…") { acting = (g, .rename) }
+                                Button("Archive…") { acting = (g, .archive) }
+                                Button("Delete…", role: .destructive) { acting = (g, .delete) }
+                            }
                         }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("\(g.name), \(g.projects.count) projects")
-                    // Drag an area's name onto another area to put it first (prototype vision.js:577-581).
-                    .modifier(DraggableArea(area: g.area))
-                    // Drag a project onto another area to file it there (vision.js:204-215).
-                    ForEach(g.projects) { p in ProjectLine(project: p, open: { open(p) }).draggable(VisionDrag.payload(p)) }
-                    if g.projects.isEmpty {
-                        Button { adding = NewProjectTarget(areaID: g.area?.id.uuidString) } label: {
-                            HStack(spacing: 6) { LineIcon(.plus, size: 12); Text("add a project") }
-                                .font(MiraTheme.Fonts.serifItalic(15)).foregroundStyle(MiraTheme.sub)
-                        }
-                        .buttonStyle(.plain)
-                    }
                 }
-                }
-                .miraEntrance(delay: 0.05 + Double(i) * 0.05)
             }
         }
-        .sheet(item: $adding) { NewProjectSheet(areaID: $0.areaID) }
+        .areaActions(Binding(get: { acting }, set: { acting = $0 }))
         ArchivedFold(rows: session.queries.archivedAreas().map { g in
             .init(id: g.areas[0].id, title: g.name) { session.perform { $0.unarchive(g.areas) } }
         })
     }
+
+    private func card(_ g: AreaGroup, open n: Int, dot: Color?) -> some View {
+        let line = AreaCount.line(projects: g.projects.filter { $0.status != .done }.count, open: n)
+        return Button { openArea(g.id) } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                if let e = g.name.leadingEmoji {
+                    Text(e).font(MiraTheme.Fonts.inter(24)).lineLimit(1)
+                } else {
+                    Circle().fill(dot ?? MiraTheme.line).frame(width: 12, height: 12).padding(.vertical, 9)
+                }
+                Text(g.name.withoutLeadingEmoji).font(MiraTheme.Fonts.serifItalic(18)).foregroundStyle(MiraTheme.ink)
+                    .lineLimit(3).multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+                Text(line).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub)
+                    .multilineTextAlignment(.leading)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, minHeight: 124, maxHeight: .infinity, alignment: .topLeading)
+            .background(MiraTheme.card, in: RoundedRectangle(cornerRadius: MiraTheme.Metrics.cardRadius))
+            .miraCardShadow()
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressScale())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(g.name.withoutLeadingEmoji), \(line)")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityHint("Opens the area")
+    }
 }
 
-/// An area card as a drop target: a project dropped on it is filed under this area (or none),
+/// An area as a drop target: a project dropped on it is filed under this area (or none),
 /// and an area dropped on it moves to sit before it. Each with its Undo toast.
-private struct AreaDropTarget<Content: View>: View {
+struct AreaDropTarget<Content: View>: View {
     let group: AreaGroup
+    /// False for a heading that isn't an area ("Done").
+    var accepts = true
     @ViewBuilder let content: Content
     @Environment(MiraSession.self) private var session
     @State private var over = false
 
     var body: some View {
         content.visionDrop($over) { items in
+            guard accepts else { return false }
             if let id = VisionDrag.id(VisionDrag.project, in: items), let p = session.queries.project(id: id) {
                 guard p.area?.id != group.area?.id else { return false }
                 session.perform { $0.setArea(p, to: group.area) }
@@ -348,19 +390,13 @@ private struct DraggableArea: ViewModifier {
     }
 }
 
-struct NewProjectTarget: Identifiable {
-    var areaID: String?
-    var id: String { areaID ?? "none" }
-}
-
 /// The iPhone Areas tab: every area as a card that opens its page.
 struct AreasList: View {
-    let open: (Project) -> Void
     let openArea: (String) -> Void
     @Environment(MiraSession.self) private var session
     var body: some View {
         let _ = session.revision
-        AreaCards(projects: session.queries.projects(), open: open, openArea: openArea)
+        AreaCards(projects: session.queries.projects(), openArea: openArea)
     }
 }
 
@@ -374,6 +410,7 @@ struct AreaPage: View {
     @Environment(MiraSession.self) private var session
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var adding = false
+    @State private var width: CGFloat = 0
 
     var body: some View {
         let _ = session.revision
@@ -385,21 +422,25 @@ struct AreaPage: View {
                 // The name on its own line, then the count and buttons (prototype `.ar-h`), so a
                 // long name never squeezes them on iPhone.
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(g.name.emojiSpaced).font(MiraTheme.Fonts.serifItalic(40)).foregroundStyle(MiraTheme.ink)
+                    EmojiTitle(g.name).font(MiraTheme.Fonts.serifItalic(40)).foregroundStyle(MiraTheme.ink)
                         .lineLimit(3).minimumScaleFactor(0.6)
-                    FlowRow(spacing: 12) {
-                        Text("\(g.projects.count) \(g.projects.count == 1 ? "project" : "projects")").font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.sub)
+                    // The count on its own line, then one row of actions, all one height (UI 34, 38).
+                    Text(AreaCount.line(projects: g.projects.filter { $0.status != .done }.count, open: session.queries.openTasks(in: groups)[g.id] ?? 0))
+                        .font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.sub)
+                    HStack(spacing: 8) {
                         Button { adding = true } label: { HStack(spacing: 6) { LineIcon(.plus, size: 13); Text("New project") } }
-                            .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
+                            .buttonStyle(MiraButtonStyle(kind: .dark))
                         if g.area != nil { AreaMenu(group: g, gone: gone) }
                     }
                 }
-                Fits {
+                if width >= 860 {
                     HStack(alignment: .top, spacing: 18) { projectsCard(g); comingUp(ahead).frame(width: 340) }
-                } narrow: {
-                    VStack(spacing: 18) { projectsCard(g); comingUp(ahead) }
+                } else {
+                    projectsCard(g)
+                    comingUp(ahead)
                 }
             }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             .sheet(isPresented: $adding) { NewProjectSheet(areaID: g.area?.id.uuidString) }
         } else {
             Text("This area isn't here any more.").font(MiraTheme.Fonts.hand(20)).wholeLetters().foregroundStyle(MiraTheme.pencil)
@@ -407,15 +448,22 @@ struct AreaPage: View {
     }
 
     private func projectsCard(_ g: AreaGroup) -> some View {
-        Card {
+        let live = g.projects.filter { $0.status != .done }, done = g.projects.filter { $0.status == .done }
+        // No area dot here: every row is this area's (UI review 34). "New project" above is the
+        // one way to add, so there's no second "add a project" row.
+        return Card {
             CalCardHead("Projects")
-            ForEach(g.projects) { p in ProjectLine(project: p, open: { open(p) }) }
-            Button { adding = true } label: {
-                HStack(spacing: 6) { LineIcon(.plus, size: 12); Text("add a project") }
-                    .font(MiraTheme.Fonts.serifItalic(15)).foregroundStyle(MiraTheme.sub)
+            VStack(alignment: .leading, spacing: 0) {
+                if live.isEmpty && done.isEmpty {
+                    Text("No projects yet.").font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub)
+                }
+                ForEach(live) { p in ProjectRow(project: p, open: { open(p) }) }
+                if !done.isEmpty {
+                    FoldSection("Done", id: "area.\(g.id).done", count: done.count) {
+                        ForEach(done) { p in ProjectRow(project: p, open: { open(p) }) }
+                    }
+                }
             }
-            .buttonStyle(.plain)
-            .padding(.top, 4)
         }
     }
 
@@ -430,47 +478,28 @@ struct AreaPage: View {
                     Text("\(Labels.shortMonthName(d.day.month)) \(d.day.day)").font(MiraTheme.Fonts.inter(11.5).weight(.semibold)).foregroundStyle(MiraTheme.sub)
                         .frame(minWidth: 48, alignment: .leading)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(d.title.emojiSpaced).font(MiraTheme.Fonts.serif(15.5)).foregroundStyle(MiraTheme.ink)
-                        Text(d.milestone != nil ? d.project.title : (d.kind == .hard ? "due · hard" : "due"))
-                            .font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint)
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            // The deadline's mark, as on Calendar's Due: filled for hard, dashed for soft.
+                            DeadlineMark(hard: d.kind == .hard)
+                            EmojiTitle(d.title).font(MiraTheme.Fonts.serif(15.5)).foregroundStyle(MiraTheme.ink)
+                        }
+                        if let under = d.milestone != nil ? d.project.title : DeadlineWords.kind(hard: d.kind == .hard) {
+                            Text(under).font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint)
+                        }
                     }
                     Spacer(minLength: 0)
-                    Text(DeadlinePace.label(due: d.day, today: session.today)).font(MiraTheme.Fonts.hand(16)).wholeLetters().foregroundStyle(MiraTheme.accentInk)
+                    RelativeDate(DeadlinePace.label(due: d.day, today: session.today), soon: session.today.days(until: d.day) <= 7)
                 }
                 .padding(.vertical, 4)
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("\(d.title), \(d.milestone != nil ? d.project.title + ", " : "")\(DeadlineWords.spokenKind(hard: d.kind == .hard)), \(DeadlinePace.label(due: d.day, today: session.today))")
             }
         }
     }
 }
 
-/// A % ring with the number inside, as on the In focus cards. It grows from empty when it first
-/// shows (prototype `.vr-fill.grow`), and keeps the number inside it at large text.
-struct PercentRing: View {
-    let fraction: Double
-    @ScaledMetric(relativeTo: .body) private var size: CGFloat = 64
-    @State private var shown = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    var body: some View {
-        ZStack {
-            Circle().stroke(MiraTheme.Vision.track, lineWidth: 3)
-            Circle().trim(from: 0, to: shown || reduceMotion ? min(1, fraction) : 0)
-                .stroke(MiraTheme.Vision.fill, style: StrokeStyle(lineWidth: 3, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-                .animation(.easeOut(duration: 0.9), value: fraction)
-            HStack(alignment: .firstTextBaseline, spacing: 0) {
-                Text("\(Int((fraction * 100).rounded()))").font(MiraTheme.Fonts.serif(20))
-                Text("%").font(MiraTheme.Fonts.inter(10)).foregroundStyle(MiraTheme.faint)
-            }
-            .foregroundStyle(MiraTheme.ink)
-            .lineLimit(1).minimumScaleFactor(0.5)
-            .padding(6)
-        }
-        .frame(width: size, height: size)
-        .onAppear { withAnimation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 1.3).delay(0.15)) { shown = true } }
-    }
-}
-
-/// The deadline's pace: "● Mar 31 · hard · 104 days" or "◌ by June 30 · soft". A passed hard
+/// The deadline's pace: "● Mar 31 · hard deadline · 104 days" or "◌ Jun 30" (the dashed mark says
+/// soft; VoiceOver says it in words). A passed hard
 /// deadline reads "3 days late", the words Ask and the nudges use (MiraCore `DeadlinePace`).
 struct DeadlinePaceLine: View {
     let due: LocalDay
@@ -478,223 +507,12 @@ struct DeadlinePaceLine: View {
     let today: LocalDay
     var body: some View {
         HStack(spacing: 6) {
-            if kind == .hard { Circle().fill(MiraTheme.accent).frame(width: 7, height: 7) }
-            else { Circle().strokeBorder(MiraTheme.sub, style: StrokeStyle(lineWidth: 1.2, dash: [1.5, 1.5])).frame(width: 7, height: 7) }
-            Text(kind == .hard
-                 ? "\(Labels.shortMonthName(due.month)) \(due.day) · hard · \(DeadlinePace.count(due: due, today: today))"
-                 : "by \(Labels.monthName(due.month)) \(due.day) · soft")
+            DeadlineMark(hard: kind == .hard)
+            Text(DeadlineWords.line(due: due, hard: kind == .hard, today: today))
                 .font(MiraTheme.Fonts.inter(12).weight(.medium)).foregroundStyle(kind == .hard ? MiraTheme.ink : MiraTheme.sub)
         }
-    }
-}
-
-struct FocusProjectCard: View {
-    let project: Project
-    let open: () -> Void
-    @Environment(MiraSession.self) private var session
-    @Environment(\.horizontalSizeClass) private var sizeClass
-    var body: some View {
-        let prog = session.queries.progress(of: project)
-        let next = session.queries.nextTask(of: project)
-        let compact = sizeClass == .compact
-        // Due within two weeks: the warm "soon" wash (prototype `.vf.soon`).
-        let soon = project.deadline.map { (0...14).contains(session.today.days(until: $0)) } ?? false
-        VStack(alignment: .leading, spacing: 12) {
-            Button(action: open) {
-              VStack(alignment: .leading, spacing: 12) {
-                HStack(alignment: .center, spacing: 16) {
-                    PercentRing(fraction: prog.fraction)
-                    VStack(alignment: .leading, spacing: 3) {
-                        if !compact, let a = project.liveArea?.name {
-                            Text(a.uppercased()).font(MiraTheme.Fonts.inter(10).weight(.semibold)).tracking(1.4).foregroundStyle(MiraTheme.faint)
-                        }
-                        Text(project.title.emojiSpaced).font(MiraTheme.Fonts.serifItalic(compact ? 22 : 26)).foregroundStyle(MiraTheme.ink)
-                            .lineLimit(2).minimumScaleFactor(0.8)
-                        if let due = project.deadline {
-                            DeadlinePaceLine(due: due, kind: project.deadlineKind ?? .soft, today: session.today)
-                        }
-                    }
-                }
-                // iPhone shows the ring, title, pace and next step only (prototype phone shot).
-                if !compact && !project.why.isEmpty {
-                    Text(project.why).font(MiraTheme.Fonts.serifItalic(14.5)).foregroundStyle(MiraTheme.sub).lineLimit(2)
-                        .multilineTextAlignment(.leading)
-                }
-              }
-              .frame(maxWidth: .infinity, alignment: .leading)
-              .contentShape(Rectangle())
-            }
-            .buttonStyle(PressScale())
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(project.title), \(Int((prog.fraction * 100).rounded())) percent done")
-            .accessibilityAddTraits(.isButton)
-            Rectangle().fill(.clear).frame(height: 1)
-                .overlay(DashedRule().stroke(MiraTheme.Vision.nextRule, style: StrokeStyle(lineWidth: 1, dash: [3, 3])))
-            HStack(spacing: 12) {
-                Text("NEXT").font(MiraTheme.Fonts.inter(10).weight(.semibold)).tracking(1.4).foregroundStyle(MiraTheme.faint)
-                if let next {
-                    Check(isDone: next.isDone, size: 18, label: next.title) {
-                        session.tick(next, on: next.day ?? session.today, leaves: true)
-                    }
-                    Text(next.title).font(MiraTheme.Fonts.serif(16.5)).foregroundStyle(MiraTheme.ink).lineLimit(1)
-                } else if prog.total == 0 {
-                    // Reads like an action, so it is one: the project page, where the first step goes.
-                    Button(action: open) {
-                        Text("add a first step").font(MiraTheme.Fonts.hand(18)).wholeLetters().foregroundStyle(MiraTheme.accentInk)
-                    }
-                    .buttonStyle(.plain)
-                } else {
-                    Text("all done").font(MiraTheme.Fonts.hand(18)).wholeLetters().foregroundStyle(MiraTheme.pencil)
-                }
-                Spacer(minLength: 0)
-            }
-        }
-        .padding(compact ? 16 : 22)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(LinearGradient(colors: [soon ? MiraTheme.Vision.soon : MiraTheme.card, MiraTheme.card], startPoint: .top, endPoint: .bottom),
-                    in: RoundedRectangle(cornerRadius: MiraTheme.Metrics.cardRadius))
-        .miraCardShadow()
-        .shadow(color: soon ? MiraTheme.accent2.opacity(0.18) : .clear, radius: 18)
-    }
-}
-
-/// "Everything else", grouped by area on ruled paper, with Done at the end.
-struct EverythingElse: View {
-    let projects: [Project]
-    let columns: Int
-    let open: (Project) -> Void
-    @Environment(MiraSession.self) private var session
-
-    struct Group: Identifiable { let id: String; let name: String; let projects: [Project] }
-
-    var body: some View {
-        let live = projects.filter { $0.status != .done }
-        var groups = session.queries.areaGroups(live).map { Group(id: $0.id, name: $0.name, projects: $0.projects) }
-        let done = projects.filter { $0.status == .done }
-        if !done.isEmpty { groups.append(Group(id: "done-projects", name: "Done", projects: done)) }
-        let cols: [[Group]] = {
-            guard columns > 1 else { return [groups] }
-            var c: [[Group]] = [[], []]
-            var weight = [0, 0]
-            for g in groups { let i = weight[0] <= weight[1] ? 0 : 1; c[i].append(g); weight[i] += g.projects.count + 1 }
-            return c
-        }()
-        return HStack(alignment: .top, spacing: 40) {
-            ForEach(Array(cols.enumerated()), id: \.offset) { _, col in
-                VStack(alignment: .leading, spacing: 18) {
-                    ForEach(col) { g in
-                        VStack(alignment: .leading, spacing: 0) {
-                            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                                Text(g.name).font(MiraTheme.Fonts.serifItalic(19)).foregroundStyle(MiraTheme.ink)
-                                Text("\(g.projects.count)").font(MiraTheme.Fonts.inter(11)).foregroundStyle(MiraTheme.sub)
-                            }
-                            .padding(.bottom, 6)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .overlay(alignment: .bottom) { Rectangle().fill(MiraTheme.ink).frame(height: 1) }
-                            ForEach(g.projects) { p in ProjectLine(project: p, open: { open(p) }) }
-                        }
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .topLeading)
-            }
-        }
-        .padding(.horizontal, 28).padding(.vertical, 26)
-        .background(MiraTheme.cardWarm, in: RoundedRectangle(cornerRadius: MiraTheme.Metrics.cardRadius))
-        .miraCardShadow()
-    }
-}
-
-/// iPhone's "Everything else": one ruled list, each project's title, a dotted leader, and its
-/// status or deadline in italics on the right ("paused", "by June 30", "finished Dec 12").
-struct RuledProjectList: View {
-    let projects: [Project]
-    let open: (Project) -> Void
-    @Environment(MiraSession.self) private var session
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(projects) { p in
-                Button { open(p) } label: {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(p.title.emojiSpaced).font(MiraTheme.Fonts.serif(17))
-                            .foregroundStyle(p.status == .done ? MiraTheme.pencil : MiraTheme.ink)
-                            .strikethrough(p.status == .done, color: MiraTheme.sub)
-                        DashedRule().stroke(MiraTheme.line, style: StrokeStyle(lineWidth: 1, dash: [1, 3])).frame(height: 1)
-                        Text(ProjectLine.aside(p, today: session.today)).font(MiraTheme.Fonts.serifItalic(14)).foregroundStyle(MiraTheme.sub)
-                            .fixedSize()
-                    }
-                    .padding(.vertical, 12)
-                    .overlay(alignment: .bottom) { Rectangle().fill(MiraTheme.line).frame(height: 1) }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .padding(.horizontal, 18).padding(.vertical, 6)
-        .background(MiraTheme.cardWarm, in: RoundedRectangle(cornerRadius: MiraTheme.Metrics.cardRadius))
-        .miraCardShadow()
-    }
-}
-
-/// One project in a list: title, a status chip, "→ next step", "x of y", a thin bar, and its
-/// deadline at the right after a dotted leader; a done project is struck through with when it finished.
-struct ProjectLine: View {
-    let project: Project
-    let open: () -> Void
-    @Environment(MiraSession.self) private var session
-
-    /// What sits at the right of a project's line: its status when it's resting, else its deadline.
-    static func aside(_ p: Project, today: LocalDay) -> String {
-        if p.status == .done { return p.finishedAt.map { "finished \($0.formatted(.dateTime.month(.abbreviated).day()))" } ?? "finished" }
-        if p.status == .paused || p.status == .someday { return p.status.rawValue }
-        if let due = p.deadline {
-            return p.deadlineKind == .hard ? "\(Labels.shortMonthName(due.month)) \(due.day) · hard" : "by \(Labels.monthName(due.month)) \(due.day)"
-        }
-        return ""
-    }
-
-    var body: some View {
-        let prog = session.queries.progress(of: project)
-        Button(action: open) {
-            VStack(alignment: .leading, spacing: 6) {
-                if project.status == .done {
-                    HStack(spacing: 8) {
-                        Text(project.title.emojiSpaced).font(MiraTheme.Fonts.serif(17)).foregroundStyle(MiraTheme.pencil).strikethrough(color: MiraTheme.sub).lineLimit(1)
-                        DashedRule().stroke(MiraTheme.line, style: StrokeStyle(lineWidth: 1, dash: [1, 2])).frame(height: 1)
-                        Text(Self.aside(project, today: session.today))
-                            .font(MiraTheme.Fonts.inter(11.5).weight(.medium)).foregroundStyle(MiraTheme.faint).fixedSize()
-                    }
-                } else {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(project.title.emojiSpaced).font(MiraTheme.Fonts.serif(18)).foregroundStyle(MiraTheme.ink).lineLimit(2)
-                        if project.deadline != nil {
-                            DashedRule().stroke(MiraTheme.line, style: StrokeStyle(lineWidth: 1, dash: [1, 2])).frame(height: 1)
-                            Text(Self.aside(project, today: session.today)).font(MiraTheme.Fonts.serifItalic(13.5)).foregroundStyle(MiraTheme.sub).fixedSize()
-                        }
-                    }
-                    HStack(spacing: 10) {
-                        if project.status == .paused || project.status == .someday {
-                            Text(project.status.label).font(MiraTheme.Fonts.inter(11).weight(.semibold)).foregroundStyle(MiraTheme.chipInk)
-                                .padding(.horizontal, 8).padding(.vertical, 3).background(MiraTheme.chip, in: Capsule())
-                        }
-                        if let n = prog.nextStep {
-                            Text("→ \(n)").font(MiraTheme.Fonts.serifItalic(14)).foregroundStyle(MiraTheme.sub).lineLimit(1)
-                        }
-                        Spacer(minLength: 0)
-                        if prog.total > 0 {
-                            Text("\(prog.done) of \(prog.total)").font(MiraTheme.Fonts.inter(11)).foregroundStyle(MiraTheme.faint)
-                        }
-                    }
-                    if prog.total > 0 && project.status == .active {
-                        GrowBar(fraction: prog.fraction)
-                    }
-                }
-            }
-            .padding(.horizontal, 4).padding(.vertical, 12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .overlay(alignment: .bottom) { Rectangle().fill(MiraTheme.line).frame(height: 1) }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(DeadlineWords.spoken(due: due, hard: kind == .hard, today: today))
     }
 }
 
@@ -826,8 +644,10 @@ struct ProjectPage: View {
     @Environment(MiraSession.self) private var session
     @Environment(\.openURL) private var openURL
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var editing: EditorTarget?
     @State private var confirmDelete = false
+    @State private var confirmFinish = false
     @State private var editingProject = false
     @State private var editingMilestone: Milestone?
     /// Reached milestones she unfolded with their "n of n ⌄".
@@ -874,12 +694,22 @@ struct ProjectPage: View {
         .sheet(item: $editing) { EditorSheet(target: $0) }
         .sheet(isPresented: $editingProject) { ProjectEditSheet(project: project) }
         .sheet(item: $editingMilestone) { MilestoneSheet(milestone: $0) }
+        .sheet(isPresented: $confirmFinish) {
+            let open = session.queries.stillOpen(in: project)
+            ConfirmSheet(title: "Finish \(project.title.withoutDoneMark)?",
+                         message: FinishWordsProject.sheet(milestones: open.milestones, tasks: open.tasks),
+                         confirmLabel: open.tasks > 0 ? "Finish, let them go" : "Finish", danger: false,
+                         secondaryLabel: open.tasks > 0 ? "Finish, keep tasks open" : nil,
+                         secondary: open.tasks > 0 ? { session.perform { $0.finish(project, letGo: false) } } : nil) {
+                session.perform { $0.finish(project, letGo: open.tasks > 0) }
+            }
+        }
         .sheet(isPresented: $confirmDelete) {
             let open = session.queries.tasks(of: project).count
             if open > 0 {
                 // Her tasks are hers: she says whether they stay or go too (review 05, architect 2).
                 ConfirmSheet(title: "Delete \(project.title)?",
-                             message: "It has \(open) \(open == 1 ? "task" : "tasks"). Keep them where they are, or delete them too? Either way it's in Trash.",
+                             message: DeleteWords.project(tasks: open),
                              confirmLabel: "Delete them too", secondaryLabel: "Keep its tasks",
                              secondary: { session.perform { $0.delete(project, tasks: .keep) } }) {
                     session.perform { $0.delete(project, tasks: .delete) }
@@ -896,19 +726,25 @@ struct ProjectPage: View {
 
     private var head: some View {
         let prog = session.queries.progress(of: project)
+        let compact = sizeClass == .compact
         return HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 6) {
-                if let a = project.liveArea?.name {
-                    Text(a.uppercased()).font(MiraTheme.Fonts.inter(10.5).weight(.semibold)).tracking(1.6).foregroundStyle(MiraTheme.faint)
-                }
-                Text(project.title.emojiSpaced).font(MiraTheme.Fonts.serifItalic(44)).foregroundStyle(MiraTheme.ink).lineLimit(3).minimumScaleFactor(0.7)
+                kicker
+                // A size down on a phone, and smaller again at large text, so it wraps whole
+                // instead of shrinking or cutting off; its emoji stays with the first word (UI 26, 47).
+                Text(project.title.emojiHeld)
+                    .font(MiraTheme.Fonts.serifItalic(compact ? (typeSize >= .xxLarge ? 26 : 32) : 44))
+                    .foregroundStyle(MiraTheme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                // One row of actions, all one height (UI 26, 38): status, deadline, Finish, and ···
+                // for Edit, focus and Delete. Focus shows in the kicker, not as a status-like chip.
                 FlowRow(spacing: 8) {
                     Menu {
                         ForEach(ProjectStatus.allCases, id: \.self) { s in
-                            Button(s.label) { session.perform { $0.update(project) { $0.status = s } } }
+                            Button(s.label) {
+                                if s == .done { askFinish() } else { session.perform { $0.update(project) { $0.status = s } } }
+                            }
                         }
-                        Divider()
-                        Button("Delete project…", role: .destructive) { confirmDelete = true }
                     } label: {
                         pill { HStack(spacing: 6) { Text(project.status.label); LineIcon(.chev, size: 11).foregroundStyle(MiraTheme.sub) } }
                     }
@@ -923,35 +759,88 @@ struct ProjectPage: View {
                         }
                     }
                     .buttonStyle(PressScale())
-                    // In focus is for active projects only: a paused or someday project isn't offered it.
-                    if project.status == .active {
-                        Button {
-                            session.perform { $0.setFocus(project, !project.isFocus) }
-                        } label: {
-                            HStack(spacing: 6) {
-                                Circle().fill(project.isInFocus ? MiraTheme.accent : MiraTheme.faint).frame(width: 7, height: 7)
-                                Text(project.isInFocus ? "In focus" : "Focus")
-                            }
-                            .font(MiraTheme.Fonts.inter(13).weight(.semibold))
-                            .foregroundStyle(project.isInFocus ? MiraTheme.accentInk : MiraTheme.sub)
-                            .padding(.horizontal, 14).padding(.vertical, 7).frame(minHeight: 34)
-                            .background(project.isInFocus ? MiraTheme.accentSoft : MiraTheme.card, in: Capsule())
-                            .overlay(Capsule().strokeBorder(project.isInFocus ? MiraTheme.accent.opacity(0.3) : MiraTheme.line))
-                            .shadow(color: project.isInFocus ? MiraTheme.accent.opacity(0.3) : .clear, radius: 8)
+                    // Finishing is its own act, not a status in a list (UX review W10).
+                    // Finish and ··· wrap together, so ··· never sits alone on a row; Finish is a
+                    // quiet ghost pill until the project is nearly done (UI recheck R3).
+                    HStack(spacing: 8) {
+                    if project.status != .done {
+                        Button(action: askFinish) {
+                            HStack(spacing: 6) { LineIcon(.check, size: 12); Text("Finish project") }
                         }
-                        .buttonStyle(PressScale())
-                        .sensoryFeedback(.selection, trigger: project.isFocus)
-                        .accessibilityAddTraits(project.isInFocus ? .isSelected : [])
+                        .buttonStyle(MiraButtonStyle(kind: ProjectFinish.isNearlyDone(prog) ? .dark : .ghost))
                     }
-                    Button { editingProject = true } label: {
-                        pill { HStack(spacing: 5) { LineIcon(.pencil, size: 12); Text("Edit") } }
+                    Menu {
+                        Button("Edit project…") { editingProject = true }
+                        // In focus is for active projects only: a paused or someday project isn't offered it.
+                        if project.status == .active {
+                            Button(project.isFocus ? "Take out of focus" : "Put in focus") {
+                                session.perform { $0.setFocus(project, !project.isFocus) }
+                            }
+                        }
+                        Divider()
+                        Button("Delete project…", role: .destructive) { confirmDelete = true }
+                    } label: {
+                        HeaderMore()
                     }
-                    .buttonStyle(PressScale())
+                    .accessibilityLabel("More for \(project.title.withoutDoneMark)")
+                    }
                 }
                 .padding(.top, 4)
+                // On a phone the ring would squeeze the title: a line and a bar instead. A finished
+                // project reads finished, not a part-way percent (recheck N8).
+                if compact, let at = finishedLine {
+                    Text(at).font(MiraTheme.Fonts.inter(12.5).weight(.semibold)).foregroundStyle(MiraTheme.sub).padding(.top, 6)
+                } else if compact && !prog.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("\(prog.percent)% · " + BigProjectRing.words(prog).replacingOccurrences(of: "\n", with: " · "))
+                            .font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
+                            .fixedSize(horizontal: false, vertical: true)
+                        ThinBar(fraction: prog.fraction)
+                    }
+                    .padding(.top, 6)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("\(prog.percent) percent, \(BigProjectRing.words(prog).replacingOccurrences(of: "\n", with: ", "))")
+                }
             }
-            Spacer(minLength: 12)
-            BigProjectRing(progress: prog)
+            if !compact {
+                Spacer(minLength: 12)
+                // An empty project says nothing about progress, not "0% · 0 of 0" (QA Q13).
+                if let at = finishedLine {
+                    FinishedRing(words: at)
+                } else if !prog.isEmpty {
+                    BigProjectRing(progress: prog)
+                }
+            }
+        }
+    }
+
+    /// "Finished Dec 21" for a done project; nil otherwise.
+    private var finishedLine: String? {
+        guard project.status == .done else { return nil }
+        return project.finishedAt.map { "Finished \($0.formatted(.dateTime.month(.abbreviated).day()))" } ?? "Finished"
+    }
+
+    /// "WRITING · IN FOCUS": its area, and whether it's in focus, on one line that never wraps.
+    @ViewBuilder private var kicker: some View {
+        let parts = [project.liveArea?.name.withoutLeadingEmoji, project.isInFocus ? "In focus" : nil].compactMap { $0 }
+        if !parts.isEmpty {
+            HStack(spacing: 6) {
+                if project.isInFocus { Circle().fill(MiraTheme.accent).frame(width: 6, height: 6) }
+                Text(parts.joined(separator: " · ").uppercased())
+                    .font(MiraTheme.Fonts.inter(10.5).weight(.semibold)).tracking(1.6).foregroundStyle(MiraTheme.faint)
+                    .lineLimit(1).truncationMode(.tail)
+            }
+            .sensoryFeedback(.selection, trigger: project.isFocus)
+        }
+    }
+
+    /// With nothing open it finishes at once, with Undo; otherwise it asks what happens to the rest.
+    private func askFinish() {
+        let open = session.queries.stillOpen(in: project)
+        if open.milestones + open.tasks == 0 {
+            session.perform { $0.finish(project, letGo: false) }
+        } else {
+            confirmFinish = true
         }
     }
 
@@ -991,7 +880,9 @@ struct ProjectPage: View {
     // MARK: Milestones
 
     private var milestonesCard: some View {
-        let ordered = session.queries.orderedTasks(of: project).filter { $0.status != .letGo }
+        let all = session.queries.orderedTasks(of: project)
+        let ordered = all.filter { $0.status != .letGo }
+        let letGone = all.filter { $0.status == .letGo }
         let ms = project.orderedMilestones
         // "Reached" is one domain rule, the one Calendar, Ask and the weekly reset read (architect 1).
         let reachedFlags = ms.map { session.queries.isReached($0) }
@@ -1014,6 +905,21 @@ struct ProjectPage: View {
                     }
                     .padding(.leading, ms.isEmpty ? 0 : 34)
                 }
+                // Where "Finish, let them go" put them, each one able to come back (recheck N8).
+                if !letGone.isEmpty {
+                    FoldSection("Let go · \(letGone.count) \(letGone.count == 1 ? "task" : "tasks")", id: "project.\(project.id.uuidString).letgo") {
+                        ForEach(letGone) { e in
+                            HStack(spacing: 10) {
+                                Text(e.title.emojiSpaced).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.pencil)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                Button("Bring back") { session.perform { $0.bringBack(e) } }
+                                    .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
+                            }
+                            .padding(.vertical, 4)
+                        }
+                    }
+                    .padding(.top, 6)
+                }
                 HStack(spacing: 12) {
                     Circle().strokeBorder(MiraTheme.faint, style: StrokeStyle(lineWidth: 1.4, dash: [2, 3])).frame(width: 18, height: 18)
                     InlineAdd(placeholder: ms.isEmpty ? "add the first milestone" : "add a milestone", size: 17) { t in
@@ -1029,7 +935,8 @@ struct ProjectPage: View {
         let folded = reached && !unfolded.contains(m.id)
         return HStack(alignment: .top, spacing: 14) {
             VStack(spacing: 0) {
-                Button { session.performQuietly { $0.toggleDone(m) } } label: {
+                // A milestone is a big step: it says so, with Undo (UX review W11).
+                Button { session.perform { $0.toggleReached(m) } } label: {
                     ZStack {
                         Circle().fill(MiraTheme.card)
                         Circle().strokeBorder(reached ? MiraTheme.sub : isCurrent ? MiraTheme.accent : MiraTheme.faint, lineWidth: 1.5)
@@ -1037,56 +944,60 @@ struct ProjectPage: View {
                     }
                     .frame(width: 20, height: 20)
                     .shadow(color: isCurrent ? MiraTheme.accent.opacity(0.55) : .clear, radius: 7)
-                    .contentShape(Circle().inset(by: -10))
+                    .contentShape(Circle().inset(by: -12))
                 }
                 .buttonStyle(PressScale())
-                // Reached because every task is done: ticking it can't un-reach it, so it's not
-                // offered (QA, Dec 19: the tap did nothing).
-                .disabled(reached && !m.isDone)
+                // Reached or not, the circle answers, with Undo (QA Q14).
                 .accessibilityLabel(reached ? "\(m.title), reached" : m.title)
+                .accessibilityHint(reached ? "Reopens it" : "Marks it reached")
                 if !last { Rectangle().fill(MiraTheme.line).frame(width: 1.5).frame(maxHeight: .infinity) }
             }
             .padding(.top, 6)
             VStack(alignment: .leading, spacing: 0) {
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Text(m.title).font(MiraTheme.Fonts.serifItalic(19)).foregroundStyle(reached ? MiraTheme.faint : MiraTheme.ink)
-                    if let d = m.day {
-                        Text("\(Labels.shortMonthName(d.month)) \(d.day)").font(MiraTheme.Fonts.inter(11).weight(.semibold)).foregroundStyle(MiraTheme.sub)
-                    }
-                    // ✎: rename it and set its date (prototype pp milestone row).
-                    Button { editingMilestone = m } label: {
-                        LineIcon(.pencil, size: 12).foregroundStyle(MiraTheme.faint).frame(minWidth: 28, minHeight: 28).contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Edit \(m.title)")
-                    Spacer()
-                    if !tasks.isEmpty || reached {
-                        Button {
-                            guard reached else { return }
-                            withAnimation(MiraTheme.Motion.ease) {
-                                if unfolded.contains(m.id) { unfolded.remove(m.id) } else { unfolded.insert(m.id) }
-                            }
-                        } label: {
-                            HStack(spacing: 4) {
-                                if !tasks.isEmpty {
-                                    Text("\(tasks.filter(\.isDone).count) of \(tasks.count)").font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint)
-                                }
-                                if reached && !tasks.isEmpty {
-                                    LineIcon(.chev, size: 11).foregroundStyle(MiraTheme.faint).rotationEffect(.degrees(folded ? 0 : 180))
-                                }
-                            }
+                // The title first, at the row's full width; its date and count under it (UI review 25).
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(m.title).font(MiraTheme.Fonts.serifItalic(19)).foregroundStyle(reached ? MiraTheme.faint : MiraTheme.ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        // ✎: rename it and set its date (prototype pp milestone row).
+                        Button { editingMilestone = m } label: {
+                            LineIcon(.pencil, size: 12).foregroundStyle(MiraTheme.faint).frame(minWidth: 44, minHeight: 32).contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .disabled(!reached || tasks.isEmpty)
-                        .accessibilityLabel(folded ? "Show the steps of \(m.title)" : "\(tasks.filter(\.isDone).count) of \(tasks.count) done")
+                        .accessibilityLabel("Edit \(m.title)")
+                    }
+                    if m.day != nil || !tasks.isEmpty {
+                        HStack(spacing: 10) {
+                            if let d = m.day {
+                                Text("\(Labels.shortMonthName(d.month)) \(d.day)").font(MiraTheme.Fonts.inter(11).weight(.semibold)).foregroundStyle(MiraTheme.sub)
+                            }
+                            if !tasks.isEmpty {
+                                Button {
+                                    guard reached else { return }
+                                    withAnimation(MiraTheme.Motion.ease) {
+                                        if unfolded.contains(m.id) { unfolded.remove(m.id) } else { unfolded.insert(m.id) }
+                                    }
+                                } label: {
+                                    HStack(spacing: 4) {
+                                        Text("\(tasks.filter(\.isDone).count) of \(tasks.count) done").font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint)
+                                        if reached {
+                                            LineIcon(.chev, size: 11).foregroundStyle(MiraTheme.faint).rotationEffect(.degrees(folded ? 0 : 180))
+                                        }
+                                    }
+                                    .frame(minHeight: 28).contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .disabled(!reached)
+                                .accessibilityLabel(folded ? "Show the steps of \(m.title)" : "\(tasks.filter(\.isDone).count) of \(tasks.count) done")
+                            }
+                        }
                     }
                 }
                 .padding(.vertical, 4)
                 .contextMenu {
                     Button("Edit milestone…") { editingMilestone = m }
-                    if !(reached && !m.isDone) {
-                        Button(m.isDone ? "Not reached" : "Mark reached") { session.performQuietly { $0.toggleDone(m) } }
-                    }
+                    Button(reached ? "Not reached" : "Mark reached") { session.perform { $0.toggleReached(m) } }
                     Button("Delete milestone", role: .destructive) { session.perform { $0.delete(m) } }
                 }
                 if !folded {
@@ -1099,14 +1010,19 @@ struct ProjectPage: View {
     }
 
     private func taskRow(_ e: Entry) -> some View {
-        let onToday = e.day == session.today && !e.isDone
+        // A repeating task is ticked for today, read from today's occurrence (never the series').
+        let done = session.queries.isDone(e, on: session.today)
+        let onToday = e.day == session.today && !done
         return VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 10) {
-                Check(isDone: e.isDone, size: 18, label: e.title) { session.tick(e) }
+                Check(isDone: done, size: 18, label: e.title) { session.tick(e, on: e.isRepeating ? session.today : nil) }
                 Button { editing = EditorTarget(mode: .edit(e, day: e.day)) } label: {
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(e.title.emojiSpaced).font(MiraTheme.Fonts.serif(16.5))
-                            .foregroundStyle(e.isDone ? MiraTheme.pencil : MiraTheme.ink).strikethrough(e.isDone, color: MiraTheme.sub)
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            EmojiTitle(e.title).font(MiraTheme.Fonts.serif(16.5))
+                                .foregroundStyle(done ? MiraTheme.pencil : MiraTheme.ink).strikethrough(done, color: MiraTheme.sub)
+                            if e.isRepeating { RepeatMark() }
+                        }
                         if onToday {
                             Text("ON TODAY").font(MiraTheme.Fonts.inter(10).weight(.bold)).tracking(1).foregroundStyle(MiraTheme.accentInk)
                         }
@@ -1133,7 +1049,9 @@ struct ProjectPage: View {
 
     private func addTask(_ m: Milestone?) -> some View {
         InlineAdd(placeholder: "add a task", size: 15) { t in
-            try session.perform { try $0.addTask(t, to: project, milestone: m) }
+            // Read like every add form: "call the venue friday" is "call the venue", on Friday.
+            let d = session.queries.readWhen(EntryDraft(title: t, project: project, milestone: m), today: session.today)
+            try session.perform { try $0.add(d).1 }
         }
         .padding(.leading, 28).padding(.vertical, 4)
     }
@@ -1146,8 +1064,11 @@ struct ProjectPage: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text("NEXT STEP").font(MiraTheme.Fonts.inter(10.5).weight(.semibold)).tracking(1.5).foregroundStyle(MiraTheme.faint)
                 HStack(spacing: 12) {
-                    Check(isDone: next.isDone, size: 22, label: next.title) { session.tick(next, leaves: true) }
-                    Text(next.title).font(MiraTheme.Fonts.serif(21)).foregroundStyle(MiraTheme.ink).multilineTextAlignment(.leading)
+                    Check(isDone: session.queries.isDone(next, on: session.today), size: 22, label: next.title) {
+                        session.tick(next, on: next.isRepeating ? session.today : nil, leaves: true)
+                    }
+                    EmojiTitle(next.title).font(MiraTheme.Fonts.serif(21)).foregroundStyle(MiraTheme.ink).multilineTextAlignment(.leading)
+                    if next.isRepeating { RepeatMark() }
                 }
                 if let m = next.liveMilestone {
                     Text("· \(m.title)").font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.faint)
@@ -1209,16 +1130,28 @@ struct ProjectPage: View {
             Card {
                 CalCardHead("Linked")
                 ForEach(linked) { e in
-                    Button { editing = EditorTarget(mode: .edit(e, day: e.day)) } label: {
-                        HStack(spacing: 12) {
-                            if e.isRepeating { LineIcon(.loop, size: 13) } else { Circle().fill(MiraTheme.ink).frame(width: 6, height: 6).frame(width: 13) }
-                            Text(e.title.emojiSpaced).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink).lineLimit(1)
-                            Spacer()
-                            Text(when(e)).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub).lineLimit(1)
+                    // A repeating task gets the task's box (today's occurrence) and a ↻ badge by
+                    // its title; an event keeps its dot.
+                    let task = e.kind == .task
+                    let done = task && session.queries.isDone(e, on: session.today)
+                    HStack(spacing: 12) {
+                        if task {
+                            Check(isDone: done, size: 18, label: e.title) { session.tick(e, on: session.today) }
                         }
-                        .foregroundStyle(MiraTheme.ink).padding(.vertical, 7).contentShape(Rectangle())
+                        Button { editing = EditorTarget(mode: .edit(e, day: e.day)) } label: {
+                            HStack(spacing: 12) {
+                                if !task { Circle().fill(MiraTheme.ink).frame(width: 6, height: 6).frame(width: 13) }
+                                EmojiTitle(e.title).font(MiraTheme.Fonts.serif(16))
+                                    .foregroundStyle(done ? MiraTheme.pencil : MiraTheme.ink).strikethrough(done, color: MiraTheme.sub)
+                                    .lineLimit(1)
+                                if e.isRepeating { RepeatMark() }
+                                Spacer()
+                                Text(when(e)).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub).lineLimit(1)
+                            }
+                            .foregroundStyle(MiraTheme.ink).padding(.vertical, 7).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
                 }
                 if !project.links.isEmpty {
                     Text("LINKS AND FILES").font(MiraTheme.Fonts.inter(10.5).weight(.semibold)).tracking(1.5).foregroundStyle(MiraTheme.faint).padding(.top, 8)
@@ -1255,6 +1188,27 @@ struct ProjectPage: View {
 }
 
 /// The project page's big % ring with "x of y tasks", sized with the text.
+/// A done project's ring: whole, with a tick and when it was finished.
+struct FinishedRing: View {
+    let words: String
+    @ScaledMetric(relativeTo: .title) private var size: CGFloat = 120
+    var body: some View {
+        ZStack {
+            Circle().stroke(MiraTheme.Vision.fill, lineWidth: 4).padding(10)
+            VStack(spacing: 6) {
+                TickShape().stroke(MiraTheme.Vision.fill, style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
+                    .frame(width: 26, height: 20)
+                Text(words).font(MiraTheme.Fonts.inter(10.5)).foregroundStyle(MiraTheme.sub)
+                    .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.6)
+            }
+            .padding(22)
+        }
+        .frame(width: size, height: size)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(words)
+    }
+}
+
 struct BigProjectRing: View {
     let progress: ProjectProgress
     @ScaledMetric(relativeTo: .title) private var size: CGFloat = 120
@@ -1273,16 +1227,25 @@ struct BigProjectRing: View {
                     Text("\(progress.percent)").font(MiraTheme.Fonts.serif(34))
                     Text("%").font(MiraTheme.Fonts.inter(15)).foregroundStyle(MiraTheme.accent)
                 }
-                Text("\(progress.done) of \(progress.total) \(progress.total == 1 ? "task" : "tasks")").font(MiraTheme.Fonts.inter(10.5)).foregroundStyle(MiraTheme.sub)
+                Text(BigProjectRing.words(progress)).font(MiraTheme.Fonts.inter(10.5)).foregroundStyle(MiraTheme.sub)
+                    .multilineTextAlignment(.center)
             }
             .foregroundStyle(MiraTheme.ink)
-            .lineLimit(1).minimumScaleFactor(0.5)
+            .lineLimit(2).minimumScaleFactor(0.5)
             .padding(18)
         }
         .frame(width: size, height: size)
         .onAppear { withAnimation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 1.3).delay(0.15)) { shown = true } }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(progress.percent) percent, \(progress.done) of \(progress.total) tasks done")
+        .accessibilityLabel("\(progress.percent) percent, \(BigProjectRing.words(progress).replacingOccurrences(of: "\n", with: ", "))")
+    }
+
+    /// "1 of 3 milestones" over "4 of 9 tasks"; what there is of each.
+    static func words(_ p: ProjectProgress) -> String {
+        var lines: [String] = []
+        if p.milestones > 0 { lines.append("\(p.reached) of \(p.milestones) \(p.milestones == 1 ? "milestone" : "milestones")") }
+        if p.total > 0 || p.milestones == 0 { lines.append("\(p.done) of \(p.total) \(p.total == 1 ? "task" : "tasks")") }
+        return lines.joined(separator: "\n")
     }
 }
 
@@ -1482,5 +1445,34 @@ struct ProjectMoreFields: View {
         links.append(t)
         newLink = ""
         badLink = false
+    }
+}
+
+/// The "···" at the end of a page's header actions: as tall as the pills beside it (UI review 38).
+/// It grows with the text as the pills do, so it never sits small beside a large "Edit" (final
+/// recheck F5): a hidden word in the pills' own font sets its height.
+struct HeaderMore: View {
+    @ScaledMetric(relativeTo: .callout) private var scale: CGFloat = 1
+
+    var body: some View {
+        Text("Edit").font(Font.custom("Inter", size: 13, relativeTo: .callout).weight(.semibold))
+            .hidden()
+            .frame(minWidth: 44 * max(1, scale * 0.8), minHeight: 34)
+            .overlay { LineIcon(.dots, size: 15 * max(1, scale * 0.8)).foregroundStyle(MiraTheme.sub) }
+            .overlay(Capsule().strokeBorder(MiraTheme.line))
+            .contentShape(Capsule())
+    }
+}
+
+/// A deadline's mark: a filled dot for hard, a dashed ring for soft (which then needs no words).
+struct DeadlineMark: View {
+    let hard: Bool
+    var body: some View {
+        Group {
+            if hard { Circle().fill(MiraTheme.accent) }
+            else { Circle().strokeBorder(MiraTheme.sub, style: StrokeStyle(lineWidth: 1.2, dash: [1.5, 1.5])) }
+        }
+        .frame(width: 7, height: 7)
+        .accessibilityHidden(true)
     }
 }

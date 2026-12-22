@@ -88,14 +88,12 @@ public struct PageHeader<Section: Hashable, Actions: View>: View {
                 // Places with tabs show the tabs as the header, never the place's name again.
                 Group {
                     if sizeClass == .compact {
-                        // The tabs first; where the actions don't fit beside them, they go under.
-                        Fits {
-                            HStack(alignment: .center, spacing: 10) { tabs; Spacer(minLength: 0); actions.fixedSize() }
-                        } narrow: {
-                            VStack(alignment: .leading, spacing: 10) {
-                                tabs
-                                HStack { Spacer(minLength: 0); actions }
-                            }
+                        // The tabs have the whole row, always, and the buttons the row under it: a
+                        // button beside them once squeezed "Notebook" onto two lines and once hid
+                        // the button (astrid, twice). With no buttons there is no second row.
+                        VStack(alignment: .leading, spacing: 0) {
+                            tabs
+                            HStack(spacing: 10) { Spacer(minLength: 0); actions.padding(.top, 12) }
                         }
                     } else {
                         HStack(alignment: .firstTextBaseline) { tabs; Spacer(); actions }
@@ -138,16 +136,19 @@ public struct Chip: View {
         self.icon = icon
     }
 
+    @Environment(\.formControls) private var form
+
     public var body: some View {
         HStack(spacing: 4) {
-            if let icon { LineIcon(icon, size: 11) }
+            if let icon { LineIcon(icon, size: form ? 13 : 11) }
             else if let systemImage { Image(systemName: systemImage).imageScale(.small) }
             Text(text).lineLimit(1)
         }
-        .font(Font.custom("Inter", size: 11, relativeTo: .caption).weight(kind == .suggested ? .medium : .semibold))
+        .font(form ? MiraTheme.Fonts.inter(13.5).weight(kind == .on ? .semibold : .medium)
+                   : Font.custom("Inter", size: 11, relativeTo: .caption).weight(kind == .suggested ? .medium : .semibold))
         .foregroundStyle(foreground)
-        .padding(.horizontal, 8)
-        .frame(minHeight: MiraTheme.Metrics.chipHeight)
+        .padding(.horizontal, form ? 13 : 8)
+        .frame(minHeight: form ? MiraTheme.Metrics.controlHeight : MiraTheme.Metrics.chipHeight)
         .background(background, in: Capsule())
         .overlay {
             if kind == .suggested {
@@ -173,6 +174,17 @@ public struct Chip: View {
         case .due: return MiraTheme.accentSoft
         }
     }
+}
+
+extension EnvironmentValues {
+    /// Inside a form (an editor sheet) every chip is a control: the same height and shape as the
+    /// date button and the dropdowns beside it (UI review 40). Set with `.formControls()`.
+    @Entry public var formControls = false
+}
+
+extension View {
+    /// Chips, the date button and dropdowns inside share one height and shape.
+    public func formControls() -> some View { environment(\.formControls, true) }
 }
 
 /// A chip that acts as a button. Used by every picker.
@@ -268,8 +280,16 @@ public struct DoneStamp: View {
 
     public init(_ time: Date?) { self.time = time }
 
+    public static func words(_ date: Date, calendar: Calendar = .current) -> String {
+        let c = calendar.dateComponents([.hour, .minute], from: date)
+        let m = (c.hour ?? 0) * 60 + (c.minute ?? 0)
+        let h12 = ((c.hour ?? 0) + 11) % 12 + 1
+        return String(format: "%d:%02d %@", h12, c.minute ?? 0, m < 720 ? "AM" : "PM")
+    }
+
     public var body: some View {
-        Text(time.map { "done at " + $0.formatted(.dateTime.hour(.defaultDigits(amPM: .omitted)).minute()) } ?? "done")
+        // 12-hour, as every other time in Mira: "done at 2:12 AM", never "02:12" (UX review N11).
+        Text(time.map { "done at " + DoneStamp.words($0) } ?? "done")
             .font(MiraTheme.Fonts.hand(16)).wholeLetters()
             .foregroundStyle(MiraTheme.pencil)
             .writeIn(duration: 0.8)
@@ -433,9 +453,10 @@ public struct FewThenMore<Item: Identifiable, Row: View>: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(expanded ? items : Array(items.prefix(limit))) { row($0) }
-            if items.count > limit {
-                Button(expanded ? "Show fewer" : "+\(items.count - limit) more") {
+            let fold = CountRules.shown(items.count, limit: limit)
+            ForEach(expanded ? items : Array(items.prefix(fold))) { row($0) }
+            if items.count > fold {
+                Button(expanded ? "Show fewer" : "+\(items.count - fold) more") {
                     withAnimation(MiraTheme.Motion.spring) { expanded.toggle() }
                 }
                 .font(MiraTheme.Fonts.calloutStrong)

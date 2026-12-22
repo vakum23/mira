@@ -8,7 +8,7 @@ import MiraDesign
 // MARK: - What a calendar day holds
 
 /// One timed or untimed line on a calendar day, from Mira or a device calendar.
-struct CalLine: Identifiable {
+struct CalLine: Identifiable, DayRow {
     enum Glyph { case event, task, loop, routine }
     let id: String
     let title: String
@@ -24,6 +24,9 @@ struct CalLine: Identifiable {
     var thing: CalendarThing?
     var routine: Routine?
     var end: Int { (start ?? 0) + duration }
+    var rowKind: DayRowKind {
+        switch glyph { case .event: .event; case .task: .task; case .loop: .loop; case .routine: .routine }
+    }
 }
 
 /// A multi-day event, drawn as a bar across days.
@@ -100,7 +103,8 @@ struct TaskSquare: View {
     }
 }
 
-/// A glyph for a calendar line: ● event, ☐ task, ↻ repeat, ≡ routine.
+/// A glyph for a calendar line: ● event, ☐ task (a repeating one too: its ↻ is a badge by the
+/// title, never in place of the box), ≡ routine.
 struct LineGlyph: View {
     let glyph: CalLine.Glyph
     var done = false
@@ -109,7 +113,7 @@ struct LineGlyph: View {
         switch glyph {
         case .event: Circle().fill(MiraTheme.ink).frame(width: size * 0.55, height: size * 0.55).frame(width: size + 4)
         case .task: TaskSquare(done: done, size: size + 4)
-        case .loop: LineIcon(.loop, size: size + 1).foregroundStyle(MiraTheme.ink)
+        case .loop: TaskSquare(done: done, size: size + 4)
         case .routine: KindGlyph(.routine, size: size - 1).foregroundStyle(MiraTheme.ink).frame(width: size + 4)
         }
     }
@@ -171,11 +175,11 @@ struct WeekPips: View {
         let met = (v ?? 0) > 0
         let off = v == nil
         let edge: Color? = d == marked ? MiraTheme.accent
-            : (!off && !met && d <= today) ? MiraTheme.line
-            : (!off && !met) ? MiraTheme.line.opacity(0.7) : nil
+            : (!off && !met && d <= today) ? MiraTheme.faint.opacity(0.55)
+            : (!off && !met) ? MiraTheme.faint.opacity(0.35) : nil
         return Text(d.weekday.initial)
             .font(MiraTheme.Fonts.inter(9.5).weight(.semibold))
-            .foregroundStyle(met ? MiraTheme.paper : off ? MiraTheme.pencil2 : MiraTheme.faint)
+            .foregroundStyle(met ? MiraTheme.paper : off ? MiraTheme.pencil2 : MiraTheme.sub)
             .frame(width: small ? 14 : 18, height: small ? 18 : 22)
             .background(met ? MiraTheme.ink : .clear, in: RoundedRectangle(cornerRadius: 5))
             .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(edge ?? .clear, lineWidth: d == marked ? 1.5 : 1))
@@ -188,13 +192,17 @@ struct WeekPips: View {
 struct CalHabitsCard: View {
     let day: LocalDay
     let today: LocalDay
+    /// How many show until "+N more"; nil on the iPhone's Habits view, which is all habits.
+    var limit: Int? = 6
     @Environment(MiraSession.self) private var session
     @Environment(\.openPlace) private var openPlace
+    @State private var all = false
 
     var body: some View {
         let _ = session.revision
         let q = session.queries
         let habits = day > today ? q.habitsDue(on: day) : q.habitsMet(on: day).due
+        let shown = all ? habits : limit.map { Array(habits.prefix($0)) } ?? habits
         let weekStart = session.weekStart
         let days = (0..<7).map { day.startOfWeek(weekStart).adding(days: $0) }
         Card {
@@ -207,11 +215,14 @@ struct CalHabitsCard: View {
                 Text(q.habits().isEmpty ? "No habits yet." : "Nothing due this day.").font(MiraTheme.Fonts.inter(13.5)).foregroundStyle(MiraTheme.sub).padding(.vertical, 6)
             }
             VStack(spacing: 0) {
-                ForEach(Array(habits.enumerated()), id: \.element.id) { i, h in
-                    row(h, last: i == habits.count - 1, days: days)
+                ForEach(Array(shown.enumerated()), id: \.element.id) { i, h in
+                    row(h, last: i == shown.count - 1, days: days)
                 }
             }
             .padding(.top, 4)
+            if shown.count < habits.count {
+                MoreButton(count: habits.count - shown.count, size: 12, spoken: "\(habits.count - shown.count) more habits") { all = true }
+            }
         }
     }
 
@@ -226,20 +237,17 @@ struct CalHabitsCard: View {
         // amount (prototype calendar.js:252). Otherwise it is a plain ring (UI 2).
         let logs = day == today && h.source == .manual && !h.rhythm.isAmount
         let ring = CalRing(progress: progress, done: done, expected: future)
-        let words = VStack(alignment: .leading, spacing: 1) {
-            // The habit's name opens the habit.
-            Button { session.opening = .habit(h.id); openPlace(.vision) } label: {
-                Text(h.title.emojiSpaced).font(MiraTheme.Fonts.serifItalic(17)).foregroundStyle(MiraTheme.ink).lineLimit(1)
-            }
-            .buttonStyle(.plain)
-            .miraHover(.wash, radius: 6)
-            let line = sub(h, st, done: done, future: future)
-            if !line.isEmpty {
-                Text(line).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub).lineLimit(1)
-            }
-            Text(h.rhythm.label(unit: h.unit).uppercased()).font(MiraTheme.Fonts.inter(9.5).weight(.semibold)).tracking(1)
-                .foregroundStyle(MiraTheme.faint).lineLimit(1)
+        // The habit's name opens the habit.
+        let title = Button { session.opening = .habit(h.id); openPlace(.vision) } label: {
+            EmojiTitle(h.title).font(MiraTheme.Fonts.serifItalic(17)).foregroundStyle(MiraTheme.ink).lineLimit(1)
         }
+        .buttonStyle(.plain)
+        .miraHover(.wash, radius: 6)
+        // One meta line in Week's words: "Every day · not yet", "Once a week · none yet this
+        // week" (UI review 3; final recheck: Day said "0 of 1 this week" where Week said that).
+        let meta = Text([HabitPeriod.rhythm(h.rhythm, unit: h.unit), sub(h, st, done: done, future: future)]
+                            .filter { !$0.isEmpty }.joined(separator: " · "))
+            .font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub).lineLimit(1)
         let ringView = Group {
             if logs {
                 Button { session.perform { $0.log(h, on: today) } } label: { ring }
@@ -251,14 +259,12 @@ struct CalHabitsCard: View {
             }
         }
         let pips = WeekPips(values: st.week, days: days, marked: day, today: today, small: true)
-        return Fits {
-            HStack(spacing: 12) { ringView; words.fixedSize(); Spacer(minLength: 8); pips }
-        } narrow: {
-            HStack(alignment: .top, spacing: 12) {
-                ringView
-                VStack(alignment: .leading, spacing: 6) { words; pips }
-                Spacer(minLength: 0)
-            }
+        // One layout for every row: the week's letters straight under the name, then its line,
+        // never beside one row and under the next (UI final recheck 3; astrid's dark-mode Day).
+        return HStack(alignment: .top, spacing: 12) {
+            ringView
+            VStack(alignment: .leading, spacing: 3) { title; pips; meta }
+            Spacer(minLength: 0)
         }
         .padding(.vertical, 9)
         .overlay(alignment: .bottom) { if !last { Rectangle().fill(MiraTheme.line).frame(height: 1) } }
@@ -270,8 +276,8 @@ struct CalHabitsCard: View {
         case .amountPerDay(let goal):
             let v = day == today ? st.todayValue : (h.valuesByDay[day] ?? 0)
             return v >= goal ? "done" : day == today ? "\(Int(goal - v).formatted()) to go" : "\(Int(v).formatted()) of \(Int(goal).formatted())"
-        case .timesPerWeek(let n):
-            return "\(st.countThisWeek) of \(n) this week"
+        case .timesPerWeek:
+            return HabitPeriod.week(h.rhythm, metDays: 0, dueDays: 0, times: st.countThisWeek)
         default:
             if day == today { return st.streak > 1 ? "\(st.streak) days" : done ? "done today" : "not yet" }
             return done ? "done" : "skipped"
@@ -315,38 +321,15 @@ struct CalHeader: View {
 
     private var phoneHead: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 0) {
-                arrow(.chevL, action: goPrev).accessibilityLabel("Previous: \(prev)")
-                Button(action: jump) {
-                    HStack(spacing: 6) {
-                        if isNow { BreathDot(size: 6, color: MiraTheme.accent) }
-                        Text(title).font(MiraTheme.Fonts.serifItalic(23)).foregroundStyle(MiraTheme.ink)
-                            .lineLimit(1).minimumScaleFactor(0.7)
-                        LineIcon(.chev, size: 15).foregroundStyle(MiraTheme.faint)
-                    }
-                    .padding(.horizontal, 2).frame(minHeight: 36).contentShape(Rectangle())
+            // One row where it fits; at the largest sizes the view switch goes under the title,
+            // which keeps "Dec 21–27" whole instead of "Dec 21…" (UI recheck R5).
+            Fits {
+                HStack(spacing: 0) { periodTitle; Spacer(minLength: 4); periodControls }
+            } narrow: {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 0) { periodTitle; Spacer(minLength: 0) }
+                    HStack(spacing: 0) { Spacer(minLength: 0); periodControls }
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(kicker.isEmpty ? title : "\(title), \(kicker)")
-                .accessibilityHint("Jump to a date")
-                arrow(.chevR, action: goNext).accessibilityLabel("Next: \(next)")
-                Spacer(minLength: 4)
-                if !isNow {
-                    Button("Today", action: goToday).buttonStyle(MiraButtonStyle(kind: .link, small: true))
-                        .padding(.trailing, 6).fixedSize()
-                }
-                Button(action: openViews) {
-                    HStack(spacing: 4) {
-                        Text(viewLabel).font(MiraTheme.Fonts.inter(13).weight(.semibold)).lineLimit(1)
-                        LineIcon(.chev, size: 12)
-                    }
-                    .foregroundStyle(MiraTheme.ink)
-                    .padding(.horizontal, 12).frame(minHeight: 32)
-                    .background(MiraTheme.paper2, in: Capsule())
-                    .fixedSize()
-                }
-                .buttonStyle(PressScale())
-                .accessibilityLabel("View: \(viewLabel)")
             }
             HStack(spacing: 8) {
                 SectionTabs(scales, selection: $scale, size: 19)
@@ -355,6 +338,46 @@ struct CalHeader: View {
             }
         }
         .padding(.bottom, 14)
+    }
+
+    private var periodTitle: some View {
+        HStack(spacing: 0) {
+            arrow(.chevL, action: goPrev).accessibilityLabel("Previous: \(prev)")
+            Button(action: jump) {
+                HStack(spacing: 6) {
+                    if isNow { BreathDot(size: 6, color: MiraTheme.accent) }
+                    Text(title).font(MiraTheme.Fonts.serifItalic(23)).foregroundStyle(MiraTheme.ink)
+                        .lineLimit(1).minimumScaleFactor(0.7)
+                    LineIcon(.chev, size: 15).foregroundStyle(MiraTheme.faint)
+                }
+                .padding(.horizontal, 2).frame(minHeight: 36).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(kicker.isEmpty ? title : "\(title), \(kicker)")
+            .accessibilityHint("Jump to a date")
+            arrow(.chevR, action: goNext).accessibilityLabel("Next: \(next)")
+        }
+    }
+
+    private var periodControls: some View {
+        HStack(spacing: 0) {
+            if !isNow {
+                Button("Today", action: goToday).buttonStyle(MiraButtonStyle(kind: .link, small: true))
+                    .padding(.trailing, 6).fixedSize()
+            }
+            Button(action: openViews) {
+                HStack(spacing: 4) {
+                    Text(viewLabel).font(MiraTheme.Fonts.inter(13).weight(.semibold)).lineLimit(1)
+                    LineIcon(.chev, size: 12)
+                }
+                .foregroundStyle(MiraTheme.ink)
+                .padding(.horizontal, 12).frame(minHeight: 32)
+                .background(MiraTheme.paper2, in: Capsule())
+                .fixedSize()
+            }
+            .buttonStyle(PressScale())
+            .accessibilityLabel("View: \(viewLabel)")
+        }
     }
 
     private func arrow(_ icon: MiraIcon, action: @escaping () -> Void) -> some View {
@@ -405,6 +428,7 @@ struct CalHeader: View {
                 navButton(next, icon: .chevR, leading: false, action: goNext).accessibilityLabel("Next: \(next)")
                 if !isNow {
                     Button("Today", action: goToday).buttonStyle(MiraButtonStyle(kind: .soft, small: true))
+                        .fixedSize()
                         .padding(.leading, 6).padding(.bottom, 8)
                 }
                 Spacer(minLength: 0)
@@ -418,7 +442,7 @@ struct CalHeader: View {
         Button(action: action) {
             HStack(spacing: 4) {
                 if leading { LineIcon(icon, size: 16) }
-                Text(label).font(MiraTheme.Fonts.serifItalic(15)).lineLimit(1)
+                Text(label).font(MiraTheme.Fonts.serifItalic(15)).lineLimit(1).fixedSize()
                 if !leading { LineIcon(icon, size: 16) }
             }
             .foregroundStyle(MiraTheme.sub)
@@ -443,13 +467,23 @@ struct CalCardHead<Trailing: View>: View {
     }
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text(title).font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink)
-            if !meta.isEmpty { Text(meta).font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.sub).lineLimit(1) }
-            Spacer(minLength: 0)
+            if meta.isEmpty {
+                name
+                Spacer(minLength: 0)
+            } else {
+                // The count goes under the title when there's no room beside it, never "15 to…".
+                Fits {
+                    HStack(alignment: .firstTextBaseline, spacing: 10) { name; count.lineLimit(1) }
+                } narrow: {
+                    VStack(alignment: .leading, spacing: 1) { name; count.lineLimit(2).fixedSize(horizontal: false, vertical: true) }
+                }
+            }
             trailing
         }
         .padding(.bottom, 6)
     }
+    private var name: some View { Text(title).font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink) }
+    private var count: some View { Text(meta).font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.sub) }
 }
 
 extension LocalDay {
@@ -458,20 +492,8 @@ extension LocalDay {
     var longLabel: String { "\(Weekday.name(weekday)), \(Labels.monthName(month)) \(day)" }
 }
 
-/// "today", "tomorrow", "in 4 days", "2 weeks ago", as the calendar kicker says it.
-func relativeWords(_ day: LocalDay, today: LocalDay) -> String {
-    let n = today.days(until: day)
-    switch n {
-    case 0: return "today"
-    case 1: return "tomorrow"
-    case -1: return "yesterday"
-    case 2..<14: return "in \(n) days"
-    case 14..<60: return "in \(Int((Double(n) / 7).rounded())) weeks"
-    case 60...: return "in \(Int((Double(n) / 30.4).rounded())) months"
-    case -13 ... -2: return "\(-n) days ago"
-    default: return "\(Int((Double(-n) / 7).rounded())) weeks ago"
-    }
-}
+/// "today", "tomorrow", "in 4 days", "2 weeks ago": the shared words (`RelativeDay`).
+func relativeWords(_ day: LocalDay, today: LocalDay) -> String { RelativeDay.words(day, today: today) }
 
 /// The calendars gear: which device calendars show, and the week's first day.
 struct CalendarsSheet: View {
@@ -547,13 +569,14 @@ struct TrayPill: View {
 
 /// The tray's lines on iPhone, in a sheet: tap one to move it to a day.
 struct TraySheet: View {
+    var week: [LocalDay] = []
     @Environment(MiraSession.self) private var session
     var body: some View {
         let _ = session.revision
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 SheetHeader("Anytime and Inbox") { Text("Tap one to give it a day.") }
-                WeekTrayRows(anytime: Array(session.queries.anytime().prefix(20)), inbox: Array(session.queries.inbox().prefix(20)))
+                WeekTrayRows(anytime: session.queries.anytime(), inbox: session.queries.inbox(), week: week, first: 20)
             }
         }
         .scrollBounceBehavior(.basedOnSize)

@@ -24,7 +24,7 @@ extension Queries {
         }
         let projects = self.projects().compactMap { p -> PacedProject? in
             guard p.status == .active, let due = p.deadline else { return nil }
-            let progress = progress(of: p)
+            let progress = progress(of: p, today: today)
             return PacedProject(id: p.id.uuidString, title: p.title, startDay: LocalDay(p.createdAt), due: due,
                                 done: progress.done, total: progress.total, nextStep: progress.nextStep)
         }

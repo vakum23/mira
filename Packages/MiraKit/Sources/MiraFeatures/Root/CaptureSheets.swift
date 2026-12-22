@@ -77,17 +77,16 @@ struct VoiceCaptureSheet: View {
             .lineLimit(checking ? 3 : nil)
             .frame(maxWidth: 420, minHeight: checking ? 0 : 52)
             if checking {
-                ScrollView {
+                SheetRows(besides: 330, most: 420) {
                     ReviewRows(rows: $rows, inHand: false) { session.queries.readCaptured($0, on: day) }
                 }
-                .frame(minHeight: 170, maxHeight: 360)
             }
             if !listener.isListening, !things.isEmpty {
                 VStack(spacing: 8) {
                     ForEach(Array(things.enumerated()), id: \.element.id) { i, t in
                         HStack(spacing: 9) {
                             KindGlyph(t.glyph(today: session.today), size: 10).foregroundStyle(MiraTheme.ink)
-                            Text(t.title.emojiSpaced).font(MiraTheme.Fonts.serif(15.5)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                            EmojiTitle(t.title).font(MiraTheme.Fonts.serif(15.5)).foregroundStyle(MiraTheme.ink).lineLimit(1)
                             Spacer(minLength: 6)
                             GuessChip(t.guess(today: session.today))
                         }
@@ -99,7 +98,8 @@ struct VoiceCaptureSheet: View {
                     }
                 }
             }
-            HStack(spacing: 10) {
+            // Wraps when large text makes two buttons wider than the sheet.
+            FlowRow(spacing: 10) {
                 if listener.isListening {
                     Button("Done") { listener.stop() }.buttonStyle(MiraButtonStyle(kind: .ghost))
                 } else {
@@ -116,7 +116,7 @@ struct VoiceCaptureSheet: View {
                         }
                     }
                     if checking {
-                        Button(going == 1 ? "File 1 item" : "File \(going) items", action: file)
+                        Button(going == 1 ? "File 1 item" : "File \(going) items") { Typing.commit { file() } }
                             .buttonStyle(MiraButtonStyle(kind: .dark)).disabled(going == 0)
                     }
                     // Speech turned off: the button goes to Settings; no voice here: no button (UI 15).
@@ -332,13 +332,12 @@ struct PhotoCaptureSheet: View {
             }
             shot.frame(maxWidth: .infinity)
             if !rows.isEmpty {
-                ScrollView {
+                SheetRows(besides: 380, most: 420) {
                     ReviewRows(rows: $rows) { session.queries.readCaptured($0, on: day) }
                 }
-                .frame(minHeight: 170, maxHeight: 360)
                 .padding(.top, 10)
             }
-            HStack(spacing: 10) {
+            FlowRow(spacing: 10) {
                 if image == nil {
                     #if os(iOS)
                     if UIImagePickerController.isSourceTypeAvailable(.camera) {
@@ -351,7 +350,7 @@ struct PhotoCaptureSheet: View {
                 } else if !reading {
                     let n = rows.filter(\.isGoing).count
                     if !rows.isEmpty {
-                        Button(n == 1 ? "File 1 item" : "File \(n) items", action: file)
+                        Button(n == 1 ? "File 1 item" : "File \(n) items") { Typing.commit { file() } }
                             .buttonStyle(MiraButtonStyle(kind: .dark)).disabled(n == 0)
                     }
                     Button("Retake") { image = nil; rows = []; pick = nil }

@@ -21,6 +21,11 @@ public struct ReviewLine: Identifiable {
     private var pickedProject: String??
     /// Its details came from the event form; rewording it after that changes only the title.
     private var detailed = false
+    /// She set the time here (nil there is no time).
+    private var pickedTime: Int??
+    /// The same words as a row above it in this review: it starts unticked, so a line written
+    /// twice isn't filed twice unless she ticks it (recheck N4).
+    public private(set) var sameAsAbove = false
     /// She has changed something on this row.
     public private(set) var touched = false
     /// For voice and photo: the day it was captured for, where an event with no day goes. Nil for
@@ -64,7 +69,16 @@ public struct ReviewLine: Identifiable {
 
     public var project: String? { pickedProject ?? line.parsed.project }
 
-    private var trimmed: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
+    /// The time it will be filed at, as a span when she said one ("6 PM", "3 – 4 PM"); nil with
+    /// no time, or once it has no day (Anytime drops the time).
+    public var time: String? {
+        guard let start = startMinute else { return nil }
+        return Labels.timeSpan(start: start, length: line.parsed.durationMinutes)
+    }
+
+    private var trimmed: String { Self.bare(text) }
+
+    static func bare(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     // MARK: Her changes
 
@@ -76,6 +90,30 @@ public struct ReviewLine: Identifiable {
 
     public mutating func pick(project: String?) { pickedProject = .some(project); touched = true }
 
+    public mutating func pick(time: Int?) { pickedTime = .some(time); touched = true }
+
+    /// Marks this row as a repeat of one above it, and leaves it out until she ticks it.
+    public mutating func markRepeat() { sameAsAbove = true; include = false }
+
+    /// The rows Mira read, with repeats of an earlier row's words marked and unticked.
+    public static func markingRepeats(_ rows: [ReviewLine]) -> [ReviewLine] {
+        var seen = Set<String>()
+        return rows.map { row in
+            var row = row
+            let key = bare(row.text).lowercased()
+            if !key.isEmpty, !seen.insert(key).inserted { row.markRepeat() }
+            return row
+        }
+    }
+
+    /// The time it will be filed at, in minutes (hers if she set one); nil with no time or no day.
+    public var startMinute: Int? {
+        guard day != nil else { return nil }
+        if let t = pickedTime { return t }
+        if case .some(.none) = pickedDay { return nil }
+        return line.parsed.startMinute
+    }
+
     /// Her words win: they are read again for the day, time and project, and Mira's guess of what
     /// it is, unless she has already picked one. `read` is how this place reads a line; nil keeps
     /// the words as they are.
@@ -83,7 +121,7 @@ public struct ReviewLine: Identifiable {
         guard new != text else { return }
         text = new
         touched = true
-        guard !trimmed.isEmpty, trimmed != line.parsed.source, !detailed, let p = read(trimmed) else { return }
+        guard !trimmed.isEmpty, trimmed != Self.bare(line.parsed.source), !detailed, let p = read(trimmed) else { return }
         line.parsed = p
         // What she typed is legible, whatever the handwriting was.
         line.legibility = 1
@@ -106,6 +144,7 @@ public struct ReviewLine: Identifiable {
         line.parsed.detail = e.notes.isEmpty ? nil : e.notes
         line.legibility = 1
         pickedDay = .some(e.startDay)
+        pickedTime = .some(e.isAllDay ? nil : e.startMinute)
         detailed = true
         choose(.event)
     }
@@ -117,7 +156,10 @@ public struct ReviewLine: Identifiable {
     public func resolved(allToInbox: Bool = false) -> LineToFile? {
         guard allToInbox || include, !trimmed.isEmpty else { return nil }
         var l = line
-        if l.parsed.source != trimmed {
+        // Only words she changed and Mira couldn't read again keep every word as the title. A
+        // line read with a space or a line break at its end is the same line: its date and time
+        // words still leave the title.
+        if Self.bare(l.parsed.source) != trimmed {
             l.parsed.source = trimmed
             l.parsed.title = trimmed
             l.legibility = 1
@@ -131,6 +173,7 @@ public struct ReviewLine: Identifiable {
         case .inbox: break
         }
         applyPicks(to: &l.parsed)
+        l.review = .init(pickedKind: choiceSet || allToInbox, pickedProject: pickedProject != nil)
         if choice == .event, l.parsed.day == nil, let capturedOn {
             l.parsed.day = capturedOn
             l.parsed.isAnytime = false
@@ -156,10 +199,23 @@ public struct ReviewLine: Identifiable {
             }
         }
         if let picked = pickedProject { p.project = picked }
+        if let picked = pickedTime, p.day != nil {
+            p.startMinute = picked
+            if picked == nil { p.durationMinutes = nil } else if p.durationMinutes == nil { p.durationMinutes = 60 }
+        }
     }
 }
 
 extension Queries {
+    /// A notebook line as Parse will file it: the way she corrected one like it before. Shown in
+    /// the review row, so she can see it and change it.
+    public func asLearned(_ p: ParsedLine) -> ParsedLine {
+        var p = p
+        guard p.kind == .task || p.kind == .event || p.kind == .note, let rule = rule(for: p.source) else { return p }
+        Commands.follow(rule, on: &p, projects: projects())
+        return p
+    }
+
     /// Reads a spoken or photographed line as it will be filed, so the row she checks says what
     /// happens: filed the way she corrected one like it before, and with no day said, on the day
     /// it was captured for unless it says "anytime" or "someday".

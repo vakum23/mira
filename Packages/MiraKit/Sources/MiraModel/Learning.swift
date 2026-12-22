@@ -53,6 +53,10 @@ public final class MiraAction {
         /// "Mira did": it's where the "from yesterday" chip comes from. `tagsBefore` holds
         /// [from day, to day] as ISO dates. Kept here so the mark needs no schema change.
         case carried
+        /// She filed an Inbox line herself. Not shown in "Mira did": it's what "Filed today"
+        /// counts. `what` is the line, `why` where it went. Kept here, like `carried`, so the
+        /// count needs no schema change.
+        case sorted
     }
 
     public var id: UUID = UUID()

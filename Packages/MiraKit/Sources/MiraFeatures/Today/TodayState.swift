@@ -16,6 +16,8 @@ final class TodayState {
     /// A book or show to ask "Mark as finished?" about, from the widget's Finished button.
     var finishing: Tracker?
     var findingNext: Tracker?
+    /// A countdown gone by, getting a new date.
+    var redating: Tracker?
     var opened: CollectionItem?
     var library = false
     /// The Start the day and Close out lines, as typed so far.

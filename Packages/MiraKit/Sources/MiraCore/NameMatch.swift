@@ -11,7 +11,8 @@ public enum NameMatch {
 
     /// Where the name first appears in the text as a whole word, for highlighting it.
     public static func range(of name: String, in text: String) -> Range<String.Index>? {
-        let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        // "🌿 peace" is written "peace" on a page and in a task.
+        let n = name.withoutLeadingEmoji.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !n.isEmpty else { return nil }
         var from = text.startIndex
         while let r = text.range(of: n, options: [.caseInsensitive, .diacriticInsensitive], range: from..<text.endIndex) {

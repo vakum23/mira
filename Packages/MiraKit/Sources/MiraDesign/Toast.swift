@@ -18,31 +18,48 @@ public final class ToastCenter {
         public let undo: Undo?
         /// Runs when the toast closes without Undo, such as deleting Trash for good.
         public let onExpire: (() -> Void)?
+        /// "Open": takes her to what was just added (Quick Add's toast).
+        public var open: (() -> Void)? = nil
     }
 
     public private(set) var current: Toast?
-    /// Seconds a toast stays up: 4.2, as in the prototype, and twice that with VoiceOver on, so
-    /// Undo can be reached. Debug builds take -MiraToastSeconds N (UI tests, which are slow to tap).
-    public var lifetime: Double {
+    /// Seconds a toast stays up: 8 (UX recheck W3: 6 still went before a thumb on the iPad), and twice that with VoiceOver on, so Undo can be reached
+    /// (UX review W3: 4.2 was gone before a thumb got there). It stays up while touched.
+    /// Debug builds take -MiraToastSeconds N (UI tests, which are slow to tap).
+    public static let seconds: Double = 8
+    /// A delete's Undo is the only way back short of Trash: it stays twice as long (QA Q3).
+    public static func seconds(for message: String) -> Double {
+        let m = message.lowercased()
+        return m.contains("trash") || m.contains("deleted") ? seconds * 2 : seconds
+    }
+    public func lifetime(for message: String) -> Double {
         #if DEBUG
         let set = UserDefaults.standard.double(forKey: "MiraToastSeconds")
         if set > 0 { return set }
         #endif
+        let base = Self.seconds(for: message)
         #if os(iOS)
-        if UIAccessibility.isVoiceOverRunning { return 8.4 }
+        if UIAccessibility.isVoiceOverRunning { return base * 2 }
         #elseif os(macOS)
-        if NSWorkspace.shared.isVoiceOverEnabled { return 8.4 }
+        if NSWorkspace.shared.isVoiceOverEnabled { return base * 2 }
         #endif
-        return 4.2
+        return base
     }
     private var timer: Task<Void, Never>?
+    /// A finger (or the pointer) is on the toast: it waits, and its time starts again on letting go.
+    public private(set) var held = false
+    /// Just closed on its own: for a moment its place still takes taps, so a late tap on Undo
+    /// never lands on the card underneath (UX review W3).
+    public private(set) var justClosed = false
+    /// The toast's own size, so the catcher covers the toast and nothing beside it.
+    public var shownSize: CGSize = .zero
 
     public init() {}
 
     /// Shows a command's Undo as a toast. Returns the toast's id.
     @discardableResult
-    public func show(_ undo: Undo, onExpire: (() -> Void)? = nil) -> UUID {
-        let toast = Toast(message: undo.message, undo: undo, onExpire: onExpire)
+    public func show(_ undo: Undo, onExpire: (() -> Void)? = nil, open: (() -> Void)? = nil) -> UUID {
+        let toast = Toast(message: undo.message, undo: undo, onExpire: onExpire, open: open)
         present(toast)
         return toast.id
     }
@@ -50,6 +67,13 @@ public final class ToastCenter {
     /// Shows a plain message with no Undo.
     public func show(message: String) {
         present(Toast(message: message, undo: nil, onExpire: nil))
+    }
+
+    /// "Open" on the toast: it closes as if it ran out, and she goes to the thing.
+    public func performOpen() {
+        guard let toast = current, let open = toast.open else { return }
+        dismiss()
+        open()
     }
 
     public func performUndo() {
@@ -73,17 +97,41 @@ public final class ToastCenter {
         toast.onExpire?()
     }
 
+    /// Touch down on the toast (true) or up (false).
+    public func hold(_ on: Bool) {
+        guard current != nil, on != held else { return }
+        held = on
+        if on { timer?.cancel() } else if let id = current?.id { startTimer(id) }
+    }
+
+    /// The toast is on screen: its time counts from here, not from when it was asked for, so a
+    /// slow first draw doesn't eat it (QA Q3).
+    public func appeared(_ id: UUID) {
+        guard current?.id == id, !held else { return }
+        startTimer(id)
+    }
+
+    private func startTimer(_ id: UUID) {
+        timer?.cancel()
+        let lifetime = lifetime(for: current?.message ?? "")
+        timer = Task { [weak self, lifetime] in
+            try? await Task.sleep(for: .seconds(lifetime))
+            guard !Task.isCancelled, let self, self.current?.id == id, !self.held else { return }
+            self.dismiss()
+            self.justClosed = true
+            try? await Task.sleep(for: .seconds(1.5))
+            self.justClosed = false
+        }
+    }
+
     private func present(_ toast: Toast) {
         // A new toast closes the old one, which counts as letting it expire.
         if let old = current { old.onExpire?() }
         timer?.cancel()
+        held = false
+        justClosed = false
         withAnimation(MiraTheme.Motion.spring) { current = toast }
-        let id = toast.id
-        timer = Task { [weak self, lifetime] in
-            try? await Task.sleep(for: .seconds(lifetime))
-            guard !Task.isCancelled, let self, self.current?.id == id else { return }
-            self.dismiss()
-        }
+        startTimer(toast.id)
     }
 }
 
@@ -91,6 +139,7 @@ public final class ToastCenter {
 public struct ToastView: View {
     let toast: ToastCenter.Toast
     let undo: () -> Void
+    var open: () -> Void = {}
     @Environment(\.colorScheme) private var scheme
 
     public var body: some View {
@@ -101,6 +150,16 @@ public struct ToastView: View {
                                                  : Color(red: 0xF6 / 255, green: 0xF0 / 255, blue: 0xE6 / 255))
                 // A long message ends in "…"; it never pushes Undo off the screen (astrid's iPhone, Dec 21).
                 .lineLimit(1).truncationMode(.middle)
+            if toast.open != nil {
+                Button("Open", action: open)
+                    .font(Font.custom("Inter", size: 12.5, relativeTo: .callout).weight(.semibold))
+                    .foregroundStyle(scheme == .dark ? Color(red: 0x2A / 255, green: 0x26 / 255, blue: 0x23 / 255)
+                                                     : Color(red: 0xF6 / 255, green: 0xF0 / 255, blue: 0xE6 / 255))
+                    .underline()
+                    .buttonStyle(PressScale())
+                    .fixedSize()
+                    .layoutPriority(2)
+            }
             if toast.undo != nil {
                 Button("Undo", action: undo)
                     .font(Font.custom("Inter", size: 12.5, relativeTo: .callout).weight(.semibold))
@@ -126,6 +185,7 @@ public struct ToastView: View {
         // The message reads first, then Undo as its own button (so it can be found and pressed).
         .accessibilityElement(children: .contain)
         .accessibilityAction(named: "Undo", undo)
+        .accessibilityAction(named: "Open") { if toast.open != nil { open() } }
     }
 }
 
@@ -133,11 +193,34 @@ extension View {
     /// Hosts the toast for a window. Put it once, on the root view.
     public func toastHost(_ center: ToastCenter) -> some View {
         overlay(alignment: .bottom) {
-            if let toast = center.current {
-                ToastView(toast: toast, undo: center.performUndo)
-                    .padding(.bottom, 28).padding(.horizontal, 14)
-                    .transition(.offset(y: 16).combined(with: .opacity))
-                    .id(toast.id)
+            ZStack(alignment: .bottom) {
+                // A late tap where the toast just was is caught here, never passed to what's
+                // under it (UX review W3: a late "Undo" opened the tracker editor). Only the
+                // toast's own place: a wider band ate the first tap on buttons beside it, such
+                // as a card's after a sheet closed with a toast (final recheck, still open #5).
+                if center.justClosed && center.shownSize != .zero {
+                    Color.clear.frame(width: center.shownSize.width, height: center.shownSize.height)
+                        .contentShape(Rectangle())
+                        .onTapGesture {}
+                        .accessibilityHidden(true)
+                        .padding(.bottom, 28)
+                }
+                if let toast = center.current {
+                    ToastView(toast: toast, undo: center.performUndo, open: center.performOpen)
+                        .simultaneousGesture(DragGesture(minimumDistance: 0)
+                            .onChanged { _ in center.hold(true) }
+                            .onEnded { _ in center.hold(false) })
+                        #if !os(watchOS)
+                        .onHover { center.hold($0) }
+                        #endif
+                        .onAppear { center.appeared(toast.id) }
+                        .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
+                            if center.shownSize != size { center.shownSize = size }
+                        }
+                        .padding(.bottom, 28).padding(.horizontal, 14)
+                        .transition(.offset(y: 16).combined(with: .opacity))
+                        .id(toast.id)
+                }
             }
         }
     }
@@ -155,9 +238,11 @@ public struct ConfirmSheet: View {
     let secondary: (() -> Void)?
     let danger: Bool
     @Environment(\.dismiss) private var dismiss
+    /// Set by the first tap: the sheet empties and takes no more taps while it slides away (QA Q7).
+    @State private var acted = false
 
     /// `danger: false` for a choice that loses nothing (a merge, say): the button is dark, not red.
-    /// `secondaryLabel` adds a quieter second choice on the left, e.g. "Delete the whole series".
+    /// `secondaryLabel` adds a second choice on the left, e.g. "Delete the whole series".
     public init(title: String, message: String? = nil, confirmLabel: String, danger: Bool = true,
                 secondaryLabel: String? = nil, secondary: (() -> Void)? = nil, confirm: @escaping () -> Void) {
         self.danger = danger
@@ -191,14 +276,20 @@ public struct ConfirmSheet: View {
             }
             .padding(.top, 6)
         }
+        // Gone the moment a choice is made: the page behind may change under it (a person
+        // deleted from their own page) and hold the sheet up for a second; it must not look live.
+        .opacity(acted ? 0 : 1)
+        .allowsHitTesting(!acted)
+        .interactiveDismissDisabled(acted)
         // As tall as what it holds, not a fixed 220 points that larger text overflows.
         .miraSheet(.small)
     }
 
     @ViewBuilder private var secondaryButton: some View {
         if let secondaryLabel, let secondary {
-            Button(secondaryLabel) { dismiss(); secondary() }
-                .buttonStyle(MiraButtonStyle(kind: .link, small: true))
+            // A real choice, so a real button: as a text link it read as no choice at all (QA Q11).
+            Button(secondaryLabel) { act(secondary) }
+                .buttonStyle(MiraButtonStyle(kind: .ghost))
         }
     }
 
@@ -212,11 +303,26 @@ public struct ConfirmSheet: View {
     }
 
     private var confirmButton: some View {
-        Button(confirmLabel) {
-            dismiss()
-            confirm()
-        }
+        Button(confirmLabel) { act(confirm) }
         .buttonStyle(MiraButtonStyle(kind: danger ? .danger : .dark))
+    }
+
+    /// One tap only: close first, then act once the sheet is on its way down, so the change
+    /// behind it can't keep it on screen.
+    private func act(_ run: @escaping () -> Void) {
+        guard ConfirmOnce.take(&acted) else { return }
+        dismiss()
+        Task { @MainActor in run() }
+    }
+}
+
+/// The confirm sheet's one-tap rule, apart so it can be tested.
+public enum ConfirmOnce {
+    /// True the first time only.
+    public static func take(_ acted: inout Bool) -> Bool {
+        guard !acted else { return false }
+        acted = true
+        return true
     }
 }
 

@@ -12,13 +12,16 @@ struct SampleCard: View {
     var body: some View {
         let _ = session.revision
         if session.preferences.sampleCardClosed != true, session.queries.sampleLeft(session.preferences.sampleIDs) > 0 {
-            HStack(alignment: .center, spacing: 12) {
-                Text("These are sample things so you can see how Mira works.")
-                    .font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 8)
-                Button("Clear sample") { SampleCard.clear(session) }
-                    .buttonStyle(MiraButtonStyle(kind: .dark, small: true)).fixedSize()
+            let words = Text("These are sample things so you can see how Mira works.")
+                .font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
+            let clear = Button("Clear the sample") { SampleCard.clear(session) }
+                .buttonStyle(MiraButtonStyle(kind: .dark, small: true)).fixedSize()
+            HStack(alignment: .top, spacing: 12) {
+                Fits {
+                    HStack(spacing: 12) { words.lineLimit(1); Spacer(minLength: 8); clear }
+                } narrow: {
+                    VStack(alignment: .leading, spacing: 8) { words.fixedSize(horizontal: false, vertical: true); clear }
+                }
                 Button {
                     withAnimation(MiraTheme.Motion.ease) { session.preferences.sampleCardClosed = true }
                     session.show(Undo("Sample card hidden") { session.preferences.sampleCardClosed = false })

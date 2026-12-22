@@ -92,7 +92,7 @@ extension Commands {
         for (e, _) in entries { e.area = nil }
         for a in areas { a.deletedAt = now }
         commitAreas()
-        return Undo("Area deleted · in Trash") { [self] in
+        return Undo(DeletedToast.words(areas.map(\.name).joined(separator: ", "))) { [self] in
             for a in areas { a.deletedAt = nil }
             for (p, a) in projects where p.area == nil { p.area = a }
             for (e, a) in entries where e.area == nil { e.area = a }
@@ -117,7 +117,7 @@ extension Commands {
     public func delete(_ habit: Habit) -> Undo {
         habit.deletedAt = Date()
         commitAreas()
-        return Undo("Habit deleted · in Trash") { [self] in
+        return Undo(DeletedToast.words(habit.title)) { [self] in
             habit.deletedAt = nil
             commitAreas()
         }

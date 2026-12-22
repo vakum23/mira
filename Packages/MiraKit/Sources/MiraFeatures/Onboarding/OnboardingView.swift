@@ -2,6 +2,7 @@ import SwiftUI
 import MiraCore
 import MiraModel
 import MiraDomain
+import MiraParse
 import MiraServices
 import MiraDesign
 #if canImport(PencilKit) && os(iOS)
@@ -20,7 +21,7 @@ public struct OnboardingView: View {
     @State private var sample = false
     @State private var reading = false
     @State private var unreadable = false
-    @State private var found: [(group: Bucket, title: String)] = []
+    @State private var found: [(group: WelcomeGroup, title: String)] = []
     @State private var calendarOn = false
     @State private var healthOn = false
     /// Asked and answered "no" (or nothing to read): the step says Continue instead of a
@@ -52,7 +53,6 @@ public struct OnboardingView: View {
     }
 
     enum Step { case welcome, name, calendar, health, weather, pencil, prompt, answer }
-    enum Bucket: String, CaseIterable { case today = "Today", week = "This week", year = "This year", someday = "Someday" }
 
     private var steps: [Step] {
         if nameOnly { return [.name] }
@@ -108,8 +108,9 @@ public struct OnboardingView: View {
         .task {
             calendarOn = connections?.calendar.hasAccess ?? false
             await connections?.refreshHealth()
-            healthOn = connections?.healthConnected == true
-            if healthOn { health = await healthValues() }
+            // Connected only once Health gave a value: asked isn't yes (UX review N23/W20).
+            if connections?.healthConnected == true { health = await healthValues() }
+            healthOn = connections?.healthConnected == true && !health.isEmpty
         }
     }
 
@@ -169,27 +170,33 @@ public struct OnboardingView: View {
                 primary("Continue", action: nameDone)
                     .disabled(trimmedName.isEmpty)
                     .opacity(trimmedName.isEmpty ? 0.4 : 1)
+            // Each optional step can be declined on its own: "Not now" skips only this step and
+            // goes on; "Skip to Today" is the way out of the whole welcome (UX review W20).
             case .calendar:
-                if !calendarOn && connections?.calendar.wasRefused == true {
-                    primary("Continue") { next() }
-                } else if calendarOn {
+                if calendarOn {
                     let n = shownCalendars
                     primary(n == 0 ? "Not now" : n == 1 ? "Bring 1 calendar" : "Bring \(n) calendars") { next() }
+                } else if calendarAsked || connections?.calendar.wasRefused == true {
+                    // Asked and not given: declining is all that's left here.
+                    primary("Not now") { next() }
                 } else {
-                    if !calendarAsked { secondary("Not now") { next() } }
-                    primary(calendarAsked ? "Continue" : "Connect calendars") {
-                        if calendarAsked { next() } else { Task { await connectCalendar() } }
-                    }
+                    secondary("Not now") { next() }
+                    primary("Connect calendars") { Task { await connectCalendar() } }
                 }
             case .health:
-                if !healthOn && !healthAsked { secondary("Not now") { next() } }
-                primary(healthOn || healthAsked ? "Continue" : "Allow Health") {
-                    if healthOn || healthAsked { next() } else { Task { await connectHealth() } }
+                if healthOn {
+                    primary("Continue") { next() }
+                } else if healthAsked {
+                    primary("Not now") { next() }
+                } else {
+                    secondary("Not now") { next() }
+                    primary("Allow Health") { Task { await connectHealth() } }
                 }
             case .weather:
-                let on = connections?.sky?.canRead == true
-                if on || connections?.sky?.wasRefused == true {
+                if connections?.sky?.canRead == true {
                     primary("Continue") { next() }
+                } else if connections?.sky?.wasRefused == true {
+                    primary("Not now") { next() }
                 } else {
                     secondary("Not now") { next() }
                     primary("Show the weather") {
@@ -274,7 +281,7 @@ public struct OnboardingView: View {
             lede("You can change it later in Settings.").padding(.top, 4)
         case .calendar:
             let _ = session.revision
-            kicker("Optional")
+            kicker(calendarOn ? "Connected" : "Optional")
             heading("Bring your calendar?")
             if let first = firstName { lede("Nice to meet you, \(first). Pick the calendars you want in Mira.") }
             MiniWeek(on: calendarOn, today: session.today, weekStart: session.preferences.weekStart, events: weekEvents)
@@ -291,9 +298,12 @@ public struct OnboardingView: View {
                     .transition(.opacity)
             }
         case .health:
-            kicker("Optional")
+            // Already on, it says so; there's nothing to decline, so Continue is the one button.
+            kicker(healthOn ? "Connected" : "Optional")
             heading("Apple Health?")
-            lede("Steps, sleep and mindful minutes.")
+            lede(healthOn ? "Steps, sleep and mindful minutes, from Apple Health."
+                 : healthAsked ? "Nothing came through from Apple Health. You can turn it on later in Settings › Connections."
+                 : "Steps, sleep and mindful minutes.")
             HStack(spacing: 28) {
                 HealthRing(label: "Steps", value: healthOn ? health[.steps].map { $0.formatted(.number.precision(.fractionLength(0))) } : nil,
                            color: MiraTheme.Tracker.steps, progress: healthOn ? min(1, (health[.steps] ?? 0) / 15000) : 0, delay: 0)
@@ -304,7 +314,7 @@ public struct OnboardingView: View {
             }
             .padding(.top, 8)
         case .weather:
-            kicker("Optional")
+            kicker(connections?.sky?.canRead == true ? "Connected" : "Optional")
             heading("The weather on Today?")
             lede("Mira uses your rough location for the weather and sunset. It stays on this device.")
             if connections?.sky?.wasRefused == true {
@@ -333,6 +343,16 @@ public struct OnboardingView: View {
                     withAnimation(MiraTheme.Motion.ease) { sample = true; typed = Self.sample }
                 }
                 .buttonStyle(MiraButtonStyle(kind: .link)).fixedSize()
+            }
+            if reading {
+                // Reading can take a few seconds on device: say so where she's looking.
+                HStack(spacing: 10) {
+                    Orb(size: 18)
+                    Text("Reading what you wrote…").font(MiraTheme.Fonts.serifItalic(17)).foregroundStyle(MiraTheme.accentInk)
+                }
+                .padding(.top, 4)
+                .transition(.opacity)
+                .accessibilityElement(children: .combine)
             }
             if unreadable {
                 PencilNote(Device.isPad ? "I couldn't read that. Try writing a little larger." : "Write a few words and I'll sort them.", size: 18)
@@ -405,7 +425,7 @@ public struct OnboardingView: View {
     // MARK: Answer
 
     private var answer: some View {
-        let groups = Bucket.allCases.map { g in (g, found.filter { $0.group == g }.map(\.title)) }.filter { !$0.1.isEmpty }
+        let groups = WelcomeGroup.allCases.map { g in (g, found.filter { $0.group == g }.map(\.title)) }.filter { !$0.1.isEmpty }
         let todayFirst = found.first { $0.group == .today }?.title
         let layout = phone ? AnyLayout(VStackLayout(alignment: .leading, spacing: 28)) : AnyLayout(HStackLayout(alignment: .center, spacing: 40))
         return layout {
@@ -423,7 +443,7 @@ public struct OnboardingView: View {
                             kicker(pair.0.rawValue)
                             ForEach(Array(pair.1.enumerated()), id: \.offset) { i, t in
                                 HStack(spacing: 8) {
-                                    KindGlyph(pair.0 == .year ? .event : .task, size: 10).foregroundStyle(MiraTheme.sub)
+                                    KindGlyph(.task, size: 10).foregroundStyle(MiraTheme.sub)
                                     Text(t).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
                                     if fromSample { SampleTag() }
                                 }
@@ -618,10 +638,16 @@ public struct OnboardingView: View {
         session.preferences.sampleCardClosed = nil
         let lines = (page.lines ?? []).filter { !before.contains($0.id) }.sorted { $0.order < $1.order }
         guard !lines.isEmpty else { unreadable = true; return }
+        // Sorted by where each was really filed, with its date when it's later on, so the list
+        // says what the page and Today show (UX review W21).
         found = lines.map { line in
             let e = line.entry
             let source = line.text.replacingOccurrences(of: "✎ ", with: "")
-            return (group(for: e?.day, source: source), Self.strip(e?.title ?? source))
+            // Grouped by what the shared date reader read in her words: "…this week" is This
+            // week, though it's filed from today (UX review N23).
+            let group = WelcomeGroup.of(e?.day, today: today, span: RuleParser.span(in: source, today: today))
+            let title = Self.strip(e?.title ?? source)
+            return (group, group == .later ? e?.day.map { "\(title) · \(Labels.monthDay($0))" } ?? title : title)
         }
         next()
     }
@@ -634,24 +660,6 @@ public struct OnboardingView: View {
 
     private func appendTyped(to page: Page) -> [Undo] {
         typedLines.prefix(10).map { session.commands.appendLine(Device.isPad ? "✎ " + $0 : $0, to: page) }
-    }
-
-    /// Her words first, as the prototype sorts them; then the day Mira read.
-    private func group(for day: LocalDay?, source: String) -> Bucket {
-        let lower = source.lowercased()
-        func has(_ words: [String]) -> Bool { words.contains { lower.range(of: "\\b\($0)\\b", options: .regularExpression) != nil } }
-        if has(["someday", "one day", "eventually"]) { return .someday }
-        if has(["today", "tonight", "now"]) { return .today }
-        if has(["this week", "this wk", "tomorrow", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]) { return .week }
-        if has(["this year", "by march", "in january"]) { return .year }
-        guard let day else {
-            return has(["year", "finish", "launch", "open", "draft", "trip", "january", "february", "march", "april", "may", "june"]) ? .year : .someday
-        }
-        let gap = session.today.days(until: day)
-        if gap <= 0 { return .today }
-        if gap < 7 { return .week }
-        if gap < 366 { return .year }
-        return .someday
     }
 
     /// The sorting words come off the title, since the group already says them.
@@ -714,6 +722,9 @@ public struct OnboardingView: View {
         session.preferences.finishedOnboarding = true
         session.preferences.askName = nil
         finish()
+        // "Open Today" and "Skip to Today" land on Today, also on iPad, which otherwise opens on
+        // the notebook (UX review B4).
+        Place.open(.today)
         let first = session.preferences.name?.split(separator: " ").first.map(String.init)
         session.toasts.show(message: first.map { "Welcome, \($0)" } ?? "Welcome to Mira")
     }
@@ -764,7 +775,7 @@ private struct MiniWeek: View {
                         .font(MiraTheme.Fonts.inter(10).weight(.bold)).foregroundStyle(MiraTheme.faint)
                     Text("\(day.day)").font(MiraTheme.Fonts.serif(20)).foregroundStyle(isToday ? MiraTheme.accent : MiraTheme.ink)
                     ForEach(Array(events.filter { $0.day == day }.prefix(3).enumerated()), id: \.offset) { k, e in
-                        Text(e.title.emojiSpaced)
+                        EmojiTitle(e.title)
                             .font(MiraTheme.Fonts.inter(9.5).weight(.medium))
                             .foregroundStyle(MiraTheme.accentInk)
                             .lineLimit(2)
@@ -895,7 +906,7 @@ private struct FirstPlanner: View {
                         .lineLimit(1).minimumScaleFactor(0.7)
                         .frame(width: 44, alignment: .leading)
                         .padding(.leading, -56)
-                    Text(item.title.emojiSpaced).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                    EmojiTitle(item.title).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink).lineLimit(1)
                 }
                 .frame(height: 34)
                 .frame(maxWidth: .infinity, alignment: .leading)

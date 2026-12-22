@@ -32,6 +32,10 @@ public struct AreaGroup: Identifiable {
     public let areas: [Area]
     public let projects: [Project]
 
+    public init(id: String, name: String, areas: [Area], projects: [Project]) {
+        self.id = id; self.name = name; self.areas = areas; self.projects = projects
+    }
+
     public static let noAreaID = "no-area"
     /// What projects with no area are called, in every view.
     public static let noAreaName = "No area"
@@ -144,18 +148,21 @@ extension Commands {
         let live = (project.entries ?? []).filter { $0.deletedAt == nil }
         let trashed = tasks == .delete ? live.filter { $0.kind == .task } : []
         let unlinked = live.filter { e in !trashed.contains { $0 === e } }
-        let milestones = unlinked.map { ($0, $0.milestone) }
+        let milestones = unlinked.map { ($0, $0.milestone, $0.area) }
         project.deletedAt = now
         for e in trashed { e.deletedAt = now }
         for e in unlinked { e.project = nil; e.milestone = nil }
         try? context.save()
         let message = tasks == .delete && !trashed.isEmpty
-            ? "Deleted \(project.title) and \(trashed.count) \(trashed.count == 1 ? "task" : "tasks") · in Trash"
-            : "Project deleted · in Trash"
+            ? DeletedToast.words(project.title, with: DeletedToast.count(trashed.count, "task", "tasks"))
+            : DeletedToast.words(project.title)
         return Undo(message) { [self] in
             project.deletedAt = nil
             for e in trashed { e.deletedAt = nil }
-            for (e, m) in milestones { e.project = project; e.milestone = m }
+            // Only what still points nowhere: a task moved elsewhere before Undo stays where it went.
+            for (e, m, a) in milestones where e.project == nil && e.area == a && e.deletedAt == nil {
+                e.project = project; e.milestone = m
+            }
             try? self.context.save()
         }
     }

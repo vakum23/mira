@@ -31,6 +31,11 @@ public struct ItemEditor: View {
     @State private var becomes: Becomes?
     enum Becomes { case habit, project }
     @FocusState private var titleFocused: Bool
+    /// A field low in the form (steps, notes) has the keyboard: the button bar steps aside, as it
+    /// rode up on the keyboard over the Notes being typed (QA N2).
+    @FocusState private var lowField: Int?
+    /// The title as typed, read on save (a keystroke redraws only the title field).
+    @State private var live: LiveText
 
     public init(_ mode: Mode, projects: [Project] = [], areas: [Area] = [], people: [Person] = []) {
         self.mode = mode
@@ -38,7 +43,9 @@ public struct ItemEditor: View {
         self.areas = areas
         self.people = people
         switch mode {
-        case .new(let d): _draft = State(initialValue: d)
+        case .new(let d):
+            _draft = State(initialValue: d)
+            _live = State(initialValue: LiveText(d.title))
         case .edit(let e, let day):
             var d = EntryDraft(e)
             // Show the occurrence as it is on this day.
@@ -51,6 +58,7 @@ public struct ItemEditor: View {
                 d.day = day
             }
             _draft = State(initialValue: d)
+            _live = State(initialValue: LiveText(d.title))
         }
     }
 
@@ -58,6 +66,11 @@ public struct ItemEditor: View {
     private var entry: Entry? { if case .edit(let e, _) = mode { return e } else { return nil } }
     private var openedDay: LocalDay? { if case .edit(_, let d) = mode { return d } else { return nil } }
     private var today: LocalDay { session.today }
+    /// She set the day herself in the form, so the words don't move it.
+    private var dayPicked: Bool {
+        guard case .new(let start) = mode else { return false }
+        return start.day != draft.day || start.isAnytime != draft.isAnytime
+    }
 
     public var body: some View {
         ScrollView {
@@ -76,15 +89,21 @@ public struct ItemEditor: View {
                 }
             }
             .padding(24)
+            .formControls()
         }
-        // Add and Cancel stay above the keyboard, so saving never needs a scroll.
+        // Add and Cancel stay above the keyboard while the title is typed, so Return or Save
+        // never needs a scroll. While steps or notes are typed the bar steps aside, so it never
+        // covers the lines being written (QA N2); it is back as soon as the keyboard goes.
         .safeAreaInset(edge: .bottom) {
-            buttons
-                .padding(.horizontal, 24)
-                .padding(.vertical, 10)
-                .background(MiraTheme.paper)
-                .overlay(alignment: .top) { Divider().overlay(MiraTheme.line) }
+            if lowField == nil {
+                buttons
+                    .padding(.horizontal, 24)
+                    .padding(.vertical, 10)
+                    .background(MiraTheme.paper)
+                    .overlay(alignment: .top) { Divider().overlay(MiraTheme.line) }
+            }
         }
+        .scrollDismissesKeyboard(.interactively)
         .background(MiraTheme.paper)
         .onAppear { if isNew { titleFocused = true } }
         .confirmationDialog("Change “\(entry?.title ?? draft.title)”", isPresented: $askScope, titleVisibility: .visible) {
@@ -120,13 +139,8 @@ public struct ItemEditor: View {
     private var titleField: some View {
         VStack(alignment: .leading, spacing: 4) {
             // One line, so Return saves.
-            TextField("Title", text: $draft.title)
-                .font(MiraTheme.Fonts.title)
-                .foregroundStyle(MiraTheme.ink)
-                .textFieldStyle(.plain)
-                .focused($titleFocused)
-                .onSubmit(save)
-                .onChange(of: draft.title) { titleFlagged = false }
+            LiveTitleField(live: live, focus: $titleFocused, flagged: titleFlagged,
+                           edited: { titleFlagged = false }, submit: save)
                 .shake(when: titleFlagged)
             Rectangle().fill(titleFlagged ? MiraTheme.danger : MiraTheme.line).frame(height: 1)
             if titleFlagged {
@@ -161,7 +175,8 @@ public struct ItemEditor: View {
             FieldLabel("When")
             DayPicker(day: Binding(get: { draft.isAnytime ? nil : draft.day },
                                    set: { draft.day = $0; draft.isAnytime = $0 == nil }),
-                      today: today, noneLabel: "Anytime", weekStart: session.weekStart)
+                      // An event happens on a day: it has no "Anytime" (UX review W15).
+                      today: today, noneLabel: draft.kind == .event ? nil : "Anytime", weekStart: session.weekStart)
         }
         if !draft.isAnytime && draft.day != nil {
             VStack(alignment: .leading, spacing: 6) {
@@ -171,7 +186,7 @@ public struct ItemEditor: View {
             if draft.startMinute != nil {
                 VStack(alignment: .leading, spacing: 6) {
                     FieldLabel("Duration")
-                    DurationPicker(minutes: $draft.durationMinutes)
+                    DurationPicker(minutes: $draft.durationMinutes, start: draft.startMinute)
                 }
             }
             VStack(alignment: .leading, spacing: 6) {
@@ -242,6 +257,7 @@ public struct ItemEditor: View {
                 HStack(spacing: 10) {
                     Check(isDone: sub.isDone, size: 18) { sub.isDone.toggle() }
                     TextField("Step", text: $sub.title)
+                        .focused($lowField, equals: 1)
                         .font(MiraTheme.Fonts.body)
                         .textFieldStyle(.plain)
                         .foregroundStyle(sub.isDone ? MiraTheme.pencil : MiraTheme.ink)
@@ -255,6 +271,7 @@ public struct ItemEditor: View {
                 }
             }
             TextField("Add a step", text: $newSubtask)
+                .focused($lowField, equals: 2)
                 .font(MiraTheme.Fonts.body)
                 .textFieldStyle(.plain)
                 .onSubmit {
@@ -270,6 +287,7 @@ public struct ItemEditor: View {
         VStack(alignment: .leading, spacing: 6) {
             FieldLabel("Notes")
             TextField("", text: $draft.body, axis: .vertical)
+                .focused($lowField, equals: 3)
                 .font(MiraTheme.Fonts.body)
                 .textFieldStyle(.plain)
                 .lineLimit(3...12)
@@ -310,7 +328,16 @@ public struct ItemEditor: View {
 
     // MARK: Saving
 
+    /// Add and Save read the title as it stands, after the field has given up the keyboard, so
+    /// the last word typed is always in it.
     private func save() {
+        Typing.commit {
+            draft.title = live.value
+            checkAndSave()
+        }
+    }
+
+    private func checkAndSave() {
         guard draft.validTitle != nil else {
             titleFlagged = true
             return
@@ -335,7 +362,14 @@ public struct ItemEditor: View {
             } else if let entry {
                 try session.perform { try $0.save(entry, draft: draft, scope: scope, day: openedDay) }
             } else {
-                try session.perform { try $0.add(draft).1 }
+                // A new item's title is read for a day and time like Quick Add's, and those
+                // words leave it: "send photos tomorrow" is "send photos", tomorrow.
+                let read = session.queries.readWhen(draft, today: draft.day ?? session.today, dayPicked: dayPicked)
+                let (_, added) = try session.commands.add(read)
+                // The toast names what was added and where (recheck N14: it said only "Added").
+                let when = read.kind == .note ? "" : read.isAnytime || read.day == nil ? " to Anytime"
+                    : " for " + Labels.dayInSentence(read.day!, today: today) + (read.startMinute.map { " at " + Labels.time(minute: $0) } ?? "")
+                session.show(Undo("Added “\(read.title)”\(when)", revert: added.revert))
             }
             dismiss()
         } catch {

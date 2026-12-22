@@ -63,22 +63,29 @@ public struct InboxView: View {
                     // Mac and iPad landscape: the list beside Filed today and Unsorted.
                     HStack(alignment: .top, spacing: 22) {
                         waitingList(waiting).frame(maxWidth: .infinity)
-                        VStack(spacing: 18) { FiledTodayCard(); InboxMiraDidCard(); UnsortedCard(entries: older) }.frame(width: Device.isMac ? 380 : 320)
+                        VStack(spacing: 18) {
+                            FiledTodayCard(hidesWhenEmpty: true); InboxMiraDidCard(); UnsortedCard(entries: older, hidesWhenEmpty: true)
+                        }
+                        .frame(width: Device.isMac ? 380 : 320)
                     }
                 case .portrait:
                     // iPad portrait (padP): Filed today in two columns, then what's waiting, then Unsorted.
-                    FiledTodayCard(columns: 2)
-                    InboxMiraDidCard()
+                    FiledTodayCard(columns: 2, hidesWhenEmpty: true)
+                    InboxMiraDidCard(stacked: false)
                     waitingList(waiting)
-                    UnsortedCard(entries: older)
+                    UnsortedCard(entries: older, hidesWhenEmpty: true)
                 case .phone:
                     SectionTabs([(Tab.waiting, count == 0 ? "Waiting" : "Waiting · \(count)"), (.filed, "Filed"), (.unsorted, "Unsorted")], selection: $tab)
                     switch tab {
+                    // One at a time: two tabs never fade over each other.
                     case .waiting:
-                        waitingStack(waiting)
-                        if accept.count > 1 { acceptAll(accept).frame(maxWidth: .infinity, alignment: .leading) }
-                    case .filed: FiledTodayCard(); InboxMiraDidCard()
-                    case .unsorted: UnsortedCard(entries: older)
+                        VStack(alignment: .leading, spacing: 16) {
+                            waitingStack(waiting)
+                            if accept.count > 1 { acceptAll(accept) }
+                        }
+                        .transition(.identity)
+                    case .filed: VStack(spacing: 16) { FiledTodayCard(); InboxMiraDidCard() }.transition(.identity)
+                    case .unsorted: UnsortedCard(entries: older).transition(.identity)
                     }
                 }
             }
@@ -123,7 +130,7 @@ public struct InboxView: View {
             VStack(spacing: 14) {
                 ForEach(Array(items.enumerated()), id: \.element.id) { i, entry in
                     card(entry)
-                        .miraEntrance(delay: 0.05 + Double(i) * 0.06)
+                        .miraEntrance(delay: 0.05 + Double(min(i, 6)) * 0.06)
                         .transition(InboxCard.leaving)
                 }
             }
@@ -155,7 +162,7 @@ public struct InboxView: View {
                     VStack(spacing: 0) {
                         Text("NEXT UP").font(MiraTheme.Fonts.inter(10.5).weight(.semibold)).tracking(1.4).foregroundStyle(MiraTheme.faint)
                             .frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 4)
-                        ForEach(shown) { e in NextUpRow(entry: e) { withAnimation(MiraTheme.Motion.spring) { top = e.id } } }
+                        ForEach(shown) { e in NextUpRow(entry: e) { top = e.id } }
                         if rest.count > shown.count {
                             Button("+\(rest.count - shown.count) more") { withAnimation(MiraTheme.Motion.ease) { showAllNext = true } }
                                 .font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.sub).buttonStyle(.plain)
@@ -172,17 +179,29 @@ public struct InboxView: View {
 
 /// An Inbox card's change drawer: what it is, when, and which project.
 struct InboxDrawer: Equatable {
-    enum As: Hashable { case task, event, note, habit }
+    enum As: Hashable { case task, event, note, habit, collection, tracker }
     var kind: As
     /// nil is Anytime (a note has no day; an event can't be Anytime).
     var day: LocalDay?
     var project: Project?
+    /// The collection or tracker it goes into, for those two.
+    var targetID: UUID? = nil
+    /// "New collection…": the name she types for it.
+    var newCollection: String? = nil
 
-    static func == (a: InboxDrawer, b: InboxDrawer) -> Bool { a.kind == b.kind && a.day == b.day && a.project?.id == b.project?.id }
+    static func == (a: InboxDrawer, b: InboxDrawer) -> Bool {
+        a.kind == b.kind && a.day == b.day && a.project?.id == b.project?.id && a.targetID == b.targetID
+            && a.newCollection == b.newCollection
+    }
 
     var entryKind: EntryKind { kind == .event ? .event : kind == .note ? .note : .task }
+    /// A collection or a tracker: no day and no project, just where it goes.
+    var goesInto: Bool { kind == .collection || kind == .tracker }
     var label: String {
-        switch kind { case .task: "task"; case .event: "event"; case .note: "note"; case .habit: "habit" }
+        switch kind {
+        case .task: "task"; case .event: "event"; case .note: "note"; case .habit: "habit"
+        case .collection: "collection"; case .tracker: "tracker"
+        }
     }
 }
 
@@ -193,14 +212,17 @@ struct NextUpRow: View {
     var body: some View {
         Button(action: bringToTop) {
             HStack(spacing: 10) {
-                Text(InboxCard.kicker(for: entry)).font(MiraTheme.Fonts.inter(9.5).weight(.semibold)).tracking(1.1).foregroundStyle(MiraTheme.accentInk)
-                    .lineLimit(1).fixedSize()
-                Group {
-                    if entry.suggestion == "illegible" { Text("(handwriting)").font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub) }
-                    else if entry.sourceLine != nil { Text(entry.sourceLine?.shownText ?? entry.title).font(MiraTheme.Fonts.hand(19)).wholeLetters().foregroundStyle(MiraTheme.handInk) }
-                    else { Text(entry.title.emojiSpaced).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink) }
+                // The line gets the row; what's wrong with it sits above.
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(InboxCard.kicker(for: entry)).font(MiraTheme.Fonts.inter(9.5).weight(.semibold)).tracking(1.1).foregroundStyle(MiraTheme.accentInk)
+                        .lineLimit(1)
+                    Group {
+                        if entry.suggestion == "illegible" { Text("(handwriting)").font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub) }
+                        else if entry.sourceLine != nil { Text(entry.sourceLine?.shownText ?? entry.title).font(MiraTheme.Fonts.hand(19)).wholeLetters().foregroundStyle(MiraTheme.handInk) }
+                        else { EmojiTitle(entry.title).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink) }
+                    }
+                    .lineLimit(2).multilineTextAlignment(.leading)
                 }
-                .lineLimit(1)
                 Spacer(minLength: 4)
                 LineIcon(.chevR, size: 13).foregroundStyle(MiraTheme.faint)
             }
@@ -225,15 +247,16 @@ struct InboxClear: View {
                     .rotationEffect(.degrees(-90))
                 TickShape().trim(from: 0, to: drawn || reduceMotion ? 1 : 0)
                     .stroke(MiraTheme.ink, style: StrokeStyle(lineWidth: 2.4, lineCap: .round, lineJoin: .round))
-                    .padding(30)
+                    .padding(19)
                     .animation(reduceMotion ? nil : .easeOut(duration: 0.5).delay(0.8), value: drawn)
             }
-            .frame(width: 96, height: 96)
+            .frame(width: 60, height: 60)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.9), value: drawn)
             Text("Inbox clear").font(MiraTheme.Fonts.title).foregroundStyle(MiraTheme.ink)
         }
+        // A modest card, not most of the column (QA, iPad landscape).
         .frame(maxWidth: .infinity)
-        .padding(60)
+        .padding(.vertical, 28).padding(.horizontal, 20)
         .background(MiraTheme.cardWarm, in: RoundedRectangle(cornerRadius: MiraTheme.Metrics.cardRadius))
         .miraCardShadow()
         .onAppear { drawn = true }
@@ -269,7 +292,8 @@ struct InboxCard: View {
 
     static func kicker(for entry: Entry) -> String {
         if entry.suggestion == "illegible" { return "COULDN’T READ THIS" }
-        if entry.suggestion == nil || entry.suggestion?.isEmpty == true { return "COULDN’T FILE" }
+        // A question for her, not an error (recheck N15).
+        if entry.suggestion == nil || entry.suggestion?.isEmpty == true { return "WHERE DOES THIS GO?" }
         return "NOT SURE HOW TO FILE"
     }
 
@@ -338,11 +362,16 @@ struct InboxCard: View {
                     drawerView
                     FlowLayout(spacing: 8) { acceptButton; changeButton; editLink }
                 } else {
+                    // Mira asks, and the answers are right under the question: one tap files it
+                    // (UX review, Dec 21: "File it" used to open choices first, then file).
                     Text(hint).font(MiraTheme.Fonts.hand(17)).wholeLetters().foregroundStyle(MiraTheme.accentInk)
                     FlowLayout(spacing: 8) {
-                        Button(action: openDrawer) { HStack(spacing: 5) { LineIcon(.pencil, size: 11); Text("File it") } }
-                            .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
-                            .accessibilityLabel("File \(entry.title)")
+                        answerButton("Task", .task)
+                        answerButton("Event", .event)
+                        answerButton("Note", .note)
+                        Button(action: openDrawer) { HStack(spacing: 5) { LineIcon(.pencil, size: 11); Text("More") } }
+                            .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
+                            .accessibilityLabel("More ways to file \(entry.title)")
                         editLink
                     }
                 }
@@ -357,7 +386,7 @@ struct InboxCard: View {
         case .notSure: return "NOT SURE HOW TO FILE"
         case .duplicate: return "POSSIBLE DUPLICATE"
         case .illegible: return "COULDN’T READ THIS"
-        case .couldntFile: return "COULDN’T FILE"
+        case .couldntFile: return "WHERE DOES THIS GO?"
         }
     }
 
@@ -366,7 +395,7 @@ struct InboxCard: View {
         if let line = entry.sourceLine {
             Text(line.shownText ?? entry.title).font(MiraTheme.Fonts.hand(23)).wholeLetters().foregroundStyle(MiraTheme.handInk)
         } else {
-            Text(entry.title.emojiSpaced).font(MiraTheme.Fonts.serif(18)).foregroundStyle(MiraTheme.ink)
+            EmojiTitle(entry.title).font(MiraTheme.Fonts.serif(18)).foregroundStyle(MiraTheme.ink)
         }
     }
 
@@ -376,7 +405,7 @@ struct InboxCard: View {
             if entry.sourceLine != nil {
                 Text(entry.title.emojiSpaced).font(MiraTheme.Fonts.hand(19)).wholeLetters().foregroundStyle(MiraTheme.handInk)
             } else {
-                Text(entry.title.emojiSpaced).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
+                EmojiTitle(entry.title).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
             }
         }
         .padding(12).frame(maxWidth: .infinity, alignment: .leading)
@@ -388,7 +417,7 @@ struct InboxCard: View {
             Text("ALREADY HAVE").font(MiraTheme.Fonts.inter(9.5).weight(.semibold)).tracking(1.2).foregroundStyle(MiraTheme.faint)
             HStack(spacing: 6) {
                 KindGlyph(GuessChip.glyph(for: twin.kind), size: 11).foregroundStyle(MiraTheme.ink)
-                Text(twin.title).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
+                EmojiTitle(twin.title).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
             }
             if let p = twin.project, p.deletedAt == nil { Chip(p.title) }
         }
@@ -399,8 +428,9 @@ struct InboxCard: View {
     /// Mira's question when she has no guess: a person named in it makes it "a note about Maria, or a task?".
     private var hint: String {
         let people = session.queries.people(today: session.today)
-        if let p = people.first(where: { entry.title.lowercased().contains($0.name.lowercased()) }) {
-            return "a note about \(p.name), or a task?"
+        // By the name's words: "🌙 Dad" is written "dad" on a page.
+        if let p = people.first(where: { NameMatch.mentions(entry.title, name: ThingTitle.lookup($0.name)) }) {
+            return "a note about \(ThingTitle.lookup(p.name)), or a task?"
         }
         return "a task, an event or a note?"
     }
@@ -408,6 +438,12 @@ struct InboxCard: View {
     /// The guess, or what the drawer now says, so the chip and Accept always agree (UI 7).
     private var shownGuess: String? {
         guard let d = drawer else { return entry.suggestion.flatMap { $0.isEmpty ? nil : $0 } }
+        if d.goesInto {
+            let name = d.kind == .collection ? (d.newCollection.flatMap { $0.isEmpty ? nil : $0 }
+                                                ?? session.queries.collections().first { $0.id == d.targetID }?.title)
+                                             : session.queries.trackers().first { $0.id == d.targetID }?.name
+            return name.map { "\(d.label) · \($0)" } ?? d.label
+        }
         var parts = [d.label]
         if d.kind != .note && d.kind != .habit {
             parts.append(d.day.map { Labels.day($0, today: session.today) } ?? (d.kind == .event ? "Today" : "Anytime"))
@@ -418,26 +454,59 @@ struct InboxCard: View {
 
     @ViewBuilder
     private var guessRow: some View {
-        if let g = shownGuess { guessLine(g) }
+        // Once she changes it, it's hers, not Mira's guess.
+        if let g = shownGuess { guessLine(g, mine: drawer != nil && drawer != guessDrawer) }
     }
 
-    private func guessLine(_ g: String) -> some View {
+    private func guessLine(_ g: String, mine: Bool = false) -> some View {
         HStack(spacing: 10) {
-            Text("MIRA’S GUESS").font(MiraTheme.Fonts.inter(10).weight(.semibold)).tracking(1.3).foregroundStyle(MiraTheme.faint)
+            Text(mine ? "YOUR PICK" : "MIRA’S GUESS").font(MiraTheme.Fonts.inter(10).weight(.semibold)).tracking(1.3).foregroundStyle(MiraTheme.faint)
                 .lineLimit(1).fixedSize()
             GuessChip(g).pop(on: drawer != nil).id(g)
         }
     }
 
+    /// One answer to "a task, an event or a note?": files it as that, on the line's day.
+    private func answerButton(_ title: String, _ kind: EntryKind) -> some View {
+        Button(title) {
+            let day: LocalDay? = kind == .note || entry.isAnytime ? nil : entry.day
+            try? session.perform { try $0.fileAs(entry, kind: kind, day: day, project: entry.project) }
+        }
+        .buttonStyle(MiraButtonStyle(kind: .soft, small: true))
+        .accessibilityLabel("File \(entry.title) as \(kind == .event ? "an event" : "a " + title.lowercased())")
+    }
+
+    /// The drawer as it opens: what Mira guessed. Anything else is her own pick.
+    private var guessDrawer: InboxDrawer? {
+        guard let s = entry.suggestion, !s.isEmpty else { return nil }
+        let g = s.lowercased()
+        let kind: InboxDrawer.As = g.hasPrefix("event") ? .event : g.hasPrefix("note") ? .note : g.hasPrefix("habit") ? .habit
+            : entry.kind == .event ? .event : entry.kind == .note ? .note : .task
+        let day: LocalDay? = entry.isAnytime || g.contains("anytime") ? nil : entry.day
+        return InboxDrawer(kind: kind, day: day, project: entry.project)
+    }
+
     private var acceptButton: some View {
         Button {
             if let d = drawer {
+                let collection = session.queries.collections().first { $0.id == d.targetID }
+                let tracker = session.queries.trackers().first { $0.id == d.targetID }
+                // Into a collection or a tracker needs one picked first.
+                let newName = d.newCollection?.trimmingCharacters(in: .whitespaces) ?? ""
+                if d.kind == .collection && collection == nil && newName.isEmpty || d.kind == .tracker && tracker == nil { return }
                 try? session.perform { c in
-                    d.kind == .habit ? try c.fileAsHabit(entry) : try c.fileAs(entry, kind: d.entryKind, day: d.day, project: d.project)
+                    switch d.kind {
+                    case .habit: return try c.fileAsHabit(entry)
+                    case .collection:
+                        if let collection { return try c.fileIntoCollection(entry, collection) }
+                        return try c.fileIntoNewCollection(entry, title: newName)
+                    case .tracker: return c.logToTracker(entry, tracker!)
+                    default: return try c.fileAs(entry, kind: d.entryKind, day: d.day, project: d.project)
+                    }
                 }
                 drawer = nil
             } else {
-                session.perform { $0.file(entry) }
+                session.perform { $0.accept(entry) }
             }
         } label: { HStack(spacing: 5) { LineIcon(.check, size: 11); Text(drawer == nil ? "Accept" : "File it") } }
             .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
@@ -466,22 +535,56 @@ struct InboxCard: View {
     /// shared dropdown of every project (astrid's rules; review 04, designer 6 and UI 3).
     @ViewBuilder private var drawerView: some View {
         let projects = session.queries.projects()
+        let collections = session.queries.collections()
+        let trackers = session.queries.trackers()
+        // Collection and Tracker only when she has one to put it in (UX review W8).
+        // Collection always (a new one can be made here); Tracker when she has one.
+        let kinds: [InboxDrawer.As] = [.task, .event, .note, .habit, .collection]
+            + (trackers.isEmpty ? [] : [.tracker])
         VStack(alignment: .leading, spacing: 10) {
             drawerRow("As") {
                 FlowLayout(spacing: 6) {
-                    ForEach([InboxDrawer.As.task, .event, .note, .habit], id: \.self) { k in
-                        ChipButton(InboxDrawer(kind: k).label.capitalized, isOn: drawer?.kind == k) { drawer?.kind = k }
+                    ForEach(kinds, id: \.self) { k in
+                        ChipButton(InboxDrawer(kind: k).label.capitalized, isOn: drawer?.kind == k) {
+                            if drawer?.kind != k { drawer?.targetID = nil; drawer?.newCollection = nil }
+                            drawer?.kind = k
+                        }
                     }
                 }
             }
-            if let d = drawer, d.kind != .note && d.kind != .habit {
+            if drawer?.kind == .collection {
+                drawerRow("Into") {
+                    MiraDropdown("Pick a collection",
+                                 options: collections.map { .init(id: $0.id.uuidString, label: $0.title) } + [.init(id: "new", label: "New collection…")],
+                                 selection: Binding(get: { drawer?.newCollection != nil ? "new" : drawer?.targetID?.uuidString },
+                                                    set: { id in
+                                                        if id == "new" { drawer?.targetID = nil; drawer?.newCollection = drawer?.newCollection ?? "" }
+                                                        else { drawer?.newCollection = nil; drawer?.targetID = id.flatMap(UUID.init(uuidString:)) }
+                                                    }))
+                }
+                if drawer?.newCollection != nil {
+                    drawerRow("Name") {
+                        TextField("Albums, Recipes, Places…", text: Binding(get: { drawer?.newCollection ?? "" }, set: { drawer?.newCollection = $0 }))
+                            .font(MiraTheme.Fonts.inter(14)).textFieldStyle(.plain)
+                            .padding(.horizontal, 10).frame(minHeight: 34)
+                            .background(MiraTheme.card, in: RoundedRectangle(cornerRadius: 8))
+                    }
+                }
+            }
+            if drawer?.kind == .tracker {
+                drawerRow("Log on") {
+                    MiraDropdown("Pick a tracker", options: trackers.map { .init(id: $0.id.uuidString, label: $0.name) },
+                                 selection: Binding(get: { drawer?.targetID?.uuidString }, set: { drawer?.targetID = $0.flatMap(UUID.init(uuidString:)) }))
+                }
+            }
+            if let d = drawer, d.kind != .note && d.kind != .habit && !d.goesInto {
                 drawerRow("When") {
                     // An event can't be Anytime: no "Anytime" choice for one (UI 4).
                     DayPicker(day: Binding(get: { drawer?.day }, set: { drawer?.day = $0 }), today: session.today,
                               noneLabel: d.kind == .event ? nil : "Anytime", weekStart: session.weekStart)
                 }
             }
-            if !projects.isEmpty {
+            if !projects.isEmpty && drawer?.goesInto != true {
                 drawerRow("Project") {
                     MiraDropdown("Pick a project", options: projects.map { .init(id: $0.id.uuidString, label: $0.title) },
                                  selection: Binding(get: { drawer?.project?.id.uuidString },
@@ -543,12 +646,13 @@ struct InboxCardTop: View {
     let delete: () -> Void
     let deleteLabel: () -> String
     var body: some View {
-        HStack(spacing: 8) {
-            Text(label).font(MiraTheme.Fonts.inter(10.5).weight(.bold)).tracking(1.4).foregroundStyle(MiraTheme.accentInk)
-            if let source {
-                HStack(spacing: 4) { LineIcon(.pencil, size: 10); Text(source) }.font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint)
+        HStack(alignment: .top, spacing: 8) {
+            // Side by side where both fit whole, else where it came from goes under.
+            Fits {
+                HStack(spacing: 8) { kicker; from }
+            } narrow: {
+                VStack(alignment: .leading, spacing: 3) { kicker; from }
             }
-            Spacer()
             Button(action: delete) {
                 LineIcon(.close, size: 12).foregroundStyle(MiraTheme.faint)
                     .frame(width: 44, height: 44).contentShape(Rectangle())
@@ -556,6 +660,17 @@ struct InboxCardTop: View {
             .buttonStyle(.plain)
             .padding(-14)
             .accessibilityLabel(deleteLabel())
+        }
+    }
+
+    private var kicker: some View {
+        Text(label).font(MiraTheme.Fonts.inter(10.5).weight(.bold)).tracking(1.4).foregroundStyle(MiraTheme.accentInk).lineLimit(1)
+    }
+
+    @ViewBuilder private var from: some View {
+        if let source {
+            HStack(spacing: 4) { LineIcon(.pencil, size: 10); Text(source).lineLimit(1) }
+                .font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint)
         }
     }
 }
@@ -612,10 +727,20 @@ struct InboxScribble: Shape {
 struct FiledTodayCard: View {
     /// iPad portrait: the lines in two columns (`.dev-padP .sy-flist`).
     var columns = 1
+    /// Beside the list (Mac, iPad): nothing at all until something is filed or waiting, so a
+    /// clear Inbox is one card, not three saying nothing (UX review, Dec 21).
+    var hidesWhenEmpty = false
     @Environment(MiraSession.self) private var session
+    @State private var showAll = false
     var body: some View {
-        let filed = session.queries.recentFilings(since: session.today)
+        let _ = session.revision
+        // Lines Parse filed and Inbox lines she filed herself, from one query.
+        let filed = session.queries.filedToday(today: session.today)
         let fraction = session.queries.filedTodayFraction(today: session.today)
+        if !(hidesWhenEmpty && filed.isEmpty && session.queries.waitingCount(today: session.today) == 0) { card(filed, fraction) }
+    }
+
+    private func card(_ filed: [(at: Date, text: String, filedTo: String)], _ fraction: Double) -> some View {
         Card {
             Text("Filed today").font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink)
             ZStack {
@@ -634,11 +759,11 @@ struct FiledTodayCard: View {
                 Text("Nothing filed yet today.").font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
             }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 20, alignment: .top), count: columns), spacing: 0) {
-                ForEach(Array(filed.prefix(6).enumerated()), id: \.offset) { _, f in
+                ForEach(Array(filed.prefix(showAll ? filed.count : 6).enumerated()), id: \.offset) { _, f in
                     HStack(alignment: .top, spacing: 10) {
                         LineIcon(.check, size: 11).foregroundStyle(MiraTheme.faint).padding(.top, 3)
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(f.text).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                            EmojiTitle(f.text).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink).lineLimit(1)
                             Text(f.filedTo).font(MiraTheme.Fonts.inter(11)).foregroundStyle(MiraTheme.faint).lineLimit(1)
                         }
                     }
@@ -648,7 +773,8 @@ struct FiledTodayCard: View {
                 }
             }
             if filed.count > 6 {
-                Text("+\(filed.count - 6) more").font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.sub)
+                Button(showAll ? "Show fewer" : "+\(filed.count - 6) more") { showAll.toggle() }
+                    .buttonStyle(MiraButtonStyle(kind: .link, small: true))
             }
         }
     }
@@ -657,6 +783,8 @@ struct FiledTodayCard: View {
 /// What Mira did on her own this week: what changed, why, and a "Take back" on each.
 /// Shows nothing until she has done something.
 struct InboxMiraDidCard: View {
+    /// Only iPad portrait has the width for one row each.
+    var stacked = true
     @Environment(MiraSession.self) private var session
     @State private var showAll = false
     var body: some View {
@@ -665,13 +793,14 @@ struct InboxMiraDidCard: View {
         if !did.isEmpty {
             Card {
                 HStack(alignment: .firstTextBaseline) {
+                    // The same rows as Ask's What Mira did.
                     Text("Mira did").font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink)
                     Spacer()
                     Text("this week").font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint)
                 }
-                ForEach(showAll ? did : Array(did.prefix(5))) { a in MiraDidRow(action: a) }
+                ForEach(showAll ? did : Array(did.prefix(5))) { a in MiraDidRow(action: a, stacked: stacked) }
                 if did.count > 5 {
-                    Button(showAll ? "Show fewer" : "Show all \(did.count)") { withAnimation(MiraTheme.Motion.ease) { showAll.toggle() } }
+                    Button(showAll ? "Show fewer" : "Show all \(did.count)") { showAll.toggle() }
                         .buttonStyle(MiraButtonStyle(kind: .link, small: true))
                 }
             }
@@ -682,22 +811,14 @@ struct InboxMiraDidCard: View {
 /// One thing Mira did: when, what, why, and a ghost "Take back" with the undo icon, as Ask draws it.
 struct MiraDidRow: View {
     let action: MiraAction
+    let stacked: Bool
     @Environment(MiraSession.self) private var session
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Text(action.at.formatted(date: .omitted, time: .shortened)).font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint)
-                .frame(minWidth: 52, alignment: .leading).padding(.top, 2)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(action.what).font(MiraTheme.Fonts.inter(13.5)).foregroundStyle(MiraTheme.ink).lineLimit(2)
-                Text(action.why).font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub).lineLimit(2)
-            }
-            Spacer(minLength: 8)
+        MiraDidLine(at: action.at, text: action.what, why: action.why, stacked: stacked) {
             Button { session.perform { $0.takeBack(action) } } label: { HStack(spacing: 4) { LineIcon(.undo, size: 11); Text("Take back") } }
                 .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
                 .accessibilityLabel("Take back: \(action.what)")
         }
-        .padding(.vertical, 7)
-        .overlay(alignment: .top) { Rectangle().fill(MiraTheme.line).frame(height: 1) }
     }
 }
 
@@ -705,10 +826,17 @@ struct MiraDidRow: View {
 /// and the note's last lines on ruled paper.
 struct UnsortedCard: View {
     let entries: [Entry]
+    /// Under or beside the list: nothing when nothing older waits and there's no Unsorted note.
+    var hidesWhenEmpty = false
     @Environment(MiraSession.self) private var session
     @State private var opening: EditorTarget?
+    @State private var showAll = false
     var body: some View {
         let note = session.queries.unsortedNote()
+        if !(hidesWhenEmpty && entries.isEmpty && note == nil) { card(note) }
+    }
+
+    private func card(_ note: Entry?) -> some View {
         Card {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text("Unsorted").font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink)
@@ -718,21 +846,27 @@ struct UnsortedCard: View {
                 Text("Nothing older is waiting.").font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
             }
             VStack(spacing: 0) {
-                ForEach(entries) { e in
+                ForEach(showAll ? entries : Array(entries.prefix(6))) { e in
                     HStack {
                         if e.sourceLine != nil {
                             Text(e.sourceLine?.shownText ?? e.title).font(MiraTheme.Fonts.hand(19)).wholeLetters().foregroundStyle(MiraTheme.handInk).lineLimit(1)
                         } else {
-                            Text(e.title.emojiSpaced).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                            EmojiTitle(e.title).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink).lineLimit(1)
                         }
                         Spacer()
-                        Text("\(LocalDay(e.createdAt).days(until: session.today)) days").font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub)
+                        let days = LocalDay(e.createdAt).days(until: session.today)
+                        Text(days == 1 ? "1 day" : "\(days) days").font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub)
+                            .lineLimit(1).fixedSize()
                     }
                     .padding(.vertical, 3)
                     .transition(.asymmetric(insertion: .opacity, removal: .offset(y: 12).combined(with: .opacity)))
                 }
             }
             .animation(MiraTheme.Motion.ease, value: entries.map(\.id))
+            if entries.count > 6 {
+                Button(showAll ? "Show fewer" : "+\(entries.count - 6) more") { showAll.toggle() }
+                    .buttonStyle(MiraButtonStyle(kind: .link, small: true))
+            }
             if !entries.isEmpty {
                 Button("File these") { withAnimation(MiraTheme.Motion.ease) { session.perform { $0.foldIntoUnsorted(entries) } } }
                     .buttonStyle(MiraButtonStyle(kind: .soft, small: true))

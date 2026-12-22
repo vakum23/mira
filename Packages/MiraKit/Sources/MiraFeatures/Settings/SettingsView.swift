@@ -5,6 +5,9 @@ import MiraModel
 import MiraDomain
 import MiraServices
 import MiraDesign
+#if DEBUG
+import MiraPreviewData
+#endif
 
 /// Settings (prototype `/settings`): your account at the top, then groups of rows, each with an
 /// icon and a line saying how it is set now. On a wide screen the chosen page sits beside the
@@ -101,7 +104,8 @@ public struct SettingsView: View {
                             }
                         }
                     }
-                    .frame(maxWidth: 680, alignment: .leading)
+                    // iPad portrait: the cards run to the page's edge, not a phone's width (UX review P22).
+                    .frame(maxWidth: 860, alignment: .leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .miraPagePadding(miraLayout, top: 20, bottom: 80)
                 }
@@ -204,7 +208,8 @@ public struct SettingsView: View {
             case .time: TimeSettings()
             case .data: DataSettings()
             }
-            if back {
+            // The last page has no "Next" (it wrapped round to Account).
+            if back, page != SettingsPage.allCases.last {
                 Button { pageRaw = page.next.rawValue } label: {
                     HStack(spacing: 10) {
                         Text("NEXT").font(MiraTheme.Fonts.inter(10).weight(.semibold)).tracking(1.3).foregroundStyle(MiraTheme.faint)
@@ -392,14 +397,7 @@ struct BackLink: View {
     let label: String
     let action: () -> Void
     init(_ label: String, action: @escaping () -> Void) { self.label = label; self.action = action }
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 4) { LineIcon(.chevL, size: 13); Text(label) }
-                .font(MiraTheme.Fonts.inter(13).weight(.semibold)).foregroundStyle(MiraTheme.accent)
-                .frame(minHeight: 44).contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
+    var body: some View { MiraBackLink(label, action: action) }
 }
 
 /// The one style for a card's explanation line (the prototype's `.sy-help`: 12.5 sub), and a
@@ -436,10 +434,10 @@ struct ThemeSettings: View {
             MiraSegment([.init(Preferences.Appearance.light, "Light", icon: .sun), .init(.dark, "Dark", icon: .moon), .init(.auto, "Match your device")],
                         selection: session.pref(\.appearance))
         }
-        SettingsCard(title: "Light", meta: MiraPalette.theme(p.lightTheme ?? "studio")?.name ?? "") {
+        SettingsCard(title: "Light") {
             swatches(dark: false, chosen: p.lightTheme ?? "studio")
         }
-        SettingsCard(title: "Dark", meta: MiraPalette.theme(p.darkTheme ?? "ink")?.name ?? "") {
+        SettingsCard(title: "Dark") {
             swatches(dark: true, chosen: p.darkTheme ?? "ink")
         }
         SettingsCard(title: "Make it yours") {
@@ -895,6 +893,7 @@ struct NudgeSettingsPage: View {
     }
     @State private var settings = NudgePreferences.load()
     @State private var access: NudgeAccess?
+    private var nudgesAllowed: Bool { if case .on = access { true } else { access == nil } }
 
     var body: some View {
         let quiet = NudgePreferences.effective(settings, session.preferences)
@@ -917,9 +916,22 @@ struct NudgeSettingsPage: View {
             .sensoryFeedback(.selection, trigger: settings.dailyMaximum)
         }
         SettingsCard(title: "Nudges") {
-            SwitchRow(title: "Reminders", detail: "Before timed tasks and events", isOn: kind(.reminder))
-            SwitchRow(title: "Pacing", detail: "When a project with a deadline falls behind", isOn: kind(.pacing))
-            SwitchRow(title: "Resurfacing", detail: "Old things in Anytime", isOn: kind(.resurfacing))
+            // The ask comes first, and the switches wait, dimmed, until nudges are allowed (UI review 33).
+            if case .notAsked = access {
+                Button("Allow nudges") {
+                    Task {
+                        _ = await connections?.nudges?.scheduler.requestAccess()
+                        access = await connections?.nudges?.scheduler.access()
+                    }
+                }
+                .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
+            }
+            Group {
+                SwitchRow(title: "Reminders", detail: "Before timed tasks and events", isOn: kind(.reminder))
+                SwitchRow(title: "Pacing", detail: "When a project with a deadline falls behind", isOn: kind(.pacing))
+                SwitchRow(title: "Resurfacing", detail: "Old things in Anytime", isOn: kind(.resurfacing))
+            }
+            .opacity(nudgesAllowed ? 1 : 0.45)
             // The real answer, read from iOS each time the page shows or Mira comes back.
             switch access {
             case .on:
@@ -930,15 +942,7 @@ struct NudgeSettingsPage: View {
                 OffInSettings(text: "Notifications are off for Mira. Turn them on in Settings › Mira › Notifications.",
                               mac: "Notifications are off for Mira. Turn them on in System Settings › Notifications › Mira.",
                               macURL: OffInSettings.notificationsPage)
-            case .notAsked:
-                Button("Allow nudges") {
-                    Task {
-                        _ = await connections?.nudges?.scheduler.requestAccess()
-                        access = await connections?.nudges?.scheduler.access()
-                    }
-                }
-                .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
-            case nil:
+            case .notAsked, nil:
                 EmptyView()
             }
             HStack(alignment: .top, spacing: 10) {
@@ -1097,7 +1101,7 @@ struct AskSettings: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(MiraTheme.accentSoft.opacity(0.6), in: RoundedRectangle(cornerRadius: 14))
         }
-        SettingsCard(title: "Proactivity", meta: p.proactivity.word) {
+        SettingsCard(title: "Proactivity") {
             MiraSegment([.init(Preferences.Proactivity.quiet, "Quiet"), .init(.gentle, "Helpful"), .init(.chatty, "Hands-on")],
                         selection: Binding(get: { session.preferences.proactivity }, set: { level in
                             session.preferences.proactivity = level
@@ -1137,12 +1141,15 @@ struct DataSettings: View {
     @Environment(Connections.self) private var connections: Connections?
     @State private var importing = false
     @State private var exportURL: URL?
+    @State private var exporting = false
     @State private var confirmText = ""
     @State private var showDelete = false
     @State private var confirmEmpty = false
     @State private var showAllTrash = false
     @State private var choosingNebula = false
     @State private var nebulaFile: NebulaFile?
+    @State private var choosingMira = false
+    @State private var miraFile: NebulaFile?
     @State private var confirmNebula = false
 
     struct NebulaFile: Identifiable { let url: URL; var id: URL { url } }
@@ -1150,16 +1157,15 @@ struct DataSettings: View {
     var body: some View {
         let _ = session.revision
         let trash = session.queries.trashAll()
-        // The mock: Export, Import from Nebula and Import a list sit together, then the Nebula section.
+        // Export, Import from Nebula and Import a list sit together: one entry each (UX review P21).
         SettingsCard(title: "Export and import") {
-            dataRow("Export a summary", detail: "A readable summary of your things, as a JSON file. Mira can't read it back.") {
-                if let exportURL {
-                    ShareLink(item: exportURL) { Text("Share the file") }.buttonStyle(MiraButtonStyle(kind: .soft, small: true))
-                } else {
-                    Button("Make the file", action: makeExport).buttonStyle(MiraButtonStyle(kind: .soft, small: true))
-                }
+            dataRow("Back up Mira", detail: "Everything in Mira as one file, except Trash and settings. Import a Mira file brings it back.") {
+                backupButton
             }
-            dataRow("Import from Nebula", detail: session.queries.hasNebulaImport() ? "Nebula imported" : "Your Nebula backup, filed into its places") {
+            dataRow("Import a Mira file", detail: "A backup, or a file you wrote by hand or with Claude. You see it all before anything changes.") {
+                Button("Choose a file") { choosingMira = true }.buttonStyle(MiraButtonStyle(kind: .soft, small: true))
+            }
+            dataRow("Import from Nebula", detail: session.queries.hasNebulaImport() ? "Nebula imported" : "Your Nebula backup, filed into its places. Nothing changes until you tap Import.") {
                 Button("Choose a file") { choosingNebula = true }.buttonStyle(MiraButtonStyle(kind: .soft, small: true))
             }
             if session.queries.hasNebulaImport() {
@@ -1179,24 +1185,19 @@ struct DataSettings: View {
                 Button("Choose a file") { importing = true }.buttonStyle(MiraButtonStyle(kind: .soft, small: true))
             }
         }
-        SettingsCard(title: "Import from Nebula") {
-            Button { choosingNebula = true } label: {
-                VStack(spacing: 6) {
-                    Text("Choose your Nebula backup").font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
-                    Text("In Nebula's Settings, make a backup and save the file. Then pick it here.")
-                        .settingsHelp().multilineTextAlignment(.center)
-                }
-                .frame(maxWidth: .infinity).padding(18)
-                .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(MiraTheme.line, style: StrokeStyle(lineWidth: 1.2, dash: [5, 4])))
-                .contentShape(Rectangle())
+        .fileImporter(isPresented: $choosingMira, allowedContentTypes: [.json]) { result in
+            switch result {
+            case .success(let url): miraFile = NebulaFile(url: url)
+            case .failure: session.toasts.show(message: "Mira couldn't open that file. Try choosing it again.")
             }
-            .buttonStyle(.plain)
-            Text("Nothing in Mira changes until you tap Import on the next screen.")
-                .font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.accentInk)
-                .padding(10).frame(maxWidth: .infinity, alignment: .leading)
-                .background(MiraTheme.accentSoft, in: RoundedRectangle(cornerRadius: 10))
-            Button("Choose file") { choosingNebula = true }.buttonStyle(MiraButtonStyle(kind: .dark)).frame(maxWidth: .infinity)
         }
+        .sheet(item: $miraFile) { file in
+            ImportSheet(kind: .mira, url: file.url, chooseAgain: {
+                Task { try? await Task.sleep(for: .milliseconds(450)); choosingMira = true }
+            })
+        }
+        // A backup made before a change would leave the change out.
+        .onChange(of: session.revision) { exportURL = nil }
         .fileImporter(isPresented: $choosingNebula, allowedContentTypes: [.json]) { result in
             switch result {
             case .success(let url): nebulaFile = NebulaFile(url: url)
@@ -1204,7 +1205,7 @@ struct DataSettings: View {
             }
         }
         .sheet(item: $nebulaFile) { file in
-            NebulaImportSheet(url: file.url, chooseAgain: {
+            ImportSheet(kind: .nebula, url: file.url, chooseAgain: {
                 Task { try? await Task.sleep(for: .milliseconds(450)); choosingNebula = true }
             })
         }
@@ -1214,13 +1215,19 @@ struct DataSettings: View {
             if let path = UserDefaults.standard.string(forKey: "MiraNebulaFile"), nebulaFile == nil {
                 nebulaFile = NebulaFile(url: URL(fileURLWithPath: path))
             }
+            // -MiraFile <path> opens the Mira file's review the same way.
+            if let path = UserDefaults.standard.string(forKey: "MiraFile"), miraFile == nil, nebulaFile == nil {
+                miraFile = NebulaFile(url: URL(fileURLWithPath: path))
+            }
         }
         #endif
         if session.queries.sampleLeft(session.preferences.sampleIDs) > 0 {
+            // The same action, words and count as Today's sample card: it clears at once, with Undo.
+            let n = session.queries.sampleThingsLeft(session.preferences.sampleIDs)
             SettingsCard(title: "Sample") {
-                Text("The things the welcome's sample made. Clearing takes away only those.")
+                Text("\(n == 1 ? "1 sample thing" : "\(n) sample things") from the welcome. Clearing takes away only those, and Undo brings them back.")
                     .settingsHelp()
-                Button("Clear sample") { SampleCard.clear(session) }
+                Button("Clear the sample") { SampleCard.clear(session) }
                     .buttonStyle(MiraButtonStyle(kind: .soft, small: true))
             }
         }
@@ -1280,12 +1287,8 @@ struct DataSettings: View {
                     Text(Self.deleteWords(things: n.things, pages: n.pages))
                         .settingsHelp()
                         .fixedSize(horizontal: false, vertical: true)
-                    dataRow("Export a copy first", detail: "A readable summary, as a JSON file.") {
-                        if let exportURL {
-                            ShareLink(item: exportURL) { Text("Share the file") }.buttonStyle(MiraButtonStyle(kind: .soft, small: true))
-                        } else {
-                            Button("Make the file", action: makeExport).buttonStyle(MiraButtonStyle(kind: .soft, small: true))
-                        }
+                    dataRow("Back up first", detail: "Everything as one file. Import a Mira file brings it back later.") {
+                        backupButton
                     }
                     Text("Type delete to confirm.").font(MiraTheme.Fonts.body).foregroundStyle(MiraTheme.sub)
                     PlainField(placeholder: "delete", text: $confirmText)
@@ -1343,25 +1346,42 @@ struct DataSettings: View {
         .frame(minHeight: 44)
     }
 
-    private func makeExport() {
-        let export = session.queries.export(today: session.today)
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        encoder.dateEncodingStrategy = .iso8601
-        guard let data = try? encoder.encode(export) else { return }
-        let url = FileManager.default.temporaryDirectory.appending(path: "Mira export \(session.today.iso).json")
-        do {
-            try data.write(to: url)
-            exportURL = url
-            session.toasts.show(message: "Exported · \(url.lastPathComponent)")
-        } catch {
-            session.toasts.show(message: "Couldn’t make the file. Try again.")
+    /// Makes the backup, then offers it to share or save. A new change makes it stale, so it's made again.
+    @ViewBuilder
+    private var backupButton: some View {
+        if let exportURL {
+            ShareLink(item: exportURL) { Text("Share the file") }.buttonStyle(MiraButtonStyle(kind: .soft, small: true))
+        } else {
+            Button(exporting ? "Making it…" : "Make the file", action: makeBackup)
+                .buttonStyle(MiraButtonStyle(kind: .soft, small: true))
+                .disabled(exporting)
+        }
+    }
+
+    private func makeBackup() {
+        guard !exporting else { return }
+        exporting = true
+        // Everything she has changed is in the store first, then a context of its own reads it
+        // off the main thread: a planner full of handwriting is many MB.
+        try? session.commands.context.save()
+        let container = session.commands.context.container, day = session.today, revision = session.revision
+        Task {
+            defer { exporting = false }
+            do {
+                let url = try await MiraBackup.write(from: container, day: day)
+                guard session.revision == revision else { return }
+                exportURL = url
+                session.toasts.show(message: "Backed up · \(url.lastPathComponent)")
+            } catch {
+                session.toasts.show(message: "Couldn’t make the file. Try again.")
+            }
         }
     }
 }
 
 #if DEBUG
-/// Test builds only: open on the prototype's sample day (Thu Dec 17), or see the welcome again.
+/// Test builds only (never in a release build): open on the prototype's sample day, or see the
+/// welcome again.
 struct SampleDayCard: View {
     @Environment(MiraSession.self) private var session
     @State private var on = UserDefaults.standard.bool(forKey: "MiraPreviewWorld")
@@ -1369,7 +1389,9 @@ struct SampleDayCard: View {
 
     var body: some View {
         SettingsCard(title: "Testing") {
-            SwitchRow(title: "Sample day", detail: "Open on Thursday, Dec 17 with sample tasks, projects and habits. Your own planner is kept as it is.",
+            // The sample world's own day (a backup run opens on today), not a fixed date (W22).
+            let day = PreviewWorld.today
+            SwitchRow(title: "Sample day", detail: "Open on \(day.weekday.fullName), \(Labels.monthDay(day)) with sample tasks, projects and habits. Your own planner is kept as it is.",
                       isOn: Binding(get: { on }, set: { value in
                           on = value
                           changed = true
