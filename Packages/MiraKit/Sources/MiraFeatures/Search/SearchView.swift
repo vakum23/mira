@@ -199,6 +199,7 @@ public struct SearchView: View {
                             HStack(spacing: 5) { LineIcon(.search, size: 10); Text(r).lineLimit(1) }
                                 .font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.ink)
                                 .padding(.horizontal, 10).frame(height: 26).background(MiraTheme.chip, in: Capsule())
+                                .hitArea(minHeight: HitSize.chip)
                         }
                         .buttonStyle(PressScale())
                     }

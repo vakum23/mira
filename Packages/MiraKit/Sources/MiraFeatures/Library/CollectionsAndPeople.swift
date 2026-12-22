@@ -120,9 +120,9 @@ struct CollectionsList: View {
             TitleRow {
                 Button { open(c) } label: { EmojiTitle(c.title).font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink).multilineTextAlignment(.leading) }.buttonStyle(.plain)
             } trailing: {
-                Button { adding = c } label: { LineIcon(.plus, size: 13) }.buttonStyle(.plain).foregroundStyle(MiraTheme.accentInk)
+                Button { adding = c } label: { LineIcon(.plus, size: 13).hitArea() }.buttonStyle(.plain).foregroundStyle(MiraTheme.accentInk)
                     .accessibilityLabel("Add to \(c.title)")
-                Button("Open") { open(c) }.font(MiraTheme.Fonts.inter(13).weight(.semibold)).foregroundStyle(MiraTheme.accentInk).buttonStyle(.plain).padding(.leading, 12)
+                Button { open(c) } label: { Text("Open").hitArea() }.font(MiraTheme.Fonts.inter(13).weight(.semibold)).foregroundStyle(MiraTheme.accentInk).buttonStyle(.plain).padding(.leading, 12)
             }
             if items.isEmpty {
                 Button { adding = c } label: {

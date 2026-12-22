@@ -204,6 +204,7 @@ public struct ChipButton: View {
     public var body: some View {
         Button(action: action) {
             Chip(text, kind: isOn ? .on : .neutral)
+                .hitArea(minHeight: HitSize.chip)
         }
         .buttonStyle(PressScale())
         .accessibilityAddTraits(isOn ? .isSelected : [])

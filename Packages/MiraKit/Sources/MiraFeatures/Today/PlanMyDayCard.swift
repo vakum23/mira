@@ -192,10 +192,10 @@ struct PlanMyDayContent: View {
             HStack(spacing: 10) {
                 // Says what a tap does: "Move 30 · let go of 1" (UX recheck W4: "Do these 31").
                 let all = allChoices
-                Button(PlanChoices.button(plan.moves, all)) { move(all) }
+                Button { move(all) } label: { Text(PlanChoices.button(plan.moves, all)).hitArea() }
                     .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
                     .disabled(PlanChoices.changes(plan.moves, all) == 0)
-                Button("Hide for today", action: notNow)
+                Button(action: notNow) { Text("Hide for today").hitArea() }
                     .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
             }
         }

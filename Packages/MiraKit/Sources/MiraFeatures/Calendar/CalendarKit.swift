@@ -209,7 +209,7 @@ struct CalHabitsCard: View {
             TitleRow {
                 Text("Habits").font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink)
             } trailing: {
-                Button("All") { session.opening = .habits; openPlace(.vision) }.buttonStyle(MiraButtonStyle(kind: .link, small: true))
+                AllLink("habits") { session.opening = .habits; openPlace(.vision) }
             }
             if habits.isEmpty {
                 Text(q.habits().isEmpty ? "No habits yet." : "Nothing due this day.").font(MiraTheme.Fonts.inter(13.5)).foregroundStyle(MiraTheme.sub).padding(.vertical, 6)

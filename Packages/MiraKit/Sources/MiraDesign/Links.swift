@@ -83,7 +83,7 @@ public struct AllLink: View {
     }
 
     public var body: some View {
-        Button("All", action: action)
+        Button(action: action) { Text("All").hitArea() }
             .buttonStyle(MiraButtonStyle(kind: .link, small: true))
             .accessibilityLabel("All \(what)")
     }
