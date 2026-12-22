@@ -94,14 +94,23 @@ struct DataConsistencyTests {
             t.days += 1
             let listed = q.items(on: day).filter { $0.kind == .task }
             let summary = q.daySummary(on: day, calendar: [])
-            let rows = summary.timed + summary.anyTime + summary.ticked
-            let openRows = rows.filter { $0.rowKind == .task && !$0.done }.count
-            let doneRows = rows.filter { $0.rowKind == .task && $0.done }.count
+            // Every line the timeline draws for a task: a repeating task is a `.loop` line, not a
+            // `.task` one, and a task of 4 hours or more is a band, not a timed row. Counting only
+            // `.task` rows (before Dec 21) left every repeating task out of the timeline's side, so
+            // the two looked 10 apart when Today and Calendar both said the same "N to do".
+            let isTask: (TimelineLine) -> Bool = { $0.rowKind == .task || $0.rowKind == .loop }
+            let rows = (summary.bands + summary.timed + summary.anyTime + summary.ticked).filter(isTask)
+            let openRows = rows.filter { !$0.done }.count
+            let doneRows = rows.filter(\.done).count
             let timedOpen = listed.filter { !$0.isDone && $0.startMinute != nil }.count
-            let scheduleOpen = summary.timed.filter { ($0.rowKind == .task || $0.rowKind == .loop) && !$0.done }.count
-                - summary.timed.filter { $0.rowKind == .loop && !$0.done }.count
-            let headlineOK = summary.toDo == 0 || summary.headline.contains("\(summary.toDo) to do")
+            let scheduleOpen = (summary.bands + summary.timed).filter { isTask($0) && !$0.done }.count
             let openListed = listed.filter { !$0.isDone }.count, doneListed = listed.filter(\.isDone).count
+            // Close out's and the Watch's "N of M done".
+            let closeOut = q.taskCount(on: day)
+            // The words both screens show come from `toDo`/`done`, so they must match the list too.
+            let headlineOK = summary.toDo == openListed && summary.done == doneListed
+                && closeOut.done == doneListed && closeOut.total == openListed + doneListed
+                && (summary.toDo == 0 || summary.headline.contains("\(summary.toDo) to do"))
             if openRows != openListed { t.dayOpen += 1; t.openGap += abs(openRows - openListed) }
             if doneRows != doneListed { t.dayDone += 1; t.doneGap += abs(doneRows - doneListed) }
             if scheduleOpen != timedOpen { t.daySchedule += 1; t.scheduleGap += abs(scheduleOpen - timedOpen) }
@@ -115,11 +124,7 @@ struct DataConsistencyTests {
         #expect(t.nextStepDisagrees == 0)
         #expect(t.countWrong == 0)
         #expect(t.orderWrong == 0)
-        // Today's open-task list and the day's timeline disagree on some days (repeating tasks or
-        // carried-over ones, not worked out yet): reported to the Today/Calendar owner.
-        withKnownIssue("Today's list and the day timeline count open tasks differently", isIntermittent: true) {
-            #expect(t.dayWrong == 0, "\(t)")
-        }
+        #expect(t.dayWrong == 0, "\(t)")
         #expect(t.outOfOrder == 0)
     }
 }

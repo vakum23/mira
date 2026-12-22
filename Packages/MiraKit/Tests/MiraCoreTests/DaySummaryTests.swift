@@ -49,6 +49,17 @@ struct DaySummaryTests {
         #expect(s.card().timed.map(\.name) == ["a", "walk", "night"])
     }
 
+    @Test func aLongTaskIsABandAndStillCounts() {
+        // A 4-hour task is drawn as a band, but it is still one of the day's tasks: "to do" and
+        // Close out's "N of M" (taskCount) must give the same number.
+        let s = DaySummary([Row(name: "study", start: 540, isBand: true), Row(name: "move", start: 600, done: true, isBand: true),
+                            Row(name: "work", rowKind: .event, start: 540, isBand: true), Row(name: "a")])
+        #expect(s.bands.count == 3)
+        #expect(s.toDo == 2 && s.done == 1, "the work band is an event, not a task")
+        #expect(s.headline == "2 to do")
+        #expect(s.scheduleLine == "1 at a set time")
+    }
+
     @Test func wordsForQuietDays() {
         #expect(DaySummary([Row]()).headline == "" && DaySummary([Row]()).isEmpty)
         #expect(DaySummary([Row(name: "a", done: true)]).headline == "1 done")
