@@ -422,13 +422,15 @@ struct ComponentFitTests {
         f.report()
     }
 
-    @Test("MiraSegment with counts: one line, at the segment's height")
+    // Counts show only in the page header's full-width switch (build 10), on the chosen option.
+    @Test("MiraSegment with counts: one line, at the header row's height")
     func segmentCounts() {
         var f = Findings(component: "MiraSegment (counts)")
-        let options: [MiraSegment<Int>.Option] = [.init(0, "All", count: 12_345), .init(1, "Active", count: 3), .init(2, "Done", count: 0)]
+        let options: [MiraSegment<Int>.Option] = [.init(0, "All", count: 12_345), .init(1, "Active", count: 3, said: "3 projects"),
+                                                  .init(2, "Done", count: 0)]
         Host.grid(chrome: 8 + 3 * 36) { w, size, scheme, room in
-            let laid = Host.lay(MiraSegment(options, selection: .constant(1)).fixedSize(), room: room, size: size, scheme: scheme)
-            f.check(abs(laid.size.height - (MiraTheme.Metrics.controlHeight + 8)) < 0.5, "switch not one line high", w: w, size: size,
+            let laid = Host.lay(MiraSegment(options, selection: .constant(1), fill: true), room: room, size: size, scheme: scheme)
+            f.check(abs(laid.size.height - HeaderFit.row) < 0.5, "switch not one line high", w: w, size: size,
                     "\(laid.size.height)")
         }
         f.report()
