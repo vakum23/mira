@@ -229,3 +229,41 @@ public struct IconTap: View {
             .contentShape(Rectangle())
     }
 }
+
+// MARK: - Find field
+
+extension View {
+    /// The find field's box: paper-2, small corners, a line round it, at least `minHeight` tall.
+    public func findFieldBox(fill: Color = MiraTheme.paper2, minHeight: CGFloat = MiraTheme.Metrics.findField) -> some View {
+        padding(.horizontal, 12)
+            .frame(minHeight: minHeight)
+            .background(fill, in: RoundedRectangle(cornerRadius: MiraTheme.Metrics.smallRadius))
+            .overlay(RoundedRectangle(cornerRadius: MiraTheme.Metrics.smallRadius).strokeBorder(MiraTheme.line))
+    }
+}
+
+/// A list's find field: a magnifier, the words, and a × that clears them once there are some.
+public struct FindField: View {
+    let prompt: String
+    @Binding var text: String
+
+    public init(_ prompt: String, text: Binding<String>) {
+        self.prompt = prompt
+        self._text = text
+    }
+
+    public var body: some View {
+        HStack(spacing: 8) {
+            LineIcon(.search, size: 14).foregroundStyle(MiraTheme.sub)
+            TextField(prompt, text: $text)
+                .font(MiraTheme.Fonts.body).foregroundStyle(MiraTheme.ink).textFieldStyle(.plain)
+                .autocorrectionDisabled()
+                .submitLabel(.search)
+            if !text.isEmpty {
+                Button { text = "" } label: { IconTap(.close, size: 11) }
+                    .buttonStyle(.plain).accessibilityLabel("Clear search")
+            }
+        }
+        .findFieldBox()
+    }
+}

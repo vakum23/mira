@@ -223,6 +223,41 @@ public enum MiraTheme {
         /// How wide a form sheet (such as the event form) opens on the Mac, where a sheet takes
         /// its content's size instead of the screen's.
         public static let formSheetWidth: CGFloat = 520
+
+        /// The drawn covers on Library's shelves (books, posters, boxes, records, recipe cards,
+        /// stamps): their fixed parts, in points.
+        public enum Cover {
+            /// A book spine's band of colour, and the bookmark of a started one.
+            public static let band: CGFloat = 5
+            public static let bookmark = CGSize(width: 5, height: 22)
+            /// The column a spine's turned words sit in.
+            public static let spineWords: CGFloat = 14
+            /// The tape across a poster's top.
+            public static let tape = CGSize(width: 38, height: 14)
+            /// A box's darker side.
+            public static let boxSide: CGFloat = 8
+            /// A record's hole.
+            public static let spindle: CGFloat = 5
+            /// A recipe card's drawing, and the band it sits in.
+            public static let recipeDrawing: CGFloat = 44
+            public static let recipeBand: CGFloat = 54
+            /// A stamp's round postmark.
+            public static let postmark: CGFloat = 60
+            /// The face-out book on a shelf's stage.
+            public static let stageFace = CGSize(width: 92, height: 138)
+            /// The bookend at a shelf's end, and the shelf's board.
+            public static let bookend = CGSize(width: 10, height: 44)
+            public static let board: CGFloat = 10
+            /// A collection's stage, cut down to a card on Library's front.
+            public static let stagePreview: CGFloat = 124
+            /// A thing's cover in a list row (a record's is square).
+            public static let rowThumb = CGSize(width: 46, height: 66)
+            /// A notebook page's thumbnail in a list, and a bigger one in a grid.
+            public static let pageThumb = CGSize(width: 46, height: 60)
+            public static let pageThumbLarge = CGSize(width: 76, height: 100)
+            /// The month band across the top of a date badge, before it's scaled.
+            public static let badgeBand: CGFloat = 11
+        }
         /// A dot beside a name: an area's colour, a deadline's mark, "in focus".
         public static let dot: CGFloat = 7
         /// The smallest dot: an event under a day in a week strip or month cell.
@@ -237,6 +272,10 @@ public enum MiraTheme {
         public static let roundButton: CGFloat = 40
         /// The square tap box around a small line icon (a clear ×, a row's chevron).
         public static let iconTap: CGFloat = 32
+        /// A find field's height.
+        public static let findField: CGFloat = 40
+        /// How wide a find field may grow on a wide page.
+        public static let findFieldMax: CGFloat = 420
         /// A card beside the main column on a wide page (Coming up, This week, a project's side).
         public static let sideColumn: CGFloat = 360
         /// A drawn "now" line across a day.
@@ -245,6 +284,12 @@ public enum MiraTheme {
         public static let markRule: CGFloat = 1.5
         /// A heavier rule: today's column, a selected tab's line.
         public static let boldRule: CGFloat = 2
+        /// A page's margin line, and the bracket beside a timed block.
+        public static let marginRule: CGFloat = 1.2
+        /// A small pill button in a row of actions (Pin, a step's chip).
+        public static let pillHeight: CGFloat = 28
+        /// A pinned note's pin head.
+        public static let pin: CGFloat = 12
         /// A habit's last four weeks, one square a day.
         public static let heatCell: CGFloat = 8
         /// A habit's big ring on its own page.

@@ -12,10 +12,6 @@ frame	Calendar/CalendarView.swift	1
 frame	Calendar/MasterListsView.swift	7
 frame	Calendar/WeeklyReset.swift	4
 frame	Inbox/InboxView.swift	10
-frame	Library/CollectionSheets.swift	3
-frame	Library/CollectionsAndPeople.swift	9
-frame	Library/Covers.swift	17
-frame	Library/LibraryView.swift	12
 frame	Notebook/IncludeBox.swift	1
 frame	Notebook/NotebookExtras.swift	1
 frame	Notebook/NotebookView.swift	37

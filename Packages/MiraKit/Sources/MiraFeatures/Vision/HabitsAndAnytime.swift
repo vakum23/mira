@@ -1198,24 +1198,7 @@ struct AnytimeList: View {
         .offersAdd(.vision(.anytime))
     }
 
-    private var findField: some View {
-        HStack(spacing: 8) {
-            LineIcon(.search, size: 14).foregroundStyle(MiraTheme.sub)
-            TextField("Find something", text: $query)
-                .font(MiraTheme.Fonts.body).foregroundStyle(MiraTheme.ink).textFieldStyle(.plain)
-                .autocorrectionDisabled()
-                .submitLabel(.search)
-            if !query.isEmpty {
-                Button { query = "" } label: {
-                    IconTap(.close, size: 11)
-                }
-                .buttonStyle(.plain).accessibilityLabel("Clear search")
-            }
-        }
-        .padding(.horizontal, 12).frame(minHeight: 40)
-        .background(MiraTheme.paper2, in: RoundedRectangle(cornerRadius: MiraTheme.Metrics.smallRadius))
-        .overlay(RoundedRectangle(cornerRadius: MiraTheme.Metrics.smallRadius).stroke(MiraTheme.line))
-    }
+    private var findField: some View { FindField("Find something", text: $query) }
 
     /// `few`: with a dozen things or fewer the folds start open; a full list starts closed.
     private func list(_ items: [Entry], few: Bool, searching: Bool) -> some View {

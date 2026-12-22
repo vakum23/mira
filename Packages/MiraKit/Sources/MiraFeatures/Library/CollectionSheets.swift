@@ -397,9 +397,7 @@ struct AddItemSheet: View {
                 .onSubmit { Task { await search() } }
             if searching { ProgressView().controlSize(.small) }
         }
-        .padding(.horizontal, 12).frame(height: 40)
-        .background(MiraTheme.paper2, in: RoundedRectangle(cornerRadius: MiraTheme.Metrics.smallRadius))
-        .overlay(RoundedRectangle(cornerRadius: MiraTheme.Metrics.smallRadius).stroke(MiraTheme.line))
+        .findFieldBox()
         .task(id: query) {
             // Searches as she types, after a short pause.
             try? await Task.sleep(for: .milliseconds(450))

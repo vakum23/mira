@@ -285,7 +285,7 @@ struct NotebookOverview: View {
         let day = LocalDay(iso: p.dayISO)
         return Button { open(p.id) } label: {
             HStack(spacing: 14) {
-                PageThumbnail(page: p).frame(width: 46, height: 60)
+                PageThumbnail(page: p).frame(width: MiraTheme.Metrics.Cover.pageThumb.width, height: MiraTheme.Metrics.Cover.pageThumb.height)
                 VStack(alignment: .leading, spacing: 2) {
                     if let day {
                         Text("\(day.weekdayName.prefix(3)), \(Labels.shortMonthName(day.month)) \(day.day) · \(p.createdAt.formatted(date: .omitted, time: .shortened))")
@@ -296,7 +296,7 @@ struct NotebookOverview: View {
                 Spacer()
                 if p.hasUnparsedChanges {
                     // The month heading says how many aren't parsed; each row only marks it (UI review 11).
-                    Circle().fill(MiraTheme.accent).frame(width: 7, height: 7)
+                    Dot(MiraTheme.accent)
                 }
             }
             .padding(.vertical, 8)
@@ -326,7 +326,7 @@ struct NotebookOverview: View {
                 .font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint)
             if p.hasUnparsedChanges {
                 HStack(spacing: 6) {
-                    Circle().fill(MiraTheme.accent).frame(width: 6, height: 6)
+                    Dot(MiraTheme.accent, size: MiraTheme.Metrics.smallDot)
                     Text("not parsed ·").font(MiraTheme.Fonts.hand(15)).wholeLetters().foregroundStyle(MiraTheme.accentInk)
                     Button {
                         guard parsing == nil else { return }
@@ -693,7 +693,7 @@ struct BrassPin: View {
     var body: some View {
         Circle()
             .fill(RadialGradient(colors: [MiraTheme.Library.pinA, MiraTheme.Library.pinB], center: UnitPoint(x: 0.35, y: 0.3), startRadius: 0, endRadius: 8))
-            .frame(width: 12, height: 12)
+            .frame(width: MiraTheme.Metrics.pin, height: MiraTheme.Metrics.pin)
             .shadow(color: MiraTheme.ink.opacity(0.25), radius: 1.5, y: 1.5)
             .accessibilityHidden(true)
     }
@@ -822,7 +822,7 @@ struct NotePage: View {
             .frame(maxWidth: 200)
             Button(note.isPinned ? "Pinned" : "Pin") { session.perform { $0.setPinned(note, !note.isPinned) } }
                 .font(MiraTheme.Fonts.inter(12.5).weight(.semibold)).foregroundStyle(MiraTheme.ink)
-                .padding(.horizontal, 11).frame(height: 28)
+                .padding(.horizontal, 11).frame(height: MiraTheme.Metrics.pillHeight)
                 .background(note.isPinned ? MiraTheme.chip : .clear, in: Capsule())
                 .buttonStyle(.plain)
             Button("Delete") { confirmDelete = true }
@@ -878,7 +878,7 @@ struct NotePage: View {
         ZStack(alignment: .topLeading) {
             // A lit sheet in dark mode too, with ink on it (prototype library.css:800).
             MiraTheme.Library.sheet
-            Rectangle().fill(MiraTheme.margin.opacity(0.7)).frame(width: 1.2).padding(.leading, 34).allowsHitTesting(false)
+            Rule(MiraTheme.margin.opacity(0.7), weight: MiraTheme.Metrics.marginRule, axis: .vertical).padding(.leading, 34).allowsHitTesting(false)
             if text.isEmpty {
                 Text("Start typing…")
                     .font(MiraTheme.Fonts.serifItalic(18)).foregroundStyle(MiraTheme.Library.sheetInk.opacity(0.4))
@@ -947,7 +947,7 @@ struct NotePage: View {
             Button { openPage(page.id) } label: {
                 Card {
                     HStack(spacing: 14) {
-                        PageThumbnail(page: page).frame(width: 76, height: 100)
+                        PageThumbnail(page: page).frame(width: MiraTheme.Metrics.Cover.pageThumbLarge.width, height: MiraTheme.Metrics.Cover.pageThumbLarge.height)
                         VStack(alignment: .leading, spacing: 3) {
                             Text("FROM YOUR PAGE").font(MiraTheme.Fonts.inter(9.5).weight(.semibold)).tracking(1.2).foregroundStyle(MiraTheme.faint)
                             Text("\(d.weekdayName.prefix(3)), \(Labels.shortMonthName(d.month)) \(d.day)").font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
