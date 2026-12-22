@@ -526,16 +526,23 @@ struct TasksCard: View {
     /// The rows in sight, so a ticked one stays where it is.
     @State private var holding: [String] = []
 
-    private func rows(_ items: [DayItem], today: LocalDay, carried: [UUID: LocalDay]) -> some View {
-        VStack(spacing: 0) {
+    private func rows(_ items: [DayItem], today: LocalDay, carried: [UUID: LocalDay], order: [Entry]) -> some View {
+        let shown = items.map(\.entry)
+        let reorderMove = { (c: MiraDomain.Commands, e: Entry, _: [Entry], before: Entry?) in c.moveDayTask(e, in: order, before: before) }
+        return VStack(spacing: 0) {
             ForEach(Array(items.enumerated()), id: \.element.id) { i, item in
+                // Her order (Dec 21): drag a task onto another, or Move up / down in its menu.
+                let moves = listMoves(session, shown, item.entry, within: order, reorderMove)
                 TodayTaskRow(item: item, today: today, last: i == items.count - 1,
                              toggle: { toggleTask(item) },
                              open: { open(item) },
                              move: { move(item) },
                              tomorrow: { session.perform { $0.move(item.entry, to: .day(today.adding(days: 1)), scope: item.isOccurrence ? .thisDayOnly : .everyTime, from: item.day) } },
                              letGo: { session.perform { $0.letGo(item.entry, on: item.day) } },
-                             carried: carried[item.entry.id])
+                             moves: moves, carried: carried[item.entry.id])
+                .reorderable("mira.daytask:", id: item.entry.id.uuidString, moves: moves, menu: false) { id in
+                    listDrop(session, order, id: id, idOf: { $0.id }, before: item.entry, reorderMove)
+                }
             }
         }
     }
@@ -590,21 +597,22 @@ struct TasksCard: View {
             let restOpen = tasks.filter { !$0.isDone && !inSight.contains($0.id) }
             let loose = rest.filter { !$0.isDone }
             let ticked = rest.filter(\.isDone)
-            rows(shown, today: today, carried: carried)
+            let order = Self.uniqueEntries(tasks)
+            rows(shown, today: today, carried: carried, order: order)
                 .onChange(of: inSight, initial: true) { _, ids in holding = ids }
             ForEach(groups, id: \.name) { g in
                 FoldSection(g.name, id: "today.tasks.group.\(g.name.lowercased())", count: g.ids.count) {
-                    rows(restOpen.filter { g.ids.contains($0.id) }, today: today, carried: carried)
+                    rows(restOpen.filter { g.ids.contains($0.id) }, today: today, carried: carried, order: order)
                 }
             }
             if !loose.isEmpty {
                 FoldSection(shown.isEmpty ? "To do" : "More to do", id: "today.tasks.more", count: loose.count) {
-                    rows(loose, today: today, carried: carried)
+                    rows(loose, today: today, carried: carried, order: order)
                 }
             }
             if !ticked.isEmpty {
                 FoldSection("Done", id: "today.tasks.done", count: ticked.count) {
-                    rows(ticked, today: today, carried: carried)
+                    rows(ticked, today: today, carried: carried, order: order)
                 }
             }
             if !anytime.isEmpty { anytimeFold(anytime) }
@@ -612,6 +620,12 @@ struct TasksCard: View {
         .overlay { Confetti(trigger: cleared ? 1 : 0) }
         .sensoryFeedback(.success, trigger: cleared) { _, new in new }
         .miraEntrance(delay: 0.08)
+    }
+
+    /// The day's tasks once each, in the day's order: what a move is placed among.
+    static func uniqueEntries(_ items: [DayItem]) -> [Entry] {
+        var seen = Set<UUID>()
+        return items.map(\.entry).filter { seen.insert($0.id).inserted }
     }
 
     /// One rule for ticks, on every device: quiet, the check is the feedback (call-outs 2 and 10).
@@ -679,6 +693,8 @@ struct TodayTaskRow: View {
     let move: () -> Void
     let tomorrow: () -> Void
     let letGo: () -> Void
+    /// Move up / Move down in her order, in the long-press menu.
+    var moves = ReorderMoves()
     /// The day it was carried from, read once for the whole list (a fetch per row made ticks slow).
     var carried: LocalDay? = nil
     @Environment(MiraSession.self) private var session
@@ -726,6 +742,7 @@ struct TodayTaskRow: View {
             Button("Edit", action: open)
             Button("Tomorrow", action: tomorrow)
             Button("Move to…", action: move)
+            ReorderMenuItems(moves)
             Button("Let go", role: .destructive, action: letGo)
         }
         .animation(MiraTheme.Motion.ease, value: item.isDone)

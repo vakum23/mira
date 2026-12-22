@@ -32,7 +32,7 @@ struct TrackersGrid: View {
                     ForEach(row.map { cells[$0] }, id: \.key) { c in
                         let wide = TileGrid.width(span: c.span, columns: columns, of: width)
                         Group {
-                            if let t = c.tracker { tile(t) } else { addTile }
+                            if let t = c.tracker { orderedTile(t, trackers) } else { orderedAdd(trackers) }
                         }
                         .frame(width: width > 0 ? wide : nil)
                         .environment(\.narrowTile, width > 0 && wide < TileGrid.narrow)
@@ -49,6 +49,21 @@ struct TrackersGrid: View {
     }
 
     struct Cell { let key: String; let tracker: Tracker?; let span: Int }
+
+    /// Her order (Dec 21): drag a tile onto another, or Move up / Move down on a long press.
+    private func orderedTile(_ t: Tracker, _ trackers: [Tracker]) -> some View {
+        let move = { (c: MiraDomain.Commands, x: Tracker, all: [Tracker], before: Tracker?) in c.moveTracker(x, in: all, before: before) }
+        return tile(t).reorderable("mira.tracker:", id: t.id.uuidString, moves: listMoves(session, trackers, t, move)) { id in
+            listDrop(session, trackers, id: id, idOf: { $0.id }, before: t, move)
+        }
+    }
+
+    private func orderedAdd(_ trackers: [Tracker]) -> some View {
+        let move = { (c: MiraDomain.Commands, x: Tracker, all: [Tracker], before: Tracker?) in c.moveTracker(x, in: all, before: before) }
+        return addTile.reorderEnd("mira.tracker:") { id in
+            listDrop(session, trackers, id: id, idOf: { $0.id }, before: nil, move)
+        }
+    }
 
     /// Steps, reading and watching take two columns when there are two or more; so do five
     /// numbers in a row, where one column is too narrow for them.

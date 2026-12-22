@@ -216,13 +216,13 @@ struct DayMainCard: View {
     private func untimedTail(_ s: DaySummary<CalLine>) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             if s.foldsAnyTime {
-                FoldSection("Any time", id: "calendar.anytime", count: s.anyTime.count) { looseRows(s.anyTime) }
+                FoldSection("Any time", id: "calendar.anytime", count: s.anyTime.count) { looseRows(s.anyTime, ordered: true) }
                     .padding(.top, 6)
             } else if !s.anyTime.isEmpty {
                 Text("Any time").font(MiraTheme.Fonts.serifItalic(19)).foregroundStyle(MiraTheme.ink)
                     .padding(.top, 14).padding(.bottom, 2)
                     .accessibilityAddTraits(.isHeader)
-                looseRows(s.anyTime)
+                looseRows(s.anyTime, ordered: true)
             }
             if !s.ticked.isEmpty {
                 FoldSection("Done", id: "calendar.done", count: s.ticked.count) { looseRows(s.ticked) }
@@ -231,10 +231,32 @@ struct DayMainCard: View {
         }
     }
 
-    private func looseRows(_ rows: [CalLine]) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
+    private func looseRows(_ rows: [CalLine], ordered: Bool = false) -> some View {
+        // Undated tasks keep her order: drag one onto another, or Move up / down (Dec 21).
+        let entries = ordered ? Self.entries(rows) : []
+        let reorderMove = { (c: MiraDomain.Commands, e: Entry, _: [Entry], before: Entry?) in c.moveDayTask(e, in: entries, before: before) }
+        return VStack(alignment: .leading, spacing: 0) {
             // A ticked one leaves for the Done fold, so it gets its Undo.
-            ForEach(rows) { l in AgendaRow(line: l, now: nil, toggle: { toggle(l, leaves: true) }, open: { tap(l) }) }
+            ForEach(rows) { l in
+                let row = AgendaRow(line: l, now: nil, toggle: { toggle(l, leaves: true) }, open: { tap(l) })
+                if ordered, case .item(let i)? = l.thing {
+                    row.reorderable("mira.daytask:", id: i.entry.id.uuidString,
+                                    moves: listMoves(session, entries, i.entry, reorderMove)) { id in
+                        listDrop(session, entries, id: id, idOf: { $0.id }, before: i.entry, reorderMove)
+                    }
+                } else {
+                    row
+                }
+            }
+        }
+    }
+
+    /// The Mira tasks among calendar lines, once each, in the lines' order.
+    static func entries(_ rows: [CalLine]) -> [Entry] {
+        var seen = Set<UUID>()
+        return rows.compactMap { l -> Entry? in
+            if case .item(let i)? = l.thing, seen.insert(i.entry.id).inserted { return i.entry }
+            return nil
         }
     }
 

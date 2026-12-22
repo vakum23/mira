@@ -30,7 +30,13 @@ struct TrackerLibrarySheet: View {
             SheetHeader("Trackers") { Text("Yours, in the order they sit on Today.") }
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(on.enumerated()), id: \.element.id) { i, t in row(t, index: i, all: on) }
+                    ForEach(Array(on.enumerated()), id: \.element.id) { i, t in
+                        row(t, index: i, all: on)
+                            .reorderable("mira.tracker:", id: t.id.uuidString,
+                                         moves: listMoves(session, on, t) { $0.moveTracker($1, in: $2, before: $3) }) { id in
+                                listDrop(session, on, id: id, idOf: { $0.id }, before: t) { $0.moveTracker($1, in: $2, before: $3) }
+                            }
+                    }
                     Button { then(.new); dismiss() } label: {
                         HStack(spacing: 6) { LineIcon(.plus, size: 13); Text("New tracker") }
                     }
@@ -82,10 +88,11 @@ struct TrackerLibrarySheet: View {
         .accessibilityLabel(label)
     }
 
+    /// Up or down one place, through the shared reorder (one Undo per move).
     private func move(_ all: [Tracker], _ i: Int, _ by: Int) {
-        var list = all
-        list.swapAt(i, i + by)
-        withAnimation(MiraTheme.Motion.spring) { session.perform { $0.reorder(list) } }
+        let n = Commands.neighbour(all, of: all[i], by: by)
+        guard n.ok else { return }
+        withAnimation(MiraTheme.Motion.spring) { session.perform { $0.moveTracker(all[i], in: all, before: n.before) } }
     }
 }
 

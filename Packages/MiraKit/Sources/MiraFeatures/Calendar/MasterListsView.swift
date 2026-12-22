@@ -19,7 +19,7 @@ struct MasterListsView: View {
         let _ = session.revision
         let lists = session.queries.masterLists()
         LazyVGrid(columns: [GridItem(.adaptive(minimum: layout.isPhone ? 280 : 300), spacing: 16, alignment: .top)], spacing: 16) {
-            ForEach(lists) { MasterListCard(list: $0) }
+            ForEach(lists) { MasterListCard(list: $0, all: lists) }
             newCard
         }
     }
@@ -78,6 +78,8 @@ struct MasterListsView: View {
 /// One master list: the name, the lines in her hand, and a line to write the next one.
 struct MasterListCard: View {
     let list: MasterList
+    /// Every list in her order, for Move up / Move down and drops.
+    var all: [MasterList] = []
     @Environment(MiraSession.self) private var session
     @State private var title = ""
     @State private var line = ""
@@ -96,6 +98,8 @@ struct MasterListCard: View {
                     .submitLabel(.done)
                     .onSubmit(rename)
                 Menu {
+                    // Her order, as everything she makes (Dec 21); drag the card too.
+                    ReorderMenuItems(listMoves(session, all, list) { $0.moveList($1, in: $2, before: $3) })
                     Button("Delete list", role: .destructive) { session.perform { $0.delete(list) } }
                 } label: {
                     LineIcon(.dots, size: 16).foregroundStyle(MiraTheme.sub).frame(width: 30, height: 30)
@@ -119,11 +123,16 @@ struct MasterListCard: View {
             }
             .frame(height: 34, alignment: .bottom)
             .overlay(alignment: .bottom) { Rectangle().fill(MiraTheme.Today.pageRule).frame(height: 1) }
+            .reorderEnd(linePrefix) { moveLine(from: $0, before: nil) }
         }
         .padding(.horizontal, 20).padding(.vertical, 16)
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .background(MiraTheme.cardWarm, in: RoundedRectangle(cornerRadius: MiraTheme.Metrics.cardRadius))
         .calShadow(0.12, radius: 14, y: 8)
+        .reorderable("mira.list:", id: list.id.uuidString,
+                     moves: listMoves(session, all, list) { $0.moveList($1, in: $2, before: $3) }, menu: false) { id in
+            listDrop(session, all, id: id, idOf: { $0.id }, before: list) { $0.moveList($1, in: $2, before: $3) }
+        }
         .onAppear { title = list.title }
         .onChange(of: list.title) { _, t in if focus != .title { title = t } }
         .onChange(of: focus) { old, _ in
@@ -167,12 +176,29 @@ struct MasterListCard: View {
         .frame(height: 34, alignment: .bottom)
         .padding(.bottom, 2)
         .overlay(alignment: .bottom) { Rectangle().fill(MiraTheme.Today.pageRule).frame(height: 1) }
+        .reorderable(linePrefix, id: String(index), moves: lineMoves(index), menu: false) { moveLine(from: $0, before: index) }
         .contextMenu {
+            ReorderMenuItems(lineMoves(index))
             Button("Send to Anytime", action: send)
             Button("Delete line", role: .destructive, action: delete)
         }
         .accessibilityAction(named: "Send to Anytime", send)
         .accessibilityAction(named: "Delete line", delete)
+    }
+
+    /// A line drags as "mira.listline:<list>:<index>", so it only lands in its own list.
+    private var linePrefix: String { "mira.listline:\(list.id.uuidString):" }
+
+    private func lineMoves(_ index: Int) -> ReorderMoves {
+        let n = list.lines.count
+        return ReorderMoves(up: index > 0 ? { moveLine(from: String(index), before: index - 1) } : nil,
+                            down: index + 1 < n ? { moveLine(from: String(index), before: index + 2 < n ? index + 2 : nil) } : nil)
+    }
+
+    private func moveLine(from id: String, before: Int?) {
+        guard let from = Int(id), from != before else { return }
+        edits = [:]
+        session.perform { $0.moveLine(of: list, from: from, before: before) }
     }
 
     private func rename() {

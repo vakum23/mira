@@ -49,11 +49,11 @@ struct CollectionsList: View {
             if sizeClass == .compact {
                 // iPhone: two-up mini tiles that open the collection (prototype `.cl-tiles`).
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: min(tileWidth, 300)), spacing: 12, alignment: .top)], spacing: 12) {
-                    ForEach(collections) { c in tile(c) }
+                    ForEach(collections) { c in tile(c).modifier(reorder(c, collections)) }
                 }
             } else {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 18, alignment: .top), count: cols), spacing: 18) {
-                    ForEach(collections) { c in widget(c) }
+                    ForEach(collections) { c in widget(c).modifier(reorder(c, collections)) }
                 }
             }
         }
@@ -62,6 +62,13 @@ struct CollectionsList: View {
             AddItemSheet(collection: $0) { justAdded = $0 }
         }
         .sheet(item: $openItem) { ItemSheet(item: $0) }
+    }
+
+    /// Drag a collection onto another, or Move up / Move down, in her order (Dec 21).
+    private func reorder(_ c: LibraryCollection, _ all: [LibraryCollection]) -> CollectionReorder {
+        CollectionReorder(id: c.id.uuidString,
+                          moves: listMoves(session, all, c) { $0.moveCollection($1, in: $2, before: $3) },
+                          drop: { id in listDrop(session, all, id: id, idOf: { $0.id }, before: c) { $0.moveCollection($1, in: $2, before: $3) } })
     }
 
     /// A small tile: a mini stage (up to 6 spines, 2 covers, 1 record), the name in italic
@@ -1093,5 +1100,15 @@ struct Stars: View {
 
     private func star(_ n: Int) -> some View {
         Text("★").font(MiraTheme.Fonts.inter(size)).foregroundStyle(n <= rating ? MiraTheme.Library.star : MiraTheme.Library.starOff)
+    }
+}
+
+/// A collection tile or widget, reorderable.
+private struct CollectionReorder: ViewModifier {
+    let id: String
+    let moves: ReorderMoves
+    let drop: (String) -> Void
+    func body(content: Content) -> some View {
+        content.reorderable("mira.collection:", id: id, moves: moves, dropBefore: drop)
     }
 }
