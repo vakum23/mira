@@ -68,7 +68,7 @@ struct WeeklyResetCard: View {
                                 Text("\(i + 1)").font(MiraTheme.Fonts.inter(11).weight(.bold)).foregroundStyle(MiraTheme.accentInk)
                                 Text(name).font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.ink)
                             }
-                            .padding(.horizontal, 10).frame(height: 28)
+                            .padding(.horizontal, 10).frame(height: MiraTheme.Metrics.pillHeight)
                             .background(MiraTheme.paper2, in: Capsule())
                         }
                     }
@@ -113,19 +113,7 @@ struct WeeklyResetSheet: View {
                 Text("\(weekLabel(week)) · step \(step + 1) of 4 · \(Self.steps[step])")
                     .font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub)
             }
-            HStack(spacing: 6) {
-                ForEach(Array(Self.steps.enumerated()), id: \.offset) { i, name in
-                    Button { withAnimation(MiraTheme.Motion.ease) { step = i } } label: {
-                        VStack(spacing: 4) {
-                            Capsule().fill(i <= step ? MiraTheme.ink : MiraTheme.line).frame(height: 4)
-                            Text(name).font(MiraTheme.Fonts.inter(11)).foregroundStyle(i == step ? MiraTheme.ink : MiraTheme.faint)
-                                .lineLimit(1).minimumScaleFactor(0.8)
-                        }
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Step \(i + 1): \(name)")
-                }
-            }
+            StepTrack(Self.steps, current: step) { i in withAnimation(MiraTheme.Motion.ease) { step = i } }
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     switch step {
@@ -300,7 +288,7 @@ struct ResetDayPicker: View {
                 } label: {
                     Text(d.short).font(MiraTheme.Fonts.inter(12).weight(.semibold))
                         .foregroundStyle(d == current ? MiraTheme.paper : MiraTheme.ink)
-                        .frame(minWidth: 30, maxWidth: 44).frame(height: 30)
+                        .frame(minWidth: HitSize.chip, maxWidth: HitSize.full).frame(height: HitSize.chip)
                         .background(d == current ? MiraTheme.ink : MiraTheme.paper2, in: Capsule())
                 }
                 .buttonStyle(.plain)

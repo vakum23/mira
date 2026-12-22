@@ -278,8 +278,47 @@ public enum MiraTheme {
         public static let findFieldMax: CGFloat = 420
         /// A card beside the main column on a wide page (Coming up, This week, a project's side).
         public static let sideColumn: CGFloat = 360
-        /// A drawn "now" line across a day.
+        /// A drawn "now" line across a week's days.
         public static let nowLine: CGFloat = 1.8
+        /// One ruled line of a written page (Master lists, a day's page): what a line of hand
+        /// writing sits on.
+        public static let pageLine: CGFloat = 34
+        /// The square tap box around a line's own small × (smaller than `iconTap`, to fit a ruled line).
+        public static let smallIconTap: CGFloat = 24
+        /// The small + in a card's header (its tap reaches 44 with `hitArea`).
+        public static let cardAction: CGFloat = 28
+        /// A round icon button in a page's header (the calendar's settings), and its arrows' box.
+        public static let headerButton: CGFloat = 36
+        /// A sheet's grab handle.
+        public static let grabber = CGSize(width: 34, height: 4)
+
+        /// Calendar's drawn parts, in points.
+        public enum Calendar {
+            /// The ink line: the day's now line, a block's elapsed bracket.
+            public static let inkLine: CGFloat = 1.6
+            /// The bead at the now line's start.
+            public static let nowBead: CGFloat = 8
+            /// A day's number in its disc on the week strip.
+            public static let dayDisc: CGFloat = 40
+            /// "Planned and done" bar on a day, and a project's bar on the week.
+            public static let dayBar: CGFloat = 5
+            public static let projectBar: CGFloat = 4
+            /// The paper's fold between a stacked week's two pages.
+            public static let fold: CGFloat = 18
+            /// The row of event pips under a month day.
+            public static let pipRow: CGFloat = 5
+            /// A multi-day bar in a month, and the space it keeps on days it skips.
+            public static let monthBar: CGFloat = 20
+            /// Ahead's marks (hard, soft, an event) and a span's capsule.
+            public static let aheadMark: CGFloat = 12
+            public static let spanMark = CGSize(width: 16, height: 8)
+            /// Year's legend: the event pip, the deadline rings and the multi-day capsule.
+            public static let legendPip: CGFloat = 5
+            public static let legendRing: CGFloat = 14
+            public static let legendSpan = CGSize(width: 22, height: 12)
+            /// Room kept under the week for the floating tray.
+            public static let trayRoom: CGFloat = 60
+        }
         /// A rule that marks something rather than parts it: today under a weekday, a page's bracket.
         public static let markRule: CGFloat = 1.5
         /// A heavier rule: today's column, a selected tab's line.
@@ -298,8 +337,8 @@ public enum MiraTheme {
         public static let monthStrip: CGFloat = 40
         /// A block in a row of weeks (one a week, filled when met).
         public static let weekBlock: CGFloat = 18
-        /// Today's glowing dot on a month strip.
-        public static let todayDot: CGFloat = 10
+        /// A larger dot: today's glowing dot on a month strip, a calendar's colour, a due ring in a list.
+        public static let largeDot: CGFloat = 10
         /// The legend's swatch for a line ("met").
         public static let legendLine = CGSize(width: 14, height: 3)
         /// The box an emoji is typed into beside a name.

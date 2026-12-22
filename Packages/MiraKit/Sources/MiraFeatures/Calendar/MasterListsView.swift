@@ -106,7 +106,7 @@ struct MasterListCard: View {
                     ReorderMenuItems(listMoves(session, all, list) { $0.moveList($1, in: $2, before: $3) })
                     Button("Delete list", role: .destructive) { session.perform { $0.delete(list) } }
                 } label: {
-                    LineIcon(.dots, size: 16).foregroundStyle(MiraTheme.sub).frame(width: 30, height: 30)
+                    IconTap(.dots, size: 16, color: MiraTheme.sub, side: HitSize.chip)
                 }
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)
@@ -125,7 +125,7 @@ struct MasterListCard: View {
                     .submitLabel(.next)
                     .onSubmit(addLine)
             }
-            .frame(height: 34, alignment: .bottom)
+            .frame(height: MiraTheme.Metrics.pageLine, alignment: .bottom)
             .edgeRule(.bottom, MiraTheme.Today.pageRule)
             .reorderEnd(linePrefix) { moveLine(from: $0, before: nil) }
         }
@@ -171,13 +171,13 @@ struct MasterListCard: View {
                     .fixedSize()
                     .accessibilityLabel("Send \(text) to Anytime")
                 Button(action: delete) {
-                    LineIcon(.close, size: 12).foregroundStyle(MiraTheme.faint).frame(width: 24, height: 24).contentShape(Rectangle())
+                    IconTap(.close, size: 12, side: MiraTheme.Metrics.smallIconTap)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Delete \(text)")
             }
         }
-        .frame(height: 34, alignment: .bottom)
+        .frame(height: MiraTheme.Metrics.pageLine, alignment: .bottom)
         .padding(.bottom, 2)
         .edgeRule(.bottom, MiraTheme.Today.pageRule)
         .reorderable(linePrefix, id: String(index), moves: lineMoves(index), menu: false) { moveLine(from: $0, before: index) }
@@ -238,7 +238,7 @@ struct PlainField: View {
             .foregroundStyle(MiraTheme.ink)
             .textFieldStyle(.plain)
             .padding(.horizontal, 12)
-            .frame(height: 36)
+            .frame(height: MiraTheme.Metrics.controlHeight)
             .background(MiraTheme.paper2, in: RoundedRectangle(cornerRadius: MiraTheme.Metrics.smallRadius))
             .overlay {
                 RoundedRectangle(cornerRadius: MiraTheme.Metrics.smallRadius)

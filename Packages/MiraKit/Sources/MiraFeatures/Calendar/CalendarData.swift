@@ -123,7 +123,7 @@ struct EventDetailSheet: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 8) {
-                    Circle().fill(Color(hex: event.colorHex)).frame(width: 10, height: 10)
+                    Dot(Color(hex: event.colorHex), size: MiraTheme.Metrics.largeDot)
                     Text(event.calendarTitle).font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub)
                 }
                 .padding(.trailing, 40)

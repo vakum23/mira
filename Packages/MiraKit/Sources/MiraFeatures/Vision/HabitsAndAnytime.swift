@@ -963,7 +963,7 @@ struct HabitPage: View {
                     ForEach(Array(m.metDays), id: \.self) { d in
                         Rectangle().fill(MiraTheme.Vision.fill).frame(width: w / CGFloat(len) + 1.5, height: 3.5).offset(x: x(d), y: 8)
                     }
-                    Dot(MiraTheme.accent, size: MiraTheme.Metrics.todayDot)
+                    Dot(MiraTheme.accent, size: MiraTheme.Metrics.largeDot)
                         .shadow(color: MiraTheme.accent.opacity(0.6), radius: 6)
                         .offset(x: x(today.day) - 5, y: 4.5)
                     ForEach([1, 8, 15, 22, len], id: \.self) { d in

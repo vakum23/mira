@@ -379,7 +379,7 @@ struct CalHeader: View {
 
     private func arrow(_ icon: MiraIcon, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            LineIcon(icon, size: 17).foregroundStyle(MiraTheme.sub).frame(width: 34, height: 36).contentShape(Rectangle())
+            IconTap(icon, size: 17, color: MiraTheme.sub, box: CGSize(width: MiraTheme.Metrics.controlHeight, height: MiraTheme.Metrics.headerButton))
         }
         .buttonStyle(PressScale())
     }
@@ -393,7 +393,7 @@ struct CalHeader: View {
                     .fixedSize()
                 Button(action: settings) {
                     LineIcon(.gear, size: 17).foregroundStyle(MiraTheme.sub)
-                        .frame(width: 36, height: 36)
+                        .frame(width: MiraTheme.Metrics.headerButton, height: MiraTheme.Metrics.headerButton)
                         .background(MiraTheme.paper2, in: Circle())
                 }
                 .buttonStyle(PressScale())
@@ -442,7 +442,7 @@ struct CalHeader: View {
                 if !leading { LineIcon(icon, size: 16) }
             }
             .foregroundStyle(MiraTheme.sub)
-            .padding(.horizontal, 8).frame(height: 34)
+            .padding(.horizontal, 8).frame(height: MiraTheme.Metrics.controlHeight)
             .contentShape(Capsule())
         }
         .buttonStyle(PressScale())

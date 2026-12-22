@@ -4,13 +4,6 @@
 # where the allowance is now larger than needed.
 
 frame	Ask/AskView.swift	12
-frame	Calendar/AheadTimeline.swift	7
-frame	Calendar/CalendarData.swift	1
-frame	Calendar/CalendarKit.swift	4
-frame	Calendar/CalendarPages.swift	51
-frame	Calendar/CalendarView.swift	1
-frame	Calendar/MasterListsView.swift	7
-frame	Calendar/WeeklyReset.swift	4
 frame	Inbox/InboxView.swift	10
 frame	Notebook/IncludeBox.swift	1
 frame	Notebook/NotebookExtras.swift	1
@@ -35,9 +28,7 @@ frame	Today/TrackerBuilder.swift	3
 frame	Today/TrackerFlow.swift	11
 frame	Today/TrackerTiles.swift	3
 frame	Today/TrackersGrid.swift	7
-tabs	Calendar/WeeklyReset.swift	1
 header	Ask/AskView.swift	1
-header	Calendar/CalendarPages.swift	2
 header	Inbox/InboxView.swift	1
 header	Search/SearchView.swift	1
 header	Today/TrackerFlow.swift	2

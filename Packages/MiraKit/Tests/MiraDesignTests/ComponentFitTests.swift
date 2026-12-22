@@ -295,6 +295,144 @@ struct ComponentFitTests {
         }
         f.report()
     }
+
+    // MARK: Marks (build 10): rules, dots, rings, progress lines, round and icon buttons
+
+    @Test("Rule and edgeRule: a rule takes no room and never runs past it")
+    func rules() {
+        var f = Findings(component: "Rule / edgeRule")
+        Host.grid(chrome: 0) { w, size, scheme, room in
+            for title in Grid.titles {
+                let p = Probes()
+                let bare = Host.lay(Text(title).font(MiraTheme.Fonts.body), room: room, size: size, scheme: scheme)
+                let ruled = Host.lay(Text(title).font(MiraTheme.Fonts.body).frame(maxWidth: .infinity, alignment: .leading)
+                    .edgeRule(.bottom).edgeRule(.leading, MiraTheme.margin, weight: MiraTheme.Metrics.markRule, when: !title.isEmpty),
+                                     room: room, size: size, scheme: scheme)
+                f.check(ruled["whole"].shown(in: room) || title.isEmpty, "ruled row wider than its room", w: w, size: size, "\(ruled["whole"]) in \(room)")
+                f.check(abs(ruled.size.height - bare.size.height) < 0.5, "edge rule changes the row's height", w: w, size: size,
+                        "\(ruled.size.height) vs \(bare.size.height)")
+                let rule = Host.lay(VStack(spacing: 0) { Rule().probe("rule", p); Rule(weight: MiraTheme.Metrics.boldRule, length: room * 0.4) },
+                                    room: room, size: size, scheme: scheme, probes: p)
+                f.check(rule["rule"].shown(in: room) && abs(rule["rule"].width - room) < 0.5, "rule not across its room", w: w, size: size,
+                        "\(rule["rule"]) in \(room)")
+                f.check(abs(rule["rule"].height - MiraTheme.Metrics.hairline) < 0.01, "rule not a hairline", w: w, size: size, "\(rule["rule"].height)")
+            }
+        }
+        f.report()
+    }
+
+    @Test("Dot, Ring, DueRing and RoundIcon keep their sizes beside long words")
+    func dotsAndRings() {
+        var f = Findings(component: "Dot / Ring / DueRing / RoundIcon")
+        Host.grid(chrome: 10 + 3 * 8 + 44) { w, size, scheme, room in
+            for title in Grid.titles {
+                let p = Probes()
+                let laid = Host.lay(HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Dot(MiraTheme.accent).probe("dot", p)
+                    Ring(MiraTheme.sub, dash: [2, 2], size: MiraTheme.Metrics.Calendar.legendRing).probe("ring", p)
+                    DueRing(hard: true).probe("due", p)
+                    Text(title).font(MiraTheme.Fonts.body).frame(maxWidth: .infinity, alignment: .leading)
+                    RoundIcon(.plus, diameter: HitSize.full).probe("round", p)
+                }, room: room, size: size, scheme: scheme, probes: p)
+                f.check(laid["whole"].shown(in: room), "row wider than its room", w: w, size: size, "\(laid["whole"]) in \(room)")
+                for (part, side) in [("dot", MiraTheme.Metrics.dot), ("ring", MiraTheme.Metrics.Calendar.legendRing),
+                                     ("due", MiraTheme.Metrics.dueMark), ("round", HitSize.full)] {
+                    f.check(laid[part].shown(in: room), "\(part) cut or hidden", w: w, size: size, "\(laid[part])")
+                    f.check(abs(laid[part].width - side) < 0.5 && abs(laid[part].height - side) < 0.5, "\(part) squeezed", w: w, size: size,
+                            "\(laid[part].size), wants \(side)")
+                }
+            }
+        }
+        f.report()
+    }
+
+    @Test("ProgressLine: fill stays on its track, at its weight, for any fraction", arguments: [false, true])
+    func progressLine(_ grows: Bool) {
+        var f = Findings(component: "ProgressLine\(grows ? " (grows)" : "")")
+        Host.grid(chrome: 0) { w, size, scheme, room in
+            for fraction in [-0.5, 0, 0.3, 1, 1.7] {
+                let laid = Host.lay(ProgressLine(fraction, grows: grows), room: room, size: size, scheme: scheme)
+                f.check(laid["whole"].shown(in: room), "line wider than its room (\(fraction))", w: w, size: size, "\(laid["whole"]) in \(room)")
+                f.check(abs(laid.size.height - MiraTheme.Metrics.progressLine) < 0.5, "line not at its weight", w: w, size: size, "\(laid.size.height)")
+            }
+        }
+        f.report()
+    }
+
+    @Test("IconTap: the whole box is the tap, at its size")
+    func iconTap() {
+        var f = Findings(component: "IconTap")
+        Host.grid(chrome: 0) { w, size, scheme, room in
+            for side in [MiraTheme.Metrics.smallIconTap, MiraTheme.Metrics.iconTap, HitSize.full] {
+                let laid = Host.lay(HStack { Spacer(minLength: 0); IconTap(.close, size: 11, side: side) }, room: room, size: size, scheme: scheme)
+                f.check(laid["whole"].shown(in: room), "box wider than its room", w: w, size: size, "\(laid["whole"]) in \(room)")
+                f.check(abs(laid.size.height - side) < 0.5, "box not \(side) high", w: w, size: size, "\(laid.size.height)")
+            }
+        }
+        f.report()
+    }
+
+    @Test("FindField: the words, and the clear button once there are some, inside its room")
+    func findField() {
+        var f = Findings(component: "FindField")
+        Host.grid(chrome: 12 + 14 + 8 + 8 + 32 + 12) { w, size, scheme, room in
+            for words in ["", "pottery", Grid.longWord, Grid.titles[0]] {
+                let laid = Host.lay(FindField("Find something", text: .constant(words)), room: room, size: size, scheme: scheme)
+                f.check(laid["whole"].shown(in: room), "field wider than its room", w: w, size: size, "\(laid["whole"]) in \(room)")
+                f.check(laid.size.height >= MiraTheme.Metrics.findField - 0.5, "field under its height", w: w, size: size, "\(laid.size.height)")
+            }
+        }
+        f.report()
+    }
+
+    @Test("TitleAndAside: one line; the aside only beside a whole title")
+    func titleAndAside() {
+        var f = Findings(component: "TitleAndAside")
+        Host.grid(chrome: 0) { w, size, scheme, room in
+            for title in Grid.titles {
+                let p = Probes()
+                let laid = Host.lay(TitleAndAside {
+                    Text(title).font(MiraTheme.Fonts.serif(13.5)).lineLimit(1)
+                } aside: {
+                    Text("continues to Mar 4 →").font(MiraTheme.Fonts.serifItalic(12)).lineLimit(1).fixedSize().probe("aside", p)
+                }, room: room, size: size, scheme: scheme, probes: p)
+                f.check(laid["whole"].shown(in: room), "row wider than its room", w: w, size: size, "\(laid["whole"]) in \(room)")
+                f.check(laid.size.height <= lineHeight(13.5) + 4, "more than one line", w: w, size: size, "\(laid.size.height)")
+                // A short title with room to spare keeps its aside.
+                if title.count < 12, room >= 300 {
+                    f.check(laid["aside"].shown(in: room), "aside hidden beside a short title", w: w, size: size, "\(laid["aside"])")
+                }
+            }
+        }
+        f.report()
+    }
+
+    @Test("StepTrack: four named steps fit their room")
+    func stepTrack() {
+        var f = Findings(component: "StepTrack")
+        Host.grid(chrome: 18) { w, size, scheme, room in
+            for current in [0, 3] {
+                let laid = Host.lay(StepTrack(["Look back", "Move what’s open", "Check focus", "Plan the week"], current: current) { _ in },
+                                    room: room, size: size, scheme: scheme)
+                f.check(laid["whole"].shown(in: room), "track wider than its room", w: w, size: size, "\(laid["whole"]) in \(room)")
+                f.check(laid.size.height <= MiraTheme.Metrics.stepLine + 4 + lineHeight(11) + 2, "a step's name took two lines", w: w, size: size,
+                        "\(laid.size.height)")
+            }
+        }
+        f.report()
+    }
+
+    @Test("MiraSegment with counts: one line, at the segment's height")
+    func segmentCounts() {
+        var f = Findings(component: "MiraSegment (counts)")
+        let options: [MiraSegment<Int>.Option] = [.init(0, "All", count: 12_345), .init(1, "Active", count: 3), .init(2, "Done", count: 0)]
+        Host.grid(chrome: 8 + 3 * 36) { w, size, scheme, room in
+            let laid = Host.lay(MiraSegment(options, selection: .constant(1)).fixedSize(), room: room, size: size, scheme: scheme)
+            f.check(abs(laid.size.height - (MiraTheme.Metrics.controlHeight + 8)) < 0.5, "switch not one line high", w: w, size: size,
+                    "\(laid.size.height)")
+        }
+        f.report()
+    }
 }
 
 /// Breaks found by these tests and not fixed yet, by component: "what @width size" prefixes and

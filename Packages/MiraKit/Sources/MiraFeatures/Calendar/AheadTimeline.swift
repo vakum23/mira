@@ -35,7 +35,7 @@ struct AheadTimeline: View {
                 Text("today · \(Labels.monthDay(today))").font(MiraTheme.Fonts.inter(11).weight(.bold)).foregroundStyle(.white)
                     .padding(.horizontal, 8).padding(.vertical, 2).background(MiraTheme.accent, in: Capsule())
                     .fixedSize()
-                Rectangle().fill(MiraTheme.accent.opacity(0.5)).frame(height: 1.2)
+                Rule(MiraTheme.accent.opacity(0.5), weight: MiraTheme.Metrics.marginRule)
             }
             .accessibilityElement().accessibilityLabel("Today, \(Labels.monthDay(today))")
             if months.isEmpty {
@@ -102,12 +102,12 @@ struct AheadTimeline: View {
     @ViewBuilder private func mark(_ kind: AheadItem.Kind) -> some View {
         switch kind {
         case .hard:
-            Circle().fill(MiraTheme.ink).frame(width: 8, height: 8)
+            Dot(MiraTheme.ink, size: MiraTheme.Metrics.dueMark)
                 .padding(2).overlay(Circle().strokeBorder(MiraTheme.ink, lineWidth: 1.2))
-                .frame(width: 12, height: 12)
-        case .soft: Circle().strokeBorder(MiraTheme.sub, style: StrokeStyle(lineWidth: 1.4, dash: [2, 2])).frame(width: 12, height: 12)
-        case .birthday, .event: Circle().strokeBorder(MiraTheme.ink, lineWidth: 1.4).frame(width: 12, height: 12)
-        case .span: Capsule().fill(MiraTheme.ink.opacity(0.15)).frame(width: 16, height: 8)
+                .frame(width: MiraTheme.Metrics.Calendar.aheadMark, height: MiraTheme.Metrics.Calendar.aheadMark)
+        case .soft: Ring(MiraTheme.sub, dash: [2, 2], size: MiraTheme.Metrics.Calendar.aheadMark)
+        case .birthday, .event: Ring(MiraTheme.ink, size: MiraTheme.Metrics.Calendar.aheadMark)
+        case .span: Capsule().fill(MiraTheme.ink.opacity(0.15)).frame(width: MiraTheme.Metrics.Calendar.spanMark.width, height: MiraTheme.Metrics.Calendar.spanMark.height)
         }
     }
 }
