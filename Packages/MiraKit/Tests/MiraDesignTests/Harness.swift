@@ -97,7 +97,8 @@ enum Host {
         }
         let buttons = focusRings(in: host)
         window.contentView = nil
-        // A hit area reports each time it moves; the last report of each is where it settled.
+        // A hit area reports each time it moves; the last report of each is where it settled. A
+        // view placed twice (`Fits`' shown and hidden copies) reports under two ids.
         var seen: Set<UUID> = [], last: [HitReach] = []
         for r in reaches.all.reversed() where seen.insert(r.id).inserted { last.append(r) }
         return Laid(room: room, size: fit, frames: probes.frames, buttons: buttons, reaches: last)

@@ -25,25 +25,18 @@ public struct HitArea: ViewModifier {
     let minWidth: CGFloat
     let minHeight: CGFloat
     @State private var size: CGSize = .zero
-    @State private var id = UUID()
-    @Environment(\.hitAreaReport) private var report
 
     public func body(content: Content) -> some View {
         let o = HitSize.outset(for: size, minWidth: minWidth, minHeight: minHeight)
+        let (w, h) = (minWidth, minHeight)
         content
             .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
-            .background {
-                // Only the component tests set a report: they read where a tap lands from it.
-                if let report {
-                    Color.clear.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
-                        let grown = HitSize.outset(for: frame.size, minWidth: minWidth, minHeight: minHeight)
-                        report(HitReach(frame: CGRect(x: frame.minX - grown.leading, y: frame.minY - grown.top,
-                                                      width: frame.width + grown.leading + grown.trailing,
-                                                      height: frame.height + grown.top + grown.bottom),
-                                        minHeight: minHeight, id: id))
-                    }
-                }
-            }
+            .modifier(ReachReport(minHeight: minHeight) { frame in
+                let grown = HitSize.outset(for: frame.size, minWidth: w, minHeight: h)
+                return CGRect(x: frame.minX - grown.leading, y: frame.minY - grown.top,
+                              width: frame.width + grown.leading + grown.trailing,
+                              height: frame.height + grown.top + grown.bottom)
+            })
             .padding(o)
             .contentShape(Rectangle())
             .padding(EdgeInsets(top: -o.top, leading: -o.leading, bottom: -o.bottom, trailing: -o.trailing))
@@ -59,21 +52,37 @@ public struct HitReach: Equatable, Sendable {
     public var id = UUID()
 }
 
-/// For a control that grows its own tap shape (the round check): tells the component tests how far
-/// it reaches past its frame, the same way `HitArea` does. Draws and changes nothing.
+/// Tells the component tests where a control takes taps (`reach` of its frame), each time it moves.
+/// Draws and changes nothing, and does nothing at all in the app, where no report is set. A
+/// control that grows its own tap shape (the round check) uses it directly; `HitArea` uses it.
 struct ReachReport: ViewModifier {
-    let outset: CGFloat
-    @State private var id = UUID()
+    let minHeight: CGFloat
+    let reach: @Sendable (CGRect) -> CGRect
+    /// Set when it appears, never at init: a view placed twice (`Fits` shows one copy and
+    /// measures a hidden one) must report as two.
+    @State private var id: UUID?
     @Environment(\.hitAreaReport) private var report
+
+    private struct Seen: Equatable { var frame: CGRect; var id: UUID? }
 
     func body(content: Content) -> some View {
         content.background {
             if let report {
-                Color.clear.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
-                    report(HitReach(frame: frame.insetBy(dx: -outset, dy: -outset), minHeight: HitSize.full, id: id))
-                }
+                Color.clear
+                    .onAppear { if id == nil { id = UUID() } }
+                    .onGeometryChange(for: Seen.self) { Seen(frame: $0.frame(in: .global), id: id) } action: { seen in
+                        guard let id = seen.id else { return }
+                        report(HitReach(frame: reach(seen.frame), minHeight: minHeight, id: id))
+                    }
             }
         }
+    }
+}
+
+extension ReachReport {
+    /// A tap shape reaching `outset` past the frame on every side.
+    init(outset: CGFloat) {
+        self.init(minHeight: HitSize.full) { $0.insetBy(dx: -outset, dy: -outset) }
     }
 }
 
