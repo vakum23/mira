@@ -67,7 +67,12 @@ final class PhoneWordSweepTests: XCTestCase {
                     found[Broken(screen: screen, label: label, why: "a word is broken or cut")] = e.frame
                 } else if button == label, label != "Add a tracker", words.count > 1, words.count <= 3, label.count <= 18, !names.contains(label),
                           // Not the drawn thumbnails: tiny pages, book spines, calendar tiles.
-                          e.frame.height >= 16, e.frame.width >= 26, shape < oneLineShape(label) * 0.5 {
+                          e.frame.height >= 16, e.frame.width >= 26, shape < oneLineShape(label) * 0.5,
+                          // A short label in a 44 pt tap area is on one line when the area is at
+                          // least as wide as the whole label at the smallest size Mira uses (11 pt):
+                          // wrapped, it would be about half that.
+                          !(inButton && e.frame.height <= 45
+                            && e.frame.width >= (label as NSString).size(withAttributes: [.font: UIFont.systemFont(ofSize: 11)]).width) {
                     found[Broken(screen: screen, label: label, why: "a short label wraps")] = e.frame
                 }
             }
@@ -158,7 +163,16 @@ final class PhoneWordSweepTests: XCTestCase {
     func testTodaySheets() {
         everySize { size in
             open(size, ["-MiraOpen", "today"])
-            if tap("Add", scroll: 0) { look("sheet-add") }
+            // Build 10: adding is the page's floating +; held, it offers Add anything.
+            let plus = app.buttons["add.floating"].firstMatch
+            if plus.waitForExistence(timeout: 4) {
+                plus.tap(); look("sheet-new-event", pages: 2)
+                open(size, ["-MiraOpen", "today"])
+                let again = app.buttons["add.floating"].firstMatch
+                _ = again.waitForExistence(timeout: 4)
+                again.press(forDuration: 1.0)
+                if tap("Say or write anything", scroll: 0) { look("sheet-add") }
+            } else { XCTFail("\(tag): no + on Today") }
             open(size, ["-MiraOpen", "today"])
             if tap("sprint planning") { look("sheet-event", pages: 2) }
             open(size, ["-MiraOpen", "today"])

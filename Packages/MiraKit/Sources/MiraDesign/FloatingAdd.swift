@@ -73,14 +73,8 @@ public struct FloatingAdd: View {
             withAnimation(MiraTheme.Motion.spring) { menuOpen = true }
         })
         .sensoryFeedback(.impact(weight: .light), trigger: taps)
-        .overlay(alignment: .bottomTrailing) {
-            if menuOpen && !menu.isEmpty {
-                FloatingAddMenu(items: menu) { menuOpen = false }
-                    .padding(.bottom, Self.size + Self.menuGap)
-                    .fixedSize()
-                    .transition(.scale(scale: 0.85, anchor: .bottomTrailing).combined(with: .opacity))
-            }
-        }
+        // The button's own name and actions, set before the menu is added beside it, so each
+        // menu row is a button of its own to VoiceOver and to tests, not part of the +.
         .accessibilityLabel(label)
         .accessibilityIdentifier("add.floating")
         .accessibilityActions {
@@ -89,6 +83,15 @@ public struct FloatingAdd: View {
         #if os(iOS)
         .hoverEffect(.lift)
         #endif
+        .overlay(alignment: .bottomTrailing) {
+            if menuOpen && !menu.isEmpty {
+                FloatingAddMenu(items: menu) { menuOpen = false }
+                    .padding(.bottom, Self.size + Self.menuGap)
+                    .fixedSize()
+                    .transition(.scale(scale: 0.85, anchor: .bottomTrailing).combined(with: .opacity))
+                    .accessibilityElement(children: .contain)
+            }
+        }
     }
 }
 
