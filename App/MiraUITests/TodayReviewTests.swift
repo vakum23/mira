@@ -26,6 +26,13 @@ final class TodayReviewTests: XCTestCase {
         XCUIDevice.shared.orientation = .portrait
         let app = launch()
         shot(app, "1-portrait-top")
+        // On an iPhone, Today's trackers sit under its Habits tab (Day · To do · Habits).
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            let habits = app.buttons["Habits"].firstMatch
+            XCTAssertTrue(habits.waitForExistence(timeout: 5), "No Habits tab on Today")
+            habits.tap()
+            XCTAssertTrue(app.staticTexts["Trackers"].firstMatch.waitForExistence(timeout: 5), "The Habits tab has no trackers")
+        }
         let edit = app.buttons["Edit"].firstMatch
         // Scroll until Edit sits clear of the bottom bar: "hittable" alone can be true while the
         // bar covers it, and the tap then lands on the bar.
@@ -41,7 +48,7 @@ final class TodayReviewTests: XCTestCase {
         XCUIDevice.shared.orientation = .landscapeLeft
         Thread.sleep(forTimeInterval: 2)
         shot(app, "4-landscape-still-open")
-        XCTAssertTrue(sheet.exists, "Turning the iPad closed the tracker list")
+        XCTAssertTrue(sheet.exists, "Turning closed the tracker list")
         XCUIDevice.shared.orientation = .portrait
         Thread.sleep(forTimeInterval: 2)
         XCTAssertTrue(sheet.exists, "Turning back closed the tracker list")
