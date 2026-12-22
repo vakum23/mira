@@ -158,7 +158,15 @@ struct MiraApp: App {
             .modelContainer(container)
             .onChange(of: session.revision) { replan() }
             .task {
-                if storeListener == nil { storeListener = StoreChanges.observe { [session] in session.changed() } }
+                // Two devices that each imported from Nebula make doubles once iCloud syncs:
+                // merge them at launch and after every import from iCloud (or other process).
+                session.commands.mergeNebulaDoubles()
+                if storeListener == nil {
+                    storeListener = StoreChanges.observe { [session] in
+                        session.commands.mergeNebulaDoubles()
+                        session.changed()
+                    }
+                }
             }
     }
 
