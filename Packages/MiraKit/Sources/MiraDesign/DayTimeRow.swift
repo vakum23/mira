@@ -92,6 +92,8 @@ public struct DayTimeRow: View {
                 .background(MiraTheme.paper2, in: RoundedRectangle(cornerRadius: MiraTheme.Metrics.smallRadius))
                 .overlay(RoundedRectangle(cornerRadius: MiraTheme.Metrics.smallRadius).strokeBorder(on ? MiraTheme.accent : MiraTheme.line))
                 .contentShape(Rectangle())
+                // Drawn 36 tall; a finger gets 44 (component tests, build 11).
+                .hitArea()
         }
         .buttonStyle(.plain)
         .accessibilityLabel("\(label), \(part == .day ? "day" : "time")")

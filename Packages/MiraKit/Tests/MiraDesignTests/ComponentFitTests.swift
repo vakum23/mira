@@ -3,7 +3,7 @@ import Testing
 import MiraCore
 @testable import MiraDesign
 
-/// Every shared MiraDesign piece, on its own, at 320 · 375 · 430 · 744 · 1024 points, every text
+/// Every shared MiraDesign piece, on its own, at 320 · 375 · 430 · 768 · 1024 points, every text
 /// size from xSmall to AX5, light and dark, with made-up nasty content (a 34-letter word, an
 /// emoji first, 12,345, nothing). See `Grid` for how text size is modelled on the Mac.
 ///

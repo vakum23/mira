@@ -32,14 +32,27 @@ struct ScheduleFitTests {
     func stationery(_ planner: TestPlanner) {
         var f = Findings(component: "StationerySchedule [\(planner)]")
         let entries = Self.entries(planner)
-        Host.grid(chrome: 58 + 22 + 8) { w, size, scheme, room in
+        let chrome: CGFloat = 58 + 22 + 8
+        Host.grid(chrome: chrome) { w, size, scheme, _ in
+            // The schedule stops growing its words at `titleCap` (AX1): past it, it has the room
+            // it has at AX1, so the width model (see `Grid`) stops there too.
+            let room = Grid.room(w, min(size, StationerySchedule.titleCap), chrome: chrome)
             let laid = Host.lay(StationerySchedule(entries: entries, now: 14 * 60 + 20, day: TestPlanner.today, marginWidth: 0,
                                                    compact: room < 744),
                                 room: room, size: size, scheme: scheme)
             f.fits(laid, room: room, w: w, size: size)
-            f.controls(laid, room: room, w: w, size: size)
+            // A title is a button as tall as its words, with no hit area of its own (every other
+            // button here has one, and the fold line runs the whole width); counted on its own
+            // (`Known.stationeryTitles`).
+            let isTitle: (Tap) -> Bool = { $0.reach == $0.frame && $0.frame.width < room - 40 }
+            f.controls(laid, room: room, w: w, size: size, skip: isTitle)
+            for t in laid.taps where isTitle(t) {
+                f.check(t.frame.shown(in: room), "title cut or past the width", w: w, size: size, "\(t.frame) in \(room)")
+                f.check(t.frame.height >= HitSize.full - 0.5, "title tap under 44", w: w, size: size, "\(t.frame.size)")
+            }
         }
-        f.report(known: Known.stationery)
+        // The empty, huge-counts and far-dates planners have nothing timed on the demo day.
+        f.report(known: [.empty, .hugeCounts, .farDates].contains(planner) ? [:] : Known.stationeryTitles)
     }
 
     @Test("ScheduleView: each planner's day", arguments: TestPlanner.allCases)
@@ -133,7 +146,9 @@ struct ScheduleFitTests {
 }
 
 extension Known {
-    static let stationery: [String: String] = [:]
+    static let stationeryTitles = [
+        "title tap under 44": "build 11: on the paper schedule a title is a button as tall as its words (about 19 points). In a block the whole block also takes the tap; on a ruled line things 15 minutes apart sit 11.5 points apart, so a 44-point title would take taps meant for the next one. Needs a design call (a taller line, or the whole line as the tap)",
+    ]
     static let scheduleView: [String: String] = [:]
     static let timeLanes: [String: String] = [:]
     static let blockPlans: [String: String] = [:]

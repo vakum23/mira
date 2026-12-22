@@ -72,6 +72,13 @@ struct TestPlannerDataTests {
             if count.total == 0 { #expect(summary.tasksLine == nil) }
             #expect(!summary.headline.hasPrefix("0 ") && !summary.headline.contains("· 0 "), "nothing is counted as 0")
 
+            // The day's timeline holds every item once, timed ones in time order.
+            let timeline = q.timeline(on: day, events: [])
+            #expect(timeline.lines.count == Set(timeline.lines.map(\.id)).count, "\(planner) \(day): a line twice")
+            let starts = timeline.blocks.compactMap(\.start)
+            #expect(starts == starts.sorted(), "\(planner) \(day): blocks out of time order")
+            #expect(timeline.untimed.allSatisfy { $0.start == nil })
+
             let habits = q.habitsMet(on: day)
             #expect(habits.met.allSatisfy { m in habits.due.contains { $0 === m } })
         }
@@ -92,7 +99,21 @@ struct TestPlannerDataTests {
         #expect(q.anytime().allSatisfy { $0.deletedAt == nil })
         _ = q.notes()
         _ = q.areas()
-        _ = q.deadlines(in: today...today.adding(days: 365 * 80))
+        let deadlines = q.deadlines(in: LocalDay(iso: "1960-01-01")!...LocalDay(iso: "2120-12-31")!)
+        let days = deadlines.map(\.day)
+        #expect(days == days.sorted(), "\(planner): deadlines out of order")
+        #expect(q.trash().allSatisfy { $0.deletedAt != nil })
+        _ = q.people(today: today)
+        _ = q.archivedAreas()
+        _ = q.archivedHabits()
+        // Search finds what the planner calls things, in its own script, and an empty search finds nothing.
+        #expect(q.search("", today: today).isEmpty)
+        for title in planner.titles where !title.isEmpty {
+            let entries = (try? q.context.fetch(FetchDescriptor<Entry>())) ?? []
+            guard entries.contains(where: { $0.title == title && $0.deletedAt == nil }) else { continue }
+            let word = String(title.split(separator: " ").first ?? Substring(title))
+            #expect(!q.search(word, today: today).isEmpty, "\(planner): no hit for “\(word)”")
+        }
     }
 }
 #endif

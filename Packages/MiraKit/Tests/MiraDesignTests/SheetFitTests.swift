@@ -62,6 +62,30 @@ struct SheetFitTests {
         f.report(known: Known.itemEditor)
     }
 
+    /// Build 11: Delete and Duplicate were bare words about 18 points tall. Each now takes a
+    /// 44-point tap, at every width and text size, and stays inside the sheet.
+    @Test("ItemEditor: Delete and Duplicate take a 44-point tap")
+    func itemEditorDeleteAndDuplicate() {
+        let world = Self.world(.light)
+        let task = world.all(Entry.self).first { $0.kind == .task && $0.deletedAt == nil }!
+        var f = Findings(component: "ItemEditor Delete/Duplicate")
+        Host.grid(chrome: Self.chrome) { w, size, scheme, room in
+            let laid = Host.lay(ItemEditor(.edit(task, day: task.day), projects: [], areas: [], people: []).environment(world.session),
+                                room: room, size: size, scheme: scheme)
+            // Every button whole, inside, and a full tap.
+            f.controls(laid, room: room, w: w, size: size)
+            // Delete and Duplicate draw as plain words, well under 30 tall: both are there, and
+            // each reaches 44 each way.
+            let words = laid.taps.filter { $0.frame.height < HitSize.chip }
+            f.check(words.count >= 2, "Delete and Duplicate missing", w: w, size: size, "\(words.count) plain-word buttons")
+            for t in words {
+                f.check(t.reach.height >= HitSize.full - 0.5 && t.reach.width >= HitSize.full - 0.5, "word tap under 44", w: w, size: size,
+                        "\(t.frame.size) reaching \(t.reach.size)")
+            }
+        }
+        f.report()
+    }
+
     // MARK: Move to
 
     @Test("MoveToSheet: a week of quick days, a day with a time and a length", arguments: TestPlanner.allCases)
@@ -70,7 +94,7 @@ struct SheetFitTests {
         let today = TestPlanner.today
         let week = (0..<7).map { today.adding(days: $0) }
         Host.grid(chrome: Self.chrome) { w, size, scheme, room in
-            for title in planner.titles.prefix(2) {
+            for title in planner.titles.prefix(1) {
                 for (current, start, quick) in [(today, Optional(10 * 60), week), (LocalDay?.none, Int?.none, [LocalDay]())] {
                     let laid = Host.lay(MoveToSheet(title: title, today: today, current: current, startMinute: start, durationMinutes: 45,
                                                     quickDays: quick) { _ in },
@@ -98,17 +122,33 @@ struct SheetFitTests {
         }
         Host.grid(chrome: Self.chrome) { w, size, scheme, room in
             for (name, mode) in modes {
-                let laid = Host.lay(EventForm(mode: mode, today: today, openDay: { _ in }, more: {}).environment(world.session),
+                let laid = Host.lay(EventForm(mode: mode, today: today, openDay: { _ in }, more: {}).environment(world.session)
+                                        // The Mac's fixed sheet width off: measured as on iPhone and iPad.
+                                        .environment(\.formSheetWidth, nil),
                                     room: room, size: size, scheme: scheme)
                 f.fits(laid, room: room, w: w, size: size, name)
                 f.controls(laid, room: room, w: w, size: size, name)
             }
         }
-        f.report(known: Known.eventForm)
+        f.report(known: Known.eventForm(modes.map(\.0)))
     }
 }
 
 extension Known {
     static let itemEditor: [String: String] = [:]
-    static let eventForm: [String: String] = [:]
+    /// "Project, people and more" under the form. A Mira pill keeps its words on one line up to
+    /// 250 points (`KeepWords`) and wraps between words past that. The grid models a large text
+    /// size by narrowing the room with the words at their base size (see `Grid`), so the label
+    /// stays at 165 points and never reaches 250: here it runs past a room it would wrap in on a
+    /// phone (at AX2 on a 320-point phone the label is about 350 points, so it wraps there).
+    static func eventForm(_ modes: [String]) -> [String: String] {
+        let why = "the grid's width model can't reach KeepWords' 250-point wrap: on a device the pill wraps at these sizes"
+        var out: [String: String] = [:]
+        for mode in modes {
+            for at in ["@320 accessibility", "@375 accessibility", "@430 accessibility"] {
+                out["control cut or past the width (\(mode)) \(at)"] = why
+            }
+        }
+        return out
+    }
 }

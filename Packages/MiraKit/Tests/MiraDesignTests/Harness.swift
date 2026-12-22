@@ -14,7 +14,7 @@ import Testing
 /// the row they get on a phone at that size. The environment's size is still set, so the
 /// components' own `isAccessibilitySize` branches run.
 enum Grid {
-    static let widths: [CGFloat] = [320, 375, 430, 744, 1024]
+    static let widths: [CGFloat] = [320, 375, 430, 768, 1024]
     static let sizes: [DynamicTypeSize] = [.xSmall, .small, .medium, .large, .xLarge, .xxLarge, .xxxLarge,
                                            .accessibility1, .accessibility2, .accessibility3, .accessibility4, .accessibility5]
     static let schemes: [ColorScheme] = [.light, .dark]
@@ -98,10 +98,8 @@ enum Host {
         let buttons = focusRings(in: host)
         window.contentView = nil
         // A hit area reports each time it moves; the last report of each is where it settled.
-        var settled: [CGRect] = [], last: [HitReach] = []
-        for r in reaches.all.reversed() where !settled.contains(where: { $0.size == r.frame.size && abs($0.minX - r.frame.minX) < 0.5 }) {
-            settled.append(r.frame); last.append(r)
-        }
+        var seen: Set<UUID> = [], last: [HitReach] = []
+        for r in reaches.all.reversed() where seen.insert(r.id).inserted { last.append(r) }
         return Laid(room: room, size: fit, frames: probes.frames, buttons: buttons, reaches: last)
     }
 

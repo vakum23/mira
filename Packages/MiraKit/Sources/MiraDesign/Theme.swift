@@ -279,3 +279,10 @@ private struct EntranceModifier: ViewModifier {
             }
     }
 }
+
+extension EnvironmentValues {
+    /// How wide a form sheet lays itself out on the Mac (`Metrics.formSheetWidth`, with the Mac's
+    /// sheet height). The component tests run on the Mac but measure phone and iPad widths, so
+    /// they set it to nil: the form then takes the width and height it is given, as on iPhone and iPad.
+    @Entry public var formSheetWidth: CGFloat? = MiraTheme.Metrics.formSheetWidth
+}
