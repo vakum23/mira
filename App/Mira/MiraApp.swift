@@ -63,9 +63,12 @@ struct MiraApp: App {
             session.onSampleDay = UserDefaults.standard.bool(forKey: "MiraKeepSampleDay")
             self._session = State(initialValue: session)
             let preview = PreviewWorld.connections()
-            // The sample day's calendars start on, so its week shows; switches still work.
+            // The sample day's calendars start on, so its week shows; switches still work. With
+            // -MiraCalendarNotAsked YES access is first given in the welcome, and there, as on a
+            // real device, every calendar starts off until she picks.
+            let notAsked = UserDefaults.standard.bool(forKey: "MiraCalendarNotAsked")
             preview.useCalendarChoices(shown: { [queries = session.queries] in queries.shownCalendarIDs() },
-                                       seen: { [commands = session.commands] in commands.adoptCalendars($0.map(\.seen), startOn: true) })
+                                       seen: { [commands = session.commands] in commands.adoptCalendars($0.map(\.seen), startOn: !notAsked) })
             self._connections = State(initialValue: preview)
             // -MiraShowWelcome YES opens on the welcome steps instead, for testing them.
             session.preferences.finishedOnboarding = !UserDefaults.standard.bool(forKey: "MiraShowWelcome")
