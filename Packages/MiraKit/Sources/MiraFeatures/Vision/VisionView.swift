@@ -313,8 +313,16 @@ struct AreaCards: View {
                             if g.area != nil {
                                 Button("Rename…") { acting = (g, .rename) }
                                 Button("Archive…") { acting = (g, .archive) }
+                                ReorderMenuItems(areaMoves(g))
                                 Button("Delete…", role: .destructive) { acting = (g, .delete) }
                             }
+                        }
+                        // Dragging an area onto another already reorders (AreaDropTarget); these
+                        // are the same moves for VoiceOver.
+                        .accessibilityActions {
+                            let mv = areaMoves(g)
+                            if let up = mv.up { Button("Move up", action: up) }
+                            if let down = mv.down { Button("Move down", action: down) }
                         }
                 }
             }
@@ -323,6 +331,11 @@ struct AreaCards: View {
         ArchivedFold(rows: session.queries.archivedAreas().map { g in
             .init(id: g.areas[0].id, title: g.name) { session.perform { $0.unarchive(g.areas) } }
         })
+    }
+
+    private func areaMoves(_ g: AreaGroup) -> ReorderMoves {
+        guard let a = g.area else { return ReorderMoves() }
+        return reorderMoves(a, in: session.queries.areas()) { a, _, t in session.perform { $0.moveArea(a, before: t) } }
     }
 
     private func card(_ g: AreaGroup, open n: Int, dot: Color?) -> some View {
@@ -409,6 +422,7 @@ struct AreaPage: View {
     var gone: () -> Void = {}
     @Environment(MiraSession.self) private var session
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var adding = false
     @State private var width: CGFloat = 0
 
@@ -422,8 +436,13 @@ struct AreaPage: View {
                 // The name on its own line, then the count and buttons (prototype `.ar-h`), so a
                 // long name never squeezes them on iPhone.
                 VStack(alignment: .leading, spacing: 8) {
-                    EmojiTitle(g.name).font(MiraTheme.Fonts.serifItalic(40)).foregroundStyle(MiraTheme.ink)
-                        .lineLimit(3).minimumScaleFactor(0.6)
+                    // The whole width, at the project page's size rule: never a word per line (Dec 21).
+                    EmojiTitle(g.name)
+                        .font(MiraTheme.Fonts.serifItalic(PageTitleSize.base(compact: sizeClass == .compact, large: PageTitleSize.isLarge(typeSize))))
+                        .foregroundStyle(MiraTheme.ink)
+                        .minimumScaleFactor(0.85)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     // The count on its own line, then one row of actions, all one height (UI 34, 38).
                     Text(AreaCount.line(projects: g.projects.filter { $0.status != .done }.count, open: session.queries.openTasks(in: groups)[g.id] ?? 0))
                         .font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.sub)
@@ -457,7 +476,16 @@ struct AreaPage: View {
                 if live.isEmpty && done.isEmpty {
                     Text("No projects yet.").font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub)
                 }
-                ForEach(live) { p in ProjectRow(project: p, open: { open(p) }) }
+                ForEach(live) { p in
+                    ProjectRow(project: p, open: { open(p) })
+                        // Her order in the area: drag, or Move up / Move down.
+                        .reorderable(VisionDrag.project, id: p.id.uuidString,
+                                     moves: reorderMoves(p, in: live) { p, l, t in session.perform { $0.moveProject(p, in: l, before: t) } },
+                                     drags: false) { id in
+                            guard let moved = live.first(where: { $0.id.uuidString == id }) else { return }
+                            session.perform { $0.moveProject(moved, in: live, before: p) }
+                        }
+                }
                 if !done.isEmpty {
                     FoldSection("Done", id: "area.\(g.id).done", count: done.count) {
                         ForEach(done) { p in ProjectRow(project: p, open: { open(p) }) }
@@ -733,7 +761,7 @@ struct ProjectPage: View {
                 // A size down on a phone, and smaller again at large text, so it wraps whole
                 // instead of shrinking or cutting off; its emoji stays with the first word (UI 26, 47).
                 Text(project.title.emojiHeld)
-                    .font(MiraTheme.Fonts.serifItalic(compact ? (typeSize >= .xxLarge ? 26 : 32) : 44))
+                    .font(MiraTheme.Fonts.serifItalic(PageTitleSize.base(compact: compact, large: PageTitleSize.isLarge(typeSize))))
                     .foregroundStyle(MiraTheme.ink)
                     .fixedSize(horizontal: false, vertical: true)
                 // One row of actions, all one height (UI 26, 38): status, deadline, Finish, and ···
@@ -998,7 +1026,13 @@ struct ProjectPage: View {
                 .contextMenu {
                     Button("Edit milestone…") { editingMilestone = m }
                     Button(reached ? "Not reached" : "Mark reached") { session.perform { $0.toggleReached(m) } }
+                    ReorderMenuItems(milestoneMoves(m))
                     Button("Delete milestone", role: .destructive) { session.perform { $0.delete(m) } }
+                }
+                // Her order for milestones: drag one onto another, or Move up / Move down.
+                .reorderable("mira.milestone:", id: m.id.uuidString, moves: milestoneMoves(m), menu: false) { id in
+                    guard let moved = project.orderedMilestones.first(where: { $0.id.uuidString == id }) else { return }
+                    session.perform { $0.moveMilestone(moved, before: m) }
                 }
                 if !folded {
                     ForEach(tasks) { taskRow($0) }
@@ -1025,12 +1059,16 @@ struct ProjectPage: View {
                         }
                         if onToday {
                             Text("ON TODAY").font(MiraTheme.Fonts.inter(10).weight(.bold)).tracking(1).foregroundStyle(MiraTheme.accentInk)
+                        } else if !e.isDone, let when = whenLine(e) {
+                            // Its date (and time), like rows everywhere else (astrid, Dec 21).
+                            Text(when).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }
+            setDateSuggestion(e).padding(.leading, 28)
             ForEach(e.subtasks) { st in
                 Button { session.performQuietly { $0.toggleSubtask(st.id, of: e) } } label: {
                     HStack(spacing: 8) {
@@ -1045,6 +1083,47 @@ struct ProjectPage: View {
             }
         }
         .padding(.vertical, 5)
+        // Her order: drag it within or into another milestone, or Move up / down / to….
+        .reorderable(VisionDrag.entry, id: e.id.uuidString, moves: taskMoves(e)) { id in
+            guard let moved = session.queries.tasks(of: project).first(where: { $0.id.uuidString == id }) else { return }
+            session.perform { $0.moveTask(moved, to: e.liveMilestone, before: e) }
+        }
+    }
+
+    /// "Today", "Fri, Jan 9 · 3 PM", "Every week": when a task is, or nil when it has no date.
+    private func whenLine(_ e: Entry) -> String? {
+        if e.isRepeating { return Labels.repeatRule(e.repeatRule, today: session.today) }
+        guard let d = e.day else { return nil }
+        let day = Labels.day(d, today: session.today)
+        return e.startMinute.map { day + " · " + Labels.time(minute: $0) } ?? day
+    }
+
+    /// "Set date: Dec 31?" for an undated task whose title names a month. Only on her tap.
+    @ViewBuilder
+    private func setDateSuggestion(_ e: Entry) -> some View {
+        if !e.isDone, e.day == nil, !e.isRepeating, let d = MonthInTitle.suggestion(for: e.title, today: session.today) {
+            Button("Set date: \(Labels.shortMonthName(d.month)) \(d.day)?") { session.perform { $0.move(e, to: .day(d)) } }
+                .font(MiraTheme.Fonts.inter(12).weight(.semibold)).foregroundStyle(MiraTheme.accentInk)
+                .buttonStyle(.plain).frame(minHeight: 28)
+        }
+    }
+
+    private func milestoneMoves(_ m: Milestone) -> ReorderMoves {
+        reorderMoves(m, in: project.orderedMilestones) { m, _, t in session.perform { $0.moveMilestone(m, before: t) } }
+    }
+
+    /// Up and down within its milestone; "Move to…" any other milestone, or Other steps.
+    private func taskMoves(_ e: Entry) -> ReorderMoves {
+        let mine = session.queries.orderedTasks(of: project).filter { $0.status != .letGo && $0.liveMilestone?.id == e.liveMilestone?.id }
+        var moves = reorderMoves(e, in: mine) { e, l, t in session.perform { $0.moveTask(e, to: e.liveMilestone, before: t) } }
+        var to: [(title: String, move: () -> Void)] = project.orderedMilestones.filter { $0.id != e.liveMilestone?.id }.map { m in
+            (m.title, { session.perform { $0.moveTask(e, to: m, before: nil) } })
+        }
+        if e.liveMilestone != nil, !project.orderedMilestones.isEmpty {
+            to.append(("Other steps", { session.perform { $0.moveTask(e, to: nil, before: nil) } }))
+        }
+        moves.destinations = to
+        return moves
     }
 
     private func addTask(_ m: Milestone?) -> some View {
@@ -1054,13 +1133,18 @@ struct ProjectPage: View {
             try session.perform { try $0.add(d).1 }
         }
         .padding(.leading, 28).padding(.vertical, 4)
+        // Dropped here, a task goes last in this milestone.
+        .reorderEnd(VisionDrag.entry) { id in
+            guard let moved = session.queries.tasks(of: project).first(where: { $0.id.uuidString == id }) else { return }
+            session.perform { $0.moveTask(moved, to: m, before: nil) }
+        }
     }
 
     // MARK: Side
 
     @ViewBuilder
     private var nextCard: some View {
-        if let next = session.queries.nextTask(of: project) {
+        if let next = session.queries.nextTask(of: project, today: session.today) {
             VStack(alignment: .leading, spacing: 8) {
                 Text("NEXT STEP").font(MiraTheme.Fonts.inter(10.5).weight(.semibold)).tracking(1.5).foregroundStyle(MiraTheme.faint)
                 HStack(spacing: 12) {
@@ -1068,8 +1152,13 @@ struct ProjectPage: View {
                         session.tick(next, on: next.isRepeating ? session.today : nil, leaves: true)
                     }
                     EmojiTitle(next.title).font(MiraTheme.Fonts.serif(21)).foregroundStyle(MiraTheme.ink).multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
                     if next.isRepeating { RepeatMark() }
                 }
+                if let when = whenLine(next) {
+                    Text(when).font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
+                }
+                setDateSuggestion(next)
                 if let m = next.liveMilestone {
                     Text("· \(m.title)").font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.faint)
                 }
