@@ -28,8 +28,13 @@ final class NebulaImportUITests: XCTestCase {
         app.launchArguments = ["-MiraPreviewWorld", "YES", "-MiraStillMotion", "YES", "-MiraOpen", "settings",
                                "-MiraSettings", "data", "-MiraNebulaFile", try fixtureURL().path]
         app.launch()
-        XCTAssertTrue(app.staticTexts["Here's what's coming over"].waitForExistence(timeout: 10), "No review")
-        XCTAssertTrue(app.staticTexts["Listening: Blue"].exists, "Inbox leftovers not shown by name")
+        // The shared review sheet (ImportSheet): the backup's date, then where it all goes.
+        let review = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Backup from ' AND label ENDSWITH %@",
+                                                          ". Here's where it all goes.")).firstMatch
+        XCTAssertTrue(review.waitForExistence(timeout: 10), "No review")
+        XCTAssertTrue(app.staticTexts["From Nebula"].exists, "The review doesn't say where it's from")
+        XCTAssertTrue(app.staticTexts["1 thing goes to Inbox for you: Listening: Blue. Mira has no home for those yet."].exists,
+                      "Inbox leftovers not shown by name")
         add(shot(app, "nebula-1-review"))
         // Areas, project, open task, habit, person + the Spotify card in Inbox = 6. Done tasks and chats stay off.
         let button = app.buttons["Import 6 things"]
