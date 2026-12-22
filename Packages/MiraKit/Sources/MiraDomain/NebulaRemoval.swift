@@ -43,6 +43,17 @@ public struct NebulaRemoval {
     /// Mira's first day (2026-12-18, UTC): nothing made in Mira is older.
     static let miraBegan = Date(timeIntervalSince1970: 1_797_552_000)
 
+    /// What of `all` goes: it came from Nebula and holds nothing of hers. Counts what stays.
+    /// A static function, not one nested in `init`: the release compiler won't let a nested one
+    /// that captures the init's state call these closures.
+    private static func going<T: PersistentModel>(stays: inout Int, _ all: [T], _ nebula: KeyPath<T, String?>,
+                                                  came: (T) -> Bool, holdsHers: (T) -> Bool = { _ in false }) -> [T] {
+        let out = all.filter { came($0) && !holdsHers($0) }
+        let gone = Set(out.map(\.persistentModelID))
+        stays += all.filter { $0[keyPath: nebula] != nil && !gone.contains($0.persistentModelID) }.count
+        return out
+    }
+
     init(_ context: ModelContext, made madeIDs: [UUID]) {
         let made = Set(madeIDs)
         var stays = 0
@@ -50,64 +61,56 @@ public struct NebulaRemoval {
             ((try? context.fetch(FetchDescriptor<T>())) ?? []).filter { $0[keyPath: deleted] == nil }
         }
         func refs<T: PersistentModel>(_ all: [T]) -> Set<PersistentIdentifier> { Set(all.map(\.persistentModelID)) }
-        /// What of `all` goes: it came from Nebula and holds nothing of hers. Counts what stays.
-        func going<T: PersistentModel>(_ all: [T], _ nebula: KeyPath<T, String?>, came: (T) -> Bool,
-                                       holdsHers: (T) -> Bool = { _ in false }) -> [T] {
-            let out = all.filter { came($0) && !holdsHers($0) }
-            let gone = refs(out)
-            stays += all.filter { $0[keyPath: nebula] != nil && !gone.contains($0.persistentModelID) }.count
-            return out
-        }
 
         let allEntries = live(Entry.self, \.deletedAt)
-        entries = going(allEntries, \.nebulaID, came: { $0.nebulaID != nil || made.contains($0.id) })
+        entries = Self.going(stays: &stays, allEntries, \.nebulaID, came: { $0.nebulaID != nil || made.contains($0.id) })
         let goneEntries = refs(entries)
         let hers = allEntries.filter { !goneEntries.contains($0.persistentModelID) }
 
         let allTrackers = live(Tracker.self, \.deletedAt)
-        trackers = going(allTrackers, \.nebulaID, came: { made.contains($0.id) })
+        trackers = Self.going(stays: &stays, allTrackers, \.nebulaID, came: { made.contains($0.id) })
         let goneTrackers = refs(trackers)
         let tracked = Set(allTrackers.filter { !goneTrackers.contains($0.persistentModelID) }.compactMap(\.itemID))
 
         let allRoutines = live(Routine.self, \.deletedAt)
-        routines = going(allRoutines, \.nebulaID, came: { made.contains($0.id) })
+        routines = Self.going(stays: &stays, allRoutines, \.nebulaID, came: { made.contains($0.id) })
         let goneRoutines = refs(routines)
         let herSteps = allRoutines.filter { !goneRoutines.contains($0.persistentModelID) }.flatMap(\.steps)
         let stepHabits = Set(herSteps.compactMap(\.habitID))
-        habits = going(live(Habit.self, \.deletedAt), \.nebulaID,
+        habits = Self.going(stays: &stays, live(Habit.self, \.deletedAt), \.nebulaID,
                        came: { made.contains($0.id) || ($0.nebulaID != nil && $0.createdAt < Self.miraBegan) },
                        holdsHers: { stepHabits.contains($0.id) })
 
         let herPeople = refs(hers.flatMap { $0.people ?? [] })
-        people = going(live(Person.self, \.deletedAt), \.nebulaID, came: { made.contains($0.id) },
+        people = Self.going(stays: &stays, live(Person.self, \.deletedAt), \.nebulaID, came: { made.contains($0.id) },
                        holdsHers: { herPeople.contains($0.persistentModelID) })
-        lists = going(live(MasterList.self, \.deletedAt), \.nebulaID, came: { made.contains($0.id) })
-        pages = going(live(Page.self, \.deletedAt), \.nebulaID, came: { $0.nebulaID != nil || made.contains($0.id) },
+        lists = Self.going(stays: &stays, live(MasterList.self, \.deletedAt), \.nebulaID, came: { made.contains($0.id) })
+        pages = Self.going(stays: &stays, live(Page.self, \.deletedAt), \.nebulaID, came: { $0.nebulaID != nil || made.contains($0.id) },
                       holdsHers: { $0.parsedAt != nil || $0.updatedAt.timeIntervalSince($0.createdAt) > 1 })
 
         let allItems = live(CollectionItem.self, \.deletedAt)
-        items = going(allItems, \.nebulaID, came: { $0.nebulaID != nil || made.contains($0.id) },
+        items = Self.going(stays: &stays, allItems, \.nebulaID, came: { $0.nebulaID != nil || made.contains($0.id) },
                       holdsHers: { tracked.contains($0.id) })
         let goneItems = refs(items)
         let herShelves = refs(allItems.filter { !goneItems.contains($0.persistentModelID) }.compactMap(\.collection))
-        collections = going(live(LibraryCollection.self, \.deletedAt), \.nebulaID, came: { made.contains($0.id) },
+        collections = Self.going(stays: &stays, live(LibraryCollection.self, \.deletedAt), \.nebulaID, came: { made.contains($0.id) },
                             holdsHers: { herShelves.contains($0.persistentModelID) })
 
         let allMilestones = live(Milestone.self, \.deletedAt)
         let herMilestones = refs(hers.compactMap(\.milestone))
-        milestones = going(allMilestones, \.nebulaID, came: { $0.nebulaID != nil || made.contains($0.id) },
+        milestones = Self.going(stays: &stays, allMilestones, \.nebulaID, came: { $0.nebulaID != nil || made.contains($0.id) },
                            holdsHers: { herMilestones.contains($0.persistentModelID) })
         let goneMilestones = refs(milestones)
         let keptMilestones = allMilestones.filter { !goneMilestones.contains($0.persistentModelID) }
         let herProjects = refs(hers.compactMap(\.project)).union(refs(keptMilestones.compactMap(\.project)))
         let allProjects = live(Project.self, \.deletedAt)
-        projects = going(allProjects, \.nebulaID,
+        projects = Self.going(stays: &stays, allProjects, \.nebulaID,
                          came: { made.contains($0.id) || ($0.nebulaID != nil && $0.createdAt < Self.miraBegan) },
                          holdsHers: { herProjects.contains($0.persistentModelID) })
         let goneProjects = refs(projects)
         let keptProjects = allProjects.filter { !goneProjects.contains($0.persistentModelID) }
         let herAreas = refs(hers.compactMap(\.area)).union(refs(keptProjects.compactMap(\.area)))
-        areas = going(live(Area.self, \.deletedAt), \.nebulaID, came: { made.contains($0.id) },
+        areas = Self.going(stays: &stays, live(Area.self, \.deletedAt), \.nebulaID, came: { made.contains($0.id) },
                       holdsHers: { herAreas.contains($0.persistentModelID) })
         kept = stays
     }
