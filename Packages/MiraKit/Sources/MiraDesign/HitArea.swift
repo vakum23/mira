@@ -66,11 +66,12 @@ struct ReachReport: ViewModifier {
     private struct Seen: Equatable { var frame: CGRect; var id: UUID? }
 
     func body(content: Content) -> some View {
-        content.background {
+        let current = id
+        return content.background {
             if let report {
                 Color.clear
                     .onAppear { if id == nil { id = UUID() } }
-                    .onGeometryChange(for: Seen.self) { Seen(frame: $0.frame(in: .global), id: id) } action: { seen in
+                    .onGeometryChange(for: Seen.self) { Seen(frame: $0.frame(in: .global), id: current) } action: { seen in
                         guard let id = seen.id else { return }
                         report(HitReach(frame: reach(seen.frame), minHeight: minHeight, id: id))
                     }
