@@ -124,6 +124,8 @@ public final class NebulaImporter {
         public var routineSteps = 0
         public var handwritten = 0
         public var trackerLogs = 0
+        /// Tasks already in Mira from an earlier import, put back in Nebula's order.
+        public var reordered = 0
         public var total: Int { filed.values.reduce(0, +) + inbox }
         public init() {}
     }
@@ -185,6 +187,9 @@ public final class NebulaImporter {
             for r in b.referenceList { add(.notes) { [self] in reference(r) } }
         }
         if groups.contains(.chats) { for c in b.chatList { add(.chats) { [self] in chat(c) } } }
+        // Tasks from an earlier import keep Mira's ids and everything else; only their order
+        // within a project and milestone is put back to Nebula's, whatever is switched on.
+        add(nil) { [self] in reorderExisting() }
         return out
     }
 
@@ -196,7 +201,8 @@ public final class NebulaImporter {
         // People come in after tasks: a "Check in with …" task finds its person now.
         for case let e as Entry in ledger.created where (e.people ?? []).isEmpty { commands.linkCheckIn(e) }
         let filed = summary.total
-        let message = filed == 1 ? "Imported 1 thing from Nebula" : "Imported \(filed) things from Nebula"
+        let message = filed == 0 && summary.reordered > 0 ? Self.reorderedWords(summary.reordered)
+            : filed == 1 ? "Imported 1 thing from Nebula" : "Imported \(filed) things from Nebula"
         return try ledger.save(message)
     }
 
@@ -353,6 +359,8 @@ public final class NebulaImporter {
         }
         guard let e = try? commands.makeEntry(draft) else { return }
         if let created = t.createdAt { e.createdAt = created }
+        // Nebula's order inside its project and milestone, not the time it came in.
+        e.sortOrder = nebulaOrder(t)
         made(e, \.nebulaID, from: id, group: done ? .doneTasks : .openTasks)
         // A repeating task with no day keeps its repeat and starts today.
         let repeats = !(t.recurrenceRule ?? "").trimmingCharacters(in: .whitespaces).isEmpty
@@ -362,6 +370,44 @@ public final class NebulaImporter {
             e.isAnytime = false
             occurrences(e, done: t.completedDates ?? [], skipped: t.excludedDates ?? [])
         }
+    }
+
+    /// Where a task sits in Nebula: its `order`, else its place in the file.
+    private func nebulaOrder(_ t: NebulaBackup.Task) -> Double {
+        if let o = t.order { return Double(o) }
+        return Double(taskIndex[t.id ?? ""] ?? 0)
+    }
+
+    private lazy var taskIndex: [String: Int] = {
+        var out: [String: Int] = [:]
+        for (i, t) in (backup.tasks ?? []).enumerated() { if let id = t.id, out[id] == nil { out[id] = i } }
+        return out
+    }()
+
+    /// Tasks from an earlier import whose order isn't Nebula's, with the order they should have.
+    private func outOfOrder() -> [(Entry, Double)] {
+        (backup.tasks ?? []).compactMap { t in
+            guard let id = t.id, let e = existing[id] as? Entry else { return nil }
+            let want = nebulaOrder(t)
+            return e.sortOrder == want ? nil : (e, want)
+        }
+    }
+
+    /// How many tasks a new import would put back in Nebula's order, for the review.
+    public var tasksOutOfOrder: Int { outOfOrder().count }
+
+    private func reorderExisting() {
+        for (e, want) in outOfOrder() {
+            let before = e.sortOrder
+            e.sortOrder = want
+            ledger.revert { e.sortOrder = before }
+            summary.reordered += 1
+        }
+    }
+
+    /// "Put 12 tasks back in Nebula's order".
+    public static func reorderedWords(_ n: Int) -> String {
+        n == 1 ? "Put 1 task back in Nebula’s order" : "Put \(n) tasks back in Nebula’s order"
     }
 
     private func occurrences(_ e: Entry, done: [Date], skipped: [Date]) {

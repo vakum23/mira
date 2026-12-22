@@ -34,6 +34,10 @@ final class ImportJob {
     /// What comes in whatever is switched on (Nebula's Inbox leftovers), by name.
     var always: [String] = []
     var alreadyIn: String?
+    /// Things already in Mira that the import puts right (tasks back in Nebula's order), with
+    /// the words for them. They count as something to import, so the same backup can run again.
+    var repairs = 0
+    var repairWords = ""
     var heads: [Heads] = []
     var steps: (Set<String>) -> [ImportStep] = { _ in [] }
     var filed: () -> Int = { 0 }
@@ -90,9 +94,15 @@ extension ImportJob {
             if g == .events { job.rows.append(row(.pastEvents, under: NebulaGroup.events.rawValue)) }
         }
         job.always = importer.inboxLeftovers
-        if importer.everythingAlreadyIn { job.alreadyIn = job.everythingIn }
+        job.repairs = importer.tasksOutOfOrder
+        job.repairWords = NebulaImporter.reorderedWords(job.repairs)
+        if importer.everythingAlreadyIn {
+            job.alreadyIn = job.repairs > 0
+                ? "Everything in this backup is already in Mira. Importing it again only puts \(plural(job.repairs, "task", "tasks")) back in Nebula’s order."
+                : job.everythingIn
+        }
         job.steps = { on in importer.steps(for: Set(on.compactMap(NebulaGroup.init(rawValue:)))).map { s in ImportStep(s.run) } }
-        job.filed = { importer.summary.total }
+        job.filed = { importer.summary.total + importer.summary.reordered }
         job.finish = { try importer.finish() }
         job.inbox = { (importer.summary.inbox, importer.backup.inboxCards.map(NebulaBackup.inboxTitle)) }
         job.covers = { lookup in await importer.fetchCovers(lookup) }
@@ -127,6 +137,7 @@ extension ImportJob {
                 out.append(Landed(icon: .notebook, place: "Notebook and notes", what: plural(n(.notes), "note", "notes") + (s.handwritten > 0 ? ", \(s.handwritten) handwritten" : "")))
             }
             if n(.chats) > 0 { out.append(Landed(icon: .globe, place: "Library notes", what: plural(n(.chats), "old chat", "old chats"))) }
+            if s.reordered > 0 { out.append(Landed(icon: .check, place: "Order", what: NebulaImporter.reorderedWords(s.reordered))) }
             return out
         }
         return job

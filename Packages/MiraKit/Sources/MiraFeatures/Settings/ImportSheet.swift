@@ -125,13 +125,21 @@ struct ImportSheet: View {
     /// Left out unless she turns them on.
     private var extraRows: [ImportJob.Row] { rows.filter { !$0.onByDefault && $0.under == nil && $0.count > 0 } }
     private var leftovers: [String] { job?.always ?? [] }
-    private var chosen: Int { rows.filter { on.contains($0.id) }.reduce(0) { $0 + $1.count } + leftovers.count }
+    private var chosen: Int { rows.filter { on.contains($0.id) }.reduce(0) { $0 + $1.count } + leftovers.count + repairs }
+    private var repairs: Int { job?.repairs ?? 0 }
 
     private var review: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 if let already = job?.alreadyIn {
                     Text(already)
+                        .font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.accentInk)
+                        .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+                        .background(MiraTheme.accentSoft, in: RoundedRectangle(cornerRadius: 12))
+                }
+                if repairs > 0 && job?.alreadyIn == nil {
+                    // Tasks from the last import, back in the order Nebula had them (F: jumbled milestones).
+                    Text("It also puts \(ImportJob.plural(repairs, "task", "tasks")) from your last import back in Nebula’s order.")
                         .font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.accentInk)
                         .padding(12).frame(maxWidth: .infinity, alignment: .leading)
                         .background(MiraTheme.accentSoft, in: RoundedRectangle(cornerRadius: 12))
@@ -194,7 +202,9 @@ struct ImportSheet: View {
 
     private var importButtons: some View {
         VStack(spacing: 8) {
-            Button(chosen == 0 ? "Turn something on to import" : chosen == 1 ? "Import 1 thing" : "Import \(chosen) things") {
+            Button(chosen == 0 ? "Turn something on to import"
+                   : chosen == repairs ? (job?.repairWords ?? "")
+                   : chosen == 1 ? "Import 1 thing" : "Import \(chosen) things") {
                 Task { await runImport() }
             }
             .buttonStyle(MiraButtonStyle(kind: .dark))
