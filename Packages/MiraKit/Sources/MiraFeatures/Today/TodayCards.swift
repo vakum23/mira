@@ -872,9 +872,20 @@ struct FromYourPage: View {
     /// The least a filling card is: its header and three lines.
     static let least: CGFloat = 44 + 3 * 30 + 14
 
+    /// The page it reads: today's, else the newest.
+    static func page(_ queries: Queries, today: LocalDay) -> Page? {
+        queries.pages().filter { $0.dayISO == today.iso }.last ?? queries.pages().first
+    }
+
+    /// Whether the card shows at all (it has lines to show), so Today's Move up / Move down skip
+    /// it when it isn't there.
+    static func shows(_ queries: Queries, today: LocalDay) -> Bool {
+        !lines(page(queries, today: today), max: 1).isEmpty
+    }
+
     var body: some View {
         let _ = session.revision
-        let lines = Self.lines(session.queries.pages().filter { $0.dayISO == today.iso }.last ?? session.queries.pages().first, max: max)
+        let lines = Self.lines(Self.page(session.queries, today: today), max: max)
         if !lines.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
                 TitleRow {

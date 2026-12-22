@@ -80,6 +80,18 @@ extension Commands {
         return p
     }
 
+    /// The place after everyone in People (her order, build 12): one past the last.
+    func lastPersonOrder() -> Double {
+        var d = FetchDescriptor<Person>(predicate: #Predicate { $0.deletedAt == nil }, sortBy: [SortDescriptor(\.sortOrder, order: .reverse)])
+        d.fetchLimit = 1
+        return ((try? context.fetch(d))?.first?.sortOrder ?? 0) + 1
+    }
+
+    /// The place after every thing in a collection (her order, build 12): one past the last.
+    static func lastItemOrder(in collection: LibraryCollection, besides item: CollectionItem? = nil) -> Double {
+        ((collection.items ?? []).filter { $0.deletedAt == nil && $0 !== item }.map(\.sortOrder).max() ?? 0) + 1
+    }
+
     func makeList(_ title: String, lines: [String] = []) throws -> MasterList {
         let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { throw DomainError.emptyTitle }

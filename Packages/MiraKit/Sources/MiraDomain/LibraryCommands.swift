@@ -228,7 +228,10 @@ extension Commands {
     // MARK: People
 
     public func addPerson(name: String, birthday: MonthDay? = nil, about: String = "") throws -> (Person, Undo) {
+        let last = lastPersonOrder()
         let p = try makePerson(name: name, birthday: birthday, about: about)
+        // Someone she adds goes last in her order. Imports keep 0, so they read A to Z as before.
+        p.sortOrder = last
         commitLibrary()
         return (p, Undo("\(p.name.withoutLeadingEmoji) added") { [self] in
             context.delete(p)
@@ -368,6 +371,8 @@ extension Commands {
     public func addItem(_ title: String, creator: String? = nil, to collection: LibraryCollection,
                         tags: [String] = [], coverRef: String? = nil) throws -> (CollectionItem, Undo) {
         let item = try makeItem(title, creator: creator, to: collection, tags: tags, coverRef: coverRef)
+        // A thing she adds goes last in her order. Imports keep 0, so they read newest first as before.
+        item.sortOrder = Self.lastItemOrder(in: collection, besides: item)
         commitLibrary()
         return (item, Undo("Added to \(collection.title)") { [self] in
             context.delete(item)
