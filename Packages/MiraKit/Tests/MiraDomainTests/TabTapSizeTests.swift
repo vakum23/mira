@@ -57,8 +57,13 @@ struct TabTapSizeTests {
         let tabs = String(kit[kit.range(of: "public struct SectionTabs")!.lowerBound..<kit.range(of: "public enum SectionTabsFit")!.lowerBound])
         #expect(tabs.contains("HStack(alignment: .firstTextBaseline, spacing: 0)"))
         #expect(tabs.contains(".padding(.horizontal, half)\n                        .hitArea()"))
+        // The header's one control (Projects' All / Active / Paused…, Habits' All | Routines…):
+        // each option fills its share of a 44-pt row and its tap reaches the full row.
+        #expect(HeaderFit.row >= HitSize.full)
+        let fill = String(kit[kit.range(of: "private var fillRow: some View")!.lowerBound...])
+        #expect(fill.contains(".hitArea(minWidth: MiraButtonStyle.tapSize, minHeight: HeaderFit.row)"))
+        #expect(fill.contains(".frame(maxWidth: .infinity, minHeight: HeaderFit.pill)"))
         let vision = try source("MiraFeatures/Vision/VisionView.swift")
-        #expect(vision.contains(".frame(minHeight: HitSize.full)"))
         #expect(!vision.contains("frame(minHeight: 36)"))
     }
 }

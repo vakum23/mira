@@ -56,8 +56,16 @@ final class PhoneTodayTests: XCTestCase {
         // button of its own, a line or two tall, so measure the block around it:
         // the smallest container that holds its title and no other entry.
         let block = app.otherElements.containing(.button, identifier: "Studio time").allElementsBoundByIndex
-            .filter { $0.frame.contains(studio.frame) && $0.buttons.count <= 2 }
+            .filter { block in
+                // Other entries are buttons named by their titles. The "+1" chip that lists what's
+                // at the same time (a menu, so a button inside a button) belongs to this block.
+                let entries = block.buttons.allElementsBoundByIndex.filter { !$0.label.isEmpty && !$0.label.contains("more at this time") }
+                return block.frame.contains(studio.frame) && entries.count <= 2
+            }
             .min { $0.frame.height < $1.frame.height }
+        if block == nil {
+            let dump = XCTAttachment(string: app.debugDescription); dump.name = "tree-no-block"; dump.lifetime = .keepAlways; add(dump)
+        }
         XCTAssertNotNil(block, "The 9:30–11:30 event has no block around its title")
         let blockFrame = block?.frame ?? studio.frame
         // 9:30 to 11:30 crosses the 10 and 11 o'clock lines.
