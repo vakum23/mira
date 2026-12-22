@@ -8,6 +8,7 @@ import AppKit
 import MiraCore
 import MiraModel
 import MiraDomain
+import MiraServices
 import MiraDesign
 
 /// Mira's places. The bar holds the first five; Inbox, Search and Settings sit apart.
@@ -75,8 +76,10 @@ public enum Place: String, CaseIterable, Identifiable, Sendable {
     /// The Go menu's order: the notebook, the numbered places, then Search, Inbox and Settings.
     public static let menu: [Place] = [.notebook] + numbered + [.search, .inbox, .settings]
 
-    /// "Add anything": ⌘N, on File › New item… on the Mac and as a key command on iPad.
+    /// The page's own add (what its + adds): ⌘N, on File on the Mac and as a key command on iPad.
     public static let addShortcut = Shortcut(key: "n", modifiers: .command)
+    /// "Add anything": ⇧⌘N.
+    public static let addAnythingShortcut = Shortcut(key: "n", modifiers: [.command, .shift])
 }
 
 /// Which kind of device the app is running on (now in MiraDesign, so sheets and pickers can ask too).
@@ -91,12 +94,14 @@ extension View {
 ///
 /// iPad: the monogram, a Notebook | Mira switch in the middle and the tools on the right. It opens
 /// to the notebook page. Mira's pages use a rail of serif words in landscape and the word bar in
-/// portrait. iPhone: the monogram, a Planner | Mira switch on Today, the tools pill with +, and the
-/// word bar along the bottom. Mac: a title bar with the wordmark, the places, Ask or search, Inbox,
-/// Add and the monogram. Inbox, Search and Settings show a back link to where you were on
+/// portrait. iPhone: the monogram, a Planner | Mira switch on Today, the tools pill, and the
+/// word bar along the bottom. Mac: a title bar with the wordmark, the places, Ask or search, Inbox
+/// and Add, which names what it adds (build 10), and the monogram. iPhone and iPad put the page's
+/// one + at its bottom right (`FloatingAdd`). Inbox, Search and Settings show a back link to where you were on
 /// iPhone and iPad; the Mac's title bar already shows where you are, and Esc is Go › Back.
 public struct RootView: View {
     @Environment(MiraSession.self) private var session
+    @Environment(Connections.self) private var connections: Connections?
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.undoManager) private var undoManager
     /// The one layout every place reads (Mac review 22), from the page's size and the device.
@@ -127,6 +132,16 @@ public struct RootView: View {
     }
     /// The bottom bar steps aside while the keyboard is up, so it never rides above it.
     @State private var keyboardUp = false
+    /// What the page on show says the one + adds there (`AddTarget`).
+    @State private var addOffer: AddOffer?
+    /// Room a page keeps under the + (Calendar's floating tray).
+    @State private var addLift: CGFloat = 0
+    /// The + is held open on its menu.
+    @State private var addMenu = false
+    /// What the + (or ⌘N, or its menu) opened, where the shell opens it itself.
+    @State private var addSheet: AddSheetTarget?
+    /// The bottom bar's measured height: the + sits 16 (24 on iPad) above its top.
+    @State private var barHeight: CGFloat = 0
 
     public init() {
         // -MiraOpen <place> opens on one place, for screenshots and UI tests.
@@ -145,7 +160,8 @@ public struct RootView: View {
                     } else {
                         VStack(spacing: 0) {
                             MacTitleBar(place: place, inboxCount: inboxCount, name: session.preferences.name,
-                                        go: goFromMac, add: { adding = true })
+                                        go: goFromMac, addLabel: pageAdd.label, add: { add(pageAdd) },
+                                        menu: addMenuItems)
                             content
                         }
                     }
@@ -197,6 +213,7 @@ public struct RootView: View {
             }
         }
         .sheet(isPresented: $adding) { AddAnythingSheet() }
+        .sheet(item: $addSheet) { addSheetView($0) }
         .sheet(item: $openedEntry) { EditorSheet(target: $0) }
         .onChange(of: session.opening) {
             guard case .entry(let id)? = session.opening else { return }
@@ -241,7 +258,7 @@ public struct RootView: View {
         .frame(minWidth: MacWindow.minWidth, minHeight: MacWindow.minHeight)
         // The Go and File menus act on this window, and stand down under a sheet or the welcome.
         .focusedSceneValue(\.miraWindow, menusLive ? MiraWindowActions(
-            place: place, go: goFromMac, add: { adding = true },
+            place: place, go: goFromMac, addLabel: pageAdd.label, add: { add(pageAdd) }, addAnything: { adding = true },
             back: Place.tools.contains(place) ? { goBack() } : nil) : nil)
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willBeginSheetNotification)) { _ in sheetsUp += 1 }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEndSheetNotification)) { _ in sheetsUp = max(0, sheetsUp - 1) }
@@ -250,12 +267,14 @@ public struct RootView: View {
         .onChange(of: undoManager) { _, u in session.undoManager = u }
         #else
         .background {
-            // Keyboard: the places' shortcuts from the one table, and ⌘N. On the Mac these live in the menus.
+            // Keyboard: the places' shortcuts from the one table, ⌘N for the page's + and ⇧⌘N for
+            // Add anything. On the Mac these live in the menus.
             Group {
                 ForEach(Place.menu) { p in
                     Button("") { go(p) }.shortcut(p.shortcut)
                 }
-                Button("") { adding = true }.shortcut(Place.addShortcut)
+                Button("") { add(pageAdd) }.shortcut(Place.addShortcut)
+                Button("") { adding = true }.shortcut(Place.addAnythingShortcut)
             }
             .opacity(0)
             .accessibilityHidden(true)
@@ -273,10 +292,9 @@ public struct RootView: View {
                     // A window's own controls sit in its top corner; the monogram steps past them.
                     .padding(.leading, max(0, corner - 12))
                 Spacer()
-                if landscape && place != .notebook {
-                    PlusButton(size: 40, solo: true) { adding = true }
-                } else {
-                    ToolsPill(place: place, inboxCount: inboxCount, size: 36, go: go, add: { adding = true })
+                // In landscape the rail holds Search and Inbox; the + is the page's own, bottom right.
+                if !(landscape && place != .notebook) {
+                    ToolsPill(place: place, inboxCount: inboxCount, size: 36, go: go)
                 }
             }
             .overlay {
@@ -298,10 +316,17 @@ public struct RootView: View {
                     content
                 }
                 .safeAreaInset(edge: .bottom, spacing: 0) {
-                    if !landscape && !keyboardUp { WordBar(selection: placeBinding, size: 20, centred: true, within: previous) }
+                    if !landscape && !keyboardUp { measured(WordBar(selection: placeBinding, size: 20, centred: true, within: previous)) }
                 }
+                // 24 above the bar in portrait, 24 above the foot in landscape.
+                .overlay(alignment: .bottomTrailing) { floatingAdd(inset: FloatingAdd.padInset, bar: landscape ? 0 : barHeight) }
             }
         }
+    }
+
+    /// The bottom bar, its height kept for the +.
+    private func measured(_ bar: WordBar) -> some View {
+        bar.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { barHeight = $0 }
     }
 
     /// The iPhone's frame, and a narrow iPad window's. `corner` is the room a window's own
@@ -326,7 +351,7 @@ public struct RootView: View {
                     }
                     Spacer(minLength: 0)
                 }
-                ToolsPill(place: place, inboxCount: inboxCount, size: 32, go: go, add: { adding = true })
+                ToolsPill(place: place, inboxCount: inboxCount, size: 32, go: go)
                     .layoutPriority(1)
             }
             .padding(.horizontal, 14)
@@ -337,9 +362,11 @@ public struct RootView: View {
             .zIndex(1)
             content
                 .safeAreaInset(edge: .bottom, spacing: 0) {
-                    if !keyboardUp { WordBar(selection: placeBinding, size: 18.5, centred: false, within: previous) }
+                    if !keyboardUp { measured(WordBar(selection: placeBinding, size: 18.5, centred: false, within: previous)) }
                 }
         }
+        // 16 from the edge and 16 above the bar's measured top.
+        .overlay(alignment: .bottomTrailing) { floatingAdd(inset: FloatingAdd.phoneInset, bar: barHeight) }
     }
 
     /// The Mac's menus act only with the shell on screen and nothing over it.
@@ -441,6 +468,10 @@ public struct RootView: View {
                              ? BackOverride("Search") { backToSearch() } : nil)
                 .onPreferenceChange(HasOwnBackLink.self) { innerBack = $0 }
                 .onPreferenceChange(InnerBackLinkShown.self) { innerSearchLink = $0 }
+                .onPreferenceChange(AddOfferKey.self) { addOffer = $0 }
+                .onPreferenceChange(AddLiftKey.self) { addLift = $0 }
+                // Room at the foot of a scrolling page, so its last row is clear of the +.
+                .environment(\.floatingAddRoom, showsFloatingAdd ? FloatingAdd.pageRoom : 0)
         }
         // The page's own size, so the iPad's rail and bars are left out of the rule.
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
@@ -449,6 +480,107 @@ public struct RootView: View {
         }
         // The toast sits over the page, above the bar, so it never covers the places.
         .toastHost(session.toasts)
+    }
+
+    // MARK: The one +
+
+    /// What the + adds on the page on show; nil where there's no + (`AddTarget.for`).
+    private var floatingTarget: AddTarget? { AddTarget.for(place: place, spot: addOffer?.spot) }
+    /// The Mac's Add and ⌘N: the page's own, else Add anything.
+    private var pageAdd: AddTarget { floatingTarget ?? .anything }
+    /// iPhone and iPad only; the Mac's is the title bar's Add.
+    private var showsFloatingAdd: Bool { !Device.isMac && floatingTarget != nil }
+
+    /// The page's +: what it adds follows the page. Away while the keyboard is up; a sheet covers
+    /// it. It steps up over a toast, never on it, and over Calendar's floating tray.
+    @ViewBuilder
+    private func floatingAdd(inset: CGFloat, bar: CGFloat) -> some View {
+        if showsFloatingAdd, let target = floatingTarget, !keyboardUp {
+            let toast = session.toasts.current != nil ? session.toasts.shownSize.height + 28 + 12 : 0
+            ZStack(alignment: .bottomTrailing) {
+                if addMenu {
+                    // A tap anywhere else closes the menu.
+                    Color.clear.contentShape(Rectangle())
+                        .onTapGesture { withAnimation(MiraTheme.Motion.spring) { addMenu = false } }
+                        .ignoresSafeArea()
+                        .accessibilityHidden(true)
+                }
+                FloatingAdd(label: target.label, menu: addMenuItems, menuOpen: $addMenu) { add(target) }
+                    .padding(.trailing, inset)
+                    .padding(.bottom, bar + max(inset + addLift, toast))
+                    .animation(MiraTheme.Motion.spring, value: toast)
+            }
+            .transition(.scale(scale: 0.6, anchor: .bottomTrailing).combined(with: .opacity))
+        }
+    }
+
+    /// The + held: everything there is to add, Add anything first.
+    private var addMenuItems: [FloatingAdd.MenuItem] {
+        AddMenuItem.allCases.map { item in FloatingAdd.MenuItem(item.label) { addFromMenu(item) } }
+    }
+
+    private func addFromMenu(_ item: AddMenuItem) {
+        addMenu = false
+        switch item {
+        case .anything: adding = true
+        case .note: addSheet = .anything(kind: .note)
+        case .habit: add(.habit)
+        case .project: add(.project(area: nil))
+        case .task: addSheet = .anything(kind: .task)
+        case .event:
+            if case .event(let d)? = floatingTarget { add(.event(d)) } else { add(.event(session.today)) }
+        }
+    }
+
+    /// The +'s tap (and ⌘N, and the Mac's Add): the shell opens what it can; the page opens the
+    /// rest (its own sheet or card).
+    private func add(_ target: AddTarget) {
+        addMenu = false
+        switch target {
+        case .event(let d): addSheet = .event(newEvent(on: d), taskSwitch: place == .today && d == session.today)
+        case .task(let day, let project): addSheet = .anything(kind: .task, day: day, project: project)
+        case .anytime: addSheet = .anything(anytime: true)
+        case .habit: addSheet = .habit
+        case .project(let area): addSheet = .project(area: area)
+        case .area: addSheet = .area
+        case .anything: adding = true
+        default:
+            if let addOffer { addOffer.act(target) } else { adding = true }
+        }
+    }
+
+    /// A new event on a day; today, at the next half hour nothing covers.
+    private func newEvent(on day: LocalDay, title: String = "") -> EventDraft {
+        let today = session.today, now = session.minuteNow()
+        var minute: Int?
+        if day == today {
+            let blocks = session.queries.timeline(on: day, events: calendarEvents(connections, day)).blocks
+            minute = EventDraft.nextFreeHalfHour(now: now, busy: blocks.compactMap { b in b.start.map { $0..<($0 + max(b.duration, 1)) } })
+        }
+        var d = EventDraft.new(on: day, at: minute, today: today, now: now)
+        d.title = title
+        return d
+    }
+
+    @ViewBuilder
+    private func addSheetView(_ target: AddSheetTarget) -> some View {
+        switch target {
+        case .event(let draft, let taskSwitch):
+            // Today's form switches to a task and back, keeping the title (build 10).
+            EventForm(mode: .new(draft), today: session.today,
+                      toTask: taskSwitch ? { title in
+                          addSheet = .anything(kind: .task, day: draft.startDay, text: title, eventSwitch: true)
+                      } : nil)
+        case .anything(let kind, let day, let project, let anytime, let text, let eventSwitch):
+            AddAnythingSheet(day: day, anytime: anytime, kind: kind,
+                             project: project.flatMap { session.queries.project(id: $0.uuidString) }, text0: text,
+                             toEvent: eventSwitch ? { title in
+                                 addSheet = .event(newEvent(on: day ?? session.today, title: title), taskSwitch: true)
+                             } : nil)
+        case .habit: HabitEditSheet(habit: nil)
+        case .project(let area): NewProjectSheet(areaID: area)
+        case .area: NewAreaSheet()
+        }
     }
 
     @ViewBuilder
@@ -490,47 +622,29 @@ struct MonogramButton: View {
     }
 }
 
-/// The dark + that opens "Add anything".
-struct PlusButton: View {
-    let size: CGFloat
-    var solo = false
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            LineIcon(.plus, size: 17)
-                .foregroundStyle(MiraTheme.paper)
-                .frame(width: size, height: size)
-                .background(MiraTheme.dark, in: Circle())
-                .shadow(color: Color(red: 40 / 255, green: 25 / 255, blue: 10 / 255).opacity(solo ? 0.5 : 0), radius: 8, y: 6)
-        }
-        .buttonStyle(PressScale())
-        .accessibilityLabel("Add")
-    }
-}
-
-/// The white tools pill: Search, Inbox with its count, and the dark +.
+/// The white tools pill: Search and Inbox with its count. The + is the page's own, bottom right
+/// (`FloatingAdd`, build 10).
 struct ToolsPill: View {
-    /// Search and Inbox: each a full 44-point circle with a 20-point glyph.
+    /// Search and Inbox: each a full 44-point circle with a 23-point glyph (build 10, with the +
+    /// gone from the pill).
     static let tap: CGFloat = HitSize.full
-    static let glyph: CGFloat = 20
+    static let glyph: CGFloat = 23
+    static let glyphWeight: CGFloat = 1.7
     let place: Place
     let inboxCount: Int
     let size: CGFloat
     let go: (Place) -> Void
-    let add: () -> Void
 
     var body: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: 4) {
             tool(.search, icon: .search, label: "Search")
             tool(.inbox, icon: .inbox, label: "Inbox")
                 .overlay(alignment: .topTrailing) {
                     if inboxCount > 0 { CountBadge(count: inboxCount).offset(x: -2, y: 3).allowsHitTesting(false) }
                 }
                 .accessibilityValue(inboxCount > 0 ? "\(inboxCount) waiting" : "Empty")
-            PlusButton(size: size, action: add)
         }
-        .padding(4)
+        .padding(2)
         .background(MiraTheme.card.opacity(0.82), in: Capsule())
         .background(.ultraThinMaterial, in: Capsule())
         .overlay(Capsule().strokeBorder(Color(red: 60 / 255, green: 40 / 255, blue: 20 / 255).opacity(0.06)))
@@ -540,7 +654,7 @@ struct ToolsPill: View {
     private func tool(_ p: Place, icon: MiraIcon, label: String) -> some View {
         Button { go(p) } label: {
             // Build 10 (astrid: "their icons are a bit too small"): a 44-point circle, a larger glyph.
-            LineIcon(icon, size: ToolsPill.glyph)
+            LineIcon(icon, size: ToolsPill.glyph, weight: ToolsPill.glyphWeight)
                 .foregroundStyle(MiraTheme.ink)
                 .frame(width: max(size, ToolsPill.tap), height: max(size, ToolsPill.tap))
                 .background {
@@ -559,11 +673,12 @@ struct ToolsPill: View {
 struct CountBadge: View {
     let count: Int
     var body: some View {
+        // 17 tall, 11 bold (build 10).
         Text("\(count)")
-            .font(Font.custom("Inter", size: 9.5, relativeTo: .caption2).weight(.bold))
+            .font(Font.custom("Inter", size: 11, relativeTo: .caption2).weight(.bold))
             .foregroundStyle(.white)
-            .padding(.horizontal, 4)
-            .frame(minWidth: 15, minHeight: 15)
+            .padding(.horizontal, 5)
+            .frame(minWidth: 17, minHeight: 17)
             .background(MiraTheme.accent, in: Capsule())
     }
 }
@@ -651,6 +766,8 @@ struct WordBar: View {
 struct WordRail: View {
     @Binding var selection: Place
     let inboxCount: Int
+    /// The tools' icons at the rail's foot.
+    static let toolIcon: CGFloat = 21
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -665,9 +782,12 @@ struct WordRail: View {
 
     private func word(_ p: Place, size: CGFloat) -> some View {
         let on = selection == p
+        let tool = Place.tools.contains(p)
         return Button { selection = p } label: {
-            HStack(spacing: p == .ask ? 7 : 6) {
+            HStack(spacing: p == .ask ? 7 : tool ? 8 : 6) {
                 if p == .ask { Orb(size: 15) }
+                // At the foot: Search, Inbox and Settings each with its icon, in a 44-tall row (build 10).
+                if tool { LineIcon(p == .search ? .search : p == .inbox ? .inbox : .gear, size: WordRail.toolIcon).foregroundStyle(MiraTheme.ink) }
                 Text(p.word)
                     .font(MiraTheme.Fonts.serifItalic(size).weight(on ? .semibold : .regular))
                     .foregroundStyle(on ? MiraTheme.ink : MiraTheme.sub)
@@ -682,7 +802,8 @@ struct WordRail: View {
                 }
             }
             .padding(.horizontal, 4)
-            .padding(.vertical, Place.tools.contains(p) ? 4 : 7)
+            .padding(.vertical, tool ? 0 : 7)
+            .frame(minHeight: tool ? HitSize.full : 0)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -692,7 +813,9 @@ struct WordRail: View {
     }
 }
 
-/// The Mac's title bar: the wordmark, the places, Ask or search, Inbox, Add and the monogram.
+/// The Mac's title bar: the wordmark, the places, Ask or search, Inbox, Add and the monogram. Add
+/// names what it adds on this page ("New project", "New event") and does it, as ⌘N does; a
+/// right-click gives everything there is to add (build 10). The Mac has no floating +.
 /// The window's minimum width fits it; below the prototype's width the search field folds to
 /// its icon, as the iPad's tools pill does.
 struct MacTitleBar: View {
@@ -700,7 +823,11 @@ struct MacTitleBar: View {
     let inboxCount: Int
     let name: String?
     let go: (Place) -> Void
+    /// What Add adds here, and doing it.
+    let addLabel: String
     let add: () -> Void
+    /// The + menu's items, on a right-click.
+    let menu: [FloatingAdd.MenuItem]
 
     var body: some View {
         HStack(spacing: 18) {
@@ -736,19 +863,23 @@ struct MacTitleBar: View {
                 .accessibilityValue([place == .inbox ? "Current" : nil, inboxCount > 0 ? "\(inboxCount) waiting" : "Empty"]
                     .compactMap { $0 }.joined(separator: ", "))
                 .accessibilityIdentifier("mac.inbox")
-                // ⌘N lives in File › New item…, so it works whatever is on screen.
+                // ⌘N is in the File menu too, so it works whatever is on screen.
                 Button(action: add) {
                     HStack(spacing: 6) {
                         LineIcon(.plus, size: 14)
-                        Text("Add")
+                        Text(addLabel).lineLimit(1)
                     }
                     .font(Font.custom("Inter", size: 13, relativeTo: .callout).weight(.semibold))
                     .foregroundStyle(MiraTheme.paper)
                     .padding(.horizontal, 14)
                     .frame(height: 34)
                     .background(MiraTheme.dark, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                    .fixedSize()
                 }
                 .buttonStyle(PressScale())
+                .contextMenu {
+                    ForEach(menu) { item in Button(item.label, action: item.action) }
+                }
                 .accessibilityIdentifier("mac.add")
                 MonogramButton(name: name, size: 30, isOn: place == .settings) { go(.settings) }
                     .accessibilityValue(place == .settings ? "Current" : "")

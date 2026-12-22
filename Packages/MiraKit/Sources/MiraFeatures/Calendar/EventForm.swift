@@ -29,6 +29,8 @@ struct EventForm: View {
     var openDay: ((LocalDay) -> Void)? = nil
     /// For an event kept in Mira: its project, people and the rest, in the item editor.
     var more: (() -> Void)? = nil
+    /// Today's +: an Event | Task switch at the top; Task hands over the title typed so far.
+    var toTask: ((String) -> Void)? = nil
     @Environment(MiraSession.self) private var session
     @Environment(Connections.self) private var connections: Connections?
     @Environment(\.dismiss) private var dismiss
@@ -47,10 +49,12 @@ struct EventForm: View {
     private struct OpenPart: Equatable { var end: Bool; var part: DayTimeRow.Part }
     private enum Ask: String, Identifiable { case saveScope, saveFuture, delete; var id: String { rawValue } }
 
-    init(mode: EventFormTarget.Mode, today: LocalDay, openDay: ((LocalDay) -> Void)? = nil, more: (() -> Void)? = nil) {
+    init(mode: EventFormTarget.Mode, today: LocalDay, openDay: ((LocalDay) -> Void)? = nil, more: (() -> Void)? = nil,
+         toTask: ((String) -> Void)? = nil) {
         self.mode = mode
         self.openDay = openDay
         self.more = more
+        self.toTask = toTask
         let d: EventDraft = switch mode {
         case .new(let d): d
         case .calendar(_, let details): details.draft
@@ -86,6 +90,12 @@ struct EventForm: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
+                if let toTask {
+                    MiraSegment([.init(false, "Event"), .init(true, "Task")],
+                                selection: Binding(get: { false }, set: { if $0 { toTask(draft.title) } }))
+                        .fixedSize()
+                        .accessibilityIdentifier("add.kind")
+                }
                 Text(isNew ? "New event" : "Edit event").font(MiraTheme.Fonts.sheetTitle).foregroundStyle(MiraTheme.ink)
                 titleField
                 when
@@ -470,31 +480,6 @@ private struct NewEventHost: ViewModifier {
     }
 }
 
-/// "New event", in Calendar's header.
-struct NewEventButton: View {
-    let day: LocalDay
-    @Environment(\.newEvent) private var newEvent
-
-    var body: some View {
-        if let newEvent {
-            Button { newEvent(day, nil) } label: {
-                HStack(spacing: 5) {
-                    LineIcon(.plus, size: 12)
-                    Text("New event").font(MiraTheme.Fonts.inter(13).weight(.semibold)).lineLimit(1)
-                }
-                .foregroundStyle(MiraTheme.accentInk)
-                .padding(.horizontal, 11).frame(minHeight: 32)
-                .background(MiraTheme.accentSoft, in: Capsule())
-                .fixedSize()
-                .contentShape(Capsule())
-            }
-            .buttonStyle(PressScale())
-            .miraHover(.lift, radius: 16)
-            .accessibilityIdentifier("calendar.newEvent")
-        }
-    }
-}
-
 /// The empty hours of a schedule: holding one opens New event at that half hour (a double-click on
 /// the Mac too). It sits under the events, so holding or tapping those is unchanged.
 struct EventSlots: View {
@@ -534,7 +519,7 @@ struct EventSlots: View {
                         .onLongPressGesture(minimumDuration: 0.4) { newEvent(day, half * 30) }
                 }
             }
-            // The New event button does the same for VoiceOver.
+            // The page's + (Add event) does the same for VoiceOver.
             .accessibilityHidden(true)
         }
     }

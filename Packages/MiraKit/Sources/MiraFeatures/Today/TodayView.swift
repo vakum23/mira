@@ -99,6 +99,9 @@ public struct TodayView: View {
         .sheet(item: $editing) { target in EditorSheet(target: target) }
         .sheet(item: $ui.routine) { r in RoutineSheet(routine: r, day: today) }
         .sheet(item: $ui.event) { EventSheet(event: $0, today: today) }
+        // The page's + (build 10): a new event today on Day (and wherever Today is one page), a
+        // task for today on To do, a habit on Habits.
+        .offersAdd(.today(!miraLayout.isPhone ? .day : section == .todo ? .todo : section == .habits ? .habits : .day, today))
         .offersNewEvent()
         .sheet(item: $ui.mood) { t in MoodSheet(tracker: t, today: today) }
         .sheet(item: $ui.amount) { t in

@@ -17,6 +17,8 @@ public struct CalendarView: View {
     @State private var editing: EditorTarget?
     @State private var showing: CalendarEvent?
     @State private var routine: RoutineOnDay?
+    /// The floating Anytime tray's height, so the page's + sits above it.
+    @State private var trayHeight: CGFloat = 0
     @AppStorage("mira.calendarConnectDismissed") private var connectDismissed = false
     #if os(macOS)
     @FocusState private var keys: Bool
@@ -127,7 +129,7 @@ public struct CalendarView: View {
                     switch period {
                     case .day:
                         DayPage(day: day, today: today, style: dayStyle(day, today: today), layout: layout, reader: reader,
-                                open: open, add: { sheet = .add(day) }, openDay: { go($0, .day) },
+                                open: open, openDay: { go($0, .day) },
                                 showJournal: { remember { $0.setView(DayStyle.journal.rawValue, for: "day", phone: phone) } })
                     case .week:
                         WeekPage(start: day.startOfWeek(session.weekStart), today: today, style: weekStyle, layout: layout, reader: reader,
@@ -135,7 +137,7 @@ public struct CalendarView: View {
                                  startReset: { sheet = .reset })
                     case .month:
                         MonthPage(month: day.firstOfMonth, selected: day, today: today, style: monthStyle, layout: layout, reader: reader,
-                                  open: open, select: { setAnchor($0) }, openDay: { go($0, .day) }, add: { sheet = .add($0) })
+                                  open: open, select: { setAnchor($0) }, openDay: { go($0, .day) })
                     case .year:
                         YearPage(year: day.year, today: today, style: yearStyle, layout: layout, reader: reader,
                                  openMonth: { go($0, .month) }, openDay: { go($0, .day) })
@@ -152,6 +154,7 @@ public struct CalendarView: View {
             if floatingTray {
                 WeekTray(open: open, week: (0..<7).map { day.startOfWeek(session.weekStart).adding(days: $0) })
                     .padding(.horizontal, 36).padding(.bottom, 12)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { trayHeight = $0 }
             }
         }
         .background(MiraTheme.paper)
@@ -173,7 +176,6 @@ public struct CalendarView: View {
             case .jump: JumpSheet(day: day, today: today, weekStart: session.weekStart) { setAnchorAnimated($0) }
             case .calendars: CalendarsSheet()
             case .views: viewsSheet(day: day, today: today)
-            case .add(let d): AddAnythingSheet(day: d)
             case .tray: TraySheet(week: (0..<7).map { day.startOfWeek(session.weekStart).adding(days: $0) })
             case .reset: WeeklyResetSheet(today: today)
             }
@@ -184,7 +186,25 @@ public struct CalendarView: View {
             EventSheet(event: e, today: today, openDay: period == .day && e.day == day ? nil : { go($0, .day) })
         }
         .sheet(item: $routine) { RoutineSheet(routine: $0.routine, day: $0.day) }
+        // The page's + (build 10): a new event on the day on show (Year › Lists says for itself),
+        // above the floating tray when there is one.
+        .offersAdd(.calendar(addDay(day, today: today)))
+        .preference(key: AddLiftKey.self, value: floatingTray ? trayHeight : 0)
         .offersNewEvent()
+    }
+
+    /// The day the page's + puts a new event on: Day's day, Month's selected day; Week and Year
+    /// today when it's in view, else the first day shown.
+    private func addDay(_ day: LocalDay, today: LocalDay) -> LocalDay {
+        switch period {
+        case .day, .month: return day
+        case .week:
+            let start = day.startOfWeek(session.weekStart)
+            return AddTarget.day(today: today, shown: start...start.adding(days: 6))
+        case .year:
+            let first = LocalDay(year: day.year, month: 1, day: 1) ?? day
+            return AddTarget.day(today: today, shown: first...(LocalDay(year: day.year, month: 12, day: 31) ?? first))
+        }
     }
 
     /// Debug launch flags, for screenshots: -MiraCalPeriod week -MiraCalStyle Blocks
@@ -231,7 +251,7 @@ public struct CalendarView: View {
         let v = views(day: day, today: today)
         CalHeader(scale: scaleBinding, scales: scales, views: v.all, view: v.current, pickView: setView,
                   kicker: n.kicker, isNow: n.isNow, title: n.title, prev: n.prev, next: n.next, phone: phone,
-                  goPrev: { step(-1, from: day) }, goNext: { step(1, from: day) }, goToday: { setAnchorAnimated(nil) }, day: day,
+                  goPrev: { step(-1, from: day) }, goNext: { step(1, from: day) }, goToday: { setAnchorAnimated(nil) },
                   jump: { sheet = .jump }, settings: { sheet = .calendars }, openViews: { sheet = .views })
     }
 
@@ -312,7 +332,6 @@ public struct CalendarView: View {
 /// The Calendar's sheets, one at a time.
 enum CalSheet: Identifiable {
     case jump, calendars, views, tray, reset
-    case add(LocalDay)
     var id: String {
         switch self {
         case .jump: "jump"
@@ -320,7 +339,6 @@ enum CalSheet: Identifiable {
         case .views: "views"
         case .tray: "tray"
         case .reset: "reset"
-        case .add(let d): "add-\(d.iso)"
         }
     }
 }

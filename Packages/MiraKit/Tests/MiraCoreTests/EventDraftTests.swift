@@ -17,6 +17,16 @@ import Testing
         #expect(d.endDay == fri.adding(days: 3) && d.minutes == 90)
     }
 
+    @Test("Today's + starts at the next free half hour")
+    func nextFreeHalfHour() {
+        #expect(EventDraft.nextFreeHalfHour(now: at(9, 10), busy: []) == at(9, 30))
+        #expect(EventDraft.nextFreeHalfHour(now: at(9, 30), busy: []) == at(10), "on the half hour, the next one")
+        #expect(EventDraft.nextFreeHalfHour(now: at(9, 10), busy: [at(9, 30)..<at(11)]) == at(11), "past a meeting")
+        #expect(EventDraft.nextFreeHalfHour(now: at(9, 10), busy: [at(9, 45)..<at(10, 15)]) == at(10, 30), "a slot it only touches is taken")
+        #expect(EventDraft.nextFreeHalfHour(now: at(9, 10), busy: [at(9)..<at(9, 30)]) == at(9, 30), "ending as it starts is free")
+        #expect(EventDraft.nextFreeHalfHour(now: at(23, 40), busy: []) == at(23, 30), "late: the last half hour")
+    }
+
     @Test func theEndIsNeverBeforeTheStart() {
         var d = EventDraft(startDay: fri, startMinute: at(10))
         d.setEnd(day: fri.adding(days: -2))

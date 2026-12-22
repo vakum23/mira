@@ -47,6 +47,18 @@ public struct EventDraft: Equatable, Sendable {
         endDay = max(first, last)
     }
 
+    /// Today's + (build 10): the first half hour after `now` that nothing timed covers. `busy` is
+    /// each timed thing's minutes, start up to its end. Late in a full day, the day's last half hour.
+    public static func nextFreeHalfHour(now: Int, busy: [Range<Int>]) -> Int {
+        let last = Self.day - 30
+        var m = (max(0, now) / 30 + 1) * 30
+        while m < last {
+            if !busy.contains(where: { $0.overlaps(m..<(m + 30)) }) { return m }
+            m += 30
+        }
+        return last
+    }
+
     /// A new event on `day`: at the slot she held, else the next full hour today or 9 AM on another
     /// day, for an hour.
     public static func new(on day: LocalDay, at minute: Int? = nil, today: LocalDay, now: Int) -> EventDraft {

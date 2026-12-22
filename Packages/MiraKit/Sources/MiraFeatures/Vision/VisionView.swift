@@ -19,7 +19,6 @@ public struct VisionView: View {
     /// Areas, and opening on Areas picks it (QA Q9).
     @State private var projectsMode: ProjectsList.Mode = .focus
     @State private var query = ""
-    @State private var adding = false
     @State private var scroll = ScrollPosition(edge: .top)
 
     enum Section: Hashable { case projects, areas, habits, anytime }
@@ -92,24 +91,21 @@ public struct VisionView: View {
                     AreaPage(groupID: area, open: { project = $0 }, gone: { self.area = nil })
                 } else {
                     PageHeader("Vision", sections: tabs, selection: $section) {
-                        // iPhone has no room for search: its + is beside the count, under the tabs.
+                        // iPhone has no room for search. New project is the page's + (build 10).
                         if section == .projects && !compact {
-                            HStack(spacing: 10) {
-                                HStack(spacing: 8) {
-                                    LineIcon(.search, size: 13).foregroundStyle(MiraTheme.faint)
-                                    TextField("Find a project", text: $query)
-                                        .font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink)
-                                }
-                                .padding(.horizontal, 14).padding(.vertical, 9).frame(width: 220)
-                                .frame(minHeight: 40)
-                                .background(MiraTheme.card, in: Capsule())
-                                .overlay(Capsule().strokeBorder(MiraTheme.line))
-                                newProjectButton
+                            HStack(spacing: 8) {
+                                LineIcon(.search, size: 13).foregroundStyle(MiraTheme.faint)
+                                TextField("Find a project", text: $query)
+                                    .font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink)
                             }
+                            .padding(.horizontal, 14).padding(.vertical, 9).frame(width: 220)
+                            .frame(minHeight: 40)
+                            .background(MiraTheme.card, in: Capsule())
+                            .overlay(Capsule().strokeBorder(MiraTheme.line))
                         }
                     }
                     switch section {
-                    case .projects: ProjectsList(open: { project = $0 }, openArea: { area = $0 }, newProject: { adding = true }, mode: $projectsMode, query: compact ? "" : query)
+                    case .projects: ProjectsList(open: { project = $0 }, openArea: { area = $0 }, mode: $projectsMode, query: compact ? "" : query)
                     case .areas: AreasList(openArea: { area = $0 })
                     case .habits: HabitsList(open: { habit = $0 })
                     case .anytime: AnytimeList()
@@ -124,7 +120,9 @@ public struct VisionView: View {
         .scrollPosition($scroll)
         .onChange(of: place) { scroll.scrollTo(edge: .top) }
         .background(MiraTheme.paper)
-        .sheet(isPresented: $adding) { NewProjectSheet() }
+        // The page's + (build 10): a project, an area on iPhone's Areas tab, a task inside a
+        // project. Habits, Anytime and an area's page say for themselves.
+        .offersAdd(addSpot)
         .task {
             // Debug launch flag, for screenshots: -MiraVisionProject "social club"
             if let t = UserDefaults.standard.string(forKey: "MiraVisionProject"), project == nil {
@@ -136,13 +134,15 @@ public struct VisionView: View {
         }
     }
 
-    private var newProjectButton: some View {
-        Button { adding = true } label: {
-            LineIcon(.plus, size: 16).foregroundStyle(MiraTheme.onDark)
-                .frame(width: 40, height: 40).background(MiraTheme.dark, in: Circle())
+    /// What this page says to the shell's +.
+    private var addSpot: AddSpot? {
+        if let project { return .project(project.id) }
+        if habit != nil || area != nil { return .other }
+        switch section {
+        case .projects: return .vision(.projects)
+        case .areas: return .vision(.areas)
+        case .habits, .anytime: return nil
         }
-        .buttonStyle(PressScale())
-        .accessibilityLabel("New project")
     }
 
     private func backLink(_ label: String, action: @escaping () -> Void) -> some View {
@@ -154,12 +154,11 @@ public struct VisionView: View {
 // MARK: - Projects
 
 /// Projects (prototype `vision.css` .pj-*): on iPad and Mac a Focus | Areas switch and a status
-/// filter with counts; on iPhone the filter alone, under the count and the round +. "In focus"
+/// filter with counts; on iPhone the filter alone, under the count. New project is the page's +. "In focus"
 /// cards; then "Everything else" folded by area. No milestones or tasks here: they're on the page.
 struct ProjectsList: View {
     let open: (Project) -> Void
     let openArea: (String) -> Void
-    let newProject: () -> Void
     @Binding var mode: Mode
     var query: String = ""
     @Environment(MiraSession.self) private var session
@@ -179,23 +178,13 @@ struct ProjectsList: View {
         let compact = sizeClass == .compact
         VStack(alignment: .leading, spacing: 18) {
             if compact {
-                // The + sits with the count, so the filter has the whole width and nothing of it
-                // is ever under the button.
-                HStack(spacing: 10) {
-                    HStack(alignment: .firstTextBaseline, spacing: 5) {
-                        Text("\(shown.count)").font(MiraTheme.Fonts.serif(26)).foregroundStyle(MiraTheme.ink)
-                        Text(shown.count == 1 ? "project" : "projects").font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub)
-                    }
-                    .lineLimit(1).fixedSize()
-                    .accessibilityElement(children: .combine)
-                    Spacer(minLength: 0)
-                    Button(action: newProject) {
-                        LineIcon(.plus, size: 16).foregroundStyle(MiraTheme.onDark)
-                            .frame(width: 44, height: 44).background(MiraTheme.dark, in: Circle())
-                    }
-                    .buttonStyle(PressScale())
-                    .accessibilityLabel("New project")
+                // The count on its own; the filter has the whole width under it.
+                HStack(alignment: .firstTextBaseline, spacing: 5) {
+                    Text("\(shown.count)").font(MiraTheme.Fonts.serif(26)).foregroundStyle(MiraTheme.ink)
+                    Text(shown.count == 1 ? "project" : "projects").font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub)
                 }
+                .lineLimit(1).fixedSize()
+                .accessibilityElement(children: .combine)
                 // Not ViewThatFits: a scroll view inside one is laid out off the main thread while
                 // an animation runs, and that crashed (Dec 18, accents in Settings).
                 ScrollView(.horizontal, showsIndicators: false) { statusSwitch(all, counts: false) }
@@ -415,7 +404,7 @@ struct AreasList: View {
 }
 
 /// One area (prototype phone-mid-_vision_area, mac-mid-_vision_area): its name, how many projects,
-/// New project with the area already set, its projects, and what's coming up in them.
+/// its projects, and what's coming up in them. The page's + adds a project with the area set.
 struct AreaPage: View {
     let groupID: String
     let open: (Project) -> Void
@@ -424,7 +413,6 @@ struct AreaPage: View {
     @Environment(MiraSession.self) private var session
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.dynamicTypeSize) private var typeSize
-    @State private var adding = false
     @State private var width: CGFloat = 0
 
     var body: some View {
@@ -447,11 +435,7 @@ struct AreaPage: View {
                     // The count on its own line, then one row of actions, all one height (UI 34, 38).
                     Text(AreaCount.line(projects: g.projects.filter { $0.status != .done }.count, open: session.queries.openTasks(in: groups)[g.id] ?? 0))
                         .font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.sub)
-                    HStack(spacing: 8) {
-                        Button { adding = true } label: { HStack(spacing: 6) { LineIcon(.plus, size: 13); Text("New project") } }
-                            .buttonStyle(MiraButtonStyle(kind: .dark))
-                        if g.area != nil { AreaMenu(group: g, gone: gone) }
-                    }
+                    if g.area != nil { AreaMenu(group: g, gone: gone) }
                 }
                 if width >= 860 {
                     HStack(alignment: .top, spacing: 18) { projectsCard(g); comingUp(ahead).frame(width: 340) }
@@ -461,7 +445,7 @@ struct AreaPage: View {
                 }
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-            .sheet(isPresented: $adding) { NewProjectSheet(areaID: g.area?.id.uuidString) }
+            .offersAdd(.area(g.area?.id.uuidString))
         } else {
             Text("This area isn't here any more.").font(MiraTheme.Fonts.hand(20)).wholeLetters().foregroundStyle(MiraTheme.pencil)
         }
@@ -469,7 +453,7 @@ struct AreaPage: View {
 
     private func projectsCard(_ g: AreaGroup) -> some View {
         let live = g.projects.filter { $0.status != .done }, done = g.projects.filter { $0.status == .done }
-        // No area dot here: every row is this area's (UI review 34). "New project" above is the
+        // No area dot here: every row is this area's (UI review 34). The page's + is the
         // one way to add, so there's no second "add a project" row.
         return Card {
             CalCardHead("Projects")

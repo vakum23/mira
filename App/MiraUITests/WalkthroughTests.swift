@@ -48,7 +48,14 @@ final class WalkthroughTests: XCTestCase {
     }
 
     func testAddTaskShowsOnTodayAndUndoRemovesIt() {
-        app.buttons["Add"].firstMatch.tap()
+        // Build 10: on Today's Day the + adds an event; held, it offers Add anything.
+        let plus = app.buttons["add.floating"].firstMatch
+        XCTAssertTrue(plus.waitForExistence(timeout: 5), "No + on Today")
+        XCTAssertEqual(plus.label, "New event")
+        plus.press(forDuration: 0.8)
+        let anything = app.buttons["Say or write anything"].firstMatch
+        XCTAssertTrue(anything.waitForExistence(timeout: 3), "Holding the + opened no menu")
+        anything.tap()
         let field = app.textFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap()
@@ -106,16 +113,17 @@ final class WalkthroughTests: XCTestCase {
         choice.tap()
     }
 
-    /// Audit, Dec 18: on the phone's month, the + on the picked day's card did nothing.
+    /// Audit, Dec 18: on the phone's month, the + on the picked day's card did nothing. Build 10:
+    /// the page's floating + adds an event on the picked day.
     func testPhoneMonthPlusOpensANewPlanForThatDay() {
         place("Calendar")
         app.buttons["Month"].firstMatch.tap()
         pickView("Grid")
-        let plus = app.buttons["Add to this day"].firstMatch
-        for _ in 0..<6 where !(plus.exists && plus.isHittable) { app.swipeUp() }
-        XCTAssertTrue(plus.waitForExistence(timeout: 5), "No + on the day's card")
+        let plus = app.buttons["add.floating"].firstMatch
+        XCTAssertTrue(plus.waitForExistence(timeout: 5), "No + on the month")
+        XCTAssertEqual(plus.label, "New event")
         plus.tap()
-        XCTAssertTrue(app.textFields.firstMatch.waitForExistence(timeout: 5), "The + did nothing")
+        XCTAssertTrue(app.textFields["event.title"].waitForExistence(timeout: 5), "The + did nothing")
         shot("34-calendar-month-add")
     }
 

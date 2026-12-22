@@ -19,9 +19,13 @@ struct MasterListsView: View {
         let _ = session.revision
         let lists = session.queries.masterLists()
         LazyVGrid(columns: [GridItem(.adaptive(minimum: layout.isPhone ? 280 : 300), spacing: 16, alignment: .top)], spacing: 16) {
+            // Naming one, its card comes first, where the page's + can be seen to open it.
+            if naming { newCard }
             ForEach(lists) { MasterListCard(list: $0, all: lists) }
-            newCard
+            if !naming { newCard }
         }
+        // The page's +: the same as the dashed card, a new list to name (build 10).
+        .offersAdd(.lists) { _ in naming = true }
     }
 
     @ViewBuilder

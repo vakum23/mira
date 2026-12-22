@@ -69,7 +69,6 @@ struct DayPage: View {
     let layout: CalLayout
     let reader: CalendarReader
     let open: (CalendarThing) -> Void
-    let add: () -> Void
     let openDay: (LocalDay) -> Void
     let showJournal: () -> Void
     @Environment(MiraSession.self) private var session
@@ -79,7 +78,7 @@ struct DayPage: View {
         let lines = reader.lines(on: day, events: events)
         let spans = reader.spans(from: day, through: day, events: events)
         let main = DayMainCard(day: day, today: today, style: style, layout: layout, lines: lines, spans: spans,
-                               headline: reader.queries.daySummary(on: day, calendar: events).headline, open: open, add: add)
+                               headline: reader.queries.daySummary(on: day, calendar: events).headline, open: open)
         switch layout {
         case .phone:
             VStack(spacing: 14) {
@@ -153,7 +152,6 @@ struct DayMainCard: View {
     /// "6 events · 15 to do", from the query Today's Schedule reads.
     let headline: String
     let open: (CalendarThing) -> Void
-    let add: () -> Void
     @Environment(MiraSession.self) private var session
     @Environment(Connections.self) private var connections: Connections?
     @State private var sky: SkyReading?
@@ -165,11 +163,8 @@ struct DayMainCard: View {
         } else {
             let summary = DaySummary(lines)
             Card {
-                // Named as the style menu names it (UI review 8).
-                CalCardHead(style == .blocks ? "Blocks" : "Agenda", meta: headline) {
-                    Button(action: add) { LineIcon(.plus, size: 15).foregroundStyle(MiraTheme.accent).frame(width: 28, height: 28).hitArea() }
-                        .buttonStyle(PressScale()).accessibilityLabel("Add to this day")
-                }
+                // Named as the style menu names it (UI review 8). Adding is the page's + (build 10).
+                CalCardHead(style == .blocks ? "Blocks" : "Agenda", meta: headline)
                 DayStrip(day: day, spans: spans)
                 if style == .blocks { blocks } else { agenda(summary) }
             }
@@ -1391,8 +1386,6 @@ struct CalDayCard: View {
     let spans: [CalSpan]
     let open: (CalendarThing) -> Void
     let openDay: (LocalDay) -> Void
-    /// Shows a + that adds to this day (the phone's month, where one day is picked).
-    var add: (() -> Void)?
     /// Read once for the whole week by WeekList; nil asks for this day alone.
     var wrote: Bool? = nil
     var moved: [DayItem]? = nil
@@ -1431,16 +1424,6 @@ struct CalDayCard: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Open \(d.weekday.fullName) \(d.day)\(d == today ? ", today" : "")")
-            .padding(.trailing, add == nil ? 0 : 38)
-            .overlay(alignment: .trailing) {
-                if let add {
-                    Button(action: add) {
-                        LineIcon(.plus, size: 15).foregroundStyle(MiraTheme.accent).frame(width: 44, height: 44).contentShape(Rectangle())
-                    }
-                    .buttonStyle(PressScale()).accessibilityLabel("Add to this day")
-                    .padding(.trailing, -8).padding(.vertical, -8).offset(y: -4)
-                }
-            }
             .overlay(alignment: .bottom) { Rectangle().fill(MiraTheme.margin).frame(height: 1.5) }
             .padding(.bottom, 4)
             if !spans.isEmpty {
@@ -1853,8 +1836,6 @@ struct MonthPage: View {
     let open: (CalendarThing) -> Void
     let select: (LocalDay) -> Void
     let openDay: (LocalDay) -> Void
-    /// Adds to a day: the + on the selected day's card (iPhone).
-    var add: (LocalDay) -> Void = { _ in }
     @Environment(MiraSession.self) private var session
 
     var body: some View {
@@ -1870,7 +1851,7 @@ struct MonthPage: View {
                 if phone {
                     // The same day card as Week › List under the grid (designer 6).
                     CalDayCard(day: selected, today: today, lines: byDay[selected] ?? [], spans: reader.spans(from: selected, through: selected, events: events),
-                               open: open, openDay: openDay, add: { add(selected) })
+                               open: open, openDay: openDay)
                 }
             case .due:
                 DueList(range: month...month.adding(days: LocalDay.daysIn(month: month.month, year: month.year) - 1 + 90), today: today, openDay: openDay)
