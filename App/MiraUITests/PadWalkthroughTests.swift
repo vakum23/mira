@@ -44,7 +44,7 @@ final class PadWalkthroughTests: XCTestCase {
         scribble(in: app.windows.firstMatch, at: 220)
         shot("pad-02-ink")
 
-        app.buttons["Mira"].firstMatch.tap()
+        app.buttons.matching(NSPredicate(format: "label == 'Mira' AND identifier != 'tab.ask'")).firstMatch.tap()
         XCTAssertTrue(app.buttons["Today"].waitForExistence(timeout: 5), "Mira half should show the places")
         shot("pad-03-mira-today")
 
@@ -120,7 +120,7 @@ final class PadWalkthroughTests: XCTestCase {
         shot("land-01-notebook-pen")
         app.tap()
 
-        app.buttons["Mira"].firstMatch.tap()
+        app.buttons.matching(NSPredicate(format: "label == 'Mira' AND identifier != 'tab.ask'")).firstMatch.tap()
         XCTAssertTrue(app.buttons["Today"].waitForExistence(timeout: 5))
         app.buttons["Today"].tap()
         shot("land-02-today")
@@ -313,7 +313,7 @@ final class PadWalkthroughTests: XCTestCase {
             app.launch()
             XCUIDevice.shared.orientation = way
             Thread.sleep(forTimeInterval: 1.5)
-            let mira = app.buttons["Mira"].firstMatch
+            let mira = app.buttons.matching(NSPredicate(format: "label == 'Mira' AND identifier != 'tab.ask'")).firstMatch
             if mira.waitForExistence(timeout: 5), !app.buttons["Today"].exists { mira.tap() }
             XCTAssertTrue(app.buttons["Today"].waitForExistence(timeout: 8))
             app.buttons["Today"].tap()
@@ -468,7 +468,7 @@ final class PadWalkthroughTests: XCTestCase {
         XCTAssertTrue(answered.waitForExistence(timeout: 20))
         app.buttons["Open Today"].tap()
         // Open Today lands on Today (UX review B4); the switch is only a fallback.
-        let mira = app.buttons["Mira"].firstMatch
+        let mira = app.buttons.matching(NSPredicate(format: "label == 'Mira' AND identifier != 'tab.ask'")).firstMatch
         if mira.waitForExistence(timeout: 5) { mira.tap() }
         let card = app.staticTexts["These are sample things so you can see how Mira works."]
         XCTAssertTrue(card.waitForExistence(timeout: 8), "No sample card on Today")
@@ -557,7 +557,7 @@ final class PadWalkthroughTests: XCTestCase {
         XCTAssertEqual(XCTWaiter().wait(for: [redoOn], timeout: 3), .completed, "Redo stayed off after an undo")
         shot("lib-01-undo")
 
-        app.buttons["Mira"].firstMatch.tap()
+        app.buttons.matching(NSPredicate(format: "label == 'Mira' AND identifier != 'tab.ask'")).firstMatch.tap()
         let search = app.buttons["Search"].firstMatch
         XCTAssertTrue(search.waitForExistence(timeout: 5), "No Search")
         search.tap()

@@ -44,7 +44,10 @@ let package = Package(
         .testTarget(name: "MiraParseTests", dependencies: ["MiraCore", "MiraParse"]),
         // Every shared MiraDesign piece measured on its own at five widths, every text size, light
         // and dark (component tests): a layout break fails `swift test`.
-        .testTarget(name: "MiraDesignTests", dependencies: ["MiraCore", "MiraModel", "MiraDomain", "MiraDesign"]),
+        // The sheets and the schedule are built over the made-up test planners, so it reaches the
+        // features and the preview data too.
+        .testTarget(name: "MiraDesignTests", dependencies: ["MiraCore", "MiraModel", "MiraDomain", "MiraDesign", "MiraServices",
+                                                            "MiraPreviewData", "MiraFeatures"]),
         .testTarget(name: "MiraDomainTests", dependencies: ["MiraCore", "MiraModel", "MiraDomain", "MiraParse", "MiraServices", "MiraPreviewData", "MiraDesign", "MiraFeatures"],
                     exclude: ["DesignGuardAllowlist.txt"]),
     ],

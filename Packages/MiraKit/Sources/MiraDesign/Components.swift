@@ -195,6 +195,7 @@ public struct Check: View {
             .frame(width: size, height: size)
             .pop(on: isDone)
             .contentShape(Circle().inset(by: -Check.reach(size)))
+            .modifier(ReachReport(outset: Check.reach(size)))
             .animation(reduceMotion ? nil : .easeOut(duration: 0.45), value: isDone)
         }
         .buttonStyle(PressScale())
