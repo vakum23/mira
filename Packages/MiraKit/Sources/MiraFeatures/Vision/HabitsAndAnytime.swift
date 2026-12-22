@@ -66,6 +66,7 @@ struct HabitsList: View {
                             ForEach(habits) { h in
                                 HabitRow(habit: h, stats: stats[h.id]!, open: { open(h) })
                                     .overlay(alignment: .bottom) { if h.id != habits.last?.id { Rectangle().fill(MiraTheme.line).frame(height: 1) } }
+                                    .modifier(HabitOrder(habit: h, list: habits))
                             }
                         }
                         .padding(.horizontal, 16)
@@ -80,7 +81,10 @@ struct HabitsList: View {
             } else {
                 habitLists(live, today: today) { habits in
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14, alignment: .top), count: cols), spacing: 14) {
-                        ForEach(habits) { h in HabitCard(habit: h, stats: stats[h.id]!, span: span, open: { open(h) }) }
+                        ForEach(habits) { h in
+                            HabitCard(habit: h, stats: stats[h.id]!, span: span, open: { open(h) })
+                                .modifier(HabitOrder(habit: h, list: habits))
+                        }
                     }
                 }
                 routines(cols: cols, today: today, heading: true)
@@ -229,8 +233,15 @@ struct HabitsList: View {
         }
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14, alignment: .top), count: cols), spacing: 14) {
             ForEach(progress, id: \.routine.id) { r in
+                let list = progress.map(\.routine)
                 RoutineCard(routine: r.routine, done: r.done, total: r.total, doneIDs: done, today: today,
                             run: { running = r.routine }, edit: { routineEdit = RoutineTarget(routine: r.routine) })
+                    .reorderable("mira.routine:", id: r.routine.id.uuidString, moves: reorderMoves(r.routine, in: list) { r, l, t in
+                        session.perform { $0.moveRoutine(r, in: l, before: t) }
+                    }) { id in
+                        guard let moved = list.first(where: { $0.id.uuidString == id }) else { return }
+                        session.perform { $0.moveRoutine(moved, in: list, before: r.routine) }
+                    }
             }
         }
     }
@@ -597,6 +608,13 @@ struct RoutineCard: View {
                         }
                     }
                     .padding(.vertical, 4)
+                    // Her order for the steps: drag, or Move up / Move down.
+                    .reorderable("mira.step.\(routine.id.uuidString):", id: step.id.uuidString, moves: stepMoves(step)) { id in
+                        let steps = routine.steps
+                        guard let from = steps.firstIndex(where: { $0.id.uuidString == id }),
+                              let to = steps.firstIndex(where: { $0.id == step.id }) else { return }
+                        session.perform { $0.moveStep(of: routine, from: from, before: to) }
+                    }
                 }
             }
             HStack(spacing: 14) {
@@ -608,6 +626,14 @@ struct RoutineCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(LinearGradient(colors: [MiraTheme.Vision.routine, MiraTheme.card], startPoint: .top, endPoint: .bottom), in: RoundedRectangle(cornerRadius: 18))
         .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(MiraTheme.line))
+    }
+
+    private func stepMoves(_ step: RoutineStep) -> ReorderMoves {
+        let steps = routine.steps
+        guard let i = steps.firstIndex(where: { $0.id == step.id }) else { return ReorderMoves() }
+        return ReorderMoves(
+            up: i > 0 ? { session.perform { $0.moveStep(of: routine, from: i, before: i - 1) } } : nil,
+            down: i < steps.count - 1 ? { session.perform { $0.moveStep(of: routine, from: i, before: i + 2 < steps.count ? i + 2 : nil) } } : nil)
     }
 }
 
@@ -1122,7 +1148,7 @@ struct AnytimeList: View {
     @State private var adding = false
     @State private var width: CGFloat = 1100
 
-    enum Sort: String, CaseIterable, Hashable { case yours = "Mira’s order", newest = "Newest", project = "By project" }
+    enum Sort: String, CaseIterable, Hashable { case yours = "My order", newest = "Newest", project = "By project" }
 
     private func count(_ n: Int) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 5) {
@@ -1234,6 +1260,12 @@ struct AnytimeList: View {
             ForEach(entries) { e in
                 row(e, showsProject: showsProject)
                     .overlay(alignment: .bottom) { if e.id != entries.last?.id { Rectangle().fill(MiraTheme.line).frame(height: 1) } }
+                    // Her order: drag, or Move up / Move down. A sorted list turns to My order.
+                    .reorderable(VisionDrag.entry, id: e.id.uuidString, moves: anytimeMoves(e, in: entries), menu: false, drags: false) { id in
+                        guard let moved = entries.first(where: { $0.id.uuidString == id }) else { return }
+                        sort = .yours
+                        session.perform { $0.moveAnytime(moved, in: entries, before: e) }
+                    }
             }
         }
     }
@@ -1278,7 +1310,25 @@ struct AnytimeList: View {
             Button("Today") { session.perform { $0.move(e, to: .day(session.today)) } }
             Button("Plan…") { moving = e }
             Button("Let go", role: .destructive) { session.perform { $0.letGo(e) } }
+            ReorderMenuItems(anytimeMoves(e, in: visibleList(for: e)))
         }
+    }
+
+    /// Move up / Move down among the rows it's shown with.
+    private func anytimeMoves(_ e: Entry, in list: [Entry]) -> ReorderMoves {
+        func step(_ n: Int) -> (() -> Void)? {
+            let t = Commands.neighbour(list, of: e, by: n)
+            guard t.ok else { return nil }
+            return { sort = .yours; session.perform { $0.moveAnytime(e, in: list, before: t.before) } }
+        }
+        return ReorderMoves(up: step(-1), down: step(1))
+    }
+
+    /// The rows `e` is shown among, for its menu: its project's group, or every Anytime thing.
+    private func visibleList(for e: Entry) -> [Entry] {
+        let all = session.queries.anytime()
+        guard sort != .newest else { return all.sorted { $0.createdAt > $1.createdAt } }
+        return session.queries.anytimeGroups(all, byName: sort == .project).first { g in g.entries.contains { $0.id == e.id } }?.entries ?? all
     }
 }
 
@@ -1330,6 +1380,20 @@ private struct PlanOnDayDrop: ViewModifier {
             guard let id = VisionDrag.id(VisionDrag.entry, in: items), let e = session.queries.entry(id: id) else { return false }
             session.perform { $0.move(e, to: .day(day)) }
             return true
+        }
+    }
+}
+
+/// A habit in her order: drag it, or Move up / Move down, among the habits shown with it.
+struct HabitOrder: ViewModifier {
+    let habit: Habit
+    let list: [Habit]
+    @Environment(MiraSession.self) private var session
+    func body(content: Content) -> some View {
+        content.reorderable("mira.habit:", id: habit.id.uuidString,
+                            moves: reorderMoves(habit, in: list) { h, l, t in session.perform { $0.moveHabit(h, in: l, before: t) } }) { id in
+            guard let moved = list.first(where: { $0.id.uuidString == id }) else { return }
+            session.perform { $0.moveHabit(moved, in: list, before: habit) }
         }
     }
 }

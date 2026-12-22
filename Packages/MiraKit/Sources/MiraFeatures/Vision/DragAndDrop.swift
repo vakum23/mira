@@ -38,3 +38,13 @@ extension View {
             .dropDestination(for: String.self) { items, _ in action(items) } isTargeted: { over.wrappedValue = $0 }
     }
 }
+
+/// Move up / Move down for `item` among `list`, each through `move(item, list, before)`.
+@MainActor func reorderMoves<T: AnyObject>(_ item: T, in list: [T], move: @escaping (T, [T], T?) -> Void) -> ReorderMoves {
+    func step(_ n: Int) -> (() -> Void)? {
+        let t = Commands.neighbour(list, of: item, by: n)
+        guard t.ok else { return nil }
+        return { move(item, list, t.before) }
+    }
+    return ReorderMoves(up: step(-1), down: step(1))
+}
