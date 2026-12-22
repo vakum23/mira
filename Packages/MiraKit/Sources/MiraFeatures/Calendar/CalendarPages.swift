@@ -1308,8 +1308,13 @@ struct WeekBlock: View {
             let f = WordWidth.blockLines(title: title, width: full, height: height, serif: size, wantsTime: showTime)
             return Plan(lines: f.lines, time: f.time, glyph: .none)
         }
-        let beside = WordWidth.blockLines(title: title, width: full - 16, height: height, serif: size, wantsTime: showTime)
-        if beside.lines == 1 { return Plan(lines: 1, time: beside.time, glyph: .beside) }
+        // Beside only when the whole width would still give the title one line: a long word that
+        // doesn't fit beside the glyph must not cut the title to one line.
+        let needs = WordWidth.blockLines(title: title, width: full, height: height, serif: size, wantsTime: showTime)
+        if needs.lines == 1 {
+            let beside = WordWidth.blockLines(title: title, width: full - 16, height: height, serif: size, wantsTime: showTime)
+            return Plan(lines: 1, time: beside.time, glyph: .beside)
+        }
         // The line under the title carries the glyph and the time together.
         let under = WordWidth.blockLines(title: title, width: full, height: height, serif: size, wantsTime: true)
         return Plan(lines: under.lines, time: under.time && showTime, glyph: under.time ? .under : .none)
