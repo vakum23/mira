@@ -396,7 +396,11 @@ struct ComponentFitTests {
                 } aside: {
                     Text("continues to Mar 4 →").font(MiraTheme.Fonts.serifItalic(12)).lineLimit(1).fixedSize().probe("aside", p)
                 }, room: room, size: size, scheme: scheme, probes: p)
-                f.check(laid["whole"].shown(in: room), "row wider than its room", w: w, size: size, "\(laid["whole"]) in \(room)")
+                // An empty title with no room for the aside leaves nothing to show, so the row is
+                // zero wide there; it still must never run past its room.
+                let whole = laid["whole"]
+                f.check(title.isEmpty ? whole.maxX <= room + 0.5 : whole.shown(in: room), "row wider than its room", w: w, size: size,
+                        "\(title.isEmpty ? "empty title: " : "")\(whole) in \(room)")
                 f.check(laid.size.height <= lineHeight(13.5) + 4, "more than one line", w: w, size: size, "\(laid.size.height)")
                 // A short title with room to spare keeps its aside.
                 if title.count < 12, room >= 300 {
