@@ -17,7 +17,6 @@ struct HabitsList: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var span: Span = .today
     @State private var phoneFilter: PhoneFilter = .all
-    @State private var adding = false
     @State private var routineEdit: RoutineTarget?
     @State private var running: Routine?
 
@@ -37,8 +36,9 @@ struct HabitsList: View {
         let compact = sizeClass == .compact
         let cols = compact ? 1 : 2
         VStack(alignment: .leading, spacing: 16) {
+            // New habit (or, under Routines on iPhone, New routine) is the page's + (build 10).
             if compact {
-                // The count on its own line where it doesn't fit whole beside the switch and the +
+                // The count on its own line where it doesn't fit whole beside the switch
                 // (final recheck F2: "0 of 45 do…").
                 Fits {
                     HStack(spacing: 8) {
@@ -54,9 +54,9 @@ struct HabitsList: View {
                 }
             } else {
                 Fits {
-                    HStack(spacing: 14) { summary(doneToday, due.count); spanSwitch; Spacer(minLength: 8); buttons }
+                    HStack(spacing: 14) { summary(doneToday, due.count); spanSwitch; Spacer(minLength: 0) }
                 } narrow: {
-                    VStack(alignment: .leading, spacing: 10) { HStack(spacing: 14) { summary(doneToday, due.count); spanSwitch }; buttons }
+                    VStack(alignment: .leading, spacing: 10) { summary(doneToday, due.count); spanSwitch }
                 }
             }
             if all.isEmpty && !(compact && phoneFilter == .routines) {
@@ -97,7 +97,9 @@ struct HabitsList: View {
                 archivedFold
             }
         }
-        .sheet(isPresented: $adding) { HabitEditSheet(habit: nil) }
+        .offersAdd(.vision(compact && phoneFilter == .routines ? .routines : .habits)) { t in
+            if t == .routine { routineEdit = RoutineTarget(routine: nil) }
+        }
         .sheet(item: $routineEdit) { RoutineEditSheet(routine: $0.routine) }
         .sheet(item: $running) { RoutineSheet(routine: $0, day: today) }
     }
@@ -156,16 +158,9 @@ struct HabitsList: View {
     }
 
     /// "3 of 45 done today", one plain line; the ring only once something is done (UI review 24).
+    /// The All | Routines filter.
     private var phoneTools: some View {
-        HStack(spacing: 8) {
-            MiraSegment([.init(PhoneFilter.all, "All"), .init(.routines, "Routines")], selection: $phoneFilter, small: true).fixedSize()
-            Button { if phoneFilter == .routines { routineEdit = RoutineTarget(routine: nil) } else { adding = true } } label: {
-                LineIcon(.plus, size: 16).foregroundStyle(MiraTheme.onDark)
-                    .frame(width: 40, height: 40).background(MiraTheme.dark, in: Circle())
-            }
-            .buttonStyle(PressScale())
-            .accessibilityLabel(phoneFilter == .routines ? "New routine" : "New habit")
-        }
+        MiraSegment([.init(PhoneFilter.all, "All"), .init(.routines, "Routines")], selection: $phoneFilter, small: true).fixedSize()
     }
 
     private func summary(_ done: Int, _ total: Int) -> some View {
@@ -182,14 +177,6 @@ struct HabitsList: View {
 
     private var spanSwitch: some View {
         MiraSegment([.init(Span.today, "Today"), .init(Span.week, "Week"), .init(Span.month, "Month")], selection: $span).fixedSize()
-    }
-
-    private var buttons: some View {
-        HStack(spacing: 10) {
-            Button { adding = true } label: { HStack(spacing: 6) { LineIcon(.plus, size: 13); Text("New habit") } }
-                .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
-        }
-        .fixedSize()
     }
 
     private var archivedFold: some View {
@@ -1185,7 +1172,6 @@ struct AnytimeList: View {
     @State private var query = ""
     @State private var moving: Entry?
     @State private var editing: EditorTarget?
-    @State private var adding = false
     @State private var width: CGFloat = 1100
 
     enum Sort: String, CaseIterable, Hashable { case yours = "My order", newest = "Newest", project = "By project" }
@@ -1203,12 +1189,6 @@ struct AnytimeList: View {
                     small: sizeClass == .compact).fixedSize()
     }
 
-    /// Add from this list lands in this list: no day unless she says one (review 05, UI 7).
-    private var addButton: some View {
-        Button { adding = true } label: { HStack(spacing: 6) { LineIcon(.plus, size: 13); Text("Add") } }
-            .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
-    }
-
     var body: some View {
         let _ = session.revision
         let all = session.queries.anytime()
@@ -1216,12 +1196,12 @@ struct AnytimeList: View {
         let searching = !query.trimmingCharacters(in: .whitespaces).isEmpty
         let wide = sizeClass != .compact && width >= 1000
         VStack(alignment: .leading, spacing: 16) {
-            // On an iPhone the count and Add take the first row, the sort the second.
+            // On an iPhone the count takes the first row, the sort the second. Add is the page's +.
             Fits {
-                HStack(spacing: 14) { Spacer(minLength: 0); count(items.count); sorter; addButton }
+                HStack(spacing: 14) { Spacer(minLength: 0); count(items.count); sorter }
             } narrow: {
                 VStack(alignment: .leading, spacing: 10) {
-                    HStack { count(items.count); Spacer(minLength: 8); addButton }
+                    count(items.count)
                     ScrollView(.horizontal, showsIndicators: false) { sorter }.scrollBounceBehavior(.basedOnSize, axes: .horizontal)
                 }
             }
@@ -1249,7 +1229,8 @@ struct AnytimeList: View {
             }
         }
         .sheet(item: $editing) { EditorSheet(target: $0) }
-        .sheet(isPresented: $adding) { AddAnythingSheet(anytime: true) }
+        // Add from this list lands in this list: no day unless she says one (review 05, UI 7).
+        .offersAdd(.vision(.anytime))
     }
 
     private var findField: some View {

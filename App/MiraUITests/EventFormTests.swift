@@ -25,8 +25,10 @@ final class EventFormTests: XCTestCase {
     }
 
     private func openNew(_ app: XCUIApplication) {
-        let new = app.buttons["calendar.newEvent"].firstMatch
-        XCTAssertTrue(new.waitForExistence(timeout: 15), "No New event in Calendar")
+        // Build 10: New event is the page's floating +.
+        let new = app.buttons["add.floating"].firstMatch
+        XCTAssertTrue(new.waitForExistence(timeout: 15), "No + in Calendar")
+        XCTAssertEqual(new.label, "New event")
         new.tap()
         XCTAssertTrue(app.textFields["event.title"].waitForExistence(timeout: 5), "The form didn't open")
     }
@@ -75,7 +77,7 @@ final class EventFormTests: XCTestCase {
         for (place, tag) in [("calendar", "calendar"), ("today", "today")] {
             let app = launch(place)
             if place == "today" { XCTAssertTrue(app.staticTexts["Schedule"].firstMatch.waitForExistence(timeout: 15)) }
-            else { XCTAssertTrue(app.buttons["calendar.newEvent"].firstMatch.waitForExistence(timeout: 15)) }
+            else { XCTAssertTrue(app.buttons["add.floating"].firstMatch.waitForExistence(timeout: 15)) }
             app.swipeUp(velocity: .slow)
             let title = app.textFields["event.title"]
             // Holds down the page until one lands on an empty hour, not on an event.

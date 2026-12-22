@@ -9,7 +9,11 @@ public struct MiraWindowActions {
     public let place: Place
     /// Opens a place; Search opens as a quick sheet over the page she's on (Q30).
     public let go: (Place) -> Void
+    /// What ⌘N adds on this page ("New project"), and doing it (build 10).
+    public let addLabel: String
     public let add: () -> Void
+    /// Add anything: ⇧⌘N.
+    public let addAnything: () -> Void
     /// Back to where you were, from Search, Inbox or Settings (Esc); nil elsewhere.
     public let back: (() -> Void)?
 }
@@ -28,7 +32,8 @@ public enum MacWindow {
 }
 
 #if os(macOS)
-/// The Mac's menus: File › New item… (⌘N) and the Go menu, both read from `Place`'s one table.
+/// The Mac's menus: File › the page's New… (⌘N) and Add anything… (⇧⌘N), and the Go menu, all
+/// read from `Place`'s one table.
 /// Undo and Redo stay in Edit, where AppKit puts them: Mira registers each change's Undo with the
 /// window's undo manager (see `MiraSession.undoManager`).
 public struct MiraMenus: Commands {
@@ -38,8 +43,11 @@ public struct MiraMenus: Commands {
 
     public var body: some Commands {
         CommandGroup(replacing: .newItem) {
-            Button("New item…") { window?.add() }
+            Button("\(window?.addLabel ?? "New item")…") { window?.add() }
                 .shortcut(Place.addShortcut)
+                .disabled(window == nil)
+            Button("Add anything…") { window?.addAnything() }
+                .shortcut(Place.addAnythingShortcut)
                 .disabled(window == nil)
         }
         CommandMenu("Go") {

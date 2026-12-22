@@ -81,6 +81,32 @@ public struct LibraryView: View {
             default: break
             }
         }
+        // The page's + (build 10): a page, a note, a collection or a person. An open collection
+        // or person says for itself; an open note or page has none.
+        .offersAdd(addSpot) { t in
+            switch t {
+            case .page: newPage()
+            case .note: newNote()
+            case .collection: addingCollection = true
+            case .person: addingPerson = true
+            default: break
+            }
+        }
+    }
+
+    /// What this page says to the shell's +.
+    private var addSpot: AddSpot {
+        switch detail {
+        case .page?, .note?: return .hidden
+        case .some: return .other
+        case nil:
+            switch section {
+            case .notebook: return .notebook
+            case .notes: return .notes
+            case .collections: return .collections
+            case .people: return .people
+            }
+        }
     }
 
     @ViewBuilder private var content: some View {
@@ -153,23 +179,19 @@ public struct LibraryView: View {
         let compact = sizeClass == .compact
         switch section {
         case .notebook:
-            if !compact { NotebookButtons(openNotebook: { detail = .page(nil) }, newPage: newPage) }
+            if !compact { NotebookButtons(openNotebook: { detail = .page(nil) }) }
         case .notes:
             // Side by side, or one under the other at large text.
-            FlowRow(spacing: 10) {
-                MiraSegment([.init(true, "By topic"), .init(false, "By date")], selection: $notesByTopic, small: true).fixedSize()
-                Button {
-                    if let made = try? session.commands.addNote(title: "Untitled note") { session.show(made.1); detail = .note(made.0) }
-                } label: { HStack(spacing: 6) { LineIcon(.plus, size: 13); Text("New note") }.hitArea() }
-                    .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
-            }
-        case .collections:
-            Button { addingCollection = true } label: { HStack(spacing: 6) { LineIcon(.plus, size: 13); Text(sizeClass == .compact ? "New" : "New collection") } }
-                .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
-        case .people:
-            Button { addingPerson = true } label: { HStack(spacing: 6) { LineIcon(.plus, size: 13); Text("Add person") }.hitArea() }
-                .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
+            // New note is the page's + (build 10).
+            MiraSegment([.init(true, "By topic"), .init(false, "By date")], selection: $notesByTopic, small: true).fixedSize()
+        case .collections, .people:
+            // New collection and Add person are the page's + (build 10).
+            EmptyView()
         }
+    }
+
+    private func newNote() {
+        if let made = try? session.commands.addNote(title: "Untitled note") { session.show(made.1); detail = .note(made.0) }
     }
 
     private func newPage() {
@@ -190,14 +212,11 @@ public struct LibraryView: View {
 // MARK: - Notebook overview
 
 /// "14 pages · 1 not parsed", search your handwriting, then every page as a small thumbnail by month.
-/// New page and Open notebook.
+/// Open notebook (New page is the page's +, build 10).
 struct NotebookButtons: View {
     let openNotebook: () -> Void
-    let newPage: () -> Void
     var body: some View {
         HStack(spacing: 10) {
-            Button(action: newPage) { HStack(spacing: 6) { LineIcon(.plus, size: 13); Text("New page") } }
-                .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
             Button(action: openNotebook) { HStack(spacing: 6) { LineIcon(.pencil, size: 13); Text("Open notebook") } }
                 .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
         }
@@ -230,7 +249,7 @@ struct NotebookOverview: View {
             .font(MiraTheme.Fonts.inter(13.5))
             .padding(.top, -8)
             if sizeClass == .compact {
-                HStack { Spacer(); NotebookButtons(openNotebook: openNotebook, newPage: newPage) }
+                HStack { Spacer(); NotebookButtons(openNotebook: openNotebook) }
             }
             HStack(spacing: 10) {
                 LineIcon(.search, size: 16).foregroundStyle(MiraTheme.sub)

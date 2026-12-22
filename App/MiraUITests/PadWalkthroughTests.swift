@@ -495,8 +495,10 @@ final class PadWalkthroughTests: XCTestCase {
     func testNewProjectTakesAreaDoneMeansAndLinks() {
         app.launchArguments = ["-MiraPreviewWorld", "YES", "-MiraOpen", "vision"]
         app.launch()
-        let new = app.buttons["New project"].firstMatch
-        XCTAssertTrue(new.waitForExistence(timeout: 10), "No New project button")
+        // Build 10: New project is the page's floating +.
+        let new = app.buttons["add.floating"].firstMatch
+        XCTAssertTrue(new.waitForExistence(timeout: 10), "No + on Projects")
+        XCTAssertEqual(new.label, "New project")
         new.tap()
         let title = app.textFields["What is it?"].firstMatch
         XCTAssertTrue(title.waitForExistence(timeout: 5), "No new project sheet")

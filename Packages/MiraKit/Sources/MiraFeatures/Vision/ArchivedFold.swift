@@ -187,3 +187,42 @@ struct RenameAreaSheet: View {
         }
     }
 }
+
+/// New area (the Areas tab's +, build 10): one name field, Cancel and Create. A name she already
+/// has says so instead of making a second.
+struct NewAreaSheet: View {
+    @Environment(MiraSession.self) private var session
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+    @State private var problem: String?
+    @FocusState private var naming: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("New area").font(MiraTheme.Fonts.title).foregroundStyle(MiraTheme.ink)
+            PlainField(placeholder: "Name", text: $name, failed: problem != nil, submit: create)
+                .focused($naming)
+                .onChange(of: name) { problem = nil }
+            if let problem { Text(problem).font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.danger) }
+            HStack {
+                Button("Cancel") { dismiss() }.buttonStyle(MiraButtonStyle(kind: .ghost)).keyboardShortcut(.cancelAction)
+                Spacer()
+                Button("Create", action: create).buttonStyle(MiraButtonStyle(kind: .dark)).keyboardShortcut(.defaultAction)
+            }
+        }
+        .miraSheet(.small)
+        .onAppear { naming = true }
+    }
+
+    private func create() {
+        let t = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { problem = "An area needs a name."; return }
+        if session.queries.areas().contains(where: { $0.name.lowercased() == t.lowercased() }) {
+            problem = "You already have an area called \(t)."
+            return
+        }
+        guard let made = session.commands.addArea(t) else { problem = "An area needs a name."; return }
+        session.show(made.1)
+        dismiss()
+    }
+}

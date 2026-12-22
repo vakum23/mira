@@ -309,8 +309,6 @@ struct CalHeader: View {
     let goPrev: () -> Void
     let goNext: () -> Void
     let goToday: () -> Void
-    /// Where New event starts: the day on screen.
-    let day: LocalDay
     let jump: () -> Void
     let settings: () -> Void
     let openViews: () -> Void
@@ -333,10 +331,10 @@ struct CalHeader: View {
                     HStack(spacing: 0) { Spacer(minLength: 0); periodControls }
                 }
             }
+            // New event is the page's + (build 10).
             HStack(spacing: 8) {
                 SectionTabs(scales, selection: $scale, size: 19)
                 Spacer(minLength: 0)
-                NewEventButton(day: day)
             }
         }
         .padding(.bottom, 14)
@@ -434,7 +432,6 @@ struct CalHeader: View {
                         .padding(.leading, 6).padding(.bottom, 8)
                 }
                 Spacer(minLength: 0)
-                NewEventButton(day: day).padding(.bottom, 8)
             }
         }
         .padding(.bottom, 18)

@@ -389,7 +389,6 @@ struct ScheduleCard: View {
     var move: (DayItem) -> Void = { _ in }
     @Environment(MiraSession.self) private var session
     @Environment(Connections.self) private var connections: Connections?
-    @Environment(\.openAdd) private var openAdd
     @Environment(TodayState.self) private var ui
 
     var body: some View {
@@ -416,14 +415,9 @@ struct ScheduleCard: View {
                     VStack(alignment: .leading, spacing: 2) { title; count.fixedSize(horizontal: false, vertical: true) }
                 }
                 Spacer(minLength: 0)
-                Button { openAdd() } label: {
-                    LineIcon(.plus, size: 15).foregroundStyle(MiraTheme.accent).frame(width: 44, height: 44).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .padding(-8)
-                .accessibilityLabel("Add to the schedule")
+                // No + here: a new event is the page's + (build 10).
             }
-            // Past AX3 "Schedule" and + no longer fit a 320-point row (measured: SmallPhoneFitTests).
+            // Past AX3 "Schedule" no longer fits a 320-point row (measured: SmallPhoneFitTests).
             .dynamicTypeSize(...DynamicTypeSize.accessibility3)
             if entries.isEmpty {
                 PencilNote("Nothing planned. Write it on your page and I’ll put it here.", size: 19).padding(.top, 8)
@@ -519,7 +513,6 @@ struct TasksCard: View {
     /// Opens an Anytime task in the editor (prototype components.js:367).
     var edit: (Entry) -> Void = { _ in }
     @Environment(MiraSession.self) private var session
-    @Environment(\.openAdd) private var openAdd
     @Environment(\.openPlace) private var openPlace
     @Environment(TodayState.self) private var ui
     private var anytimeOpen: Bool { ui.anytimeOpen }
@@ -564,8 +557,6 @@ struct TasksCard: View {
                     // "36 to do", as the Schedule and Plan my day count (UX recheck P1).
                     Text(DayCountWords.list(total: count.total, done: doneCount)).font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.sub).contentTransition(.numericText())
                 }
-            } trailing: {
-                Button { openAdd() } label: { Text("+ Add").hitArea() }.buttonStyle(MiraButtonStyle(kind: .link, small: true))
             }
             .padding(.bottom, 6)
             if cleared {

@@ -145,7 +145,7 @@ struct CollectionsList: View {
     }
 }
 
-/// One collection (prototype `.lib-*`): name and count, Edit and Add; what's under way with its
+/// One collection (prototype `.lib-*`): name and count, Edit (Add is the page's +); what's under way with its
 /// tracker; a status filter; covers in a grid with title, maker, status and stars.
 struct CollectionPage: View {
     let collection: LibraryCollection
@@ -184,8 +184,6 @@ struct CollectionPage: View {
                     // Header actions at one height, as on every page (UI review 38).
                     Button { editing = true } label: { HStack(spacing: 5) { LineIcon(.pencil, size: 12); Text("Edit") } }
                         .buttonStyle(MiraButtonStyle(kind: .ghost))
-                    Button { adding = true } label: { HStack(spacing: 5) { LineIcon(.plus, size: 12); Text("Add") } }
-                        .buttonStyle(MiraButtonStyle(kind: .dark))
                     Menu {
                         Button("Delete collection…", role: .destructive) { confirmDelete = true }
                     } label: {
@@ -223,7 +221,9 @@ struct CollectionPage: View {
         // The covers this device has are there as the page opens; the rest follow, top first.
         .onAppear { CoverShelf.shared.warm(items.compactMap(\.coverRef)) }
         .task(id: collection.id) { await CoverShelf.shared.prepare(CollectionStage.ordered(all), in: session) }
-        // After Add, the new thing's sheet opens so she can tag it (prototype library.js:1088).
+        // Add is the page's + (build 10). After it, the new thing's sheet opens so she can tag it
+        // (prototype library.js:1088).
+        .offersAdd(.collection) { _ in adding = true }
         .sheet(isPresented: $adding, onDismiss: { if let i = justAdded { justAdded = nil; openItem = i } }) {
             AddItemSheet(collection: collection) { justAdded = $0 }
         }
@@ -868,6 +868,11 @@ struct PersonPage: View {
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        // The page's + (build 10): a task about them; on their Notes, a note. "+ Task" and
+        // "+ Note" in the cards stay.
+        .offersAdd(tab == .notes ? .personNotes : .person) { t in
+            if t == .personNote { newNote() } else { newTask() }
+        }
         .sheet(isPresented: $editing) { PersonEditSheet(person: person) }
         .sheet(item: $openEntry) { EditorSheet(target: $0) }
         .sheet(isPresented: $confirmDelete) {

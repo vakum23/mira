@@ -13,6 +13,14 @@ struct AddAnythingSheet: View {
     var day: LocalDay? = nil
     /// Opened from the Anytime list: a line with no day stays in Anytime (review 05, UI 7).
     var anytime = false
+    /// What it adds, picked before she types (the + on To do adds a task; its menu's Note a note).
+    var kind: AddKind? = nil
+    /// Inside a project: a task lands in it.
+    var project: Project? = nil
+    /// Words carried over from Today's event form.
+    var text0: String = ""
+    /// Today's +: an Event | Task switch at the top; Event hands over the words typed so far.
+    var toEvent: ((String) -> Void)? = nil
     @Environment(MiraSession.self) private var session
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
@@ -32,7 +40,14 @@ struct AddAnythingSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SheetHeader("Add anything") { Text("Write it the way you would say it.") }
+            if let toEvent {
+                MiraSegment([.init(true, "Event"), .init(false, "Task")],
+                            selection: Binding(get: { false }, set: { if $0 { toEvent(text) } }))
+                    .fixedSize()
+                    .padding(.bottom, 12)
+                    .accessibilityIdentifier("add.kind")
+            }
+            SheetHeader(kind.map { "New \($0.rawValue)" } ?? "Add anything") { Text("Write it the way you would say it.") }
             TextField("text sam about thursday at 6pm…", text: $text, axis: .vertical)
                 .lineLimit(2...4)
                 .font(MiraTheme.Fonts.serif(18))
@@ -48,7 +63,7 @@ struct AddAnythingSheet: View {
                 // The plain return key, not the system's blue Done, which is off the palette (UI 37).
                 .submitLabel(.return)
                 .onSubmit(save)
-                .onChange(of: text) { invalid = false; if text.isEmpty { kindOverride = nil } }
+                .onChange(of: text) { invalid = false; if text.isEmpty { kindOverride = kind } }
                 .padding(.top, 16)
                 .accessibilityLabel("What to add")
             heard
@@ -71,7 +86,11 @@ struct AddAnythingSheet: View {
         // so the first keystrokes after + land (recheck N6, QA N4). Her names are read a moment
         // later, off the way of the keyboard.
         .defaultFocus($focused, true)
-        .onAppear { focused = true }
+        .onAppear {
+            if text.isEmpty, !text0.isEmpty { text = text0 }
+            if kindOverride == nil { kindOverride = kind }
+            focused = true
+        }
         .task {
             await Task.yield()
             if names == nil { names = session.queries.parseContext(day: day ?? session.today) }
@@ -226,7 +245,7 @@ struct AddAnythingSheet: View {
                                    startMinute: p.startMinute ?? (k == .event ? 12 * 60 : nil),
                                    durationMinutes: p.durationMinutes ?? (k == .event || p.startMinute != nil ? 60 : nil),
                                    isAnytime: onDay == nil, repeatRule: p.repeatRule)
-                d.project = session.queries.projects().first { $0.title == p.project }
+                d.project = project ?? session.queries.projects().first { $0.title == p.project }
                 d.people = session.queries.people(named: p.people)
                 let (made, undo) = try session.commands.add(d)
                 let id = made.id

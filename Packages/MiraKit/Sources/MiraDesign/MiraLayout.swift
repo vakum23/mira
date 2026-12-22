@@ -69,11 +69,25 @@ public enum MiraLayout: Hashable, Sendable {
 extension EnvironmentValues {
     /// Set once by RootView; read by every place and by the sheets and pickers.
     @Entry public var miraLayout: MiraLayout = MiraDevice.isMac ? .mac : .phone
+    /// Room the page keeps at its foot for the floating + (`FloatingAdd.pageRoom` while it shows).
+    @Entry public var floatingAddRoom: CGFloat = 0
 }
 
 extension View {
-    /// A place's page inset from the shared layout: 36 on the Mac's sides, 22 above and 40 below.
+    /// A place's page inset from the shared layout: 36 on the Mac's sides, 22 above and 40 below,
+    /// plus room under the last row for the floating + where it shows.
     public func miraPagePadding(_ layout: MiraLayout, top: CGFloat, bottom: CGFloat) -> some View {
-        padding(layout.pageInsets(top: top, bottom: bottom))
+        modifier(PagePadding(layout: layout, top: top, bottom: bottom))
+    }
+}
+
+private struct PagePadding: ViewModifier {
+    let layout: MiraLayout
+    let top: CGFloat
+    let bottom: CGFloat
+    @Environment(\.floatingAddRoom) private var room
+
+    func body(content: Content) -> some View {
+        content.padding(layout.pageInsets(top: top, bottom: bottom + room))
     }
 }
