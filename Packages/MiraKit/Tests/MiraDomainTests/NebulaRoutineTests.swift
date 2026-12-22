@@ -202,5 +202,46 @@ struct NebulaRoutineTests {
         #expect(!afterUndo.contains(newID))
         #expect(afterUndo.contains(oldStep.id.uuidString))
     }
+
+    /// Only a habit whose Nebula id is a step in this backup is archived: habits that are no
+    /// step stay, and so does one of her own that only shares a step's name.
+    @Test func theRepairArchivesByNebulaIDNeverByName() throws {
+        let (container, ctx, c) = try store()
+        _ = container
+        _ = try importer(c).run(groups)
+        let stretch = try #require(Queries(ctx).habits().first { $0.nebulaID == "H9" })
+        let mine = try c.makeHabit(title: "glow drops", rhythm: .daily)          // her own, same name as a step
+        let other = try c.makeHabit(title: "journal", rhythm: .daily)           // her own
+        let made = try c.makeHabit(title: "rinse", rhythm: .daily)               // as build 9 made it
+        made.nebulaID = "H2"
+        try ctx.save()
+        let imp = try importer(c)
+        #expect(imp.stepHabitsToArchive == 1)
+        #expect(NebulaImporter.repairWords(tasks: 0, routines: 0, archives: imp.stepHabitsToArchive)
+                == "archives 1 habit that is now a routine step, history kept")
+        _ = try imp.run(groups)
+        #expect(made.archivedAt != nil)
+        for h in [stretch, mine, other] { #expect(h.archivedAt == nil && h.deletedAt == nil, "\(h.title)") }
+    }
+
+    /// With `MIRA_REAL_BACKUP` set, the owner's own backup: every routine comes in, only the
+    /// habits that are no step are habits, and shared steps are in each routine. Counts only.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["MIRA_REAL_BACKUP"] != nil))
+    func theRealBackupsRoutinesAllShow() throws {
+        let path = ProcessInfo.processInfo.environment["MIRA_REAL_BACKUP"]!
+        let backup = try NebulaBackup.read(try Data(contentsOf: URL(fileURLWithPath: path)))
+        let (container, ctx, c) = try store()
+        _ = container
+        _ = try NebulaImporter(backup: backup, commands: c, today: Self.today).run(groups)
+        let q = Queries(ctx)
+        let routines = q.routines()
+        let stepCounts = routines.map(\.steps.count)
+        let titles = routines.flatMap { r in r.steps.map(\.title) }
+        let shared = Dictionary(grouping: titles, by: { $0 }).values.filter { $0.count > 1 }.count
+        print("real backup: routines \(routines.count) of \(backup.routineList.count), steps \(stepCounts.reduce(0, +)), habits \(q.habits().count), shared steps \(shared), with days \(routines.filter { $0.days != nil }.count), checked step-days \(q.routineProgress(on: Self.today, everyDay: true).count)")
+        #expect(routines.count == backup.routineList.count)
+        #expect(q.habits().count == backup.habitsNotSteps.count)
+        #expect(stepCounts.reduce(0, +) == (backup.routineSteps ?? []).count)
+    }
 }
 #endif

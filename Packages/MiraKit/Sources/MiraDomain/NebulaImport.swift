@@ -403,14 +403,21 @@ public final class NebulaImporter {
     public var tasksOutOfOrder: Int { outOfOrder().count }
     /// How many routines from an earlier import it would give back their steps, days and order.
     public var routinesOutOfStep: Int { routinesToFix().count }
+    /// How many habits an earlier import made for what are only steps in this backup, which the
+    /// repair archives: matched by Nebula id only, never by name, so a habit of her own stays.
+    public var stepHabitsToArchive: Int { earlierStepHabits().count }
 
     /// What importing again would fix, for the review: "puts 3 tasks back in Nebula's order and
     /// gives 15 routines back their steps and days".
-    public static func repairWords(tasks: Int, routines: Int) -> String {
+    public static func repairWords(tasks: Int, routines: Int, archives: Int = 0) -> String {
         var parts: [String] = []
         if tasks > 0 { parts.append("puts " + (tasks == 1 ? "1 task" : "\(tasks) tasks") + " back in Nebula’s order") }
         if routines > 0 { parts.append("gives " + (routines == 1 ? "1 routine its" : "\(routines) routines their") + " steps and days back") }
-        return parts.joined(separator: " and ")
+        if archives > 0 {
+            parts.append(archives == 1 ? "archives 1 habit that is now a routine step, history kept" : "archives \(archives) habits that are now routine steps, history kept")
+        }
+        return parts.count < 3 ? parts.joined(separator: " and ")
+            : parts.dropLast().joined(separator: ", ") + " and " + parts.last!
     }
 
     private func reorderExisting() {

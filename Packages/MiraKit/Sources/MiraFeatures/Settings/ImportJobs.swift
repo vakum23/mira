@@ -96,7 +96,7 @@ extension ImportJob {
         job.always = importer.inboxLeftovers
         let tasks = importer.tasksOutOfOrder, routines = importer.routinesOutOfStep
         job.repairs = tasks + routines
-        let fixes = NebulaImporter.repairWords(tasks: tasks, routines: routines)
+        let fixes = NebulaImporter.repairWords(tasks: tasks, routines: routines, archives: importer.stepHabitsToArchive)
         let fixRoutines = routines == 1 ? "1 routine" : "\(routines) routines"
         job.repairWords = routines == 0 ? NebulaImporter.reorderedWords(tasks)
             : tasks == 0 ? "Fix \(fixRoutines)" : "Fix \(fixRoutines) and put \(plural(tasks, "task", "tasks")) back in order"
