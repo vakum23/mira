@@ -91,16 +91,34 @@ public struct FoldSection<Content: View>: View {
                             Text(meta).font(MiraTheme.Fonts.inter(12.5).weight(.semibold)).foregroundStyle(MiraTheme.sub)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
+                    } else if let meta {
+                        // Below them, the TitleRow rule: beside the name while both fit whole on one
+                        // line, else under it. Beside, they squeezed a long name to extra lines.
+                        Fits {
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                EmojiTitle(title).font(MiraTheme.Fonts.serifItalic(19)).foregroundStyle(MiraTheme.ink)
+                                    .multilineTextAlignment(.leading)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                Text(meta).font(MiraTheme.Fonts.inter(12.5).weight(.semibold)).foregroundStyle(MiraTheme.sub)
+                                    .lineLimit(1).fixedSize()
+                            }
+                        } narrow: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                EmojiTitle(title).font(MiraTheme.Fonts.serifItalic(19)).foregroundStyle(MiraTheme.ink)
+                                    .multilineTextAlignment(.leading)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                Text(meta).font(MiraTheme.Fonts.inter(12.5).weight(.semibold)).foregroundStyle(MiraTheme.sub)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }
                     } else {
                         EmojiTitle(title).font(MiraTheme.Fonts.serifItalic(19)).foregroundStyle(MiraTheme.ink)
                             .multilineTextAlignment(.leading)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    if let meta, typeSize.isAccessibilitySize {
+                    if meta != nil {
                         EmptyView()
-                    } else if let meta {
-                        Text(meta).font(MiraTheme.Fonts.inter(12.5).weight(.semibold)).foregroundStyle(MiraTheme.sub)
-                            .lineLimit(1).fixedSize()
                     } else if let count {
                         // Never one digit per line, however long the title is.
                         Text("\(count)").font(MiraTheme.Fonts.inter(12.5).weight(.semibold)).foregroundStyle(MiraTheme.sub)

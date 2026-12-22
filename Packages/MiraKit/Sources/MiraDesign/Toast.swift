@@ -143,35 +143,40 @@ public struct ToastView: View {
     @Environment(\.colorScheme) private var scheme
 
     public var body: some View {
-        HStack(spacing: 14) {
+        // One line; when Open and Undo leave no room for the message beside them (large text on a
+        // phone), they go on a line under it (component tests: the pill ran off a 320 screen).
+        ToastLine {
             Text(toast.message)
                 .font(Font.custom("Inter", size: 13.5, relativeTo: .callout))
                 .foregroundStyle(scheme == .dark ? Color(red: 0x2A / 255, green: 0x26 / 255, blue: 0x23 / 255)
                                                  : Color(red: 0xF6 / 255, green: 0xF0 / 255, blue: 0xE6 / 255))
                 // A long message ends in "…"; it never pushes Undo off the screen (astrid's iPhone, Dec 21).
                 .lineLimit(1).truncationMode(.middle)
-            if toast.open != nil {
-                Button("Open", action: open)
-                    .font(Font.custom("Inter", size: 12.5, relativeTo: .callout).weight(.semibold))
-                    .foregroundStyle(scheme == .dark ? Color(red: 0x2A / 255, green: 0x26 / 255, blue: 0x23 / 255)
-                                                     : Color(red: 0xF6 / 255, green: 0xF0 / 255, blue: 0xE6 / 255))
-                    .underline()
-                    .buttonStyle(PressScale())
-                    .fixedSize()
-                    .layoutPriority(2)
-            }
-            if toast.undo != nil {
-                Button("Undo", action: undo)
-                    .font(Font.custom("Inter", size: 12.5, relativeTo: .callout).weight(.semibold))
-                    .foregroundStyle(scheme == .dark ? Color(red: 0x9A / 255, green: 0x64 / 255, blue: 0x20 / 255)
-                                                     : Color(red: 1, green: 0xD8 / 255, blue: 0x9A / 255))
-                    .padding(.horizontal, 12)
-                    .frame(height: 28)
-                    .background(scheme == .dark ? Color.black.opacity(0.08) : Color.white.opacity(0.12), in: Capsule())
-                    .buttonStyle(PressScale())
-                    // "Undo" never gives up its room (it was cut to "Un…" on iPad portrait).
-                    .fixedSize()
-                    .layoutPriority(2)
+            if toast.open != nil || toast.undo != nil {
+                HStack(spacing: 14) {
+                    if toast.open != nil {
+                        Button("Open", action: open)
+                            .font(Font.custom("Inter", size: 12.5, relativeTo: .callout).weight(.semibold))
+                            .foregroundStyle(scheme == .dark ? Color(red: 0x2A / 255, green: 0x26 / 255, blue: 0x23 / 255)
+                                                             : Color(red: 0xF6 / 255, green: 0xF0 / 255, blue: 0xE6 / 255))
+                            .underline()
+                            .buttonStyle(PressScale())
+                            .fixedSize()
+                    }
+                    if toast.undo != nil {
+                        Button("Undo", action: undo)
+                            .font(Font.custom("Inter", size: 12.5, relativeTo: .callout).weight(.semibold))
+                            .foregroundStyle(scheme == .dark ? Color(red: 0x9A / 255, green: 0x64 / 255, blue: 0x20 / 255)
+                                                             : Color(red: 1, green: 0xD8 / 255, blue: 0x9A / 255))
+                            .padding(.horizontal, 12)
+                            .frame(height: 28)
+                            .background(scheme == .dark ? Color.black.opacity(0.08) : Color.white.opacity(0.12), in: Capsule())
+                            .buttonStyle(PressScale())
+                            // "Undo" never gives up its room (it was cut to "Un…" on iPad portrait).
+                            .fixedSize()
+                    }
+                }
+                .fixedSize()
             }
         }
         .padding(.leading, 18)
@@ -186,6 +191,54 @@ public struct ToastView: View {
         .accessibilityElement(children: .contain)
         .accessibilityAction(named: "Undo", undo)
         .accessibilityAction(named: "Open") { if toast.open != nil { open() } }
+    }
+}
+
+/// The toast's message and its buttons: side by side while the buttons and a little of the
+/// message fit, else the buttons on a line under the message, at its end.
+private struct ToastLine: Layout {
+    let spacing: CGFloat = 14
+    let gap: CGFloat = 6
+    /// Room the message keeps beside the buttons: enough to start it and end in "…".
+    let least: CGFloat = 24
+
+    private func stacked(_ width: CGFloat?, _ subviews: Subviews) -> Bool {
+        guard let width, subviews.count == 2 else { return false }
+        let buttons = subviews[1].sizeThatFits(.unspecified).width
+        let message = min(subviews[0].sizeThatFits(.unspecified).width, least)
+        return buttons + spacing + message > width
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard subviews.count == 2 else { return subviews.first?.sizeThatFits(proposal) ?? .zero }
+        let buttons = subviews[1].sizeThatFits(.unspecified)
+        if stacked(proposal.width, subviews) {
+            let message = subviews[0].sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
+            return CGSize(width: max(message.width, buttons.width), height: message.height + gap + buttons.height)
+        }
+        let room = proposal.width.map { max(0, $0 - buttons.width - spacing) }
+        let message = subviews[0].sizeThatFits(ProposedViewSize(width: room, height: nil))
+        return CGSize(width: message.width + spacing + buttons.width, height: max(message.height, buttons.height))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard subviews.count == 2 else {
+            subviews.first?.place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading,
+                                  proposal: ProposedViewSize(width: bounds.width, height: nil))
+            return
+        }
+        let buttons = subviews[1].sizeThatFits(.unspecified)
+        if stacked(bounds.width, subviews) {
+            let width = ProposedViewSize(width: bounds.width, height: nil)
+            let message = subviews[0].sizeThatFits(width)
+            subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.minY), anchor: .topLeading, proposal: width)
+            subviews[1].place(at: CGPoint(x: bounds.maxX, y: bounds.minY + message.height + gap), anchor: .topTrailing,
+                              proposal: .unspecified)
+        } else {
+            let room = ProposedViewSize(width: max(0, bounds.width - buttons.width - spacing), height: nil)
+            subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading, proposal: room)
+            subviews[1].place(at: CGPoint(x: bounds.maxX, y: bounds.midY), anchor: .trailing, proposal: .unspecified)
+        }
     }
 }
 

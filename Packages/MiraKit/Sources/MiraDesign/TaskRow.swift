@@ -48,7 +48,11 @@ public struct MiraTaskRow<Box: View, Beside: View, Under: View>: View {
                     Fits {
                         HStack(alignment: .firstTextBaseline, spacing: 8) { words.lineLimit(1).fixedSize(); beside }
                     } narrow: {
-                        VStack(alignment: .leading, spacing: 2) { whole; beside }
+                        VStack(alignment: .leading, spacing: 2) {
+                            whole
+                            // Under the title it has the row's width and may wrap (`.besideWords()`).
+                            beside.environment(\.besideIsUnder, true)
+                        }
                     }
                 }
                 under
@@ -102,6 +106,25 @@ private struct OnFirstLine: ViewModifier {
     @ScaledMetric(relativeTo: .body) private var hundred: CGFloat = 100
     func body(content: Content) -> some View {
         content.frame(minHeight: density.title * 1.3 * hundred / 100)
+    }
+}
+
+extension EnvironmentValues {
+    /// True when a row's beside part has moved under its title, where it has the row's width.
+    @Entry public var besideIsUnder = false
+}
+
+extension View {
+    /// Words beside a row's title: one whole line while beside it, wrapping to the row's width
+    /// once they move under it (they ran past the row at the largest text sizes).
+    public func besideWords() -> some View { modifier(BesideWords()) }
+}
+
+private struct BesideWords: ViewModifier {
+    @Environment(\.besideIsUnder) private var under
+    func body(content: Content) -> some View {
+        content.lineLimit(under ? nil : 1)
+            .fixedSize(horizontal: !under, vertical: under)
     }
 }
 

@@ -37,8 +37,8 @@ struct ComponentFitTests {
                             "\(title.prefix(20))…: \(full.size.height) high, \(bare.size.height) without the count")
                     let letterByLetter = CGFloat(Grid.longWord.count) * lineHeight(density.title)
                     f.check(full.size.height < letterByLetter, "title one letter per line", w: w, size: size, "\(full.size.height)")
-                    // The tick box's own frame plus the 10 points its tap shape reaches past it.
-                    let tap = full["box"].height + 20
+                    // The tick box's own frame plus how far its tap shape reaches past it on each side.
+                    let tap = full["box"].height + 2 * Check.reach(full["box"].height)
                     f.check(tap >= 44, "tick box tap area under 44", w: w, size: size, "\(tap) points")
                 }
             }
@@ -53,7 +53,7 @@ struct ComponentFitTests {
             if beside {
                 HStack(spacing: 4) {
                     RepeatMark()
-                    Text("Tomorrow · 12,345 left").font(MiraTheme.Fonts.inter(density.note)).lineLimit(1).fixedSize()
+                    Text("Tomorrow · 12,345 left").font(MiraTheme.Fonts.inter(density.note)).besideWords()
                 }
                 .probe("beside", p)
             }
@@ -192,7 +192,8 @@ struct ComponentFitTests {
                     let laid = Host.lay(ToastView(toast: t, undo: {}), room: room, size: size, scheme: scheme)
                     f.check(laid["whole"].shown(in: room), "toast wider than its room\(open ? " (with Open)" : "")", w: w, size: size,
                             "\(laid["whole"]) in \(room)")
-                    f.check(laid.size.height <= 60, "toast not one line", w: w, size: size, "\(laid.size.height)")
+                    // One line; with Open and Undo, the buttons may take one more line under the message.
+                    f.check(laid.size.height <= (open ? 60 + 28 + 6 : 60), "toast not one line", w: w, size: size, "\(laid.size.height)")
                 }
             }
         }
@@ -294,38 +295,23 @@ struct ComponentFitTests {
 /// why. Each is reported as a known issue for the component's owner; one that stops happening
 /// fails, so it is taken off.
 enum Known {
-    static let taskRow = [
-        "count beside the title cut or hidden @320 accessibility": "at AX2–AX5 on a 320-point phone the line beside the title moves under it but stays one fixed line (“Tomorrow · 12,345 left”, about 145 points) and runs past the row; MiraTaskRow gives it no way to wrap",
-        "count beside the title cut or hidden @375 accessibility": "as at 320, AX3–AX5",
-        "count beside the title cut or hidden @430 accessibility": "as at 320, AX4–AX5",
-        "tick box tap area under 44": "Check's tap shape reaches 10 points past a 16 (compact) or 18 (comfortable) point box: 36 or 38 points, at every width and size",
-    ]
-    static let card = [
-        "header title squeezed by count and button @320": "CardHeader's title shares its row with the detail and the trailing button and wraps to extra lines instead of moving them under it",
-        "header title squeezed by count and button @375": "as at 320, small to xxxLarge",
-        "header title squeezed by count and button @430": "as at 320, xLarge to AX1",
-        "header title squeezed by count and button @744 accessibility": "as at 320, AX3 to AX5",
-        "header title squeezed by count and button @1024 accessibility5": "as at 320",
-    ]
+    static let taskRow: [String: String] = [:]
+    static let card: [String: String] = [:]
     static let foldMeta = [
-        "title squeezed by the count @320": "FoldSection keeps meta words (\"12,345 of 20,000 done\") beside the title below the accessibility sizes; the title loses its room and wraps to extra lines (small to xLarge)",
-        "title squeezed by the count @375": "as at 320, large to xxxLarge",
-        "title squeezed by the count @430": "as at 320, xxLarge and xxxLarge",
+        "title squeezed by the count @375": "build 9: meta now moves under the title when both don't fit (TitleRow's rule), but at 375 xxLarge the colour dot's 16 points still cost the emoji title one more line (112 high, 70 without dot and meta)",
     ]
     static let pageHeader: [String: String] = [:]
     static let segmentSmall = [
-        "option under the 30-point floor": "MiraSegment(small:) options are 28 points high at every width and size",
+        "option under the 30-point floor": "build 9: MiraSegment(small:) options are 28 points high at every width and size. The test reads the laid-out height, so a hit area grown past the frame can't make it pass, and growing it 8 points above and below would reach into the controls stacked tight around it; needs a check of each place it's used",
     ]
     static let toast = [
-        "toast wider than its room (with Open) @320 accessibility4": "with Open and Undo both fixed-size, the pill is wider than a 320-point screen at AX4",
-        "toast wider than its room (with Open) @320 accessibility5": "as above, AX5",
-        "toast wider than its room (with Open) @375 accessibility5": "as above, 375 points at AX5",
+        "toast wider than its room (with Open) @320 accessibility5": "build 9: the buttons now go under the message when they don't fit, but at 320 AX5 Open and Undo side by side are 136 points in 130 of room; they would have to stack too",
     ]
     static let backLink: [String: String] = [:]
     static let chips: [String: String] = [:]
     static let tracker: [String: String] = [:]
     static let buttons = [
-        "pill under 44 high": "MiraButtonStyle's regular pill is 34 points high (minHeight 34) at every width and size",
+        "pill under 44 high": "build 9: MiraButtonStyle's regular pill is 34 points high (minHeight 34) at every width and size. The test reads the laid-out height, so only a taller pill (a layout change) passes it; a hit area grown past the frame can't be measured here and would overlap pills in rows of several",
     ]
     static let buttonsSmall = [
         "pill under 30 high": "MiraButtonStyle(small: true) is 26 points high (minHeight 26) at every width and size",

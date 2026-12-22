@@ -252,7 +252,7 @@ public struct Check: View {
             }
             .frame(width: size, height: size)
             .pop(on: isDone)
-            .contentShape(Circle().inset(by: -10))
+            .contentShape(Circle().inset(by: -Check.reach(size)))
             .animation(reduceMotion ? nil : .easeOut(duration: 0.45), value: isDone)
         }
         .buttonStyle(PressScale())
@@ -261,6 +261,12 @@ public struct Check: View {
         .accessibilityValue(isDone ? "Done" : "Not done")
         .accessibilityAddTraits(.isToggle)
     }
+}
+
+extension Check {
+    /// How far the tap shape reaches past a box of `size`: 10 points, or more on a small box, so
+    /// the tap area is never under 44 across. Only the tap area: the box and the row keep their size.
+    public static func reach(_ size: CGFloat) -> CGFloat { max(10, (44 - size) / 2) }
 }
 
 public struct TickShape: Shape {
