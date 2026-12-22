@@ -27,9 +27,10 @@ final class PadPortraitTodayTests: XCTestCase {
         add(a)
     }
 
-    /// The Today tasks card's "x of y done" line: where it sits says which layout is showing.
+    /// The Today tasks card's count line ("6 on your list · 1 done", DayCountWords.list): where it
+    /// sits says which layout is showing.
     private var tasksLine: XCUIElement {
-        app.staticTexts.matching(NSPredicate(format: "label MATCHES %@", "^[0-9]+ of [0-9]+ done$")).firstMatch
+        app.staticTexts.matching(NSPredicate(format: "label MATCHES %@", "^[0-9]+ (on your list.*|done)$")).firstMatch
     }
 
     private func turn(_ o: UIDeviceOrientation) {

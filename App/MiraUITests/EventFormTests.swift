@@ -80,9 +80,13 @@ final class EventFormTests: XCTestCase {
             else { XCTAssertTrue(app.buttons["add.floating"].firstMatch.waitForExistence(timeout: 15)) }
             app.swipeUp(velocity: .slow)
             let title = app.textFields["event.title"]
-            // Holds down the page until one lands on an empty hour, not on an event.
+            // Holds down the page until one lands on an empty hour, not on an event. The hours
+            // sit right of the hour numbers: on iPad the day is a column with pencil notes and
+            // cards beside it, so a spot by the page's width can miss the day.
+            let hourLabel = app.staticTexts.matching(NSPredicate(format: "label == '11'")).firstMatch
+            let column = hourLabel.exists ? (hourLabel.frame.maxX + 70) / app.windows.firstMatch.frame.width : 0.45
             for y in stride(from: 0.3, through: 0.75, by: 0.09) where !title.exists {
-                app.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: y)).press(forDuration: 0.8)
+                app.coordinate(withNormalizedOffset: CGVector(dx: column, dy: y)).press(forDuration: 0.8)
                 _ = title.waitForExistence(timeout: 1.5)
             }
             XCTAssertTrue(title.exists, "Holding an empty hour on \(place) did nothing")

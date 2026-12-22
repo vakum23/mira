@@ -26,7 +26,9 @@ final class WalkthroughTests: XCTestCase {
     }
 
     private func place(_ word: String) {
-        let button = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", word)).firstMatch
+        // The middle place is "Mira", like the top switch's Mira, so it goes by its identifier.
+        let button = word == "Ask Mira" ? app.buttons["tab.ask"].firstMatch
+            : app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", word)).firstMatch
         XCTAssertTrue(button.waitForExistence(timeout: 5), "No \(word) in the bar")
         button.tap()
         // A tap in the first moment after launch can land while the first screen is still
@@ -40,7 +42,7 @@ final class WalkthroughTests: XCTestCase {
 
     func testPlacesOpen() {
         shot("01-today")
-        // The bar's Mira word reads "Ask Mira" to VoiceOver.
+        // The bar's Mira place reads "Mira" to VoiceOver; place() finds it by its identifier.
         for word in ["Calendar", "Ask Mira", "Vision", "Library", "Inbox", "Search", "Settings", "Today"] {
             place(word)
             shot("02-\(word.lowercased())")

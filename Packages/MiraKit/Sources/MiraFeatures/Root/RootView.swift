@@ -741,7 +741,9 @@ struct WordBar: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(p == .ask ? "Ask Mira" : p.word)
+                // "Mira", as the bar shows it (the spec); tests find each place by its identifier.
+                .accessibilityLabel(p.word)
+                .accessibilityIdentifier("tab.\(p.rawValue)")
                 .accessibilityAddTraits(on ? [.isSelected, .isButton] : .isButton)
                 // At the largest sizes the words stop growing; a long press shows them big.
                 .accessibilityShowsLargeContentViewer()

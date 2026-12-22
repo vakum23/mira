@@ -30,7 +30,8 @@ struct TabTapSizeTests {
         #expect(!WordBarFit.orbOnly(place: false, centred: false))
         #expect(WordBarFit.orb + 8 <= WordBarFit.tapHeight)
         let root = try source("MiraFeatures/Root/RootView.swift")
-        #expect(root.contains(".accessibilityLabel(p == .ask ? \"Ask Mira\" : p.word)"))
+        #expect(root.contains(".accessibilityLabel(p.word)"))
+        #expect(root.contains(".accessibilityIdentifier(\"tab.\\(p.rawValue)\")"))
     }
 
     /// The four words left on iPhone, at the larger size, fit the bar at every width and text size
