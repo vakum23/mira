@@ -34,6 +34,7 @@ struct EventForm: View {
     @Environment(MiraSession.self) private var session
     @Environment(Connections.self) private var connections: Connections?
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.formSheetWidth) private var formSheetWidth
     /// The calendar she last saved a new event to.
     @AppStorage("mira.lastEventCalendar") private var lastCalendar = ""
 
@@ -115,8 +116,8 @@ struct EventForm: View {
         .safeAreaInset(edge: .bottom) { buttons }
         .background(MiraTheme.paper)
         #if os(macOS)
-        .frame(width: MiraTheme.Metrics.formSheetWidth)
-        .frame(minHeight: 480, idealHeight: 640)
+        .frame(width: formSheetWidth)
+        .frame(minHeight: formSheetWidth == nil ? nil : 480, idealHeight: formSheetWidth == nil ? nil : 640)
         #endif
         .presentationBackground(MiraTheme.paper)
         // A swipe never loses what she typed; Cancel does it on purpose.

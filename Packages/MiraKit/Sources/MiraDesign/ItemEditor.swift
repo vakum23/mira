@@ -296,34 +296,68 @@ public struct ItemEditor: View {
         }
     }
 
+    /// Side by side where they fit; with large text or a narrow sheet, Save and Cancel first and
+    /// Delete and Duplicate on a line of their own, so nothing is pushed past the edge.
     private var buttons: some View {
-        HStack {
-            if !isNew {
-                Button("Delete") { confirmDelete = true }
-                    .font(MiraTheme.Fonts.calloutStrong)
-                    .foregroundStyle(MiraTheme.danger)
-                    .buttonStyle(.plain)
-                if let entry {
-                    Button("Duplicate") {
-                        try? session.perform { try $0.duplicate(entry).1 }
-                        dismiss()
-                    }
-                    .font(MiraTheme.Fonts.calloutStrong)
-                    .foregroundStyle(MiraTheme.sub)
-                    .buttonStyle(.plain)
-                    .padding(.leading, 14)
-                }
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 14) {
+                deleteButton
+                duplicateButton
+                Spacer(minLength: 0)
+                cancelButton
+                saveButton
             }
-            Spacer()
-            Button("Cancel") { dismiss() }
-                .buttonStyle(MiraButtonStyle(kind: .ghost))
-                .miraShortcut(.cancelAction)
-            Button(isNew ? "Add" : "Save", action: save)
-                .buttonStyle(MiraButtonStyle(kind: .dark))
-                .accessibilityIdentifier("editor.save")
-                .miraShortcut(.defaultAction)
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 10) { saveButton; cancelButton }
+                if !isNew { HStack(spacing: 14) { deleteButton; duplicateButton } }
+            }
+            VStack(alignment: .leading, spacing: 10) {
+                saveButton; cancelButton; deleteButton; duplicateButton
+            }
         }
         .padding(.top, 4)
+    }
+
+    // Delete and Duplicate are plain words, about 18 points tall: the tap reaches 44 each way
+    // (as the event form's Delete) and the look stays a word (build 11).
+    @ViewBuilder private var deleteButton: some View {
+        if !isNew {
+            Button { confirmDelete = true } label: { Text("Delete").hitArea() }
+                .font(MiraTheme.Fonts.calloutStrong)
+                .foregroundStyle(MiraTheme.danger)
+                .buttonStyle(.plain)
+                .lineLimit(1).fixedSize()
+                .accessibilityIdentifier("editor.delete")
+        }
+    }
+
+    @ViewBuilder private var duplicateButton: some View {
+        if !isNew, let entry {
+            Button {
+                try? session.perform { try $0.duplicate(entry).1 }
+                dismiss()
+            } label: { Text("Duplicate").hitArea() }
+                .font(MiraTheme.Fonts.calloutStrong)
+                .foregroundStyle(MiraTheme.sub)
+                .buttonStyle(.plain)
+                .lineLimit(1).fixedSize()
+                .accessibilityIdentifier("editor.duplicate")
+        }
+    }
+
+    private var cancelButton: some View {
+        Button("Cancel") { dismiss() }
+            .buttonStyle(MiraButtonStyle(kind: .ghost))
+            .fixedSize()
+            .miraShortcut(.cancelAction)
+    }
+
+    private var saveButton: some View {
+        Button(isNew ? "Add" : "Save", action: save)
+            .buttonStyle(MiraButtonStyle(kind: .dark))
+            .fixedSize()
+            .accessibilityIdentifier("editor.save")
+            .miraShortcut(.defaultAction)
     }
 
     // MARK: Saving

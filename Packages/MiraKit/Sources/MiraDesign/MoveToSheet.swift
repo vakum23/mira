@@ -76,28 +76,47 @@ public struct MoveToSheet: View {
         }
         // Move and Cancel stay in sight when the month opens (UX review W9).
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            HStack {
-                Spacer()
-                Button("Cancel") { dismiss() }
-                    .buttonStyle(MiraButtonStyle(kind: .ghost))
-                    .miraShortcut(.cancelAction)
-                Button("Move") {
-                    if let day {
-                        move(.day(day,
-                                  startMinute: minute == startMinute ? .none : .some(minute),
-                                  durationMinutes: duration == durationMinutes ? .none : .some(duration)))
-                    } else {
-                        move(.anytime)
-                    }
-                    dismiss()
+            // Side by side where they fit; with large text on a small phone, Move above Cancel
+            // so neither runs past the edge (component tests, build 11).
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    Spacer(minLength: 0)
+                    cancelButton
+                    moveButton
                 }
-                .buttonStyle(MiraButtonStyle(kind: .dark))
-                .miraShortcut(.defaultAction)
+                VStack(alignment: .trailing, spacing: 10) {
+                    moveButton
+                    cancelButton
+                }
+                .frame(maxWidth: .infinity, alignment: .trailing)
             }
             .padding(.horizontal, 24).padding(.vertical, 12)
             .background(MiraTheme.paper)
         }
         .background(MiraTheme.paper)
         .miraDetents([.medium, .large])
+    }
+
+    private var cancelButton: some View {
+        Button("Cancel") { dismiss() }
+            .buttonStyle(MiraButtonStyle(kind: .ghost))
+            .fixedSize()
+            .miraShortcut(.cancelAction)
+    }
+
+    private var moveButton: some View {
+        Button("Move") {
+            if let day {
+                move(.day(day,
+                          startMinute: minute == startMinute ? .none : .some(minute),
+                          durationMinutes: duration == durationMinutes ? .none : .some(duration)))
+            } else {
+                move(.anytime)
+            }
+            dismiss()
+        }
+        .buttonStyle(MiraButtonStyle(kind: .dark))
+        .fixedSize()
+        .miraShortcut(.defaultAction)
     }
 }
