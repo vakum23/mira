@@ -4,7 +4,7 @@ import MiraModel
 import MiraDomain
 import MiraDesign
 
-/// Vision: Projects, Areas (on iPhone), Habits and Anytime. Detail pages open from the lists,
+/// Vision: Projects, Areas, Habits and Anytime, the same four tabs on every device (build 11). Detail pages open from the lists,
 /// and the parent tab stays lit.
 public struct VisionView: View {
     @Environment(MiraSession.self) private var session
@@ -15,9 +15,6 @@ public struct VisionView: View {
     @State private var habit: Habit?
     /// An area's page: the id of its group (`AreaGroup.id`).
     @State private var area: String?
-    /// Focus or Areas on iPad and Mac Projects. Kept here, so back from an area comes back to
-    /// Areas, and opening on Areas picks it (QA Q9).
-    @State private var projectsMode: ProjectsList.Mode = .focus
     /// Each list's switch, in the header (build 10), kept here so the header can hold it.
     @State private var projectFilter: ProjectStatus?
     @State private var habitFilter: HabitsList.PhoneFilter = .all
@@ -36,18 +33,16 @@ public struct VisionView: View {
         switch UserDefaults.standard.string(forKey: "MiraVisionTab") {
         case "habits": _section = State(initialValue: .habits)
         case "anytime": _section = State(initialValue: .anytime)
-        case "areas": _section = State(initialValue: .areas); _projectsMode = State(initialValue: .areas)
+        case "areas": _section = State(initialValue: .areas)
         default: break
         }
     }
 
-    /// The tabs: on iPhone Areas is its own tab (prototype phone-mid-_vision_projects); on iPad
-    /// and Mac it's the Focus | Areas switch on Projects.
-    private var tabs: [(Section, String)] {
-        sizeClass == .compact
-            ? [(.projects, "Projects"), (.areas, "Areas"), (.habits, "Habits"), (.anytime, "Anytime")]
-            : [(.projects, "Projects"), (.habits, "Habits"), (.anytime, "Anytime")]
-    }
+    /// The tabs: Areas is its own tab everywhere (prototype phone-mid-_vision_projects). On iPad
+    /// and Mac it replaced the Focus | Areas switch on Projects (build 11), so the header is the
+    /// tabs and at most one control there too.
+    static let tabs: [(Section, String)] = [(.projects, "Projects"), (.areas, "Areas"), (.habits, "Habits"), (.anytime, "Anytime")]
+    private var tabs: [(Section, String)] { Self.tabs }
 
     public var body: some View {
         content.onChange(of: session.opening, initial: true) { _, o in
@@ -64,21 +59,15 @@ public struct VisionView: View {
             default: break
             }
         }
-        // iPad to iPhone width: the Areas tab isn't there, so its list shows under Projects.
-        // Initial too: opened straight on Areas on an iPad, Projects is lit with Areas picked.
-        .onChange(of: sizeClass, initial: true) {
-            if sizeClass != nil && sizeClass != .compact && section == .areas { section = .projects; projectsMode = .areas }
-        }
     }
 
     @ViewBuilder private var content: some View {
         let _ = session.revision
-        let compact = sizeClass == .compact
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 if let project, project.deletedAt == nil {
                     PageHeader("Vision", sections: tabs,
-                               selection: Binding<Section>(get: { .projects }, set: { s in self.project = nil; area = nil; section = s }))
+                               selection: Binding<Section>(get: { area != nil ? .areas : .projects }, set: { s in self.project = nil; area = nil; section = s }))
                     // Back names where it goes: the area's name, not "Area" (recheck N16).
                     backLink(area != nil ? (project.liveArea?.name.withoutLeadingEmoji ?? "Areas") : "Projects") { self.project = nil }
                     ProjectPage(project: project)
@@ -89,13 +78,13 @@ public struct VisionView: View {
                     HabitPage(habit: habit, gone: { self.habit = nil })
                 } else if let area {
                     PageHeader("Vision", sections: tabs,
-                               selection: Binding<Section>(get: { compact ? .areas : .projects }, set: { s in self.area = nil; section = s }))
+                               selection: Binding<Section>(get: { .areas }, set: { s in self.area = nil; section = s }))
                     backLink("Areas") { self.area = nil }
                     AreaPage(groupID: area, open: { project = $0 }, gone: { self.area = nil })
                 } else {
                     listHeader
                     switch section {
-                    case .projects: ProjectsList(open: { project = $0 }, openArea: { area = $0 }, mode: $projectsMode, filter: projectFilter)
+                    case .projects: ProjectsList(open: { project = $0 }, filter: projectFilter)
                     case .areas: AreasList(openArea: { area = $0 })
                     case .habits: HabitsList(open: { habit = $0 }, phoneFilter: $habitFilter)
                     case .anytime: AnytimeList(sort: $anytimeSort)
@@ -177,12 +166,10 @@ public struct VisionView: View {
 // MARK: - Projects
 
 /// Projects (prototype `vision.css` .pj-*): the status filter is in the page header (build 10); on
-/// iPad and Mac the Focus | Areas switch and Find a project sit over the list. "In focus" cards;
+/// iPad and Mac Find a project sits over the list (Areas is its own tab, build 11). "In focus" cards;
 /// then one list across areas. No milestones or tasks here: they're on the page.
 struct ProjectsList: View {
     let open: (Project) -> Void
-    let openArea: (String) -> Void
-    @Binding var mode: Mode
     /// The header's status filter; nil is All.
     let filter: ProjectStatus?
     @Environment(MiraSession.self) private var session
@@ -192,8 +179,6 @@ struct ProjectsList: View {
     @FocusState private var findFocused: Bool
     @State private var width: CGFloat = 1100
     @ScaledMetric(relativeTo: .body) private var cardWidth: CGFloat = 260
-
-    enum Mode: Hashable { case focus, areas }
 
     var body: some View {
         let _ = session.revision
@@ -207,12 +192,9 @@ struct ProjectsList: View {
                 // Find a project is a 44-point button until it's wanted, then the field.
                 HStack(spacing: 10) {
                     if finding { findField } else { Spacer(minLength: 0); findButton }
-                    modeSwitch
                 }
             }
-            if !compact && mode == .areas {
-                AreaCards(projects: shown, openArea: openArea)
-            } else if shown.isEmpty {
+            if shown.isEmpty {
                 // A status picked with none in it says so, not "No projects yet." (QA, Dec 19). It
                 // takes the list's place, so it can never show over another one.
                 Text(!q.isEmpty ? "Nothing matches “\(query)”." : filter.map { "No \($0.rawValue) projects." } ?? "No projects yet.")
@@ -244,10 +226,6 @@ struct ProjectsList: View {
                 ProjectList(projects: rest, filter: filter, open: open)
             }
         }
-    }
-
-    private var modeSwitch: some View {
-        MiraSegment([.init(Mode.focus, "Focus"), .init(Mode.areas, "Areas")], selection: $mode).fixedSize()
     }
 
     private var findButton: some View {
@@ -286,8 +264,8 @@ struct ProjectsList: View {
 }
 
 /// Areas as small cards: the emoji, the name and how much is in it. Never the projects themselves
-/// (astrid, Dec 21). Two across on iPhone, one at large text. A tap opens the area. The iPhone Areas
-/// tab and the iPad and Mac Focus | Areas switch both show this.
+/// (astrid, Dec 21). Two across on iPhone, one at large text. A tap opens the area. The Areas tab
+/// shows this on every device.
 struct AreaCards: View {
     let projects: [Project]
     let openArea: (String) -> Void
@@ -343,7 +321,7 @@ struct AreaCards: View {
                 if let e = g.name.leadingEmoji {
                     Text(e).font(MiraTheme.Fonts.inter(24)).lineLimit(1)
                 } else {
-                    Circle().fill(dot ?? MiraTheme.line).frame(width: 12, height: 12).padding(.vertical, 9)
+                    Dot(dot ?? MiraTheme.line, size: MiraTheme.Metrics.areaDot).padding(.vertical, 9)
                 }
                 Text(g.name.withoutLeadingEmoji).font(MiraTheme.Fonts.serifItalic(18)).foregroundStyle(MiraTheme.ink)
                     .lineLimit(3).multilineTextAlignment(.leading)
@@ -401,7 +379,7 @@ private struct DraggableArea: ViewModifier {
     }
 }
 
-/// The iPhone Areas tab: every area as a card that opens its page.
+/// The Areas tab: every area as a card that opens its page.
 struct AreasList: View {
     let openArea: (String) -> Void
     @Environment(MiraSession.self) private var session
@@ -446,7 +424,7 @@ struct AreaPage: View {
                     if g.area != nil { AreaMenu(group: g, gone: gone) }
                 }
                 if width >= 860 {
-                    HStack(alignment: .top, spacing: 18) { projectsCard(g); comingUp(ahead).frame(width: 340) }
+                    HStack(alignment: .top, spacing: 18) { projectsCard(g); comingUp(ahead).frame(width: MiraTheme.Metrics.sideColumn) }
                 } else {
                     projectsCard(g)
                     comingUp(ahead)
@@ -527,31 +505,15 @@ struct DeadlinePaceLine: View {
     let kind: DeadlineKind
     let today: LocalDay
     var body: some View {
+        let hard = kind == .hard
         HStack(spacing: 6) {
-            DeadlineMark(hard: kind == .hard)
-            Text(DeadlineWords.line(due: due, hard: kind == .hard, today: today))
-                .font(MiraTheme.Fonts.inter(12).weight(.medium)).foregroundStyle(kind == .hard ? MiraTheme.ink : MiraTheme.sub)
+            DeadlineMark(hard: hard)
+            // A hard deadline in ink, a soft one quiet.
+            Text(DeadlineWords.line(due: due, hard: hard, today: today))
+                .font(MiraTheme.Fonts.inter(12).weight(.medium)).foregroundStyle(hard ? MiraTheme.ink : MiraTheme.sub)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(DeadlineWords.spoken(due: due, hard: kind == .hard, today: today))
-    }
-}
-
-/// A thin progress bar that grows from empty when it first shows (prototype `.vbar i.grow`).
-struct GrowBar: View {
-    let fraction: Double
-    var fill: Color = MiraTheme.Vision.fill
-    @State private var shown = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    var body: some View {
-        GeometryReader { g in
-            ZStack(alignment: .leading) {
-                Capsule().fill(MiraTheme.Vision.barTrack)
-                Capsule().fill(fill).frame(width: g.size.width * min(1, (shown || reduceMotion) ? fraction : 0))
-            }
-        }
-        .frame(height: 3)
-        .onAppear { withAnimation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 1.2).delay(0.2)) { shown = true } }
     }
 }
 
@@ -686,7 +648,7 @@ struct ProjectPage: View {
             if wide {
                 HStack(alignment: .top, spacing: 18) {
                     VStack(spacing: 18) { aboutCard; milestonesCard }.frame(maxWidth: .infinity)
-                    VStack(spacing: 18) { nextCard; notesCard; linkedCard }.frame(width: 360)
+                    VStack(spacing: 18) { nextCard; notesCard; linkedCard }.frame(width: MiraTheme.Metrics.sideColumn)
                 }
             } else if sizeClass == .compact {
                 MiraSegment([.init(Part.plan, "Plan"), .init(.about, "About"), .init(.notes, "Notes"), .init(.activity, "Activity")],
@@ -816,7 +778,7 @@ struct ProjectPage: View {
                         Text("\(prog.percent)% · " + BigProjectRing.words(prog).replacingOccurrences(of: "\n", with: " · "))
                             .font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
                             .fixedSize(horizontal: false, vertical: true)
-                        ThinBar(fraction: prog.fraction)
+                        ProgressLine(prog.fraction)
                     }
                     .padding(.top, 6)
                     .accessibilityElement(children: .ignore)
@@ -846,7 +808,7 @@ struct ProjectPage: View {
         let parts = [project.liveArea?.name.withoutLeadingEmoji, project.isInFocus ? "In focus" : nil].compactMap { $0 }
         if !parts.isEmpty {
             HStack(spacing: 6) {
-                if project.isInFocus { Circle().fill(MiraTheme.accent).frame(width: 6, height: 6) }
+                if project.isInFocus { Dot(MiraTheme.accent, size: MiraTheme.Metrics.smallDot) }
                 Text(parts.joined(separator: " · ").uppercased())
                     .font(MiraTheme.Fonts.inter(10.5).weight(.semibold)).tracking(1.6).foregroundStyle(MiraTheme.faint)
                     .lineLimit(1).truncationMode(.tail)
@@ -942,7 +904,7 @@ struct ProjectPage: View {
                     .padding(.top, 6)
                 }
                 HStack(spacing: 12) {
-                    Circle().strokeBorder(MiraTheme.faint, style: StrokeStyle(lineWidth: 1.4, dash: [2, 3])).frame(width: 18, height: 18)
+                    Ring(MiraTheme.faint, dash: [2, 3], size: MiraTheme.Metrics.milestone - 2)
                     InlineAdd(placeholder: ms.isEmpty ? "add the first milestone" : "add a milestone", size: 17) { t in
                         try session.perform { try $0.addMilestone(t, to: project).1 }
                     }
@@ -963,7 +925,7 @@ struct ProjectPage: View {
                         Circle().strokeBorder(reached ? MiraTheme.sub : isCurrent ? MiraTheme.accent : MiraTheme.faint, lineWidth: 1.5)
                         if reached { TickShape().stroke(MiraTheme.sub, style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round)).padding(5) }
                     }
-                    .frame(width: 20, height: 20)
+                    .frame(width: MiraTheme.Metrics.milestone, height: MiraTheme.Metrics.milestone)
                     .shadow(color: isCurrent ? MiraTheme.accent.opacity(0.55) : .clear, radius: 7)
                     .contentShape(Circle().inset(by: -12))
                 }
@@ -971,7 +933,7 @@ struct ProjectPage: View {
                 // Reached or not, the circle answers, with Undo (QA Q14).
                 .accessibilityLabel(reached ? "\(m.title), reached" : m.title)
                 .accessibilityHint(reached ? "Reopens it" : "Marks it reached")
-                if !last { Rectangle().fill(MiraTheme.line).frame(width: 1.5).frame(maxHeight: .infinity) }
+                if !last { Rule(weight: MiraTheme.Metrics.markRule, axis: .vertical).frame(maxHeight: .infinity) }
             }
             .padding(.top, 6)
             VStack(alignment: .leading, spacing: 0) {
@@ -1180,7 +1142,7 @@ struct ProjectPage: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.vertical, 10)
-                    .overlay(alignment: .bottom) { Rectangle().fill(MiraTheme.line).frame(height: 1) }
+                    .edgeRule(.bottom)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -1221,13 +1183,15 @@ struct ProjectPage: View {
                             Check(isDone: done, size: 18, label: e.title) { session.tick(e, on: session.today) }
                         }
                         Button { editing = EditorTarget(mode: .edit(e, day: e.day)) } label: {
-                            HStack(spacing: 12) {
-                                if !task { Circle().fill(MiraTheme.ink).frame(width: 6, height: 6).frame(width: 13) }
-                                EmojiTitle(e.title).font(MiraTheme.Fonts.serif(16))
-                                    .foregroundStyle(done ? MiraTheme.pencil : MiraTheme.ink).strikethrough(done, color: MiraTheme.sub)
-                                    .lineLimit(1)
-                                if e.isRepeating { RepeatMark() }
-                                Spacer()
+                            TitleRow(spacing: 12) {
+                                HStack(spacing: 12) {
+                                    if !task { Dot(MiraTheme.ink, size: MiraTheme.Metrics.smallDot).frame(width: MiraTheme.Metrics.dotColumn) }
+                                    EmojiTitle(e.title).font(MiraTheme.Fonts.serif(16))
+                                        .foregroundStyle(done ? MiraTheme.pencil : MiraTheme.ink).strikethrough(done, color: MiraTheme.sub)
+                                        .lineLimit(1)
+                                    if e.isRepeating { RepeatMark() }
+                                }
+                            } trailing: {
                                 Text(when(e)).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub).lineLimit(1)
                             }
                             .foregroundStyle(MiraTheme.ink).padding(.vertical, 7).contentShape(Rectangle())
@@ -1279,7 +1243,7 @@ struct FinishedRing: View {
             Circle().stroke(MiraTheme.Vision.fill, lineWidth: 4).padding(10)
             VStack(spacing: 6) {
                 TickShape().stroke(MiraTheme.Vision.fill, style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
-                    .frame(width: 26, height: 20)
+                    .frame(width: MiraTheme.Metrics.stampTick.width, height: MiraTheme.Metrics.stampTick.height)
                 Text(words).font(MiraTheme.Fonts.inter(10.5)).foregroundStyle(MiraTheme.sub)
                     .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.6)
             }
@@ -1387,7 +1351,7 @@ struct InlineAdd: View {
             .textFieldStyle(.plain)
             .onSubmit(commit)
             .submitLabel(.done)
-            .overlay(alignment: .bottom) { if failed { Rectangle().fill(MiraTheme.danger).frame(height: 1) } }
+            .edgeRule(.bottom, MiraTheme.danger, when: failed)
     }
     private func commit() {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1550,11 +1514,7 @@ struct HeaderMore: View {
 struct DeadlineMark: View {
     let hard: Bool
     var body: some View {
-        Group {
-            if hard { Circle().fill(MiraTheme.accent) }
-            else { Circle().strokeBorder(MiraTheme.sub, style: StrokeStyle(lineWidth: 1.2, dash: [1.5, 1.5])) }
-        }
-        .frame(width: 7, height: 7)
-        .accessibilityHidden(true)
+        if hard { Dot(MiraTheme.accent) }
+        else { Ring(MiraTheme.sub, lineWidth: 1.2, dash: [1.5, 1.5], size: MiraTheme.Metrics.dot) }
     }
 }

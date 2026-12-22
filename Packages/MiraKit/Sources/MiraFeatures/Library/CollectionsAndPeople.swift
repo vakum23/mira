@@ -91,7 +91,7 @@ struct CollectionsList: View {
                             CollectionStage(collection: c, items: ordered, max: max, small: true)
                         }
                     }
-                        .frame(height: 124).clipped()
+                        .frame(height: MiraTheme.Metrics.Cover.stagePreview).clipped()
                         .allowsHitTesting(false)
                 }
                 EmojiTitle(c.title).font(MiraTheme.Fonts.serifItalic(18)).foregroundStyle(MiraTheme.ink)
@@ -242,20 +242,7 @@ struct CollectionPage: View {
 
     /// Finds things by title, who made them, or her note. Works with a tag chip on.
     private var searchField: some View {
-        HStack(spacing: 8) {
-            LineIcon(.search, size: 14).foregroundStyle(MiraTheme.sub)
-            TextField("Search \(collection.title)", text: $query)
-                .font(MiraTheme.Fonts.body).foregroundStyle(MiraTheme.ink).textFieldStyle(.plain)
-                .autocorrectionDisabled()
-                .submitLabel(.search)
-            if !query.isEmpty {
-                Button { query = "" } label: { LineIcon(.close, size: 11).foregroundStyle(MiraTheme.faint) }
-                    .buttonStyle(.plain).accessibilityLabel("Clear search")
-            }
-        }
-        .padding(.horizontal, 12).frame(height: 38).frame(maxWidth: 420)
-        .background(MiraTheme.paper2, in: RoundedRectangle(cornerRadius: MiraTheme.Metrics.smallRadius))
-        .overlay(RoundedRectangle(cornerRadius: MiraTheme.Metrics.smallRadius).stroke(MiraTheme.line))
+        FindField("Search \(collection.title)", text: $query).frame(maxWidth: MiraTheme.Metrics.findFieldMax)
     }
 
     @ViewBuilder
@@ -323,7 +310,8 @@ struct CollectionPage: View {
         let thingType = tracker.flatMap { session.queries.thing(of: $0)?.type ?? $0.config.itemType } ?? item.itemType
         let color = MiraTheme.Tracker.of(thingType)
         HStack(alignment: .top, spacing: 14) {
-            ThingCover(item: item, style: collection.style).frame(width: 46, height: collection.style == .record ? 46 : 66)
+            ThingCover(item: item, style: collection.style)
+                .frame(width: MiraTheme.Metrics.Cover.rowThumb.width, height: collection.style == .record ? MiraTheme.Metrics.Cover.rowThumb.width : MiraTheme.Metrics.Cover.rowThumb.height)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline) {
                     Text((collection.startTag ?? "Now").uppercased()).font(MiraTheme.Fonts.inter(10).weight(.bold)).tracking(1.4).foregroundStyle(color)
@@ -344,10 +332,7 @@ struct CollectionPage: View {
                     let line = thingProgress(t, reached: reached, total: total, type: type, today: today, session: session)
                     if !line.isEmpty { Text(line).font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub) }
                     if let total, total > 0, !ThingUnit.of(type).isYes {
-                        GeometryReader { g in
-                            Capsule().fill(MiraTheme.line).overlay(alignment: .leading) { Capsule().fill(color).frame(width: g.size.width * min(1, reached / total)) }
-                        }
-                        .frame(height: 3).padding(.vertical, 4)
+                        ProgressLine(reached / total, fill: color, track: MiraTheme.line).padding(.vertical, 4)
                     }
                     // The same command as the tile on Today, so the item's tags move and, at
                     // the end, "Mark as finished?" is asked here too.
@@ -561,19 +546,7 @@ struct PeopleList: View {
     }
 
     private var findField: some View {
-        HStack(spacing: 8) {
-            LineIcon(.search, size: 14).foregroundStyle(MiraTheme.sub)
-            TextField("Find someone", text: $query)
-                .font(MiraTheme.Fonts.body).foregroundStyle(MiraTheme.ink).textFieldStyle(.plain)
-                .autocorrectionDisabled()
-            if !query.isEmpty {
-                Button { query = "" } label: { LineIcon(.close, size: 11).foregroundStyle(MiraTheme.faint).frame(width: 32, height: 32).contentShape(Rectangle()) }
-                    .buttonStyle(.plain).accessibilityLabel("Clear search")
-            }
-        }
-        .padding(.horizontal, 12).frame(minHeight: 40).frame(maxWidth: 420)
-        .background(MiraTheme.paper2, in: RoundedRectangle(cornerRadius: MiraTheme.Metrics.smallRadius))
-        .overlay(RoundedRectangle(cornerRadius: MiraTheme.Metrics.smallRadius).stroke(MiraTheme.line))
+        FindField("Find someone", text: $query).frame(maxWidth: MiraTheme.Metrics.findFieldMax)
     }
 
     /// Two columns read down, a to m then n to z, not across.
@@ -651,7 +624,7 @@ struct PeopleList: View {
                 }
             }
             .padding(.vertical, 10)
-            .overlay(alignment: .top) { Rectangle().fill(MiraTheme.line).frame(height: 1) }
+            .edgeRule(.top)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -692,7 +665,7 @@ struct DateBadge: View {
     var body: some View {
         VStack(spacing: 0) {
             Text(Labels.shortMonthName(day.month).uppercased()).font(MiraTheme.Fonts.inter(8).weight(.bold)).tracking(0.8)
-                .foregroundStyle(.white).frame(maxWidth: .infinity).frame(height: 11 * scale)
+                .foregroundStyle(.white).frame(maxWidth: .infinity).frame(height: MiraTheme.Metrics.Cover.badgeBand * scale)
                 .background(hot ? MiraTheme.accent : MiraTheme.Library.badge)
             Text("\(day.day)").font(MiraTheme.Fonts.serif(17)).foregroundStyle(MiraTheme.ink).frame(maxHeight: .infinity)
         }
@@ -1001,7 +974,7 @@ struct PersonPage: View {
             if notes.isEmpty { Text("No notes about \(name) yet.").font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub) }
             ForEach(Array(notes.enumerated()), id: \.element.id) { i, n in
                 Button { openNote(n) } label: { NoteRow(note: n) }.buttonStyle(.plain)
-                    .overlay(alignment: .top) { if i > 0 { Rectangle().fill(MiraTheme.line).frame(height: 1) } }
+                    .edgeRule(.top, when: i > 0)
             }
             addRow(titled, "+ Note", action: newNote)
         }
@@ -1091,7 +1064,7 @@ struct Stars: View {
         if let set {
             HStack(spacing: 2) {
                 ForEach(1...5, id: \.self) { n in
-                    Button { set(n) } label: { star(n).frame(width: 34, height: 34) }
+                    Button { set(n) } label: { star(n).frame(width: MiraTheme.Metrics.controlHeight, height: MiraTheme.Metrics.controlHeight) }
                         .buttonStyle(.plain)
                         .accessibilityLabel(n == 1 ? "1 star" : "\(n) stars")
                         .accessibilityAddTraits(n == rating ? .isSelected : [])

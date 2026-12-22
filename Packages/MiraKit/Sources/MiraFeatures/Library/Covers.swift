@@ -110,7 +110,7 @@ struct CoverFront: View {
                             .foregroundStyle(m.ink.opacity(0.8)).lineLimit(1)
                     }
                     Spacer(minLength: 0)
-                    if v == 5 { Rectangle().fill(m.acc).frame(width: w * 0.4, height: 1.5).padding(.bottom, w * 0.06) }
+                    if v == 5 { Rule(m.acc, weight: MiraTheme.Metrics.markRule, length: w * 0.4).padding(.bottom, w * 0.06) }
                     Text(title).font(MiraTheme.Fonts.serif(max(8.5, w * 0.13))).foregroundStyle(v == 4 ? m.bg : m.ink)
                         .lineLimit(3).minimumScaleFactor(0.7)
                     Circle().fill(m.acc).frame(width: w * 0.045, height: w * 0.045).padding(.top, w * 0.04).opacity(v == 4 ? 0 : 1)
@@ -275,7 +275,7 @@ struct BookSpine: View {
         let width = min(44, max(22, CGFloat(180 + (h % 9) * 45) * 0.06 + 8))
         let small = need > 184
         VStack(spacing: 0) {
-            if v == 1 { Rectangle().fill(m.acc).frame(height: 5).padding(.vertical, 4) }
+            if v == 1 { Rule(m.acc, weight: MiraTheme.Metrics.Cover.band).padding(.vertical, 4) }
             if v == 2 || v == 3 {
                 spineTitle(m, v: v, small: small)
                     .padding(.vertical, 6).frame(maxWidth: .infinity, maxHeight: v == 3 ? height * 0.68 : .infinity)
@@ -285,8 +285,8 @@ struct BookSpine: View {
             } else {
                 spineTitle(m, v: v, small: small).frame(maxHeight: .infinity)
             }
-            if v == 1 { Rectangle().fill(m.acc).frame(height: 5).padding(.vertical, 4) }
-            if v == 0 || v == 2 { Circle().fill(m.acc).frame(width: 6, height: 6).padding(.top, 6) }
+            if v == 1 { Rule(m.acc, weight: MiraTheme.Metrics.Cover.band).padding(.vertical, 4) }
+            if v == 0 || v == 2 { Dot(m.acc, size: MiraTheme.Metrics.smallDot).padding(.top, 6) }
         }
         .padding(.vertical, 8)
         .frame(width: width, height: height)
@@ -300,7 +300,7 @@ struct BookSpine: View {
         .shadow(color: Color(red: 0.24, green: 0.16, blue: 0.08).opacity(0.12), radius: 0, y: 2)
         .overlay(alignment: .top) {
             if item.isStarted {
-                Rectangle().fill(MiraTheme.accent).frame(width: 5, height: 22).offset(y: height - 4)
+                Rectangle().fill(MiraTheme.accent).frame(width: MiraTheme.Metrics.Cover.bookmark.width, height: MiraTheme.Metrics.Cover.bookmark.height).offset(y: height - 4)
             }
         }
         .offset(y: item.isStarted ? -8 : 0)
@@ -314,7 +314,7 @@ struct BookSpine: View {
             .font(font).foregroundStyle(v >= 2 ? Color(miraHex: "#2B2420") : m.ink)
             .lineLimit(1).fixedSize()
             .rotationEffect(.degrees(-90))
-            .frame(width: 14)
+            .frame(width: MiraTheme.Metrics.Cover.spineWords)
     }
 }
 
@@ -327,7 +327,7 @@ struct PosterArt: View {
             .frame(width: width, height: width * 1.45)
             .shadow(color: Color(red: 0.24, green: 0.16, blue: 0.08).opacity(0.35), radius: 10, y: 10)
             .overlay(alignment: .top) {
-                Rectangle().fill(Color(red: 0.98, green: 0.94, blue: 0.82).opacity(0.78)).frame(width: 38, height: 14).rotationEffect(.degrees(-3)).offset(y: -7)
+                Rectangle().fill(Color(red: 0.98, green: 0.94, blue: 0.82).opacity(0.78)).frame(width: MiraTheme.Metrics.Cover.tape.width, height: MiraTheme.Metrics.Cover.tape.height).rotationEffect(.degrees(-3)).offset(y: -7)
             }
             .rotationEffect(.degrees(Double(coverHash(item.title) % 5) - 2))
             .saturation(item.isWaiting ? 0.8 : 1)
@@ -341,7 +341,7 @@ struct BoxArt: View {
     var body: some View {
         let m = CoverMat(item.title)
         HStack(spacing: 0) {
-            Rectangle().fill(m.bg).brightness(-0.25).frame(width: 8)
+            Rectangle().fill(m.bg).brightness(-0.25).frame(width: MiraTheme.Metrics.Cover.boxSide)
             CoverFront(title: item.title, creator: item.creator, style: .box).frame(width: width, height: width * 1.36)
         }
         .frame(height: width * 1.36)
@@ -363,7 +363,7 @@ struct RecordArt: View {
                 Circle().fill(RadialGradient(stops: [.init(color: Color(miraHex: "#2A2623"), location: 0), .init(color: Color(miraHex: "#1E1B19"), location: 1)], center: .center, startRadius: 0, endRadius: size / 2))
                 ForEach(1..<6) { i in Circle().stroke(Color.white.opacity(0.04), lineWidth: 1).padding(CGFloat(i) * size * 0.06) }
                 Circle().fill(m.acc).frame(width: size * 0.36).overlay(Circle().stroke(Color(miraHex: "#1E1B19"), lineWidth: 2))
-                Circle().fill(MiraTheme.paper).frame(width: 5)
+                Dot(MiraTheme.paper, size: MiraTheme.Metrics.Cover.spindle)
             }
             .frame(width: size * 0.94, height: size * 0.94)
             .rotationEffect(.degrees(spin ? 360 : 0))
@@ -390,10 +390,10 @@ struct RecipeCardArt: View {
         VStack(alignment: .leading, spacing: 0) {
             ZStack {
                 m.bg
-                LineDrawing(kind: coverHash(item.title) % 2 == 1 ? .bowl : .pan, width: 2.6).foregroundStyle(m.ink).frame(width: 44, height: 44)
+                LineDrawing(kind: coverHash(item.title) % 2 == 1 ? .bowl : .pan, width: 2.6).foregroundStyle(m.ink).frame(width: MiraTheme.Metrics.Cover.recipeDrawing, height: MiraTheme.Metrics.Cover.recipeDrawing)
             }
-            .frame(height: 54)
-            Rectangle().fill(Color(miraHex: "#E9B9B4")).frame(height: 2)
+            .frame(height: MiraTheme.Metrics.Cover.recipeBand)
+            Rule(Color(miraHex: "#E9B9B4"), weight: MiraTheme.Metrics.boldRule)
             VStack(alignment: .leading, spacing: 3) {
                 Text(item.title.emojiSpaced).font(MiraTheme.Fonts.hand(20)).wholeLetters().foregroundStyle(Color(miraHex: "#2E3A5A")).lineLimit(2).lineSpacing(-4)
                 if let c = item.creator { Text(c).font(MiraTheme.Fonts.inter(11)).foregroundStyle(MiraTheme.sub) }
@@ -443,7 +443,7 @@ struct StampArt: View {
                     if let f = item.finishedAt { Text(f.formatted(.dateTime.month(.abbreviated).day()).uppercased()) }
                 }
                 .font(MiraTheme.Fonts.inter(9).weight(.bold)).tracking(1.1).foregroundStyle(Color(red: 0.7, green: 0.25, blue: 0.2).opacity(0.7))
-                .frame(width: 60, height: 60)
+                .frame(width: MiraTheme.Metrics.Cover.postmark, height: MiraTheme.Metrics.Cover.postmark)
                 .overlay(Circle().stroke(Color(red: 0.7, green: 0.25, blue: 0.2).opacity(0.55), lineWidth: 2))
                 .rotationEffect(.degrees(-18))
                 .offset(x: 10, y: 6)
@@ -540,7 +540,7 @@ struct CollectionStage: View {
                     if let face {
                         Button { open(face) } label: {
                             ThingCover(item: face)
-                                .frame(width: 92, height: 138)
+                                .frame(width: MiraTheme.Metrics.Cover.stageFace.width, height: MiraTheme.Metrics.Cover.stageFace.height)
                                 .rotationEffect(.degrees(-4), anchor: .bottomTrailing)
                                 .shadow(color: Color(red: 0.24, green: 0.16, blue: 0.08).opacity(0.4), radius: 8, x: 2, y: 6)
                         }
@@ -549,12 +549,12 @@ struct CollectionStage: View {
                     ForEach(shown.filter { $0.id != face?.id }) { it in
                         Button { open(it) } label: { BookSpine(item: it) }.buttonStyle(PressScale())
                     }
-                    RoundedRectangle(cornerRadius: 2).fill(Color(miraHex: "#3A322C")).frame(width: 10, height: 44)
+                    RoundedRectangle(cornerRadius: 2).fill(Color(miraHex: "#3A322C")).frame(width: MiraTheme.Metrics.Cover.bookend.width, height: MiraTheme.Metrics.Cover.bookend.height)
                 }
                 .frame(maxWidth: .infinity, minHeight: 192, alignment: .bottom)
                 .padding(.horizontal, 16)
                 Rectangle().fill(LinearGradient(colors: [MiraTheme.Library.boardA, MiraTheme.Library.boardB], startPoint: .top, endPoint: .bottom))
-                    .frame(height: 10).padding(.horizontal, -20)
+                    .frame(height: MiraTheme.Metrics.Cover.board).padding(.horizontal, -20)
                     .shadow(color: Color(red: 0.35, green: 0.24, blue: 0.08).opacity(0.45), radius: 7, y: 8)
             }
         default:
@@ -606,7 +606,7 @@ struct CollectionNowLine: View {
     }
     private func line(on: Bool, _ label: String, _ title: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 7) {
-            Circle().fill(on ? MiraTheme.accent : MiraTheme.line).frame(width: 7, height: 7)
+            Dot(on ? MiraTheme.accent : MiraTheme.line)
                 .scaleEffect(on && breathe ? 1.25 : 1)
                 .onAppear { if on { withAnimation(.easeInOut(duration: 1.2).repeatForever()) { breathe = true } } }
             Text(label).font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)

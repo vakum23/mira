@@ -142,7 +142,7 @@ struct RenameAreaSheet: View {
             HStack(spacing: 10) {
                 TextField("🙂", text: $emoji)
                     .font(MiraTheme.Fonts.inter(22)).multilineTextAlignment(.center).textFieldStyle(.plain)
-                    .frame(width: 52, height: 36)
+                    .frame(width: MiraTheme.Metrics.emojiField, height: MiraTheme.Metrics.controlHeight)
                     .background(MiraTheme.paper2, in: RoundedRectangle(cornerRadius: MiraTheme.Metrics.smallRadius))
                     .overlay(RoundedRectangle(cornerRadius: MiraTheme.Metrics.smallRadius).stroke(MiraTheme.line))
                     .accessibilityLabel("Emoji")

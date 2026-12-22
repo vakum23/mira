@@ -105,6 +105,22 @@ struct PageHeaderTests {
         #expect(HeaderFit.shares([40, 50, 150], width: 100, spacing: 2) == [40, 50, 150])
     }
 
+    /// Build 11: Areas is a Vision tab on iPad and Mac as on iPhone, in place of the Focus | Areas
+    /// switch that sat over Projects, so Projects keeps one control (its status switch).
+    @Test func visionHasTheSameFourTabsOnEveryDevice() throws {
+        let four = ["Projects", "Areas", "Habits", "Anytime"]
+        for page in [HeaderPage.projects, .areas, .habits, .anytime] {
+            #expect(page.tabs(compact: true) == four, "\(page) on iPhone")
+            #expect(page.tabs(compact: false) == four, "\(page) on iPad and Mac")
+        }
+        #expect(VisionView.tabs.map(\.1) == four)
+        #expect(VisionView.tabs.map(\.0) == [.projects, .areas, .habits, .anytime])
+        let vision = try source("MiraFeatures/Vision/VisionView.swift")
+        let list = String(vision[vision.range(of: "struct ProjectsList: View")!.lowerBound..<vision.range(of: "struct AreaCards: View")!.lowerBound])
+        #expect(!list.contains("\"Focus\"") && !list.contains("AreaCards("), "Projects still has the Focus | Areas switch")
+        #expect(!list.contains("MiraSegment("), "Projects draws a switch of its own besides the header's")
+    }
+
     /// iPad and Mac: the control beside the tabs where both fit, else a row of its own (portrait).
     @Test func iPadPutsTheControlBesideTheTabsWhereItFits() {
         let tabs = HeaderPage.projects.tabs(compact: false)

@@ -47,3 +47,34 @@ public struct TitleRow<Title: View, Meta: View, Trailing: View>: View {
         }
     }
 }
+
+/// One line: a title, and quiet words at the row's end that show only when both fit whole
+/// ("Trip to Lisbon … continues to Mar 4 →" on a week's span bar). Where they don't, the title
+/// is shown alone and the words are left off; the title is never cut to make room for them.
+public struct TitleAndAside<Title: View, Aside: View>: View {
+    let spacing: CGFloat
+    let shows: Bool
+    let title: Title
+    let aside: Aside
+
+    /// `shows: false` leaves the aside off whatever the room.
+    public init(spacing: CGFloat = 4, shows: Bool = true, @ViewBuilder title: () -> Title, @ViewBuilder aside: () -> Aside) {
+        self.spacing = spacing
+        self.shows = shows
+        self.title = title()
+        self.aside = aside()
+    }
+
+    public var body: some View {
+        ViewThatFits(in: .horizontal) {
+            if shows {
+                HStack(spacing: spacing) {
+                    title
+                    Spacer(minLength: spacing)
+                    aside
+                }
+            }
+            title
+        }
+    }
+}
