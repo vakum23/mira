@@ -88,7 +88,9 @@ final class WelcomeNameAndCalendarsTests: XCTestCase {
         bring.tap()
         // On to Today.
         app.buttons["Skip to Today"].firstMatch.tap()
-        let mira = app.buttons["Mira"].firstMatch
+        // Welcome's own "Mira" button, if it shows; never the middle tab, which now reads "Mira" too
+        // (build 11) and would leave Today.
+        let mira = app.buttons.matching(NSPredicate(format: "label == 'Mira' AND identifier != 'tab.ask'")).firstMatch
         if mira.waitForExistence(timeout: 5) { mira.tap() }
         // The sample day's 4 events of its own, plus Work's "Team trivia": only Work came in.
         // The Schedule card's line now reads "5 events · 3 at a set time".
