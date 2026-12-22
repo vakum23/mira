@@ -25,15 +25,40 @@ public struct HitArea: ViewModifier {
     let minWidth: CGFloat
     let minHeight: CGFloat
     @State private var size: CGSize = .zero
+    @Environment(\.hitAreaReport) private var report
 
     public func body(content: Content) -> some View {
         let o = HitSize.outset(for: size, minWidth: minWidth, minHeight: minHeight)
         content
             .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
+            .background {
+                // Only the component tests set a report: they read where a tap lands from it.
+                if let report {
+                    Color.clear.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+                        let grown = HitSize.outset(for: frame.size, minWidth: minWidth, minHeight: minHeight)
+                        report(HitReach(frame: CGRect(x: frame.minX - grown.leading, y: frame.minY - grown.top,
+                                                      width: frame.width + grown.leading + grown.trailing,
+                                                      height: frame.height + grown.top + grown.bottom),
+                                        minHeight: minHeight))
+                    }
+                }
+            }
             .padding(o)
             .contentShape(Rectangle())
             .padding(EdgeInsets(top: -o.top, leading: -o.leading, bottom: -o.bottom, trailing: -o.trailing))
     }
+}
+
+/// Where a hit area takes taps, in window coordinates, and the height it was asked for
+/// (`HitSize.chip` marks a dense pill). Reported to `\.hitAreaReport`, which only tests set.
+public struct HitReach: Equatable, Sendable {
+    public let frame: CGRect
+    public let minHeight: CGFloat
+}
+
+extension EnvironmentValues {
+    /// Set by the component tests to read every hit area's reach; nil in the app.
+    @Entry public var hitAreaReport: (@MainActor (HitReach) -> Void)? = nil
 }
 
 extension View {

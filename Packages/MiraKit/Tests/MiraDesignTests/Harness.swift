@@ -55,6 +55,10 @@ struct Laid {
     let room: CGFloat
     let size: CGSize
     let frames: [String: [CGRect]]
+    /// Every button's frame, read from the focus rings AppKit keeps for them.
+    var buttons: [CGRect] = []
+    /// Every hit area's reach (see `HitArea`).
+    var reaches: [HitReach] = []
     /// The part's frame. Of a hidden copy and the shown part, the one that ends first: the shown
     /// one, whenever the wide copy didn't fit. (A part's frame is only reported when it changes,
     /// so the frames of every pass are kept and the settled shown one is the one nearest in.)
@@ -71,7 +75,9 @@ enum Host {
     static func lay<V: View>(_ view: V, room: CGFloat, size: DynamicTypeSize, scheme: ColorScheme,
                              probes: Probes = Probes()) -> Laid {
         MiraFonts.register()
+        let reaches = Reaches()
         let root = view.probe("whole", probes)
+            .environment(\.hitAreaReport, { reaches.all.append($0) })
             .frame(width: room, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)
             .coordinateSpace(.named("host"))
@@ -89,8 +95,27 @@ enum Host {
             host.layoutSubtreeIfNeeded()
             RunLoop.current.run(until: Date().addingTimeInterval(0.001))
         }
+        let buttons = focusRings(in: host)
         window.contentView = nil
-        return Laid(room: room, size: fit, frames: probes.frames)
+        // A hit area reports each time it moves; the last report of each is where it settled.
+        var settled: [CGRect] = [], last: [HitReach] = []
+        for r in reaches.all.reversed() where !settled.contains(where: { $0.size == r.frame.size && abs($0.minX - r.frame.minX) < 0.5 }) {
+            settled.append(r.frame); last.append(r)
+        }
+        return Laid(room: room, size: fit, frames: probes.frames, buttons: buttons, reaches: last)
+    }
+
+    /// AppKit keeps a focus ring view the size of each button: its frame is the button's.
+    static func focusRings(in host: NSView) -> [CGRect] {
+        var out: [CGRect] = []
+        func walk(_ v: NSView) {
+            for s in v.subviews {
+                if String(describing: type(of: s)).contains("FocusRing") { out.append(s.convert(s.bounds, to: host)) }
+                walk(s)
+            }
+        }
+        walk(host)
+        return out
     }
 
     /// Runs `check` for every width, text size and colour scheme.
@@ -102,6 +127,8 @@ enum Host {
         }
     }
 }
+
+final class Reaches: @unchecked Sendable { var all: [HitReach] = [] }
 
 /// Collects what broke, and reports it, wrapped as a known issue when it's on the known list.
 struct Findings {
