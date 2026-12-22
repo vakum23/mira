@@ -69,6 +69,7 @@ final class PadPortraitTodayTests: XCTestCase {
         for _ in 0..<6 { app.swipeDown() }
         XCTAssertTrue(tasksLine.waitForExistence(timeout: 5))
         let lw = app.windows.firstMatch.frame.width
+        shot("landscape-beside")
         XCTAssertGreaterThan(tasksLine.frame.minX, lw * 0.55, "In landscape the tasks card should be beside the Schedule")
         shot("landscape")
 

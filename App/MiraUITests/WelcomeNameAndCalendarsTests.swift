@@ -46,7 +46,10 @@ final class WelcomeNameAndCalendarsTests: XCTestCase {
         shot(app, "name-3-greeted")
         // Back again: the name is still there.
         app.buttons["Back"].firstMatch.tap()
-        XCTAssertEqual(app.textFields["Your name"].firstMatch.value as? String, "Robin")
+        // Wait for the name step to come back before reading it (it raced the slide back).
+        let back = app.textFields["Your name"].firstMatch
+        XCTAssertTrue(back.waitForExistence(timeout: 5), "Back didn't return to the name")
+        XCTAssertEqual(back.value as? String, "Robin")
     }
 
     func testTheSavedNameIsFilledIn() {
@@ -68,7 +71,10 @@ final class WelcomeNameAndCalendarsTests: XCTestCase {
         let tag = landscape ? "landscape" : "portrait"
         let app = launch(["-MiraCalendarNotAsked", "YES"])
         app.buttons["Not now"].firstMatch.tap()
-        app.buttons["Continue"].firstMatch.tap()
+        // The name step slides in after Not now; tap its Continue once it's there.
+        let cont = app.buttons["Continue"].firstMatch
+        XCTAssertTrue(cont.waitForExistence(timeout: 5), "No name step after Not now")
+        cont.tap()
         XCTAssertTrue(app.staticTexts["Bring your calendar?"].waitForExistence(timeout: 5))
         let connect = app.buttons["Connect calendars"].firstMatch
         XCTAssertTrue(connect.exists, "No Connect calendars")

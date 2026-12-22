@@ -199,14 +199,19 @@ public struct TodayView: View {
         return Swift.max(56, (height * 0.75 - 110) / 16)
     }
 
+    /// iPad landscape's Schedule card width for a page this wide: two thirds of the room inside
+    /// the page's margins (astrid: 5/8 to 3/4 of the screen). Tested at every iPad's width.
+    static func padScheduleWidth(_ pageWidth: CGFloat) -> CGFloat {
+        (Swift.max(0, pageWidth - 56) * 0.66).rounded()
+    }
+
     @ViewBuilder
     private func padL(today: LocalDay, minute: Int, size: CGSize) -> some View {
         // The schedule takes two thirds of the width (astrid: 5/8 to 3/4); Today, Habits and
         // From your page share the column beside it, and From your page fills what's left.
-        let inner = Swift.max(0, size.width - 56)
         HStack(alignment: .top, spacing: 18) {
             schedule(today, minute, hourHeight: padHour(size.height), margin: 120, fold: eveningFold(minute))
-                .frame(width: (inner * 0.66).rounded())
+                .frame(width: Self.padScheduleWidth(size.width))
             VStack(spacing: 18) {
                 RitualCard(today: today, minute: minute)
                 NoticedLine(today: today)
