@@ -223,6 +223,8 @@ public struct MiraSegment<Value: Hashable>: View {
                         }
                     }
                     .contentShape(Capsule())
+                    // Drawn 28 or 34 tall; the tap reaches 44 (build 9).
+                    .hitArea(minWidth: MiraButtonStyle.tapSize, minHeight: MiraButtonStyle.tapSize)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(o.label)

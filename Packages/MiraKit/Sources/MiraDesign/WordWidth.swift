@@ -58,6 +58,22 @@ public enum WordWidth {
         return (max(1, lines), time)
     }
 
+    /// How many lines a title takes at `width`, breaking only between words as Text does
+    /// (greedy). A word wider than the column counts one line of its own (it would be cut).
+    /// Build 9: a repeating task beside an event was given two lines when it needed three.
+    public static func lines(_ title: String, in width: CGFloat, serif size: CGFloat) -> Int {
+        let words = title.split(whereSeparator: \.isWhitespace).map(String.init)
+        guard !words.isEmpty, width > 0 else { return 1 }
+        let space = whole("a a", serif: size) - 2 * whole("a", serif: size)
+        var count = 1, used: CGFloat = 0
+        for word in words {
+            let w = whole(word, serif: size)
+            if used == 0 { used = w; continue }
+            if used + space + w <= width { used += space + w } else { count += 1; used = w }
+        }
+        return count
+    }
+
     private struct Key: Hashable { let title: String; let size: CGFloat }
     nonisolated(unsafe) private static var cache: [Key: CGFloat] = [:]
     private static let lock = NSLock()

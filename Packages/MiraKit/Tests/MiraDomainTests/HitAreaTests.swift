@@ -50,3 +50,37 @@ struct HitAreaTests {
     }
 }
 #endif
+
+#if canImport(AppKit)
+import Foundation
+
+/// Build 9: the shared pills and segments themselves give a 44-point tap, so no screen can ship a
+/// small pill that's hard to hit.
+@MainActor
+struct PillTapSizeTests {
+    private func source(_ file: String) throws -> String {
+        let here = URL(fileURLWithPath: #filePath)
+        let url = here.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/MiraDesign/\(file)")
+        return try String(contentsOf: url, encoding: .utf8)
+    }
+
+    @Test func pillsAndSegmentsTakeA44PointTap() throws {
+        #expect(MiraButtonStyle.tapSize >= HitSize.full)
+        let toast = try source("Toast.swift")
+        let style = String(toast[toast.range(of: "public struct MiraButtonStyle")!.lowerBound...])
+        #expect(style.contains(".hitArea(minWidth: Self.tapSize, minHeight: Self.tapSize)"))
+        let kit = try source("ProtoKit.swift")
+        let segment = String(kit[kit.range(of: "public struct MiraSegment")!.lowerBound...])
+        #expect(segment.contains(".hitArea(minWidth: MiraButtonStyle.tapSize, minHeight: MiraButtonStyle.tapSize)"))
+    }
+
+    @Test func smallPillKeepsItsDrawnSizeWithTheBiggerTap() {
+        let host = NSHostingView(rootView: Button("Skip") {}.buttonStyle(MiraButtonStyle(kind: .soft, small: true)).fixedSize())
+        host.frame = NSRect(x: 0, y: 0, width: 300, height: 200)
+        for _ in 0..<4 { host.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+        // Still drawn as a small pill: the tap grows, the layout doesn't.
+        #expect(host.fittingSize.height < HitSize.full, "\(host.fittingSize)")
+    }
+}
+#endif

@@ -272,9 +272,14 @@ struct EventForm: View {
 
     @ViewBuilder private var deleteButton: some View {
         if canDelete {
-            Button("Delete") { asking = .delete }
-                .font(MiraTheme.Fonts.calloutStrong).foregroundStyle(MiraTheme.danger).buttonStyle(.plain)
-                .lineLimit(1).fixedSize()
+            // The word alone was about 18 points tall, so a first tap often landed beside it
+            // (build 8 smoke check). The tap reaches 44 each way; the look stays a plain word.
+            Button { asking = .delete } label: {
+                Text("Delete").hitArea()
+            }
+            .font(MiraTheme.Fonts.calloutStrong).foregroundStyle(MiraTheme.danger).buttonStyle(.plain)
+            .lineLimit(1).fixedSize()
+            .accessibilityIdentifier("event.delete")
         }
     }
 

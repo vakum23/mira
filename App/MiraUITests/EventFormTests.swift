@@ -109,6 +109,22 @@ final class EventFormTests: XCTestCase {
         XCTAssertTrue(app.buttons["Team trivia"].firstMatch.waitForExistence(timeout: 5), "Undo didn't bring it back")
     }
 
+    /// Build 9: Delete is a plain word, and the build 8 check's first tap beside it missed. A tap a
+    /// little under the word opens the confirm the first time.
+    func testDeleteAnswersTheFirstTapNearIt() {
+        let app = launch("today")
+        XCTAssertTrue(app.staticTexts["Schedule"].firstMatch.waitForExistence(timeout: 15))
+        let trivia = app.buttons["Team trivia"].firstMatch
+        for _ in 0..<8 where !(trivia.exists && trivia.isHittable) { app.swipeUp(velocity: .slow) }
+        trivia.tap()
+        XCTAssertTrue(app.staticTexts["Edit event"].waitForExistence(timeout: 5), "It didn't open to edit")
+        let delete = app.buttons["event.delete"].firstMatch
+        XCTAssertTrue(delete.waitForExistence(timeout: 5))
+        let h = delete.frame.height
+        delete.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).withOffset(CGVector(dx: 0, dy: h / 2 + 8)).tap()
+        XCTAssertTrue(app.staticTexts["Delete “Team trivia”?"].waitForExistence(timeout: 3), "The first tap near Delete missed")
+    }
+
     /// Largest text and, on iPad, both ways round: every part is still there to reach.
     func testTheFormFitsAtTheLargestTextAndTurned() {
         let app = launch("calendar", ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])

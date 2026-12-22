@@ -386,6 +386,9 @@ public struct MiraButtonStyle: ButtonStyle {
     /// Smaller pills, for rows that carry several actions.
     let small: Bool
 
+    /// Every Mira pill, small ones included, takes a tap at least this big each way.
+    public static let tapSize: CGFloat = HitSize.full
+
     public init(kind: Kind = .dark, small: Bool = false) {
         self.kind = kind
         self.small = small
@@ -403,6 +406,8 @@ public struct MiraButtonStyle: ButtonStyle {
                 .frame(minHeight: kind == .link ? nil : small ? 26 : 34)
                 .background(hoverBackground(over), in: Capsule())
                 .overlay { if kind == .ghost { Capsule().strokeBorder(MiraTheme.line) } }
+                // The pill draws 26 or 34 tall; a finger gets 44 each way (build 9).
+                .hitArea(minWidth: Self.tapSize, minHeight: Self.tapSize)
                 .opacity(over && (kind == .dark || kind == .accent || kind == .danger) ? 0.9 : 1)
                 .scaleEffect(configuration.isPressed ? 0.93 : 1)
                 .animation(MiraTheme.Motion.pop, value: configuration.isPressed)

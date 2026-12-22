@@ -505,6 +505,14 @@ struct StationerySchedule: View {
             .lineLimit(1).fixedSize()
     }
 
+    /// Lines for a timed title sharing the hour with an event: what its words need, within the
+    /// room before the next entry, at most three. A word too wide for the column keeps one cut line.
+    static func besideLines(_ title: String, width: CGFloat, room: CGFloat, lineH: CGFloat, serif: CGFloat) -> Int {
+        guard WordWidth.fits(title, in: width, serif: serif) else { return 1 }
+        let fit = max(1, Int((room - 4) / lineH))
+        return max(1, min(3, fit, WordWidth.lines(title, in: width, serif: serif)))
+    }
+
     @ViewBuilder
     private func line(_ e: SchedEntry, index i: Int, lanes: Lanes, width w: CGFloat) -> some View {
         let ln = lanes[e.id] ?? (0, 1, [], 0.5)
@@ -538,8 +546,10 @@ struct StationerySchedule: View {
         // subtitle ran into the 6:15 row).
         // Beside another entry, a title that would cut to a word takes a second line when the
         // hour has room under it (UI recheck R10: "play…").
+        // Build 9: as many lines as the words need (up to three), not a flat two ("play / one ches…").
+        let besideRoom = width - timeWidth - 34
         let titleLines = ln.of < 2 ? min(3, max(1, Int((room - 4) / lineH)))
-            : (room >= 2 * lineH + 4 && WordWidth.fits(e.title.emojiSpaced, in: width - timeWidth - 34, serif: titleSize) ? 2 : 1)
+            : Self.besideLines(e.title.emojiSpaced, width: besideRoom, room: room, lineH: lineH, serif: titleSize)
         let subBelow = e.sub != nil && !compact && ln.of < 2 && inline.isEmpty && hasBelow && !lineFits
             && room >= CGFloat(min(titleLines, lineFits ? 1 : 2)) * lineH + subH
 
