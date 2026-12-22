@@ -76,13 +76,16 @@ struct RealDataClipTests {
                 let size = SmallPhoneFitTests.scaled(13, step: step)
                 let tall = WeekBlock.plan(title: title, hasGlyph: true, width: block, height: 120, serif: size, showTime: true)
                 #expect(tall.glyph == .under, "\(w), step \(step)")
-                #expect(tall.lines > 1)
+                // A word wider than the whole block can't wrap without breaking it, so that block
+                // keeps one cut line (the full title is in its accessibility label).
+                let wordsFit = WordWidth.fits(title, in: block - 15, serif: size)
+                if wordsFit { #expect(tall.lines > 1, "\(w), step \(step)") }
                 // Laid out at the block's full width, less its insets, never beside the glyph.
                 let needed = WordWidth.blockLines(title: title, width: block - 15, height: 120, serif: size, wantsTime: true)
                 #expect(tall.lines == needed.lines)
                 let short = WeekBlock.plan(title: title, hasGlyph: true, width: block, height: 18, serif: size, showTime: true)
                 #expect(short.lines == 1)
-                #expect(tall.lines > short.lines)
+                if wordsFit { #expect(tall.lines > short.lines, "\(w), step \(step)") }
             }
         }
         // The crawl's case: a 98 pt block that squeezed the title to 67 pt beside the glyph.

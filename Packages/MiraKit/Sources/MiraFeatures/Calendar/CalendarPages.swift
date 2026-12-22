@@ -1310,9 +1310,11 @@ struct WeekBlock: View {
         }
         // Beside only when the whole width would still give the title one line: a long word that
         // doesn't fit beside the glyph must not cut the title to one line.
-        let needs = WordWidth.blockLines(title: title, width: full, height: height, serif: size, wantsTime: showTime)
-        if needs.lines == 1 {
-            let beside = WordWidth.blockLines(title: title, width: full - 16, height: height, serif: size, wantsTime: showTime)
+        // Beside also needs every word to fit next to the glyph: a word too long for the column
+        // reads as one line from blockLines, which must not put the glyph beside a cut title.
+        let beside = WordWidth.blockLines(title: title, width: full - 16, height: height, serif: size, wantsTime: showTime)
+        if beside.lines == 1, WordWidth.fits(title, in: full - 16, serif: size),
+           WordWidth.blockLines(title: title, width: full - 16, height: 10_000, serif: size, wantsTime: false).lines == 1 {
             return Plan(lines: 1, time: beside.time, glyph: .beside)
         }
         // The line under the title carries the glyph and the time together.
