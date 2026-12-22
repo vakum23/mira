@@ -1296,33 +1296,57 @@ struct WeekBlock: View {
     let showTime: Bool
     @ScaledMetric(relativeTo: .body) private var titleSize: CGFloat = 13
 
-    /// As many lines of whole words as the block holds; the time line gives way first (UX recheck P11).
-    private var layoutLines: (lines: Int, time: Bool) {
-        let room = width - 15 - (line.glyph != .event && width >= 56 ? 16 : 0)
-        return WordWidth.blockLines(title: line.title.emojiSpaced, width: room, height: height,
-                                    serif: height < 22 ? titleSize * 11.5 / 13 : titleSize, wantsTime: showTime)
+    /// How the block lays out: the title's lines, whether the time shows, and where the kind's
+    /// glyph goes. The glyph sits beside a title of one line; a title that needs more lines takes
+    /// the block's whole width and the glyph moves to the line under it, so a title is never
+    /// squeezed three lines tall beside it (real-data crawl, Dec 21: a 67 pt title in Week).
+    struct Plan: Equatable { var lines: Int; var time: Bool; var glyph: Glyph; enum Glyph { case none, beside, under } }
+
+    static func plan(title: String, hasGlyph: Bool, width: CGFloat, height: CGFloat, serif size: CGFloat, showTime: Bool) -> Plan {
+        let full = width - 15
+        guard hasGlyph else {
+            let f = WordWidth.blockLines(title: title, width: full, height: height, serif: size, wantsTime: showTime)
+            return Plan(lines: f.lines, time: f.time, glyph: .none)
+        }
+        let beside = WordWidth.blockLines(title: title, width: full - 16, height: height, serif: size, wantsTime: showTime)
+        if beside.lines == 1 { return Plan(lines: 1, time: beside.time, glyph: .beside) }
+        // The line under the title carries the glyph and the time together.
+        let under = WordWidth.blockLines(title: title, width: full, height: height, serif: size, wantsTime: true)
+        return Plan(lines: under.lines, time: under.time && showTime, glyph: under.time ? .under : .none)
+    }
+
+    private var serifSize: CGFloat { height < 22 ? titleSize * 11.5 / 13 : titleSize }
+    private var layoutPlan: Plan {
+        Self.plan(title: line.title.emojiSpaced, hasGlyph: line.glyph != .event && width >= 56, width: width, height: height,
+                  serif: serifSize, showTime: showTime)
     }
 
     var body: some View {
-        let fit = layoutLines
+        let fit = layoutPlan
         VStack(alignment: .leading, spacing: 1) {
             HStack(alignment: .top, spacing: 4) {
                 // One glyph per kind everywhere: the Day's LineGlyph (designer 10).
-                if line.glyph != .event, width >= 56 { LineGlyph(glyph: line.glyph, done: line.done, size: 8) }
+                if fit.glyph == .beside { LineGlyph(glyph: line.glyph, done: line.done, size: 8) }
                 Text(line.title.emojiSpaced).font(MiraTheme.Fonts.serif(height < 22 ? 11.5 : 13)).foregroundStyle(MiraTheme.ink).lineLimit(fit.lines)
                     .fixedSize(horizontal: false, vertical: fit.lines > 1)
                     .strikethrough(line.done, color: MiraTheme.sub)
-                if more > 0, height < 36 { Spacer(minLength: 0); moreLabel }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if more > 0, height < 36 { moreLabel }
             }
-            if fit.time, let s = line.start {
-                let start = hourLabel(s, period: false)
-                // The whole time, else just the start, else none: never "9:3…".
-                ViewThatFits(in: .horizontal) {
-                    Text(start + (line.duration >= 60 ? "–" + hourLabel(line.end, period: false) : ""))
-                    Text(start)
-                    Color.clear.frame(width: 1, height: 1)
+            if fit.time || fit.glyph == .under {
+                HStack(spacing: 4) {
+                    if fit.glyph == .under { LineGlyph(glyph: line.glyph, done: line.done, size: 8) }
+                    if fit.time, let s = line.start {
+                        let start = hourLabel(s, period: false)
+                        // The whole time, else just the start, else none: never "9:3…".
+                        ViewThatFits(in: .horizontal) {
+                            Text(start + (line.duration >= 60 ? "–" + hourLabel(line.end, period: false) : ""))
+                            Text(start)
+                            Color.clear.frame(width: 1, height: 1)
+                        }
+                        .font(MiraTheme.Fonts.inter(10.5).weight(.medium)).foregroundStyle(MiraTheme.faint).lineLimit(1)
+                    }
                 }
-                .font(MiraTheme.Fonts.inter(10.5).weight(.medium)).foregroundStyle(MiraTheme.faint).lineLimit(1)
             }
             if more > 0, height >= 36 { moreLabel }
         }
@@ -1629,7 +1653,7 @@ struct WeekHabitsCard: View {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(h.title.emojiSpaced).font(MiraTheme.Fonts.serifItalic(17)).foregroundStyle(MiraTheme.ink).lineLimit(1)
                         Text(HabitPeriod.rhythm(h.rhythm, unit: h.unit) + " · " + HabitPeriod.week(h.rhythm, metDays: met, dueDays: dueWeek, times: st.countThisWeek))
-                            .font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub)
+                            .font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub).fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 WeekPips(values: st.week, days: days, marked: today, today: today)
@@ -2022,7 +2046,8 @@ struct MonthGridCard: View {
         .buttonStyle(.plain)
         .miraHover(.wash, radius: 4)
         // Said the way the cell draws it (UI 8).
-        .accessibilityLabel(cellLabel(d, events: evs.count, toDo: day.toDo, done: day.done, due: due, spans: bars.map(\.0)))
+        .accessibilityLabel(Self.cellLabel(d, today: today, events: evs.map(\.title), toDo: day.toDo, done: day.done,
+                                            due: due.map(\.title), spans: bars.map(\.0.title)))
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 
@@ -2047,13 +2072,15 @@ struct MonthGridCard: View {
             .padding(.leading, a && !compact ? 4 : 0).padding(.trailing, b && !compact ? 4 : 0)
     }
 
-    private func cellLabel(_ d: LocalDay, events: Int, toDo: Int, done: Int, due: [Deadline], spans: [CalSpan]) -> String {
+    /// The day as VoiceOver reads it, with every event's whole title: a month cell cuts them
+    /// short and shows only some (real-data crawl, Dec 21). Tapping the day shows them all.
+    static func cellLabel(_ d: LocalDay, today: LocalDay, events: [String], toDo: Int, done: Int, due: [String], spans: [String]) -> String {
         var parts = [d.longLabel + (d == today ? ", today" : "")]
-        if events > 0 { parts.append("\(events) event\(events == 1 ? "" : "s")") }
+        if !events.isEmpty { parts.append("\(events.count) event\(events.count == 1 ? "" : "s"): " + events.joined(separator: "; ")) }
         if toDo > 0 { parts.append("\(toDo) to do") }
         if done > 0 { parts.append("\(done) done") }
-        parts += due.map { "\($0.title) due" }
-        parts += spans.map(\.title)
+        parts += due.map { "\($0) due" }
+        parts += spans
         return parts.joined(separator: ", ")
     }
 }
@@ -2156,7 +2183,7 @@ struct MonthHabitsCard: View {
                     Text(h.title.emojiSpaced).font(MiraTheme.Fonts.serifItalic(17)).foregroundStyle(MiraTheme.ink).lineLimit(1)
                     Text(HabitPeriod.rhythm(h.rhythm, unit: h.unit) + " · "
                          + (weekly != nil ? HabitPeriod.monthOfWeeks(met: weekMet.count, weeks: weeks.count) : "\(met) of \(due.count) days"))
-                        .font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub)
+                        .font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub).fixedSize(horizontal: false, vertical: true)
                 }
             }
             if weekly != nil {
