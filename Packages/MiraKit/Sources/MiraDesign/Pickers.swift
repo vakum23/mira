@@ -151,34 +151,11 @@ public struct DayPicker: View {
     // astrid, Dec 19: a date is "None" or a date, never a row of Today/Tomorrow/weekday chips.
     public var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                if let noneLabel {
-                    ChipButton(noneLabel, isOn: day == nil) {
-                        day = nil
-                        withAnimation(MiraTheme.Motion.ease) { showMonth = false }
-                    }
-                }
-                Button {
-                    if let day { month = day.firstOfMonth }
-                    withAnimation(MiraTheme.Motion.spring) { showMonth.toggle() }
-                } label: {
-                    HStack(spacing: 8) {
-                        LineIcon(.calendar, size: 14).foregroundStyle(MiraTheme.sub)
-                        Text(day.map { Labels.day($0, today: today) } ?? "Pick a date")
-                            .font(MiraTheme.Fonts.inter(13.5).weight(.medium))
-                            .foregroundStyle(day == nil ? MiraTheme.faint : MiraTheme.ink)
-                            .lineLimit(1)
-                        LineIcon(.chev, size: 12).foregroundStyle(MiraTheme.sub)
-                            .rotationEffect(.degrees(showMonth ? 180 : 0))
-                    }
-                    .padding(.horizontal, 13).frame(minHeight: MiraTheme.Metrics.controlHeight)
-                    .background(MiraTheme.paper2, in: Capsule())
-                    .overlay(Capsule().strokeBorder(day != nil || showMonth ? MiraTheme.ink.opacity(0.5) : MiraTheme.line))
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Pick a date")
-                .accessibilityValue(day.map { Labels.day($0, today: today) } ?? "None")
+            // Side by side, or the date under "Anytime" when both don't fit (a small phone at
+            // the largest text sizes ran the date past the edge; component tests, build 10).
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { noneChip; dateButton }
+                VStack(alignment: .leading, spacing: 8) { noneChip; dateButton }
             }
             if showMonth {
                 MonthGrid(month: $month, selection: Binding(get: { day }, set: { d in
@@ -195,6 +172,41 @@ public struct DayPicker: View {
                 }
             }
         }
+    }
+
+    @ViewBuilder private var noneChip: some View {
+        if let noneLabel {
+            ChipButton(noneLabel, isOn: day == nil) {
+                day = nil
+                withAnimation(MiraTheme.Motion.ease) { showMonth = false }
+            }
+        }
+    }
+
+    private var dateButton: some View {
+        Button {
+            if let day { month = day.firstOfMonth }
+            withAnimation(MiraTheme.Motion.spring) { showMonth.toggle() }
+        } label: {
+            HStack(spacing: 8) {
+                LineIcon(.calendar, size: 14).foregroundStyle(MiraTheme.sub)
+                Text(day.map { Labels.day($0, today: today) } ?? "Pick a date")
+                    .font(MiraTheme.Fonts.inter(13.5).weight(.medium))
+                    .foregroundStyle(day == nil ? MiraTheme.faint : MiraTheme.ink)
+                    .lineLimit(1)
+                LineIcon(.chev, size: 12).foregroundStyle(MiraTheme.sub)
+                    .rotationEffect(.degrees(showMonth ? 180 : 0))
+            }
+            .padding(.horizontal, 13).frame(minHeight: MiraTheme.Metrics.controlHeight)
+            .background(MiraTheme.paper2, in: Capsule())
+            .overlay(Capsule().strokeBorder(day != nil || showMonth ? MiraTheme.ink.opacity(0.5) : MiraTheme.line))
+            .contentShape(Rectangle())
+            // Drawn 34 tall; a finger gets 44 (component tests, build 10).
+            .hitArea()
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Pick a date")
+        .accessibilityValue(day.map { Labels.day($0, today: today) } ?? "None")
     }
 }
 
@@ -226,9 +238,9 @@ public struct MonthGrid: View {
                     .font(MiraTheme.Fonts.bodyStrong)
                     .foregroundStyle(MiraTheme.ink)
                 Spacer()
-                Button { month = month.addingClamped(months: -1) } label: { LineIcon(.chevL, size: 15).frame(width: 36, height: 32).contentShape(Rectangle()) }
+                Button { month = month.addingClamped(months: -1) } label: { LineIcon(.chevL, size: 15).frame(width: 36, height: 32).contentShape(Rectangle()).hitArea() }
                     .accessibilityLabel("Previous month")
-                Button { month = month.addingClamped(months: 1) } label: { LineIcon(.chevR, size: 15).frame(width: 36, height: 32).contentShape(Rectangle()) }
+                Button { month = month.addingClamped(months: 1) } label: { LineIcon(.chevR, size: 15).frame(width: 36, height: 32).contentShape(Rectangle()).hitArea() }
                     .accessibilityLabel("Next month")
             }
             .buttonStyle(.plain)
@@ -282,35 +294,46 @@ public struct BirthdayPicker: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                ChipButton("None", isOn: birthday == nil) {
-                    birthday = nil
-                    open = false
-                }
-                Button {
-                    if let birthday { month = birthday.month }
-                    open.toggle()
-                } label: {
-                    HStack(spacing: 8) {
-                        LineIcon(.calendar, size: 14).foregroundStyle(MiraTheme.sub)
-                        Text(birthday.map { "\(Labels.monthName($0.month)) \($0.day)" } ?? "Pick a date")
-                            .font(MiraTheme.Fonts.body)
-                            .foregroundStyle(birthday == nil ? MiraTheme.faint : MiraTheme.ink)
-                            .lineLimit(1)
-                        LineIcon(.chev, size: 12).foregroundStyle(MiraTheme.sub)
-                            .rotationEffect(.degrees(open ? 180 : 0))
-                    }
-                    .padding(.horizontal, 12).frame(minHeight: 34)
-                    .background(MiraTheme.paper2, in: RoundedRectangle(cornerRadius: MiraTheme.Metrics.smallRadius))
-                    .overlay(RoundedRectangle(cornerRadius: MiraTheme.Metrics.smallRadius).stroke(birthday != nil || open ? MiraTheme.ink.opacity(0.5) : MiraTheme.line))
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Birthday")
-                .accessibilityValue(birthday.map { "\(Labels.monthName($0.month)) \($0.day)" } ?? "None")
+            // Side by side, or the date under None when both don't fit (component tests, build 10).
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { noneChip; dateButton }
+                VStack(alignment: .leading, spacing: 8) { noneChip; dateButton }
             }
             if open { calendar }
         }
         .sensoryFeedback(.selection, trigger: birthday)
+    }
+
+    private var noneChip: some View {
+        ChipButton("None", isOn: birthday == nil) {
+            birthday = nil
+            open = false
+        }
+    }
+
+    private var dateButton: some View {
+        Button {
+            if let birthday { month = birthday.month }
+            open.toggle()
+        } label: {
+            HStack(spacing: 8) {
+                LineIcon(.calendar, size: 14).foregroundStyle(MiraTheme.sub)
+                Text(birthday.map { "\(Labels.monthName($0.month)) \($0.day)" } ?? "Pick a date")
+                    .font(MiraTheme.Fonts.body)
+                    .foregroundStyle(birthday == nil ? MiraTheme.faint : MiraTheme.ink)
+                    .lineLimit(1)
+                LineIcon(.chev, size: 12).foregroundStyle(MiraTheme.sub)
+                    .rotationEffect(.degrees(open ? 180 : 0))
+            }
+            .padding(.horizontal, 12).frame(minHeight: 34)
+            .background(MiraTheme.paper2, in: RoundedRectangle(cornerRadius: MiraTheme.Metrics.smallRadius))
+            .overlay(RoundedRectangle(cornerRadius: MiraTheme.Metrics.smallRadius).stroke(birthday != nil || open ? MiraTheme.ink.opacity(0.5) : MiraTheme.line))
+            // Drawn 34 tall; a finger gets 44 (component tests, build 10).
+            .hitArea()
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Birthday")
+        .accessibilityValue(birthday.map { "\(Labels.monthName($0.month)) \($0.day)" } ?? "None")
     }
 
     private var calendar: some View {
@@ -359,7 +382,7 @@ public struct BirthdayPicker: View {
 /// which opens the same wheel. The Mac uses its own field with steppers, on the same paper well
 /// and at the same width. Minutes go in fives on every device: the binding rounds them.
 public struct MiraTimePicker: View {
-    public enum Style { case wheel, compact }
+    public enum Style: Sendable { case wheel, compact }
 
     @Binding var minute: Int?
     let noneLabel: String?
@@ -491,6 +514,7 @@ public struct DurationPicker: View {
                 } label: {
                     Text(minutes.map { "Ends at " + Labels.time(minute: EndTime.end(start: start, minutes: $0)) } ?? "Pick an end time")
                         .font(MiraTheme.Fonts.inter(13.5).weight(.semibold)).foregroundStyle(MiraTheme.accentInk)
+                        .hitArea()
                 }
                 .buttonStyle(.plain)
                 if pickingEnd {
@@ -572,26 +596,11 @@ public struct RepeatPicker: View {
                         }
                     }
                     if rule?.unit == .week {
-                        HStack(spacing: 4) {
-                            Text("on").font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub)
-                            ForEach(Weekday.allCases, id: \.self) { w in
-                                let on = rule?.days.contains(w) == true
-                                Button {
-                                    edit { r in
-                                        if on { r.days.removeAll { $0 == w } } else { r.days.append(w) }
-                                        if r.days.isEmpty { r.days = [start.weekday] }
-                                    }
-                                } label: {
-                                    Text(w.initial)
-                                        .font(MiraTheme.Fonts.caption)
-                                        .foregroundStyle(on ? MiraTheme.paper : MiraTheme.chipInk)
-                                        .frame(width: 26, height: 26)
-                                        .background(on ? MiraTheme.ink : MiraTheme.chip, in: Circle())
-                                }
-                                .buttonStyle(PressScale())
-                                .accessibilityLabel(w.short)
-                                .accessibilityAddTraits(on ? .isSelected : [])
-                            }
+                        // "on" beside the days, or above them when the row doesn't fit (component
+                        // tests, build 10: the seventh day ran past a small phone's edge).
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 4) { onWord; weekdays }
+                            VStack(alignment: .leading, spacing: 4) { onWord; weekdays }
                         }
                     }
                 }
@@ -616,6 +625,35 @@ public struct RepeatPicker: View {
     }
 }
 
+extension RepeatPicker {
+    private var onWord: some View { Text("on").font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub) }
+
+    private var weekdays: some View {
+        HStack(spacing: 4) {
+            ForEach(Weekday.allCases, id: \.self) { w in
+                let on = rule?.days.contains(w) == true
+                Button {
+                    edit { r in
+                        if on { r.days.removeAll { $0 == w } } else { r.days.append(w) }
+                        if r.days.isEmpty { r.days = [start.weekday] }
+                    }
+                } label: {
+                    Text(w.initial)
+                        .font(MiraTheme.Fonts.caption)
+                        .foregroundStyle(on ? MiraTheme.paper : MiraTheme.chipInk)
+                        .frame(width: 26, height: 26)
+                        .background(on ? MiraTheme.ink : MiraTheme.chip, in: Circle())
+                        // To the next circle each way, and 44 tall.
+                        .hitArea(minWidth: 30)
+                }
+                .buttonStyle(PressScale())
+                .accessibilityLabel(w.short)
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+    }
+}
+
 /// A number with minus and plus, built from chips.
 struct StepChip: View {
     let value: Int
@@ -623,12 +661,12 @@ struct StepChip: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            Button { change(value - 1) } label: { Image(systemName: "minus").frame(width: 30, height: MiraTheme.Metrics.controlHeight) }
+            Button { change(value - 1) } label: { Image(systemName: "minus").frame(width: 30, height: MiraTheme.Metrics.controlHeight).contentShape(Rectangle()).hitArea(minWidth: 30) }
                 .disabled(value <= 1)
                 .accessibilityLabel("Fewer")
             Text("\(value)").font(MiraTheme.Fonts.bodyStrong).frame(minWidth: 22)
                 .contentTransition(.numericText())
-            Button { change(value + 1) } label: { Image(systemName: "plus").frame(width: 30, height: MiraTheme.Metrics.controlHeight) }
+            Button { change(value + 1) } label: { Image(systemName: "plus").frame(width: 30, height: MiraTheme.Metrics.controlHeight).contentShape(Rectangle()).hitArea(minWidth: 30) }
                 .accessibilityLabel("More")
         }
         .buttonStyle(.plain)

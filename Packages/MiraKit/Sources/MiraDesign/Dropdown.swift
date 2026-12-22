@@ -69,6 +69,8 @@ public struct MiraDropdown: View {
             .background(MiraTheme.paper2, in: Capsule())
             .overlay(Capsule().strokeBorder(MiraTheme.line))
             .contentShape(Rectangle())
+            // Drawn 34 tall; a finger gets 44 (component tests, build 10).
+            .hitArea()
         }
         .buttonStyle(.plain)
         .accessibilityLabel(placeholder)

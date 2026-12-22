@@ -488,6 +488,9 @@ struct StationerySchedule: View {
                 .padding(.horizontal, 6).padding(.vertical, 2)
                 .background(MiraTheme.accentSoft, in: Capsule())
                 .padding(8).contentShape(Rectangle()).padding(-8)
+                // A dense pill beside a title: at least 44 wide and 30 tall whatever its count
+                // (build 11: "+2" reached 41 across).
+                .hitArea(minHeight: HitSize.chip)
         }
         .menuStyle(.button).buttonStyle(.plain)
         .accessibilityLabel("\(more.count) more at this time: \(more.map(\.title).joined(separator: ", "))")
@@ -640,11 +643,10 @@ struct StationerySchedule: View {
         switch e.glyph {
         case .task:
             Button { toggle(e) } label: {
-                TaskBox(done: e.done).frame(width: 17, height: 17)
-                    .padding(13).contentShape(Rectangle())
+                // The box is 17; the tap is 44 each way (it was 43: component tests, build 11).
+                TaskBox(done: e.done).frame(width: 17, height: 17).hitArea()
             }
             .buttonStyle(PressScale())
-            .padding(-13)
             .accessibilityLabel(e.done ? "Mark \(e.title) not done" : "Mark \(e.title) done")
             // One rule for ticks, as the Today list's Check: success on done, nothing on undo.
             .sensoryFeedback(trigger: e.done) { _, done in done ? .success : nil }
@@ -657,10 +659,9 @@ struct StationerySchedule: View {
                     .overlay(alignment: .bottomTrailing) {
                         RepeatMark().scaleEffect(0.75).offset(x: 9, y: 5).accessibilityHidden(true)
                     }
-                    .padding(13).contentShape(Rectangle())
+                    .hitArea()
             }
             .buttonStyle(PressScale())
-            .padding(-13)
             .accessibilityLabel(e.done ? "Mark \(e.title) not done" : "Mark \(e.title) done")
             .accessibilityValue("Repeats")
             .sensoryFeedback(trigger: e.done) { _, done in done ? .success : nil }
