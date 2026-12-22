@@ -500,7 +500,7 @@ struct RoutineSheet: View {
             // As Vision's routine card: change its steps from here too.
             HStack {
                 Spacer()
-                Button("Edit") { editing = true }.buttonStyle(MiraButtonStyle(kind: .link, small: true))
+                Button { editing = true } label: { Text("Edit").hitArea() }.buttonStyle(MiraButtonStyle(kind: .link, small: true))
             }
             .padding(.top, 8)
         }
@@ -565,7 +565,7 @@ struct TasksCard: View {
                     Text(DayCountWords.list(total: count.total, done: doneCount)).font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.sub).contentTransition(.numericText())
                 }
             } trailing: {
-                Button("+ Add") { openAdd() }.buttonStyle(MiraButtonStyle(kind: .link, small: true))
+                Button { openAdd() } label: { Text("+ Add").hitArea() }.buttonStyle(MiraButtonStyle(kind: .link, small: true))
             }
             .padding(.bottom, 6)
             if cleared {
@@ -781,7 +781,7 @@ struct HabitsCard: View {
                     Text("\(due.filter(\.stats.isDoneToday).count) of \(due.count) today").font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.sub)
                 }
             } trailing: {
-                Button("All") { session.opening = .habits; openPlace(.vision) }.buttonStyle(MiraButtonStyle(kind: .link, small: true))
+                AllLink("habits") { session.opening = .habits; openPlace(.vision) }
             }
             if due.isEmpty {
                 Text(session.queries.habits().isEmpty ? "No habits yet." : "Nothing due today.").font(MiraTheme.Fonts.inter(13.5)).foregroundStyle(MiraTheme.sub).padding(.vertical, 6)
@@ -1002,7 +1002,7 @@ struct TrackersHeader: View {
         TitleRow {
             Text("Trackers").font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink)
         } trailing: {
-            Button("Edit") { ui.library = true }.buttonStyle(MiraButtonStyle(kind: .link, small: true))
+            Button { ui.library = true } label: { Text("Edit").hitArea() }.buttonStyle(MiraButtonStyle(kind: .link, small: true))
         }
     }
 }

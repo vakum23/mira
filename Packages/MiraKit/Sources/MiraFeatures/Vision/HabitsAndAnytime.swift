@@ -425,7 +425,7 @@ struct HabitLogPill: View {
                 if showsDoneTime, let at = (h.logs ?? []).filter({ $0.dayISO == today.iso && $0.deletedAt == nil }).map(\.createdAt).max() {
                     Text("done at \(at.formatted(date: .omitted, time: .shortened))").font(MiraTheme.Fonts.hand(17)).wholeLetters().foregroundStyle(MiraTheme.pencil)
                 }
-                Button("Undo today") { session.clearHabit(h, on: today) }
+                Button { session.clearHabit(h, on: today) } label: { Text("Undo today").hitArea() }
                     .font(MiraTheme.Fonts.inter(12.5).weight(.semibold)).foregroundStyle(MiraTheme.sub).buttonStyle(.plain)
                     .accessibilityLabel("Undo \(h.title) today")
             }
@@ -445,6 +445,7 @@ struct HabitLogPill: View {
             HStack(spacing: 6) { if icon { LineIcon(.check, size: 11) }; Text(label) }
                 .font(MiraTheme.Fonts.inter(12.5).weight(.semibold)).foregroundStyle(MiraTheme.ink)
                 .padding(.horizontal, 11).padding(.vertical, 6).background(MiraTheme.chip, in: Capsule())
+                .hitArea()
         }
         .buttonStyle(PressScale())
     }

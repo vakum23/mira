@@ -369,7 +369,7 @@ struct InboxCard: View {
                         answerButton("Task", .task)
                         answerButton("Event", .event)
                         answerButton("Note", .note)
-                        Button(action: openDrawer) { HStack(spacing: 5) { LineIcon(.pencil, size: 11); Text("More") } }
+                        Button(action: openDrawer) { HStack(spacing: 5) { LineIcon(.pencil, size: 11); Text("More") }.hitArea(minHeight: HitSize.chip) }
                             .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
                             .accessibilityLabel("More ways to file \(entry.title)")
                         editLink
@@ -468,10 +468,10 @@ struct InboxCard: View {
 
     /// One answer to "a task, an event or a note?": files it as that, on the line's day.
     private func answerButton(_ title: String, _ kind: EntryKind) -> some View {
-        Button(title) {
+        Button {
             let day: LocalDay? = kind == .note || entry.isAnytime ? nil : entry.day
             try? session.perform { try $0.fileAs(entry, kind: kind, day: day, project: entry.project) }
-        }
+        } label: { Text(title).hitArea(minHeight: HitSize.chip) }
         .buttonStyle(MiraButtonStyle(kind: .soft, small: true))
         .accessibilityLabel("File \(entry.title) as \(kind == .event ? "an event" : "a " + title.lowercased())")
     }
@@ -508,7 +508,7 @@ struct InboxCard: View {
             } else {
                 session.perform { $0.accept(entry) }
             }
-        } label: { HStack(spacing: 5) { LineIcon(.check, size: 11); Text(drawer == nil ? "Accept" : "File it") } }
+        } label: { HStack(spacing: 5) { LineIcon(.check, size: 11); Text(drawer == nil ? "Accept" : "File it") }.hitArea(minHeight: HitSize.chip) }
             .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
             .accessibilityLabel("\(drawer == nil ? "Accept" : "File") \(entry.title)")
             .accessibilityIdentifier("Accept")
@@ -517,6 +517,7 @@ struct InboxCard: View {
     private var changeButton: some View {
         Button { if drawer == nil { openDrawer() } else { withAnimation(MiraTheme.Motion.ease) { drawer = nil } } } label: {
             HStack(spacing: 5) { if drawer == nil { LineIcon(.pencil, size: 11) }; Text(drawer == nil ? "Change" : "Close") }
+                .hitArea(minHeight: HitSize.chip)
         }
         .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
         .accessibilityLabel(drawer == nil ? "Change how \(entry.title) is filed" : "Close")

@@ -167,7 +167,7 @@ struct DayMainCard: View {
             Card {
                 // Named as the style menu names it (UI review 8).
                 CalCardHead(style == .blocks ? "Blocks" : "Agenda", meta: headline) {
-                    Button(action: add) { LineIcon(.plus, size: 15).foregroundStyle(MiraTheme.accent).frame(width: 28, height: 28) }
+                    Button(action: add) { LineIcon(.plus, size: 15).foregroundStyle(MiraTheme.accent).frame(width: 28, height: 28).hitArea() }
                         .buttonStyle(PressScale()).accessibilityLabel("Add to this day")
                 }
                 DayStrip(day: day, spans: spans)
@@ -1600,7 +1600,7 @@ struct WeekHabitsCard: View {
         if !habits.isEmpty {
             Card {
                 CalCardHead("Habits this week") {
-                    Button("All") { session.opening = .habits; openPlace(.vision) }.buttonStyle(MiraButtonStyle(kind: .link, small: true))
+                    AllLink("habits") { session.opening = .habits; openPlace(.vision) }
                 }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 230), spacing: 12, alignment: .top)], spacing: 12) {
                     ForEach(cap.map { Array(habits.prefix($0)) } ?? habits) { h in widget(h) }
@@ -2126,7 +2126,7 @@ struct MonthHabitsCard: View {
         if !habits.isEmpty {
             Card {
                 CalCardHead("Habits in \(Labels.monthName(month.month))") {
-                    Button("All") { session.opening = .habits; openPlace(.vision) }.buttonStyle(MiraButtonStyle(kind: .link, small: true))
+                    AllLink("habits") { session.opening = .habits; openPlace(.vision) }
                 }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 230), spacing: 12, alignment: .top)], spacing: 12) {
                     ForEach(cap.map { Array(habits.prefix($0)) } ?? habits) { h in tile(h, days: days) }

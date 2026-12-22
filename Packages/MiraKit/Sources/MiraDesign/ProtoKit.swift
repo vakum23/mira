@@ -80,6 +80,9 @@ public struct SectionTabs<Section: Hashable>: View {
     /// (library.css:552, 18 px and 14 px apart).
     private var tight: Bool { sizeClass == .compact && sections.count > 3 }
 
+    /// Above and below the words inside the iPhone's scrolling row, for their hit area.
+    private static var touchRoom: CGFloat { (HitSize.full - 24) / 2 }
+
     public var body: some View {
         Group {
             if sizeClass == .compact {
@@ -88,6 +91,7 @@ public struct SectionTabs<Section: Hashable>: View {
                 ScrollViewReader { reader in
                     ScrollView(.horizontal, showsIndicators: false) {
                         words.onGeometryChange(for: CGFloat.self) { $0.size.width } action: { wide = $0 }
+                            .padding(.vertical, Self.touchRoom)
                     }
                     .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
                     // When the words run past the edge (the largest text), the edge fades, so the
@@ -102,6 +106,9 @@ public struct SectionTabs<Section: Hashable>: View {
                     .onChange(of: scale) { fit = nil }
                     .frame(maxWidth: wide > 0 ? wide : .infinity)
                     .fixedSize(horizontal: false, vertical: true)
+                    // The scroll view clips touches to its bounds: room inside it for the words'
+                    // 44-point hit area, taken back outside so the layout doesn't move.
+                    .padding(.vertical, -Self.touchRoom)
                     .alignmentGuide(.firstTextBaseline) { $0.height * 0.76 }
                     .onAppear { reader.scrollTo(selection) }
                     .onChange(of: selection) { _, s in withAnimation(MiraTheme.Motion.ease) { reader.scrollTo(s) } }
@@ -129,7 +136,7 @@ public struct SectionTabs<Section: Hashable>: View {
                         .lineLimit(1).fixedSize()
                         .padding(.horizontal, 2)
                         .highlighter(on)
-                        .contentShape(Rectangle())
+                        .hitArea()
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(on ? [.isSelected, .isButton] : .isButton)

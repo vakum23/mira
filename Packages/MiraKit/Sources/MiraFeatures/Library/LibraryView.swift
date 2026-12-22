@@ -160,14 +160,14 @@ public struct LibraryView: View {
                 MiraSegment([.init(true, "By topic"), .init(false, "By date")], selection: $notesByTopic, small: true).fixedSize()
                 Button {
                     if let made = try? session.commands.addNote(title: "Untitled note") { session.show(made.1); detail = .note(made.0) }
-                } label: { HStack(spacing: 6) { LineIcon(.plus, size: 13); Text("New note") } }
+                } label: { HStack(spacing: 6) { LineIcon(.plus, size: 13); Text("New note") }.hitArea() }
                     .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
             }
         case .collections:
             Button { addingCollection = true } label: { HStack(spacing: 6) { LineIcon(.plus, size: 13); Text(sizeClass == .compact ? "New" : "New collection") } }
                 .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
         case .people:
-            Button { addingPerson = true } label: { HStack(spacing: 6) { LineIcon(.plus, size: 13); Text("Add person") } }
+            Button { addingPerson = true } label: { HStack(spacing: 6) { LineIcon(.plus, size: 13); Text("Add person") }.hitArea() }
                 .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
         }
     }
@@ -328,7 +328,7 @@ struct NotebookOverview: View {
                 HStack(spacing: 6) {
                     Circle().fill(MiraTheme.accent).frame(width: 6, height: 6)
                     Text("not parsed ·").font(MiraTheme.Fonts.hand(15)).wholeLetters().foregroundStyle(MiraTheme.accentInk)
-                    Button(parsing == p.id ? "Parsing…" : "Parse") {
+                    Button {
                         guard parsing == nil else { return }
                         parsing = p.id
                         Task {
@@ -337,7 +337,7 @@ struct NotebookOverview: View {
                             parsing = nil
                             review = batch
                         }
-                    }
+                    } label: { Text(parsing == p.id ? "Parsing…" : "Parse").hitArea() }
                     .font(MiraTheme.Fonts.serif(15).weight(.semibold)).underline().foregroundStyle(MiraTheme.ink).buttonStyle(.plain)
                 }
                 .padding(.top, 2)

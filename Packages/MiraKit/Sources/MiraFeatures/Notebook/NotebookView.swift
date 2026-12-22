@@ -1455,6 +1455,7 @@ struct NotebookBar: View {
                 if un { RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(MiraTheme.line) }
             }
             .padding(.horizontal, 4)
+            .hitArea()
         }
         .buttonStyle(PressScale())
         .disabled(!un || parsing)

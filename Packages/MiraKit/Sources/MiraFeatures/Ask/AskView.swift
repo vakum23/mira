@@ -506,7 +506,7 @@ struct TurnView: View {
             // Nothing found: a way on to Search, with the question filled in.
             if turn.answer.citations.isEmpty, turn.answer.action == nil, turn.logID == nil, turn.answer.facts.isEmpty, !turn.answer.alreadyDone,
                !turn.answer.plansDay {
-                Button { searchInstead(turn.question) } label: { HStack(spacing: 5) { LineIcon(.search, size: 11); Text("Search instead") } }
+                Button { searchInstead(turn.question) } label: { HStack(spacing: 5) { LineIcon(.search, size: 11); Text("Search instead") }.hitArea() }
                     .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
             }
         }
