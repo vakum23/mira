@@ -50,66 +50,7 @@ public struct CardHeader<Trailing: View>: View {
     }
 }
 
-// MARK: - Page header
-
-/// A page's title with its section tabs (Day · Week · Month · Year) and actions.
-public struct PageHeader<Section: Hashable, Actions: View>: View {
-    let title: String
-    let subtitle: String?
-    let sections: [(Section, String)]
-    @Binding var selection: Section
-    let actions: Actions
-
-    @Environment(\.horizontalSizeClass) private var sizeClass
-
-    private var tabs: some View { SectionTabs(sections, selection: $selection) }
-
-    public init(_ title: String, subtitle: String? = nil, sections: [(Section, String)], selection: Binding<Section>,
-                @ViewBuilder actions: () -> Actions = { EmptyView() }) {
-        self.title = title
-        self.subtitle = subtitle
-        self.sections = sections
-        self._selection = selection
-        self.actions = actions()
-    }
-
-    public var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if sections.isEmpty {
-                TitleRow {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(title).font(MiraTheme.Fonts.display).foregroundStyle(MiraTheme.ink)
-                        if let subtitle {
-                            Text(subtitle).font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.sub)
-                        }
-                    }
-                } trailing: {
-                    actions
-                }
-            } else {
-                // Places with tabs show the tabs as the header, never the place's name again.
-                Group {
-                    if sizeClass == .compact {
-                        // The tabs have the whole row, always, and the buttons the row under it: a
-                        // button beside them once squeezed "Notebook" onto two lines and once hid
-                        // the button (astrid, twice). With no buttons there is no second row.
-                        VStack(alignment: .leading, spacing: 0) {
-                            tabs
-                            HStack(spacing: 10) { Spacer(minLength: 0); actions.padding(.top, 12) }
-                        }
-                    } else {
-                        HStack(alignment: .firstTextBaseline) { tabs; Spacer(); actions }
-                    }
-                }
-                .accessibilityElement(children: .contain)
-                .accessibilityLabel(title)
-                if let subtitle {
-                    Text(subtitle).font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.sub)
-                }
-            }
-        }
-    }
-}
+// The page header is in PageHeader.swift.
 
 // MARK: - Chip
 

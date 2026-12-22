@@ -331,11 +331,8 @@ struct CalHeader: View {
                     HStack(spacing: 0) { Spacer(minLength: 0); periodControls }
                 }
             }
-            // New event is the page's + (build 10).
-            HStack(spacing: 8) {
-                SectionTabs(scales, selection: $scale, size: 19)
-                Spacer(minLength: 0)
-            }
+            // No New event here (build 10): the floating + adds; holding an empty hour still does.
+            SectionTabs(scales, selection: $scale, size: 19)
         }
         .padding(.bottom, 14)
     }

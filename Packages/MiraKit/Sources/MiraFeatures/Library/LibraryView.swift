@@ -4,8 +4,8 @@ import MiraModel
 import MiraDomain
 import MiraDesign
 
-/// Library (prototype `library.js`): the Notebook overview, Notes, Collections and People, with the
-/// tabs as the header and each tab's own buttons beside them.
+/// Library (prototype `library.js`): the Notebook overview, Notes, Collections and People, under the
+/// shared page header: the tabs, then Notebook's search or Notes' order (build 10).
 public struct LibraryView: View {
     @Environment(MiraSession.self) private var session
     @Environment(\.miraLayout) private var miraLayout
@@ -15,6 +15,8 @@ public struct LibraryView: View {
     @State private var detail: Detail?
     @State private var scroll = ScrollPosition(edge: .top)
     @State private var notesByTopic = true
+    /// Search your handwriting, in the header's second row.
+    @State private var notebookQuery = ""
     @State private var addingCollection = false
     @State private var addingPerson = false
     /// A thing Ask or Search asked to open, shown over its collection.
@@ -134,7 +136,7 @@ public struct LibraryView: View {
                         PersonPage(person: p, openNote: { detail = .note($0) }, openPage: { detail = .page($0) })
                     default:
                         switch section {
-                        case .notebook: NotebookOverview(open: { detail = .page($0) }, openNotebook: { detail = .page(nil) }, newPage: newPage)
+                        case .notebook: NotebookOverview(open: { detail = .page($0) }, query: notebookQuery)
                         case .notes: NotesList(byTopic: notesByTopic, open: { detail = .note($0) })
                         case .collections: CollectionsList(open: { detail = .collection($0) })
                         case .people: PeopleList(open: { detail = .person($0) })
@@ -167,26 +169,32 @@ public struct LibraryView: View {
         }
     }
 
-    private var header: some View {
-        PageHeader("Library", sections: [(Section.notebook, "Notebook"), (.notes, "Notes"), (.collections, "Collections"), (.people, "People")],
-                   selection: Binding(get: { section }, set: { section = $0; detail = nil })) {
-            if detail == nil { actions }
+    private var headerPage: HeaderPage {
+        switch section {
+        case .notebook: return .notebook
+        case .notes: return .notes
+        case .collections: return .collections
+        case .people: return .people
         }
     }
 
-    @ViewBuilder
-    private var actions: some View {
-        let compact = sizeClass == .compact
-        switch section {
-        case .notebook:
-            if !compact { NotebookButtons(openNotebook: { detail = .page(nil) }) }
-        case .notes:
-            // Side by side, or one under the other at large text.
-            // New note is the page's + (build 10).
-            MiraSegment([.init(true, "By topic"), .init(false, "By date")], selection: $notesByTopic, small: true).fixedSize()
-        case .collections, .people:
-            // New collection and Add person are the page's + (build 10).
-            EmptyView()
+    /// The tabs, and under them (or beside them on iPad and Mac) the list's one control. Never a
+    /// count line or an add button: the floating + adds.
+    private var header: some View {
+        PageHeader("Library", sections: [(Section.notebook, "Notebook"), (.notes, "Notes"), (.collections, "Collections"), (.people, "People")],
+                   selection: Binding(get: { section }, set: { section = $0; detail = nil }),
+                   control: detail == nil ? headerPage.control : .none) {
+            if detail == nil {
+                switch section {
+                case .notebook:
+                    HeaderSearch("Search your handwriting", text: $notebookQuery, icon: .pencil,
+                                 button: HeaderPage.openNotebook) { detail = .page(nil) }
+                case .notes:
+                    MiraSegment(HeaderPage.notesOrders.map { .init($0.0, $0.1) }, selection: $notesByTopic, fill: true)
+                case .collections, .people:
+                    EmptyView()
+                }
+            }
         }
     }
 
@@ -211,25 +219,14 @@ public struct LibraryView: View {
 
 // MARK: - Notebook overview
 
-/// "14 pages · 1 not parsed", search your handwriting, then every page as a small thumbnail by month.
-/// Open notebook (New page is the page's +, build 10).
-struct NotebookButtons: View {
-    let openNotebook: () -> Void
-    var body: some View {
-        HStack(spacing: 10) {
-            Button(action: openNotebook) { HStack(spacing: 6) { LineIcon(.pencil, size: 13); Text("Open notebook") } }
-                .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
-        }
-    }
-}
-
+/// Every page as a small thumbnail by month, each month saying how many aren't parsed. The search
+/// field and Open notebook are in the page header.
 struct NotebookOverview: View {
     let open: (UUID) -> Void
-    var openNotebook: () -> Void = {}
-    var newPage: () -> Void = {}
+    /// What the header's search field holds.
+    var query: String = ""
     @Environment(MiraSession.self) private var session
     @Environment(\.horizontalSizeClass) private var sizeClass
-    @State private var query = ""
     @State private var width: CGFloat = 1000
     @State private var parsing: UUID?
     /// What Parse read on a page, shown for her to check before anything is filed, as in the
@@ -239,30 +236,8 @@ struct NotebookOverview: View {
     var body: some View {
         let all = session.queries.pages()
         let pages = session.queries.pages(matching: query)
-        let unparsed = session.queries.unparsedPageCount()
         let cols = sizeClass == .compact ? 2 : max(3, min(5, Int(width / 190)))
         VStack(alignment: .leading, spacing: 18) {
-            HStack(spacing: 4) {
-                Text("\(all.count) \(all.count == 1 ? "page" : "pages")").foregroundStyle(MiraTheme.sub)
-                if unparsed > 0 { Text("· \(unparsed) not parsed").foregroundStyle(MiraTheme.accentInk).fontWeight(.semibold) }
-            }
-            .font(MiraTheme.Fonts.inter(13.5))
-            .padding(.top, -8)
-            if sizeClass == .compact {
-                HStack { Spacer(); NotebookButtons(openNotebook: openNotebook) }
-            }
-            HStack(spacing: 10) {
-                LineIcon(.search, size: 16).foregroundStyle(MiraTheme.sub)
-                TextField("Search your handwriting", text: $query)
-                    .font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink).textFieldStyle(.plain)
-                if !query.isEmpty {
-                    Button { query = "" } label: { LineIcon(.close, size: 12).foregroundStyle(MiraTheme.faint) }.buttonStyle(.plain).accessibilityLabel("Clear")
-                }
-            }
-            .padding(.horizontal, 16).frame(height: 44)
-            .frame(maxWidth: 500)
-            .background(MiraTheme.card, in: RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(MiraTheme.line))
             if pages.isEmpty {
                 Text(query.isEmpty ? "Pages you write show here, by month." : "No page has those words.")
                     .font(MiraTheme.Fonts.hand(20)).wholeLetters().foregroundStyle(MiraTheme.pencil)
@@ -273,6 +248,12 @@ struct NotebookOverview: View {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(Labels.monthName(d.month)).font(MiraTheme.Fonts.serifItalic(30)).foregroundStyle(MiraTheme.ink)
                         Text(CountRules.section(group.count, page: all.count).map { "\(String(d.year)) · \($0) \($0 == 1 ? "page" : "pages")" } ?? String(d.year)).font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub)
+                        // How many of this month's pages aren't parsed, beside its name (build 10:
+                        // no count line under the header).
+                        let unparsed = group.filter(\.hasUnparsedChanges).count
+                        if unparsed > 0 {
+                            Text("· \(unparsed) not parsed").font(MiraTheme.Fonts.inter(13).weight(.semibold)).foregroundStyle(MiraTheme.accentInk)
+                        }
                     }
                     .padding(.top, 6)
                 }
@@ -314,7 +295,7 @@ struct NotebookOverview: View {
                 }
                 Spacer()
                 if p.hasUnparsedChanges {
-                    // The header says how many aren't parsed; each row only marks it (UI review 11).
+                    // The month heading says how many aren't parsed; each row only marks it (UI review 11).
                     Circle().fill(MiraTheme.accent).frame(width: 7, height: 7)
                 }
             }
@@ -436,7 +417,6 @@ struct NotesList: View {
         let pinned = notes.filter(\.isPinned)
         let cols = sizeClass == .compact ? 1 : width < 1000 ? 2 : 3
         VStack(alignment: .leading, spacing: 18) {
-            Text("\(notes.count) \(notes.count == 1 ? "note" : "notes")").font(MiraTheme.Fonts.inter(13.5)).foregroundStyle(MiraTheme.sub).padding(.top, -8)
             if notes.isEmpty {
                 Text("No notes yet.").font(MiraTheme.Fonts.hand(20)).wholeLetters().foregroundStyle(MiraTheme.pencil)
             }

@@ -129,30 +129,36 @@ struct ComponentFitTests {
 
     // MARK: Page header and section tabs
 
-    @Test("PageHeader: title with buttons, and section tabs")
+    @Test("PageHeader: section tabs, then one full-width switch or a search with its button")
     func pageHeader() {
         var f = Findings(component: "PageHeader / SectionTabs")
         let tabs: [[String]] = [["Day", "Week", "Month", "Year"], ["Projects", "Notebook", "Areas", "Collections", "Archive"]]
+        let filters = ["All", "Active", "Paused", "Someday", "Done"]
         Host.grid(chrome: 0) { w, size, scheme, room in
-            for title in Grid.titles {
-                let p = Probes()
-                let plain = Host.lay(PageHeader(title, subtitle: "12,345 things", sections: [(Int, String)](), selection: .constant(0)) {
-                    Button("New") {}.frame(minWidth: 44, minHeight: 44).probe("new", p)
-                }, room: room, size: size, scheme: scheme, probes: p)
-                f.check(plain["whole"].shown(in: room), "header wider than its room", w: w, size: size, "\(plain["whole"]) in \(room)")
-                f.check(plain["new"].shown(in: room), "header button cut or hidden", w: w, size: size, "\(plain["new"]) in \(room)")
-            }
             for words in tabs {
+                let sections = Array(words.enumerated()).map { ($0.offset, $0.element) }
                 let p = Probes()
-                let laid = Host.lay(PageHeader("Library", sections: Array(words.enumerated()).map { ($0.offset, $0.element) },
-                                               selection: .constant(0)) {
-                    Button("New") {}.frame(minWidth: 44, minHeight: 44).probe("new", p)
+                let laid = Host.lay(PageHeader("Library", sections: sections, selection: .constant(0),
+                                               control: .segment(filters, counted: true)) {
+                    MiraSegment(filters.enumerated().map { .init($0.offset, $0.element, count: $0.offset == 0 ? 12_345 : nil, said: "12,345 projects") },
+                                selection: .constant(0), fill: true).probe("switch", p)
                 }, room: room, size: size, scheme: scheme, probes: p)
                 f.check(laid["whole"].shown(in: room), "tabs wider than their room (\(words.count) words)", w: w, size: size,
                         "\(laid["whole"]) in \(room)")
-                f.check(laid["new"].shown(in: room), "button beside the tabs cut or hidden (\(words.count) words)", w: w, size: size,
-                        "\(laid["new"]) in \(room)")
+                f.check(laid["switch"].shown(in: room), "header switch cut or hidden (\(words.count) words)", w: w, size: size,
+                        "\(laid["switch"]) in \(room)")
+                f.check(laid["switch"].height >= 44, "header switch under 44 high", w: w, size: size, "\(laid["switch"].height)")
             }
+        }
+        // The search's button, icon and insets don't grow with text: 110 points of chrome.
+        Host.grid(chrome: 110) { w, size, scheme, room in
+            let q = Probes()
+            let search = Host.lay(PageHeader("Library", sections: [(0, "Notebook"), (1, "Notes")], selection: .constant(0),
+                                             control: .search(button: "Open notebook")) {
+                HeaderSearch("Search your handwriting", text: .constant(""), icon: .pencil, button: "Open notebook") {}.probe("search", q)
+            }, room: room, size: size, scheme: scheme, probes: q)
+            f.check(search["search"].shown(in: room), "header search cut or hidden", w: w, size: size, "\(search["search"]) in \(room)")
+            f.check(search["search"].height >= 44, "header search under 44 high", w: w, size: size, "\(search["search"].height)")
         }
         f.report(known: Known.pageHeader)
     }

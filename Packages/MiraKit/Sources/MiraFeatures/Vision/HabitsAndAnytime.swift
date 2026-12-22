@@ -15,8 +15,9 @@ struct HabitsList: View {
     let open: (Habit) -> Void
     @Environment(MiraSession.self) private var session
     @Environment(\.horizontalSizeClass) private var sizeClass
+    /// All | Routines, in the page header (build 10).
+    @Binding var phoneFilter: PhoneFilter
     @State private var span: Span = .today
-    @State private var phoneFilter: PhoneFilter = .all
     @State private var routineEdit: RoutineTarget?
     @State private var running: Routine?
 
@@ -36,30 +37,18 @@ struct HabitsList: View {
         let compact = sizeClass == .compact
         let cols = compact ? 1 : 2
         VStack(alignment: .leading, spacing: 16) {
-            // New habit (or, under Routines on iPhone, New routine) is the page's + (build 10).
-            if compact {
-                // The count on its own line where it doesn't fit whole beside the switch
-                // (final recheck F2: "0 of 45 do…").
-                Fits {
-                    HStack(spacing: 8) {
-                        summary(doneToday, due.count)
-                        Spacer(minLength: 0)
-                        phoneTools
-                    }
-                } narrow: {
-                    VStack(alignment: .leading, spacing: 8) {
-                        summary(doneToday, due.count)
-                        HStack(spacing: 8) { Spacer(minLength: 0); phoneTools }
-                    }
-                }
+            // "3 of 8 done today" is the list's first line, not the header's (build 10); on iPad and
+            // Mac the cards' Today | Week | Month goes beside it, or under it where it doesn't fit.
+            if compact || phoneFilter == .routines {
+                summary(doneToday, due.count)
             } else {
                 Fits {
-                    HStack(spacing: 14) { summary(doneToday, due.count); spanSwitch; Spacer(minLength: 0) }
+                    HStack(spacing: 14) { summary(doneToday, due.count); Spacer(minLength: 8); spanSwitch }
                 } narrow: {
                     VStack(alignment: .leading, spacing: 10) { summary(doneToday, due.count); spanSwitch }
                 }
             }
-            if all.isEmpty && !(compact && phoneFilter == .routines) {
+            if all.isEmpty && phoneFilter != .routines {
                 Text("No habits yet.").font(MiraTheme.Fonts.hand(20)).wholeLetters().foregroundStyle(MiraTheme.pencil)
             }
             if compact {
@@ -83,6 +72,8 @@ struct HabitsList: View {
                 } else {
                     routines(cols: 1, today: today, heading: false)
                 }
+            } else if phoneFilter == .routines {
+                routines(cols: cols, today: today, heading: false)
             } else {
                 habitLists(live, today: today) { habits in
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14, alignment: .top), count: cols), spacing: 14) {
@@ -97,7 +88,7 @@ struct HabitsList: View {
                 archivedFold
             }
         }
-        .offersAdd(.vision(compact && phoneFilter == .routines ? .routines : .habits)) { t in
+        .offersAdd(.vision(phoneFilter == .routines ? .routines : .habits)) { t in
             if t == .routine { routineEdit = RoutineTarget(routine: nil) }
         }
         .sheet(item: $routineEdit) { RoutineEditSheet(routine: $0.routine) }
@@ -158,19 +149,14 @@ struct HabitsList: View {
     }
 
     /// "3 of 45 done today", one plain line; the ring only once something is done (UI review 24).
-    /// The All | Routines filter.
-    private var phoneTools: some View {
-        MiraSegment([.init(PhoneFilter.all, "All"), .init(.routines, "Routines")], selection: $phoneFilter, small: true).fixedSize()
-    }
-
     private func summary(_ done: Int, _ total: Int) -> some View {
         HStack(alignment: .center, spacing: 8) {
             if done > 0 { VisionRing(fraction: total == 0 ? 0 : Double(done) / Double(total), lineWidth: 3, size: 22) }
             Text(total == 0 ? "Nothing due today" : "\(done) of \(total) done today")
                 .font(MiraTheme.Fonts.inter(14).weight(.medium)).foregroundStyle(done > 0 ? MiraTheme.ink : MiraTheme.sub)
         }
-        // One line; on the narrowest iPhone at large text it is drawn a little smaller.
-        .lineLimit(1).minimumScaleFactor(0.7)
+        // The list's whole first line: it wraps at large text rather than being cut.
+        .fixedSize(horizontal: false, vertical: true)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(done) of \(total) habits done today")
     }
@@ -1164,30 +1150,18 @@ struct Stepper3: View {
 
 /// Anytime: things with no day, folded by project, with a field to find one. Mira's order and By
 /// project fold; Newest is one list by date. Check, plan onto a day, or let go, each with Undo.
+/// The sort is the page header's switch (build 10); how many is the list card's heading.
 struct AnytimeList: View {
+    @Binding var sort: Sort
     @Environment(MiraSession.self) private var session
     @Environment(Connections.self) private var connections: Connections?
     @Environment(\.horizontalSizeClass) private var sizeClass
-    @State private var sort: Sort = .yours
     @State private var query = ""
     @State private var moving: Entry?
     @State private var editing: EditorTarget?
     @State private var width: CGFloat = 1100
 
     enum Sort: String, CaseIterable, Hashable { case yours = "My order", newest = "Newest", project = "By project" }
-
-    private func count(_ n: Int) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 5) {
-            Text("\(n)").font(MiraTheme.Fonts.serif(26)).foregroundStyle(MiraTheme.ink)
-            Text("to do").font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub)
-        }
-        .lineLimit(1).fixedSize()
-    }
-
-    private var sorter: some View {
-        MiraSegment([Sort.yours, .newest, .project].map { MiraSegment.Option($0, $0.rawValue) }, selection: $sort,
-                    small: sizeClass == .compact).fixedSize()
-    }
 
     var body: some View {
         let _ = session.revision
@@ -1196,16 +1170,6 @@ struct AnytimeList: View {
         let searching = !query.trimmingCharacters(in: .whitespaces).isEmpty
         let wide = sizeClass != .compact && width >= 1000
         VStack(alignment: .leading, spacing: 16) {
-            // On an iPhone the count takes the first row, the sort the second. Add is the page's +.
-            Fits {
-                HStack(spacing: 14) { Spacer(minLength: 0); count(items.count); sorter }
-            } narrow: {
-                VStack(alignment: .leading, spacing: 10) {
-                    count(items.count)
-                    ScrollView(.horizontal, showsIndicators: false) { sorter }.scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-                }
-            }
-            // Outside Fits, which draws its options twice.
             if !all.isEmpty { findField.frame(maxWidth: 420) }
             HStack(alignment: .top, spacing: 20) {
                 Group {
@@ -1254,6 +1218,18 @@ struct AnytimeList: View {
 
     /// `few`: with a dozen things or fewer the folds start open; a full list starts closed.
     private func list(_ items: [Entry], few: Bool, searching: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            CardHeader("To do", detail: "\(items.count)").padding(.top, 12)
+            listRows(items, few: few, searching: searching)
+        }
+        .padding(.horizontal, sizeClass == .compact ? 16 : 20).padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(MiraTheme.card, in: RoundedRectangle(cornerRadius: MiraTheme.Metrics.cardRadius))
+        .miraCardShadow()
+    }
+
+    @ViewBuilder
+    private func listRows(_ items: [Entry], few: Bool, searching: Bool) -> some View {
         Group {
             if sort == .newest {
                 rows(items.sorted { $0.createdAt > $1.createdAt }, showsProject: true)
@@ -1269,10 +1245,6 @@ struct AnytimeList: View {
                 }
             }
         }
-        .padding(.horizontal, sizeClass == .compact ? 16 : 20).padding(.vertical, 8)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(MiraTheme.card, in: RoundedRectangle(cornerRadius: MiraTheme.Metrics.cardRadius))
-        .miraCardShadow()
     }
 
     /// Built as they scroll in, so hundreds open at once.
