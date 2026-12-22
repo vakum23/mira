@@ -95,7 +95,13 @@ final class EventFormTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Schedule"].firstMatch.waitForExistence(timeout: 15))
         // Work's event at 9 PM on the sample day.
         let trivia = app.buttons["Team trivia"].firstMatch
-        for _ in 0..<8 where !(trivia.exists && trivia.isHittable) { app.swipeUp(velocity: .slow) }
+        // Clear of the tab bar too: a tap there lands on the bar (it opened Ask Mira).
+        let bar = app.buttons["Today"].firstMatch.frame.minY
+        for _ in 0..<8 where !(trivia.exists && trivia.isHittable && trivia.frame.maxY < bar - 12) {
+            app.swipeUp(velocity: .slow)
+        }
+        // Let the page stop: a tap on a page still gliding only stops it.
+        Thread.sleep(forTimeInterval: 1.2)
         trivia.tap()
         XCTAssertTrue(app.staticTexts["Edit event"].waitForExistence(timeout: 5), "It didn't open to edit")
         XCTAssertEqual(value(app, "event.starts.time"), "9 PM")
@@ -115,13 +121,20 @@ final class EventFormTests: XCTestCase {
         let app = launch("today")
         XCTAssertTrue(app.staticTexts["Schedule"].firstMatch.waitForExistence(timeout: 15))
         let trivia = app.buttons["Team trivia"].firstMatch
-        for _ in 0..<8 where !(trivia.exists && trivia.isHittable) { app.swipeUp(velocity: .slow) }
+        // Clear of the tab bar too: a tap there lands on the bar (it opened Ask Mira).
+        let bar = app.buttons["Today"].firstMatch.frame.minY
+        for _ in 0..<8 where !(trivia.exists && trivia.isHittable && trivia.frame.maxY < bar - 12) {
+            app.swipeUp(velocity: .slow)
+        }
+        // Let the page stop: a tap on a page still gliding only stops it.
+        Thread.sleep(forTimeInterval: 1.2)
         trivia.tap()
         XCTAssertTrue(app.staticTexts["Edit event"].waitForExistence(timeout: 5), "It didn't open to edit")
         let delete = app.buttons["event.delete"].firstMatch
         XCTAssertTrue(delete.waitForExistence(timeout: 5))
-        let h = delete.frame.height
-        delete.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).withOffset(CGVector(dx: 0, dy: h / 2 + 8)).tap()
+        // The tap area reaches 44 points each way, well past the word itself.
+        XCTAssertGreaterThanOrEqual(delete.frame.height, 44, "Delete's tap area is \(delete.frame.height) tall")
+        delete.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)).tap()
         XCTAssertTrue(app.staticTexts["Delete “Team trivia”?"].waitForExistence(timeout: 3), "The first tap near Delete missed")
     }
 
