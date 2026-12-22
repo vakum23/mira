@@ -52,8 +52,19 @@ final class PhoneTodayTests: XCTestCase {
         let eleven = page.matching(NSPredicate(format: "label == '11'")).firstMatch
         assertOneLine(ten, "The 10 AM hour", max: 40)
         assertOneLine(eleven, "The 11 AM hour", max: 40)
-        // A block runs start to end: about two hours tall, not a one-line row.
-        let rowHeight = studio.frame.height
+        // A block runs start to end: about two hours tall, not a one-line row. The title is a
+        // button of its own, a line or two tall, so measure the block around it:
+        // the smallest container that holds its title and no other entry.
+        let block = app.otherElements.containing(.button, identifier: "Studio time").allElementsBoundByIndex
+            .filter { $0.frame.contains(studio.frame) && $0.buttons.count <= 2 }
+            .min { $0.frame.height < $1.frame.height }
+        XCTAssertNotNil(block, "The 9:30–11:30 event has no block around its title")
+        let blockFrame = block?.frame ?? studio.frame
+        // 9:30 to 11:30 crosses the 10 and 11 o'clock lines.
+        XCTAssertLessThan(blockFrame.minY, ten.frame.midY, "The block starts after 10 AM (\(blockFrame))")
+        XCTAssertGreaterThan(blockFrame.maxY, eleven.frame.midY, "The block ends before 11 AM (\(blockFrame))")
+        let rowHeight = blockFrame.height
+        let hourGap = eleven.frame.midY - ten.frame.midY
         shot(app, "\(tag)-1-morning")
         let routine = app.buttons["night routine"].firstMatch
         for _ in 0..<14 where !(routine.exists && routine.isHittable) { app.swipeUp(velocity: .slow) }
@@ -62,7 +73,7 @@ final class PhoneTodayTests: XCTestCase {
         if routineTime.exists { assertOneLine(routineTime, "The routine's 10:00", max: 40) }
         assertOneLine(page.matching(NSPredicate(format: "label == '12'")).firstMatch, "The 12 hour", max: 40)
         shot(app, "\(tag)-2-evening")
-        XCTAssertGreaterThan(rowHeight, 20)
+        XCTAssertGreaterThan(rowHeight, hourGap, "The 9:30–11:30 block is shorter than an hour (\(rowHeight) pt tall, an hour is \(hourGap))")
         app.terminate()
     }
 
