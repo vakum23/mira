@@ -11,6 +11,13 @@ Every bug fixed gets an automated test (component, unit or UI), so the same brea
 
 Real data and pictures of it stay in a private folder outside this repo. Findings written in the repo describe the problem without anyone's content.
 
+5. **Whole-screen check, for every screen the build changed (from build 10).** Not a comparison with the prototype: look at the screen as someone using it would and ask
+   - Is any control doubled up: two + buttons, two filters, two back links?
+   - Is it clear what every button does?
+   - How many rows of controls come before the content? Three or more on iPhone is flagged.
+   - Can everything be tapped comfortably (at least 44 points)?
+   What can be automated is: the guard tests fail on a shared pill, switch or tab under 44 points, and the floating + is the one add button on a page. Anything flagged by eye is fixed in the build or named in the hand-off.
+
 ## Component tests
 
 Part of the package tests: `MiraDesignTests` lays out every shared MiraDesign piece (task row, reorderable row, card and card header, fold section, page header and section tabs, segment switch, toast, back link, chips in a flow, tracker tile, button pills, the word bar) on its own at 320, 375, 430, 744 and 1024 points wide, every text size from xSmall to AX5, light and dark, with long words, an emoji first, 12,345 and empty titles. Each case fails if the piece runs wider than its room, a trailing count or button is cut or hidden, a title is squeezed to make room for what is beside it, or a tap target loses its height. Breaks not fixed yet are listed in `Known` in `ComponentFitTests.swift` and show as known issues; one that stops happening fails until it is taken off the list.
