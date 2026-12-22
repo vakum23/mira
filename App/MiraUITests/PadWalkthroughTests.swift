@@ -390,7 +390,12 @@ final class PadWalkthroughTests: XCTestCase {
             let notNow = app.buttons["Not now"].firstMatch
             let cont = app.buttons["Continue"].firstMatch
             XCTAssertTrue(notNow.waitForExistence(timeout: 4) || cont.exists, "No way past the \(step) step")
+            // The step's own title, so a tap can't land on the last step's button as it leaves.
+            let title = app.staticTexts.matching(NSPredicate(format: "label ENDSWITH '?'")).firstMatch.label
             (notNow.exists ? notNow : cont).tap()
+            let gone = NSPredicate(format: "label == %@", title)
+            _ = XCTWaiter.wait(for: [expectation(for: NSPredicate(format: "exists == false"),
+                                                 evaluatedWith: app.staticTexts.matching(gone).firstMatch)], timeout: 5)
         }
         // Audit, Dec 18: nothing asked for location, so the weather never showed.
         XCTAssertTrue(app.staticTexts["The weather on Today?"].waitForExistence(timeout: 5), "No weather step")
@@ -564,7 +569,8 @@ final class PadWalkthroughTests: XCTestCase {
         let hit = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Maria")).firstMatch
         XCTAssertTrue(hit.waitForExistence(timeout: 5), "Search didn't find Maria")
         hit.tap()
-        XCTAssertTrue(app.buttons["Delete Maria"].waitForExistence(timeout: 6), "Maria's page didn't open")
+        // Delete lives in the page's More menu (UX review P16), named for her.
+        XCTAssertTrue(app.buttons["More for Maria"].waitForExistence(timeout: 6), "Maria's page didn't open")
         shot("lib-02-person")
     }
 

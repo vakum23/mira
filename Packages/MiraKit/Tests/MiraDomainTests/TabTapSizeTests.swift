@@ -47,6 +47,25 @@ struct TabTapSizeTests {
         }
     }
 
+    /// iPad and Mac: five words (Mira's with its orb) and 56 pt gaps fit the bar's width at every
+    /// text size, counting each word's padding as it is drawn; and no word is fixedSize, which made
+    /// every page wider than the screen at the largest sizes (build 10, iPad at AX XXXL).
+    @Test(arguments: [500.0, 744.0, 834.0, 1024.0, 1032.0, 1376.0])
+    func iPadBarWordsFitAndNeverWidenThePage(width: Double) throws {
+        let words = ["Today", "Calendar", "Mira", "Vision", "Library"]
+        for scale in [0.82, 1.0, 1.4, 2.0, 2.4, 3.1] {
+            let room = CGFloat(width)
+            let size = WordBarFit.size(words: words, width: room, wanted: 26 * scale, extra: 14, fixed: 20, gap: 56)
+            let need = WordBarFit.needed(words: words, size: size, extra: 14, fixed: 20, gap: 56)
+            #expect(need <= room || size == WordBarFit.floor, "\(width) at \(scale): \(need) > \(room)")
+        }
+        let root = try source("MiraFeatures/Root/RootView.swift")
+        let bar = String(root[root.range(of: "struct WordBar: View")!.lowerBound...])
+        let body = String(bar[..<(bar.range(of: ".onGeometryChange")?.lowerBound ?? bar.endIndex)])
+        #expect(!body.contains(".fixedSize()"))
+        #expect(body.contains("extra: 6 + 8,"))
+    }
+
     @Test func searchAndInboxAre44Points() {
         #expect(ToolsPill.tap >= HitSize.full)
         #expect(ToolsPill.glyph >= 20)

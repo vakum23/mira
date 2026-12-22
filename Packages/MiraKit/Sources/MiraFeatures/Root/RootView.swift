@@ -701,7 +701,9 @@ struct WordBar: View {
     private var fitted: CGFloat {
         WordBarFit.size(words: Place.bar.filter { !WordBarFit.orbOnly(place: $0 == .ask, centred: centred) }.map(\.word),
                         width: room - (centred ? 0 : 8), wanted: size * scale,
-                        extra: centred ? 6 : 6 + 8, fixed: centred ? 20 : WordBarFit.orb + 16,
+                        // Each word's own 3 pt sides and its place's 4 pt padding (both sides); on
+                        // iPad Mira's orb and its 6 pt gap ride with its word.
+                        extra: 6 + 8, fixed: centred ? 20 : WordBarFit.orb + 16,
                         gap: centred ? 56 : WordBarFit.minimumGap)
     }
 
@@ -725,9 +727,11 @@ struct WordBar: View {
                                 .foregroundStyle(on ? MiraTheme.ink : MiraTheme.sub)
                                 .padding(.horizontal, 3)
                                 .highlighter(on, opacity: 0.6)
-                                // Each word keeps its width ("Calendar" was cut to "Calen…", UI recheck
-                                // R4); the size above makes five of them fit the bar (QA Q1).
-                                .lineLimit(1).fixedSize()
+                                // The size above makes five words fit the bar whole (UI recheck R4:
+                                // "Calen…"). Never fixedSize: words wider than the screen made every
+                                // page wider than the screen at the largest sizes (QA Q1, again on
+                                // iPad in build 10); past the fit, a word shrinks a little, never cut.
+                                .lineLimit(1).minimumScaleFactor(0.7)
                         }
                     }
                     .padding(4)

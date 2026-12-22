@@ -7,7 +7,9 @@ import XCTest
 final class PadPortraitTodayTests: XCTestCase {
     private var app: XCUIApplication!
 
-    override func setUp() {
+    override func setUpWithError() throws {
+        // The iPad's side-by-side Today; the iPhone shows Day | To do as tabs instead.
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "iPad only")
         continueAfterFailure = false
         app = XCUIApplication()
         app.launchArguments += ["-MiraPreviewWorld", "YES", "-MiraStillMotion", "YES", "-MiraOpen", "today"]
