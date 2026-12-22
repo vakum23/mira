@@ -561,6 +561,7 @@ public struct RepeatPicker: View {
 
             if showCustom || freq == .custom {
                 VStack(alignment: .leading, spacing: 8) {
+                    // Wraps on a small iPhone or with large text.
                     FlowLayout(spacing: 8) {
                         Text("Every").font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub)
                             .frame(minHeight: MiraTheme.Metrics.controlHeight)

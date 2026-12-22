@@ -428,7 +428,7 @@ struct ScheduleCard: View {
             if entries.isEmpty {
                 PencilNote("Nothing planned. Write it on your page and I’ll put it here.", size: 19).padding(.top, 8)
             } else {
-                StationerySchedule(entries: entries, now: minute, hourHeight: hourHeight, gutter: gutter, marginWidth: marginWidth,
+                StationerySchedule(entries: entries, now: minute, day: today, hourHeight: hourHeight, gutter: gutter, marginWidth: marginWidth,
                                    compact: compact, foldBefore: foldBefore, startsNearNow: true, sunset: sky?.sunset, asleep: asleep, notes: notes,
                                    toggle: { e in
                                        if let item = items.first(where: { $0.id == e.id }) {

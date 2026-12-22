@@ -314,11 +314,11 @@ struct DayMainCard: View {
         // A phone (or a narrow window) has no side card, so the rest of the day sits under the hours.
         let summary = layout == .phone ? DaySummary(lines) : nil
         let rest = summary.map { !$0.allDay.isEmpty || !$0.anyTime.isEmpty || !$0.ticked.isEmpty } ?? false
-        if entries.isEmpty && !rest {
-            empty
-        } else if !entries.isEmpty {
+        // An empty day keeps its hours too, so she can hold one to add an event.
+        if entries.isEmpty && !rest { empty }
+        Group {
             // Things before 7 fold into "Earlier", as on Today (UI 10).
-            StationerySchedule(entries: entries, now: nowMinute, to: lastHour, hourHeight: hourHeight,
+            StationerySchedule(entries: entries, now: nowMinute, day: day, to: lastHour, hourHeight: hourHeight,
                                gutter: layout == .phone ? 44 : 58, marginWidth: margin,
                                // Today opens near now, as Today's own schedule does (UI review 8).
                                compact: layout == .phone, foldBefore: 7, startsNearNow: day == today,
@@ -1201,6 +1201,7 @@ struct WeekGrid: View {
                         .offset(x: 1, y: y(band.0))
                         .accessibilityHidden(true)
                 }
+                EventSlots(day: d, hours: h0..<h1, hourHeight: hpx)
                 ForEach(Array(zip(timed, places)).filter { $0.1.lane != nil }, id: \.0.id) { l, place in
                     // Start to end, as on Today and Day › Blocks: a short item is a slim line (designer 10).
                     // Something past midnight stops at the grid's edge.
