@@ -337,7 +337,7 @@ public struct RootView: View {
             .zIndex(1)
             content
                 .safeAreaInset(edge: .bottom, spacing: 0) {
-                    if !keyboardUp { WordBar(selection: placeBinding, size: 17, centred: false, within: previous) }
+                    if !keyboardUp { WordBar(selection: placeBinding, size: 18.5, centred: false, within: previous) }
                 }
         }
     }
@@ -511,6 +511,9 @@ struct PlusButton: View {
 
 /// The white tools pill: Search, Inbox with its count, and the dark +.
 struct ToolsPill: View {
+    /// Search and Inbox: each a full 44-point circle with a 20-point glyph.
+    static let tap: CGFloat = HitSize.full
+    static let glyph: CGFloat = 20
     let place: Place
     let inboxCount: Int
     let size: CGFloat
@@ -536,9 +539,10 @@ struct ToolsPill: View {
 
     private func tool(_ p: Place, icon: MiraIcon, label: String) -> some View {
         Button { go(p) } label: {
-            LineIcon(icon, size: 17)
+            // Build 10 (astrid: "their icons are a bit too small"): a 44-point circle, a larger glyph.
+            LineIcon(icon, size: ToolsPill.glyph)
                 .foregroundStyle(MiraTheme.ink)
-                .frame(width: size, height: size)
+                .frame(width: max(size, ToolsPill.tap), height: max(size, ToolsPill.tap))
                 .background {
                     if place == p {
                         Circle().fill(MiraTheme.paper2).overlay(Circle().strokeBorder(MiraTheme.ink, lineWidth: 1.5))
@@ -580,32 +584,42 @@ struct WordBar: View {
 
     /// The size that fits: Dynamic Type's, unless five words and their gaps would no longer fit.
     private var fitted: CGFloat {
-        WordBarFit.size(words: Place.bar.map(\.word), width: room - (centred ? 0 : 28), wanted: size * scale,
+        WordBarFit.size(words: Place.bar.filter { !WordBarFit.orbOnly(place: $0 == .ask, centred: centred) }.map(\.word),
+                        width: room - (centred ? 0 : 8), wanted: size * scale,
+                        extra: centred ? 6 : 6 + 8, fixed: centred ? 20 : WordBarFit.orb + 16,
                         gap: centred ? 56 : WordBarFit.minimumGap)
     }
 
     var body: some View {
         HStack(spacing: centred ? 56 : 0) {
             ForEach(Array(Place.bar.enumerated()), id: \.element) { i, p in
-                // Room shared between the words, not five equal slots: "Calendar" is wider than a
-                // fifth of the bar and was cut to "Calen…" (UI recheck R4).
-                if i > 0 && !centred { Spacer(minLength: WordBarFit.minimumGap) }
                 let on = selection == p || (p == .today && selection == .notebook && !Device.isPad)
                     || (Place.tools.contains(selection) && within == p)
+                // On iPhone Mira's place is its glowing orb alone (astrid, Dec 21); iPad keeps the word.
+                let orbOnly = WordBarFit.orbOnly(place: p == .ask, centred: centred)
                 Button { selection = p } label: {
                     HStack(spacing: 6) {
-                        if p == .ask { Orb(size: 14) }
-                        Text(p.word)
-                            .font(MiraTheme.Fonts.wordBar(fixed: fitted).weight(on ? .semibold : .regular))
-                            .foregroundStyle(on ? MiraTheme.ink : MiraTheme.sub)
-                            .padding(.horizontal, 3)
-                            .highlighter(on, opacity: 0.6)
-                            // Not fixedSize: five words wider than the screen made every page wider
-                            // than the screen at the largest sizes (QA Q1). The size above fits them.
-                            .lineLimit(1)
+                        if p == .ask {
+                            Orb(size: orbOnly ? WordBarFit.orb : 14)
+                                .padding(orbOnly ? 4 : 0)
+                                .highlighter(orbOnly && on, opacity: 0.6)
+                        }
+                        if !orbOnly {
+                            Text(p.word)
+                                .font(MiraTheme.Fonts.wordBar(fixed: fitted).weight(on ? .semibold : .regular))
+                                .foregroundStyle(on ? MiraTheme.ink : MiraTheme.sub)
+                                .padding(.horizontal, 3)
+                                .highlighter(on, opacity: 0.6)
+                                // Each word keeps its width ("Calendar" was cut to "Calen…", UI recheck
+                                // R4); the size above makes five of them fit the bar (QA Q1).
+                                .lineLimit(1).fixedSize()
+                        }
                     }
-                    .padding(.vertical, 4)
-                    .contentShape(Rectangle().inset(by: -6))
+                    .padding(4)
+                    // Build 10 (astrid: "the nav tab is too small"): every place fills its share of
+                    // the bar, edge to edge and the bar's full height, so no tap lands between two.
+                    .frame(maxWidth: centred ? nil : .infinity, minHeight: WordBarFit.tapHeight)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(p == .ask ? "Ask Mira" : p.word)
@@ -614,9 +628,9 @@ struct WordBar: View {
                 .accessibilityShowsLargeContentViewer()
             }
         }
-        .padding(.horizontal, centred ? 0 : 14)
-        .padding(.top, centred ? 12 : 10)
-        .padding(.bottom, centred ? 8 : 4)
+        .padding(.horizontal, centred ? 0 : 4)
+        .padding(.top, centred ? 8 : 2)
+        .padding(.bottom, centred ? 4 : 0)
         .frame(maxWidth: .infinity)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { room = $0 }
         .background {

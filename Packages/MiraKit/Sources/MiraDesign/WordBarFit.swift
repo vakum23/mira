@@ -9,6 +9,12 @@ public enum WordBarFit {
     /// The smallest gap between two places, in points, besides each word's own 3-point inset on
     /// both sides: at least 11 points of paper between two words.
     public static let minimumGap: CGFloat = 5
+    /// Build 10: every place in the bar takes a tap this tall, across its whole share of the width.
+    public static let tapHeight: CGFloat = 48
+    /// Mira's orb when it stands alone for its place (iPhone).
+    public static let orb: CGFloat = 26
+    /// On iPhone (the bar that isn't centred) Mira's place is its orb alone, with no word.
+    public static func orbOnly(place isMira: Bool, centred: Bool) -> Bool { isMira && !centred }
     /// Never smaller than this, whatever the width.
     public static let floor: CGFloat = 12
 

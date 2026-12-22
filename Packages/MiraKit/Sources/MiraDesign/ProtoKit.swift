@@ -122,7 +122,10 @@ public struct SectionTabs<Section: Hashable>: View {
     }
 
     private var words: some View {
-        HStack(alignment: .firstTextBaseline, spacing: tight ? 14 : 22) {
+        // No gap between the words that a tap can fall into (build 10): each word's tap area
+        // reaches half the gap to each side, and the row is pulled back by that much at its ends.
+        let half: CGFloat = (tight ? 14 : 22) / 2
+        return HStack(alignment: .firstTextBaseline, spacing: 0) {
             ForEach(sections, id: \.0) { section, label in
                 let on = selection == section
                 Button {
@@ -136,6 +139,7 @@ public struct SectionTabs<Section: Hashable>: View {
                         .lineLimit(1).fixedSize()
                         .padding(.horizontal, 2)
                         .highlighter(on)
+                        .padding(.horizontal, half)
                         .hitArea()
                 }
                 .buttonStyle(.plain)
@@ -143,6 +147,7 @@ public struct SectionTabs<Section: Hashable>: View {
                 .id(section)
             }
         }
+        .padding(.horizontal, -half)
         .animation(MiraTheme.Motion.ease, value: selection)
     }
 }

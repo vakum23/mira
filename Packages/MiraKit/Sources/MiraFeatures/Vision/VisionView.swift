@@ -265,7 +265,7 @@ struct ProjectsList: View {
                         if counts { Text("\(n)").font(MiraTheme.Fonts.inter(11)).foregroundStyle(MiraTheme.faint) }
                     }
                     .foregroundStyle(filter == s ? MiraTheme.ink : MiraTheme.sub)
-                    .padding(.horizontal, counts ? 16 : 12).padding(.vertical, 7).frame(minHeight: 36)
+                    .padding(.horizontal, counts ? 16 : 12).padding(.vertical, 7).frame(minHeight: HitSize.full)
                     .background {
                         if filter == s { Capsule().fill(MiraTheme.card).shadow(color: .black.opacity(0.08), radius: 4, y: 2) }
                     }
