@@ -269,7 +269,7 @@ struct CalHabitsCard: View {
             Spacer(minLength: 0)
         }
         .padding(.vertical, 9)
-        .overlay(alignment: .bottom) { if !last { Rectangle().fill(MiraTheme.line).frame(height: 1) } }
+        .edgeRule(.bottom, when: !last)
     }
 
     private func sub(_ h: Habit, _ st: HabitStats, done: Bool, future: Bool) -> String {

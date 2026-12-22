@@ -413,7 +413,7 @@ struct AgendaRow: View {
             }
         }
         .miraHover(.wash, radius: 6)
-        .overlay(alignment: .bottom) { Rectangle().fill(MiraTheme.rule).frame(height: 1) }
+        .edgeRule(.bottom, MiraTheme.rule)
     }
 
     private var box: some View {
@@ -530,7 +530,7 @@ struct JournalPage: View {
                 }
                 .frame(minHeight: 34, alignment: .bottom)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .overlay(alignment: .bottom) { Rectangle().fill(MiraTheme.Today.pageRule).frame(height: 1) }
+                .edgeRule(.bottom, MiraTheme.Today.pageRule)
             }
             Button {
                 // That day's page, not today's.
@@ -558,7 +558,7 @@ struct TodayLinks: View {
         Card {
             VStack(spacing: 0) {
                 row("Open Today", meta: "tasks, rituals, trackers") { openPlace(.today) }
-                Rectangle().fill(MiraTheme.line).frame(height: 1)
+                Rule()
                 row("Plan tomorrow", meta: today.adding(days: 1).shortLabel) { openDay(today.adding(days: 1)) }
             }
         }
@@ -832,7 +832,7 @@ struct FreeTimeCard: View {
                     .accessibilityLabel("Plan \(e.title) on \(day.weekdayName)")
                 }
                 .padding(.vertical, 6)
-                .overlay(alignment: .bottom) { Rectangle().fill(MiraTheme.line).frame(height: 1) }
+                .edgeRule(.bottom)
             }
         }
     }
@@ -1067,7 +1067,7 @@ struct WeekGrid: View {
                     }
                     .frame(height: max(34, CGFloat((lanes.max() ?? 0) + 1) * 27 + 10))
                 }
-                .overlay(alignment: .top) { Rectangle().fill(MiraTheme.rule).frame(height: 1) }
+                .edgeRule(.top, MiraTheme.rule)
                 // no time
                 HStack(alignment: .top, spacing: 0) {
                     rowLabel("NO TIME")
@@ -1077,7 +1077,7 @@ struct WeekGrid: View {
                     }
                 }
                 .fixedSize(horizontal: false, vertical: true)
-                .overlay(alignment: .top) { Rectangle().fill(MiraTheme.rule).frame(height: 1) }
+                .edgeRule(.top, MiraTheme.rule)
                 // hours
                 HStack(alignment: .top, spacing: 0) {
                     ZStack(alignment: .topTrailing) {
@@ -1161,7 +1161,7 @@ struct WeekGrid: View {
         }
         .padding(.horizontal, 3).padding(.vertical, 5)
         .frame(maxWidth: .infinity, minHeight: 42, maxHeight: .infinity, alignment: .topLeading)
-        .overlay(alignment: .leading) { Rectangle().fill(MiraTheme.rule).frame(width: 1) }
+        .edgeRule(.leading, MiraTheme.rule)
         .modifier(CalDrop(on: drags, lit: target == d) { items, _ in
             session.plan(items, on: d, minute: nil)
         } over: { target = $0 ? d : (target == d ? nil : target) })
@@ -1229,7 +1229,7 @@ struct WeekGrid: View {
         }
         .frame(height: CGFloat(h1 - h0) * hpx)
         .frame(maxWidth: .infinity)
-        .overlay(alignment: .leading) { Rectangle().fill(MiraTheme.rule).frame(width: 1) }
+        .edgeRule(.leading, MiraTheme.rule)
         .modifier(CalDrop(on: drags, lit: target == d) { items, at in
             // To the quarter hour where it was let go.
             let m = h0 * 60 + Int((at.y / hpx * 60 / 15).rounded(.down)) * 15
@@ -1424,7 +1424,7 @@ struct CalDayCard: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Open \(d.weekday.fullName) \(d.day)\(d == today ? ", today" : "")")
-            .overlay(alignment: .bottom) { Rectangle().fill(MiraTheme.margin).frame(height: 1.5) }
+            .edgeRule(.bottom, MiraTheme.margin, weight: MiraTheme.Metrics.markRule)
             .padding(.bottom, 4)
             if !spans.isEmpty {
                 FlowRow(spacing: 6) { ForEach(spans) { SpanChip(span: $0, day: d) } }.padding(.vertical, 4)
@@ -1562,7 +1562,7 @@ struct WeekSpread: View {
                     Button { openDay(d) } label: {
                         Text("\(String(d.weekdayName.prefix(3)).lowercased()) \(d.day)")
                             .font(MiraTheme.Fonts.hand(26)).wholeLetters().foregroundStyle(d == today ? MiraTheme.accentInk : MiraTheme.Today.pageInk)
-                            .overlay(alignment: .bottom) { Rectangle().fill(d == today ? MiraTheme.accent : MiraTheme.pencil2).frame(height: 2) }
+                            .edgeRule(.bottom, d == today ? MiraTheme.accent : MiraTheme.pencil2, weight: MiraTheme.Metrics.boldRule)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Open \(d.weekday.fullName) \(d.day)")
@@ -2027,8 +2027,8 @@ struct MonthGridCard: View {
                 }
             }
             // No wash behind today: the amber number marks it (designer 8).
-            .overlay(alignment: .top) { Rectangle().fill(MiraTheme.rule).frame(height: 1) }
-            .overlay(alignment: .leading) { if col > 0 { Rectangle().fill(MiraTheme.rule).frame(width: 1) } }
+            .edgeRule(.top, MiraTheme.rule)
+            .edgeRule(.leading, MiraTheme.rule, when: col > 0)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -2086,7 +2086,7 @@ struct MonthSpread: View {
             .sorted { $0.dayISO < $1.dayISO }
         Card(warm: true) {
             Text(Labels.monthName(month.month).lowercased()).font(MiraTheme.Fonts.hand(40)).wholeLetters().foregroundStyle(MiraTheme.accentInk)
-                .overlay(alignment: .bottom) { Rectangle().fill(MiraTheme.accent).frame(height: 2) }
+                .edgeRule(.bottom, MiraTheme.accent, weight: MiraTheme.Metrics.boldRule)
             if pages.isEmpty {
                 // The same empty words and way to write as the week's spread (UI review R7).
                 VStack(alignment: .leading, spacing: 2) {
@@ -2302,7 +2302,7 @@ struct DueList: View {
         .miraHover(.wash, radius: 6)
         .accessibilityLabel("\(d.title), \(late ? "overdue, " : "")\(d.kind == .hard ? "hard deadline" : "deadline"), \(Labels.day(d.day, today: today))")
         .accessibilityHint("Opens the day")
-        .overlay(alignment: .bottom) { Rectangle().fill(MiraTheme.rule).frame(height: 1) }
+        .edgeRule(.bottom, MiraTheme.rule)
         .miraEntrance(delay: 0.04 * Double(min(i, 12)))
     }
 }

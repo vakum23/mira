@@ -126,7 +126,7 @@ struct MasterListCard: View {
                     .onSubmit(addLine)
             }
             .frame(height: 34, alignment: .bottom)
-            .overlay(alignment: .bottom) { Rectangle().fill(MiraTheme.Today.pageRule).frame(height: 1) }
+            .edgeRule(.bottom, MiraTheme.Today.pageRule)
             .reorderEnd(linePrefix) { moveLine(from: $0, before: nil) }
         }
         .padding(.horizontal, 20).padding(.vertical, 16)
@@ -179,7 +179,7 @@ struct MasterListCard: View {
         }
         .frame(height: 34, alignment: .bottom)
         .padding(.bottom, 2)
-        .overlay(alignment: .bottom) { Rectangle().fill(MiraTheme.Today.pageRule).frame(height: 1) }
+        .edgeRule(.bottom, MiraTheme.Today.pageRule)
         .reorderable(linePrefix, id: String(index), moves: lineMoves(index), menu: false) { moveLine(from: $0, before: index) }
         .contextMenu {
             ReorderMenuItems(lineMoves(index))

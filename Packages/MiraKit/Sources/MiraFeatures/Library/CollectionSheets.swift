@@ -457,7 +457,7 @@ struct AddItemSheet: View {
                 YoursBadge()
             }
             .padding(.vertical, 8)
-            .overlay(alignment: .bottom) { Rectangle().fill(MiraTheme.line).frame(height: 1) }
+            .edgeRule(.bottom)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -483,7 +483,7 @@ struct AddItemSheet: View {
             }
         }
         .padding(.vertical, 8)
-        .overlay(alignment: .bottom) { Rectangle().fill(MiraTheme.line).frame(height: 1) }
+        .edgeRule(.bottom)
     }
 
     private func search() async {

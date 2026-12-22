@@ -24,22 +24,6 @@ enum AreaTone {
     static var count: Int { all.count }
 }
 
-/// A thin bar of how far along a project is. It doesn't grow in: rows that move as they scroll into
-/// view look late.
-struct ThinBar: View {
-    let fraction: Double
-    var body: some View {
-        Capsule().fill(MiraTheme.Vision.barTrack)
-            .frame(height: 3)
-            .overlay {
-                GeometryReader { g in
-                    Capsule().fill(MiraTheme.Vision.fill).frame(width: g.size.width * min(1, max(0, fraction)))
-                }
-            }
-            .accessibilityHidden(true)
-    }
-}
-
 enum ProjectWords {
     /// Its status when it's resting: "paused", "finished Dec 12". Empty otherwise; a deadline is
     /// drawn by `DeadlinePaceLine`, with its mark.
@@ -77,7 +61,7 @@ struct ProjectRow: View {
         Button(action: open) {
             VStack(alignment: .leading, spacing: 5) {
                 HStack(alignment: .firstTextBaseline, spacing: size.gap) {
-                    if let dot { Circle().fill(dot).frame(width: 7, height: 7).alignmentGuide(.firstTextBaseline) { $0[.bottom] + 2 } }
+                    if let dot { Dot(dot).alignmentGuide(.firstTextBaseline) { $0[.bottom] + 2 } }
                     VStack(alignment: .leading, spacing: 2) {
                         EmojiTitle(project.title).font(MiraTheme.Fonts.serif(size.title))
                             .foregroundStyle(done ? MiraTheme.pencil : MiraTheme.ink)
@@ -103,12 +87,12 @@ struct ProjectRow: View {
                 }
                 // The track only once there's some progress to show (UI review 34).
                 if prog.fraction > 0 && project.status == .active {
-                    ThinBar(fraction: prog.fraction).padding(.leading, dot == nil ? 0 : 7 + size.gap)
+                    ProgressLine(prog.fraction).padding(.leading, dot == nil ? 0 : MiraTheme.Metrics.dot + size.gap)
                 }
             }
             .padding(.vertical, size.vertical)
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-            .overlay(alignment: .bottom) { Rectangle().fill(MiraTheme.line).frame(height: 1) }
+            .edgeRule(.bottom)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -137,7 +121,7 @@ struct FocusProjectCard: View {
                 if let area = project.liveArea?.name {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         // The area's own emoji, or its dot, never both.
-                        if area.leadingEmoji == nil, let dot { Circle().fill(dot).frame(width: 7, height: 7) }
+                        if area.leadingEmoji == nil, let dot { Dot(dot) }
                         EmojiTitle(area).font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
                             .lineLimit(2).multilineTextAlignment(.leading)
                     }
@@ -146,7 +130,7 @@ struct FocusProjectCard: View {
                     DeadlinePaceLine(due: due, kind: project.deadlineKind ?? .soft, today: session.today)
                 }
                 Spacer(minLength: 0)
-                if !prog.isEmpty { ThinBar(fraction: prog.fraction) }
+                if !prog.isEmpty { ProgressLine(prog.fraction) }
             }
             .padding(16)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -244,7 +228,7 @@ struct ProjectFolds: View {
                                 .padding(.bottom, 10)
                             }
                         }
-                        .overlay(alignment: .top) { if f.id != column.first?.id { Rectangle().fill(MiraTheme.line).frame(height: 1) } }
+                        .edgeRule(.top, when: f.id != column.first?.id)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .topLeading)

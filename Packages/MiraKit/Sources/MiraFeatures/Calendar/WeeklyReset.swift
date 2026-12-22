@@ -208,7 +208,7 @@ struct WeeklyResetSheet: View {
                 }
             }
             .padding(.vertical, 6)
-            .overlay(alignment: .bottom) { Rectangle().fill(MiraTheme.line).frame(height: 1) }
+            .edgeRule(.bottom)
         }
         let inbox = session.queries.waitingCount(today: session.today)
         if inbox > 0 {

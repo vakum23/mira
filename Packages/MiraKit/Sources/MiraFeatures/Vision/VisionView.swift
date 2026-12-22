@@ -343,7 +343,7 @@ struct AreaCards: View {
                 if let e = g.name.leadingEmoji {
                     Text(e).font(MiraTheme.Fonts.inter(24)).lineLimit(1)
                 } else {
-                    Circle().fill(dot ?? MiraTheme.line).frame(width: 12, height: 12).padding(.vertical, 9)
+                    Dot(dot ?? MiraTheme.line, size: MiraTheme.Metrics.areaDot).padding(.vertical, 9)
                 }
                 Text(g.name.withoutLeadingEmoji).font(MiraTheme.Fonts.serifItalic(18)).foregroundStyle(MiraTheme.ink)
                     .lineLimit(3).multilineTextAlignment(.leading)
@@ -446,7 +446,7 @@ struct AreaPage: View {
                     if g.area != nil { AreaMenu(group: g, gone: gone) }
                 }
                 if width >= 860 {
-                    HStack(alignment: .top, spacing: 18) { projectsCard(g); comingUp(ahead).frame(width: 340) }
+                    HStack(alignment: .top, spacing: 18) { projectsCard(g); comingUp(ahead).frame(width: MiraTheme.Metrics.sideColumn) }
                 } else {
                     projectsCard(g)
                     comingUp(ahead)
@@ -527,31 +527,15 @@ struct DeadlinePaceLine: View {
     let kind: DeadlineKind
     let today: LocalDay
     var body: some View {
+        let hard = kind == .hard
         HStack(spacing: 6) {
-            DeadlineMark(hard: kind == .hard)
-            Text(DeadlineWords.line(due: due, hard: kind == .hard, today: today))
-                .font(MiraTheme.Fonts.inter(12).weight(.medium)).foregroundStyle(kind == .hard ? MiraTheme.ink : MiraTheme.sub)
+            DeadlineMark(hard: hard)
+            // A hard deadline in ink, a soft one quiet.
+            Text(DeadlineWords.line(due: due, hard: hard, today: today))
+                .font(MiraTheme.Fonts.inter(12).weight(.medium)).foregroundStyle(hard ? MiraTheme.ink : MiraTheme.sub)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(DeadlineWords.spoken(due: due, hard: kind == .hard, today: today))
-    }
-}
-
-/// A thin progress bar that grows from empty when it first shows (prototype `.vbar i.grow`).
-struct GrowBar: View {
-    let fraction: Double
-    var fill: Color = MiraTheme.Vision.fill
-    @State private var shown = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    var body: some View {
-        GeometryReader { g in
-            ZStack(alignment: .leading) {
-                Capsule().fill(MiraTheme.Vision.barTrack)
-                Capsule().fill(fill).frame(width: g.size.width * min(1, (shown || reduceMotion) ? fraction : 0))
-            }
-        }
-        .frame(height: 3)
-        .onAppear { withAnimation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 1.2).delay(0.2)) { shown = true } }
     }
 }
 
@@ -686,7 +670,7 @@ struct ProjectPage: View {
             if wide {
                 HStack(alignment: .top, spacing: 18) {
                     VStack(spacing: 18) { aboutCard; milestonesCard }.frame(maxWidth: .infinity)
-                    VStack(spacing: 18) { nextCard; notesCard; linkedCard }.frame(width: 360)
+                    VStack(spacing: 18) { nextCard; notesCard; linkedCard }.frame(width: MiraTheme.Metrics.sideColumn)
                 }
             } else if sizeClass == .compact {
                 MiraSegment([.init(Part.plan, "Plan"), .init(.about, "About"), .init(.notes, "Notes"), .init(.activity, "Activity")],
@@ -816,7 +800,7 @@ struct ProjectPage: View {
                         Text("\(prog.percent)% · " + BigProjectRing.words(prog).replacingOccurrences(of: "\n", with: " · "))
                             .font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
                             .fixedSize(horizontal: false, vertical: true)
-                        ThinBar(fraction: prog.fraction)
+                        ProgressLine(prog.fraction)
                     }
                     .padding(.top, 6)
                     .accessibilityElement(children: .ignore)
@@ -846,7 +830,7 @@ struct ProjectPage: View {
         let parts = [project.liveArea?.name.withoutLeadingEmoji, project.isInFocus ? "In focus" : nil].compactMap { $0 }
         if !parts.isEmpty {
             HStack(spacing: 6) {
-                if project.isInFocus { Circle().fill(MiraTheme.accent).frame(width: 6, height: 6) }
+                if project.isInFocus { Dot(MiraTheme.accent, size: MiraTheme.Metrics.smallDot) }
                 Text(parts.joined(separator: " · ").uppercased())
                     .font(MiraTheme.Fonts.inter(10.5).weight(.semibold)).tracking(1.6).foregroundStyle(MiraTheme.faint)
                     .lineLimit(1).truncationMode(.tail)
@@ -942,7 +926,7 @@ struct ProjectPage: View {
                     .padding(.top, 6)
                 }
                 HStack(spacing: 12) {
-                    Circle().strokeBorder(MiraTheme.faint, style: StrokeStyle(lineWidth: 1.4, dash: [2, 3])).frame(width: 18, height: 18)
+                    Ring(MiraTheme.faint, dash: [2, 3], size: MiraTheme.Metrics.milestone - 2)
                     InlineAdd(placeholder: ms.isEmpty ? "add the first milestone" : "add a milestone", size: 17) { t in
                         try session.perform { try $0.addMilestone(t, to: project).1 }
                     }
@@ -963,7 +947,7 @@ struct ProjectPage: View {
                         Circle().strokeBorder(reached ? MiraTheme.sub : isCurrent ? MiraTheme.accent : MiraTheme.faint, lineWidth: 1.5)
                         if reached { TickShape().stroke(MiraTheme.sub, style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round)).padding(5) }
                     }
-                    .frame(width: 20, height: 20)
+                    .frame(width: MiraTheme.Metrics.milestone, height: MiraTheme.Metrics.milestone)
                     .shadow(color: isCurrent ? MiraTheme.accent.opacity(0.55) : .clear, radius: 7)
                     .contentShape(Circle().inset(by: -12))
                 }
@@ -971,7 +955,7 @@ struct ProjectPage: View {
                 // Reached or not, the circle answers, with Undo (QA Q14).
                 .accessibilityLabel(reached ? "\(m.title), reached" : m.title)
                 .accessibilityHint(reached ? "Reopens it" : "Marks it reached")
-                if !last { Rectangle().fill(MiraTheme.line).frame(width: 1.5).frame(maxHeight: .infinity) }
+                if !last { Rule(weight: MiraTheme.Metrics.markRule, axis: .vertical).frame(maxHeight: .infinity) }
             }
             .padding(.top, 6)
             VStack(alignment: .leading, spacing: 0) {
@@ -1180,7 +1164,7 @@ struct ProjectPage: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.vertical, 10)
-                    .overlay(alignment: .bottom) { Rectangle().fill(MiraTheme.line).frame(height: 1) }
+                    .edgeRule(.bottom)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -1221,13 +1205,15 @@ struct ProjectPage: View {
                             Check(isDone: done, size: 18, label: e.title) { session.tick(e, on: session.today) }
                         }
                         Button { editing = EditorTarget(mode: .edit(e, day: e.day)) } label: {
-                            HStack(spacing: 12) {
-                                if !task { Circle().fill(MiraTheme.ink).frame(width: 6, height: 6).frame(width: 13) }
-                                EmojiTitle(e.title).font(MiraTheme.Fonts.serif(16))
-                                    .foregroundStyle(done ? MiraTheme.pencil : MiraTheme.ink).strikethrough(done, color: MiraTheme.sub)
-                                    .lineLimit(1)
-                                if e.isRepeating { RepeatMark() }
-                                Spacer()
+                            TitleRow(spacing: 12) {
+                                HStack(spacing: 12) {
+                                    if !task { Dot(MiraTheme.ink, size: MiraTheme.Metrics.smallDot).frame(width: MiraTheme.Metrics.dotColumn) }
+                                    EmojiTitle(e.title).font(MiraTheme.Fonts.serif(16))
+                                        .foregroundStyle(done ? MiraTheme.pencil : MiraTheme.ink).strikethrough(done, color: MiraTheme.sub)
+                                        .lineLimit(1)
+                                    if e.isRepeating { RepeatMark() }
+                                }
+                            } trailing: {
                                 Text(when(e)).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub).lineLimit(1)
                             }
                             .foregroundStyle(MiraTheme.ink).padding(.vertical, 7).contentShape(Rectangle())
@@ -1279,7 +1265,7 @@ struct FinishedRing: View {
             Circle().stroke(MiraTheme.Vision.fill, lineWidth: 4).padding(10)
             VStack(spacing: 6) {
                 TickShape().stroke(MiraTheme.Vision.fill, style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
-                    .frame(width: 26, height: 20)
+                    .frame(width: MiraTheme.Metrics.stampTick.width, height: MiraTheme.Metrics.stampTick.height)
                 Text(words).font(MiraTheme.Fonts.inter(10.5)).foregroundStyle(MiraTheme.sub)
                     .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.6)
             }
@@ -1387,7 +1373,7 @@ struct InlineAdd: View {
             .textFieldStyle(.plain)
             .onSubmit(commit)
             .submitLabel(.done)
-            .overlay(alignment: .bottom) { if failed { Rectangle().fill(MiraTheme.danger).frame(height: 1) } }
+            .edgeRule(.bottom, MiraTheme.danger, when: failed)
     }
     private func commit() {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1550,11 +1536,7 @@ struct HeaderMore: View {
 struct DeadlineMark: View {
     let hard: Bool
     var body: some View {
-        Group {
-            if hard { Circle().fill(MiraTheme.accent) }
-            else { Circle().strokeBorder(MiraTheme.sub, style: StrokeStyle(lineWidth: 1.2, dash: [1.5, 1.5])) }
-        }
-        .frame(width: 7, height: 7)
-        .accessibilityHidden(true)
+        if hard { Dot(MiraTheme.accent) }
+        else { Ring(MiraTheme.sub, lineWidth: 1.2, dash: [1.5, 1.5], size: MiraTheme.Metrics.dot) }
     }
 }

@@ -651,7 +651,7 @@ struct PeopleList: View {
                 }
             }
             .padding(.vertical, 10)
-            .overlay(alignment: .top) { Rectangle().fill(MiraTheme.line).frame(height: 1) }
+            .edgeRule(.top)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -1001,7 +1001,7 @@ struct PersonPage: View {
             if notes.isEmpty { Text("No notes about \(name) yet.").font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub) }
             ForEach(Array(notes.enumerated()), id: \.element.id) { i, n in
                 Button { openNote(n) } label: { NoteRow(note: n) }.buttonStyle(.plain)
-                    .overlay(alignment: .top) { if i > 0 { Rectangle().fill(MiraTheme.line).frame(height: 1) } }
+                    .edgeRule(.top, when: i > 0)
             }
             addRow(titled, "+ Note", action: newNote)
         }

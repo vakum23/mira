@@ -94,7 +94,7 @@ struct AheadTimeline: View {
         .miraHover(.wash, radius: 6)
         .accessibilityLabel("\(item.title), \(Labels.monthDay(item.day)), \(rel)\(item.kind == .soft ? ", soft deadline" : "")\(item.detail.isEmpty ? "" : ", \(item.detail)")")
         .accessibilityHint("Opens the day")
-        .overlay(alignment: .bottom) { Rectangle().fill(MiraTheme.rule).frame(height: 1) }
+        .edgeRule(.bottom, MiraTheme.rule)
     }
 
     /// Marks by what a thing is, never colour (designer 13): a birthday is an event, a hollow

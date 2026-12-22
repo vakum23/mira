@@ -409,7 +409,7 @@ struct CalViewsSheet: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(o.id == current ? .isSelected : [])
-                    .overlay(alignment: .bottom) { Rectangle().fill(MiraTheme.line).frame(height: 1) }
+                    .edgeRule(.bottom)
                 }
             }
             Button(action: calendars) {

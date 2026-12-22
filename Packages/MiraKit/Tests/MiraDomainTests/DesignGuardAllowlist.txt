@@ -39,12 +39,7 @@ frame	Today/TrackerBuilder.swift	3
 frame	Today/TrackerFlow.swift	11
 frame	Today/TrackerTiles.swift	3
 frame	Today/TrackersGrid.swift	7
-frame	Vision/ArchivedFold.swift	1
-frame	Vision/HabitsAndAnytime.swift	22
-frame	Vision/ProjectRows.swift	5
-frame	Vision/VisionView.swift	17
 tabs	Calendar/WeeklyReset.swift	1
-tabs	Vision/VisionView.swift	2
 header	Ask/AskView.swift	1
 header	Calendar/CalendarPages.swift	2
 header	Inbox/InboxView.swift	1
@@ -52,5 +47,3 @@ header	Search/SearchView.swift	1
 header	Today/TrackerFlow.swift	2
 header	Today/TrackerQuickActions.swift	1
 header	Today/TrackerTiles.swift	1
-header	Vision/HabitsAndAnytime.swift	1
-header	Vision/VisionView.swift	1

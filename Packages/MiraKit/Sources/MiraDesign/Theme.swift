@@ -223,6 +223,54 @@ public enum MiraTheme {
         /// How wide a form sheet (such as the event form) opens on the Mac, where a sheet takes
         /// its content's size instead of the screen's.
         public static let formSheetWidth: CGFloat = 520
+        /// A dot beside a name: an area's colour, a deadline's mark, "in focus".
+        public static let dot: CGFloat = 7
+        /// The smallest dot: an event under a day in a week strip or month cell.
+        public static let pip: CGFloat = 4
+        /// Calendar's ring for something due, beside its title.
+        public static let dueMark: CGFloat = 8
+        /// A thin progress line (a project's bar, a habit's month).
+        public static let progressLine: CGFloat = 3
+        /// A step's segment in a short flow's step track.
+        public static let stepLine: CGFloat = 4
+        /// The round dark + button beside a page's title.
+        public static let roundButton: CGFloat = 40
+        /// The square tap box around a small line icon (a clear ×, a row's chevron).
+        public static let iconTap: CGFloat = 32
+        /// A card beside the main column on a wide page (Coming up, This week, a project's side).
+        public static let sideColumn: CGFloat = 360
+        /// A drawn "now" line across a day.
+        public static let nowLine: CGFloat = 1.8
+        /// A rule that marks something rather than parts it: today under a weekday, a page's bracket.
+        public static let markRule: CGFloat = 1.5
+        /// A heavier rule: today's column, a selected tab's line.
+        public static let boldRule: CGFloat = 2
+        /// A habit's last four weeks, one square a day.
+        public static let heatCell: CGFloat = 8
+        /// A habit's big ring on its own page.
+        public static let bigRing: CGFloat = 124
+        /// A habit's month strip: the bar and the day numbers under it.
+        public static let monthStrip: CGFloat = 40
+        /// A block in a row of weeks (one a week, filled when met).
+        public static let weekBlock: CGFloat = 18
+        /// Today's glowing dot on a month strip.
+        public static let todayDot: CGFloat = 10
+        /// The legend's swatch for a line ("met").
+        public static let legendLine = CGSize(width: 14, height: 3)
+        /// The box an emoji is typed into beside a name.
+        public static let emojiField: CGFloat = 52
+        /// The search field in a page's header on iPad and Mac.
+        public static let searchField: CGFloat = 220
+        /// An area's dot on its card, where an emoji would be.
+        public static let areaDot: CGFloat = 12
+        /// A small dot before a line: a note (not a task) in a list, "in focus".
+        public static let smallDot: CGFloat = 6
+        /// The column a small dot sits in, so dotted lines start where ticked ones do.
+        public static let dotColumn: CGFloat = 13
+        /// A milestone's circle on a project's line of milestones.
+        public static let milestone: CGFloat = 20
+        /// The tick in a finished thing's round stamp.
+        public static let stampTick = CGSize(width: 26, height: 20)
     }
 
     public enum Motion {

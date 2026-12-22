@@ -393,7 +393,7 @@ struct RecipeCardArt: View {
                 LineDrawing(kind: coverHash(item.title) % 2 == 1 ? .bowl : .pan, width: 2.6).foregroundStyle(m.ink).frame(width: 44, height: 44)
             }
             .frame(height: 54)
-            Rectangle().fill(Color(miraHex: "#E9B9B4")).frame(height: 2)
+            Rule(Color(miraHex: "#E9B9B4"), weight: MiraTheme.Metrics.boldRule)
             VStack(alignment: .leading, spacing: 3) {
                 Text(item.title.emojiSpaced).font(MiraTheme.Fonts.hand(20)).wholeLetters().foregroundStyle(Color(miraHex: "#2E3A5A")).lineLimit(2).lineSpacing(-4)
                 if let c = item.creator { Text(c).font(MiraTheme.Fonts.inter(11)).foregroundStyle(MiraTheme.sub) }

@@ -57,7 +57,7 @@ struct HabitsList: View {
                         LazyVStack(spacing: 0) {
                             ForEach(habits) { h in
                                 HabitRow(habit: h, stats: stats[h.id]!, open: { open(h) })
-                                    .overlay(alignment: .bottom) { if h.id != habits.last?.id { Rectangle().fill(MiraTheme.line).frame(height: 1) } }
+                                    .edgeRule(.bottom, when: h.id != habits.last?.id)
                                     .modifier(HabitOrder(habit: h, list: habits))
                             }
                         }
@@ -131,7 +131,7 @@ struct HabitsList: View {
         return VStack(spacing: 0) {
             ForEach(habits) { h in
                 HabitRow(habit: h, stats: session.queries.stats(for: h, today: today, weekStart: session.weekStart), open: { open(h) })
-                    .overlay(alignment: .bottom) { if h.id != habits.last?.id { Rectangle().fill(MiraTheme.line).frame(height: 1) } }
+                    .edgeRule(.bottom, when: h.id != habits.last?.id)
             }
         }
         .padding(.horizontal, 16)
@@ -541,7 +541,7 @@ struct HabitCard: View {
                             .foregroundStyle(hit ? MiraTheme.paper : v == nil ? MiraTheme.faint.opacity(0.6) : MiraTheme.ink)
                             .frame(minWidth: 24, minHeight: 24)
                             .background(hit ? MiraTheme.ink : .clear, in: Circle())
-                            .overlay(alignment: .bottom) { if d == today { Rectangle().fill(MiraTheme.accent).frame(width: 26, height: 1.5).offset(y: 5) } }
+                            .overlay(alignment: .bottom) { if d == today { Rule(MiraTheme.accent, weight: MiraTheme.Metrics.markRule, length: 26).offset(y: 5) } }
                             .frame(maxWidth: .infinity)
                             .accessibilityLabel("\(Weekday.name(d.weekday)), \(v == nil ? "rest day" : hit ? "done" : "not done")")
                     }
@@ -549,7 +549,7 @@ struct HabitCard: View {
             } else if case .amountPerDay = h.rhythm {
                 HStack(spacing: 14) {
                     HabitLogPill(habit: h, stats: stats)
-                    GrowBar(fraction: stats.progress)
+                    ProgressLine(stats.progress, grows: true)
                 }
             } else {
                 HStack { HabitLogPill(habit: h, stats: stats); Spacer(minLength: 0) }
@@ -581,10 +581,10 @@ struct RoutineCard: View {
     var body: some View {
         let next = routine.steps.first { !doneIDs.contains($0.id.uuidString) }
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
+            TitleRow {
                 Text(kicker)
                     .font(MiraTheme.Fonts.inter(10).weight(.semibold)).tracking(1.4).foregroundStyle(MiraTheme.faint)
-                Spacer()
+            } trailing: {
                 Text("\(total) \(total == 1 ? "step" : "steps")").font(MiraTheme.Fonts.inter(10.5).weight(.semibold)).foregroundStyle(MiraTheme.chipInk)
                     .padding(.horizontal, 8).padding(.vertical, 2).background(MiraTheme.chip, in: Capsule())
             }
@@ -736,16 +736,17 @@ struct MonthHeat: View {
         let first = today.adding(days: -27)
         let met = session.queries.metDays(of: habit, in: first...today)
         let start = habit.startedOn ?? first
-        LazyVGrid(columns: Array(repeating: GridItem(.fixed(8), spacing: 2), count: 7), spacing: 2) {
+        let cell = MiraTheme.Metrics.heatCell
+        LazyVGrid(columns: Array(repeating: GridItem(.fixed(cell), spacing: 2), count: 7), spacing: 2) {
             ForEach(0..<28, id: \.self) { i in
                 let d = first.adding(days: i)
                 let due = d >= start && habit.rhythm.isScheduled(on: d)
                 RoundedRectangle(cornerRadius: 2)
                     .fill(met.contains(d) ? MiraTheme.accent : due ? MiraTheme.chip : MiraTheme.chip.opacity(0.4))
-                    .frame(width: 8, height: 8)
+                    .frame(width: cell, height: cell)
             }
         }
-        .frame(width: 70)
+        .frame(width: cell * 7 + 2 * 7)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(met.count) days met in the last four weeks")
     }
@@ -871,7 +872,7 @@ struct HabitPage: View {
                             .font(MiraTheme.Fonts.serif(30)).foregroundStyle(MiraTheme.ink).lineLimit(1).minimumScaleFactor(0.5).padding(14)
                     }
                 }
-                .frame(width: 124, height: 124)
+                .frame(width: MiraTheme.Metrics.bigRing, height: MiraTheme.Metrics.bigRing)
                 .animation(MiraTheme.Motion.pop, value: done)
                 VStack(alignment: .leading, spacing: 10) {
                     Text(done ? "done today" : !habit.rhythm.isScheduled(on: today) ? "rest day" : HabitWords.amount(habit, stats: stats) ?? "not yet today")
@@ -911,7 +912,7 @@ struct HabitPage: View {
                         .foregroundStyle(hit ? MiraTheme.paper : d > today || v == nil ? MiraTheme.faint.opacity(0.6) : MiraTheme.ink)
                         .frame(minWidth: 24, minHeight: 24)
                         .background(hit ? MiraTheme.ink : .clear, in: Circle())
-                        .overlay(alignment: .bottom) { if d == today { Rectangle().fill(MiraTheme.accent).frame(width: 40, height: 1.5).offset(y: 6) } }
+                        .overlay(alignment: .bottom) { if d == today { Rule(MiraTheme.accent, weight: MiraTheme.Metrics.markRule, length: 40).offset(y: 6) } }
                         .frame(maxWidth: .infinity)
                         .accessibilityLabel("\(Weekday.name(d.weekday)), \(v == nil ? "rest day" : hit ? "done" : d > today ? "to come" : "not done")")
                 }
@@ -935,8 +936,8 @@ struct HabitPage: View {
                 Spacer()
                 if !m.isWeekly {
                     HStack(spacing: 14) {
-                        HStack(spacing: 5) { Capsule().fill(MiraTheme.Vision.fill).frame(width: 14, height: 3); Text("met") }
-                        HStack(spacing: 5) { Circle().fill(MiraTheme.accent).frame(width: 7, height: 7); Text("today") }
+                        HStack(spacing: 5) { Capsule().fill(MiraTheme.Vision.fill).frame(width: MiraTheme.Metrics.legendLine.width, height: MiraTheme.Metrics.legendLine.height); Text("met") }
+                        HStack(spacing: 5) { Dot(MiraTheme.accent); Text("today") }
                     }
                     .font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub)
                 }
@@ -947,7 +948,7 @@ struct HabitPage: View {
                     ForEach(m.weeks, id: \.self) { w in
                         RoundedRectangle(cornerRadius: 3)
                             .fill(m.metWeeks.contains(w) ? MiraTheme.Vision.fill : MiraTheme.line)
-                            .frame(height: 18)
+                            .frame(height: MiraTheme.Metrics.weekBlock)
                     }
                 }
                 .padding(.top, 8)
@@ -958,11 +959,11 @@ struct HabitPage: View {
                 let w = g.size.width
                 let x: (Int) -> CGFloat = { CGFloat($0 - 1) / CGFloat(max(1, len - 1)) * w }
                 ZStack(alignment: .topLeading) {
-                    Rectangle().fill(MiraTheme.line).frame(height: 1).offset(y: 9)
+                    Rule().offset(y: 9)
                     ForEach(Array(m.metDays), id: \.self) { d in
                         Rectangle().fill(MiraTheme.Vision.fill).frame(width: w / CGFloat(len) + 1.5, height: 3.5).offset(x: x(d), y: 8)
                     }
-                    Circle().fill(MiraTheme.accent).frame(width: 10, height: 10)
+                    Dot(MiraTheme.accent, size: MiraTheme.Metrics.todayDot)
                         .shadow(color: MiraTheme.accent.opacity(0.6), radius: 6)
                         .offset(x: x(today.day) - 5, y: 4.5)
                     ForEach([1, 8, 15, 22, len], id: \.self) { d in
@@ -971,7 +972,7 @@ struct HabitPage: View {
                     }
                 }
             }
-            .frame(height: 40)
+            .frame(height: MiraTheme.Metrics.monthStrip)
             .padding(.top, 8)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(m.met) of \(m.days) days met in \(Labels.monthName(m.first.month))")
@@ -989,7 +990,7 @@ struct HabitPage: View {
                         if m.isCurrent { Text("so far").font(MiraTheme.Fonts.inter(10.5).weight(.semibold)).foregroundStyle(MiraTheme.accentInk) }
                     }
                     .frame(minWidth: 100, alignment: .leading)
-                    GrowBar(fraction: m.days == 0 ? 0 : Double(m.met) / Double(m.days))
+                    ProgressLine(m.days == 0 ? 0 : Double(m.met) / Double(m.days), grows: true)
                     HStack(alignment: .firstTextBaseline, spacing: 0) {
                         Text("\(m.met)").font(MiraTheme.Fonts.serif(18)).foregroundStyle(MiraTheme.ink)
                         Text("/\(m.days)").font(MiraTheme.Fonts.inter(10.5)).foregroundStyle(MiraTheme.sub)
@@ -997,7 +998,7 @@ struct HabitPage: View {
                     .frame(minWidth: 60, alignment: .trailing)
                 }
                 .padding(.vertical, 8)
-                .overlay(alignment: .bottom) { if i < months.count - 1 { Rectangle().fill(MiraTheme.line).frame(height: 1) } }
+                .edgeRule(.bottom, when: i < months.count - 1)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("\(Labels.monthName(m.first.month)), \(m.met) of \(m.days) \(m.unit)s met")
             }
@@ -1139,7 +1140,7 @@ struct Stepper3: View {
             Image(systemName: symbol)
                 .font(.system(size: 13, weight: .bold))
                 .foregroundStyle(MiraTheme.ink)
-                .frame(width: 32, height: 32)
+                .frame(width: MiraTheme.Metrics.iconTap, height: MiraTheme.Metrics.iconTap)
                 .background(MiraTheme.chip, in: Circle())
         }
         .buttonStyle(PressScale())
@@ -1182,7 +1183,7 @@ struct AnytimeList: View {
                         list(items, few: all.count <= 12, searching: searching).id(sort)
                     }
                 }
-                if wide { ThisWeekCard().frame(width: 370) }
+                if wide { ThisWeekCard().frame(width: MiraTheme.Metrics.sideColumn) }
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
@@ -1206,7 +1207,7 @@ struct AnytimeList: View {
                 .submitLabel(.search)
             if !query.isEmpty {
                 Button { query = "" } label: {
-                    LineIcon(.close, size: 11).foregroundStyle(MiraTheme.faint).frame(width: 32, height: 32).contentShape(Rectangle())
+                    IconTap(.close, size: 11)
                 }
                 .buttonStyle(.plain).accessibilityLabel("Clear search")
             }
@@ -1240,7 +1241,7 @@ struct AnytimeList: View {
                         FoldSection(g.title, id: "anytime.\(g.id)", count: g.entries.count, startsOpen: few, forceOpen: searching) {
                             rows(g.entries, showsProject: false).padding(.bottom, 8)
                         }
-                        .overlay(alignment: .top) { if g.id != groups.first?.id { Rectangle().fill(MiraTheme.line).frame(height: 1) } }
+                        .edgeRule(.top, when: g.id != groups.first?.id)
                     }
                 }
             }
@@ -1252,7 +1253,7 @@ struct AnytimeList: View {
         LazyVStack(alignment: .leading, spacing: 0) {
             ForEach(entries) { e in
                 row(e, showsProject: showsProject)
-                    .overlay(alignment: .bottom) { if e.id != entries.last?.id { Rectangle().fill(MiraTheme.line).frame(height: 1) } }
+                    .edgeRule(.bottom, when: e.id != entries.last?.id)
                     // Her order: drag, or Move up / Move down. A sorted list turns to My order.
                     .reorderable(VisionDrag.entry, id: e.id.uuidString, moves: anytimeMoves(e, in: entries), menu: false, drags: false) { id in
                         guard let moved = entries.first(where: { $0.id.uuidString == id }) else { return }
@@ -1294,8 +1295,7 @@ struct AnytimeList: View {
                     .accessibilityLabel("Plan \(e.title)")
             } else {
                 Button { moving = e } label: {
-                    LineIcon(.chevR, size: 14).foregroundStyle(MiraTheme.faint)
-                        .frame(width: 36, height: 32).contentShape(Rectangle())
+                    IconTap(.chevR, size: 14)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Plan \(e.title)")
@@ -1361,7 +1361,7 @@ struct ThisWeekCard: View {
                 .padding(.horizontal, 8).padding(.vertical, 7)
                 .modifier(PlanOnDayDrop(day: d))
                 .background(i == 0 ? LinearGradient(colors: [MiraTheme.accent2.opacity(0.16), .clear], startPoint: .leading, endPoint: .trailing) : LinearGradient(colors: [.clear], startPoint: .leading, endPoint: .trailing), in: RoundedRectangle(cornerRadius: 10))
-                .overlay(alignment: .bottom) { if i < 6 { Rectangle().fill(MiraTheme.line).frame(height: 1) } }
+                .edgeRule(.bottom, when: i < 6)
             }
         }
     }

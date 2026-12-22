@@ -300,7 +300,7 @@ struct NotebookOverview: View {
                 }
             }
             .padding(.vertical, 8)
-            .overlay(alignment: .top) { Rectangle().fill(MiraTheme.line).frame(height: 1) }
+            .edgeRule(.top)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -520,14 +520,14 @@ struct NotesList: View {
                     }
                 }
                 .padding(.bottom, 4)
-                .overlay(alignment: .bottom) { Rectangle().fill(MiraTheme.line).frame(height: 1).offset(y: 6) }
+                .overlay(alignment: .bottom) { Rule().offset(y: 6) }
             }
             // Five, then "+N more" (prototype library.js:672).
             let shown = expanded.contains(key) ? items : Array(items.prefix(CountRules.shown(items.count, limit: 5)))
             ForEach(Array(shown.enumerated()), id: \.element.id) { i, n in
                 Button { open(n) } label: { NoteRow(note: n) }
                     .buttonStyle(.plain)
-                    .overlay(alignment: .bottom) { if i < shown.count - 1 { Rectangle().fill(MiraTheme.line).frame(height: 1) } }
+                    .edgeRule(.bottom, when: i < shown.count - 1)
                     .contextMenu {
                         Button(n.isPinned ? "Unpin" : "Pin") { session.perform { $0.setPinned(n, !n.isPinned) } }
                         Button("Delete", role: .destructive) { deletingNote = n }
@@ -671,7 +671,7 @@ struct RuledNoteCard: View {
                         var y: CGFloat = titleHeight + 8
                         while y < size.height { ctx.fill(Path(CGRect(x: 0, y: y, width: size.width, height: 0.8)), with: .color(MiraTheme.Library.noteRule)); y += lineHeight }
                     }
-                    Rectangle().fill(MiraTheme.margin.opacity(0.6)).frame(width: 1).padding(.leading, 11)
+                    Rule(MiraTheme.margin.opacity(0.6), axis: .vertical).padding(.leading, 11)
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: 14))
