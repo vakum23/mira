@@ -48,10 +48,13 @@ public struct DaySummary<Row: DayRow> {
 
     /// Events with a time, as Today's header counts them.
     public var events: Int { timed.filter { $0.rowKind == .event }.count }
+    /// Tasks with a time, a task of 4 hours or more (drawn as a band) among them. Before Dec 21
+    /// a long task fell out of "to do" while Close out's "N of M" still counted it.
+    private var timedTasks: [Row] { (timed + bands).filter(Self.isTask) }
     /// Tasks still open, with a time or not.
-    public var toDo: Int { timed.filter { Self.isTask($0) && !$0.done }.count + anyTime.count }
+    public var toDo: Int { timedTasks.filter { !$0.done }.count + anyTime.count }
     /// Tasks ticked, with a time or not.
-    public var done: Int { timed.filter { Self.isTask($0) && $0.done }.count + ticked.count }
+    public var done: Int { timedTasks.filter(\.done).count + ticked.count }
 
     /// "15 to do", or "20 done" once nothing is left; nil on a day with no tasks.
     public var tasksLine: String? { toDo > 0 ? "\(toDo) to do" : done > 0 ? "\(done) done" : nil }
@@ -64,8 +67,8 @@ public struct DaySummary<Row: DayRow> {
     /// only things with a time; the tasks without one have their own list and count, so the two
     /// headers never give one day two different task counts (UX review P1).
     public var scheduleLine: String {
-        let open = timed.filter { Self.isTask($0) && !$0.done }.count
-        let ticked = timed.filter { Self.isTask($0) && $0.done }.count
+        let open = timedTasks.filter { !$0.done }.count
+        let ticked = timedTasks.filter(\.done).count
         // "to do" is the whole day's count everywhere (Calendar's Day, Plan my day); the hours
         // count only what has a time, and say so (UX recheck P1, UI recheck R11).
         let tasks = open > 0 ? "\(open) at a set time" : ticked > 0 ? "\(ticked) done" : nil
