@@ -13,3 +13,7 @@ Rules for every screen, on every iPhone, iPad (full, Split View, Slide Over) and
 9. **Pop-up messages** stay inside the screen and above the word bar. The message shortens; Undo always shows.
 
 Check every new screen with `-MiraBigWorld YES` (made-up, full-size data) as well as the demo day, at default, large and largest text.
+
+## Rules
+
+- Reorder anything she makes, by drag or Move up/down, with Undo. Use `reorderable` (MiraDesign) on the row and `Commands.reorder` (MiraDomain) for the order; a sorted list switches to "My order" when she drags.

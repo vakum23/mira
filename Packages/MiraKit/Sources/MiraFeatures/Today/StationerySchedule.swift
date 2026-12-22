@@ -47,19 +47,28 @@ struct StationerySchedule: View {
     var menu: ((SchedEntry, TaskMenuAction) -> Void)? = nil
 
     @State private var unfold = false
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// Titles grow past the hours: up to AX1, and wrap (UI recheck #8, Q20: at the largest sizes
+    /// they stayed small and were cut to "Team tri…"). The hour numbers and times stop at
+    /// xxxLarge, where a wider gutter would leave the titles no room.
+    static let titleCap = DynamicTypeSize.accessibility1
+    static let hourCap = DynamicTypeSize.xxxLarge
+    private var titleType: DynamicTypeSize { min(typeSize, Self.titleCap) }
+    private var hourType: DynamicTypeSize { min(typeSize, Self.hourCap) }
+    /// Worked out from the capped sizes, not `@ScaledMetric`, which reads the size outside this
+    /// view's caps: the title was measured at AX5 while drawn at xxxLarge, so no word "fit".
     /// The hour labels' room, grown with the text size so "12 PM" never wraps onto two lines
     /// (astrid's iPhone, Dec 19: "1 / 0" for 10 AM).
-    @ScaledMetric(relativeTo: .body) private var hourLabelWidth: CGFloat = 40
-    @ScaledMetric(relativeTo: .body) private var titleSize: CGFloat = 15.5
-    @Environment(\.dynamicTypeSize) private var typeSize
-    /// The hours grow with the text, so bigger titles still fit their rows (QA Q20).
-    @ScaledMetric(relativeTo: .body) private var grow: CGFloat = 1
+    private var hourLabelWidth: CGFloat { 40 * TypeStep.factor(for: 17, at: hourType) }
+    private var titleSize: CGFloat { (compact ? 15 : 15.5) * TypeStep.factor(for: 15.5, at: titleType) }
+    /// The hours grow with the titles, so a bigger title still has its lines in an hour (QA Q20).
+    private var grow: CGFloat { TypeStep.factor(for: 15.5, at: titleType) }
     private var hourPx: CGFloat { hourHeight * max(1, grow) }
     /// One title line, and the smaller line under it, at the current text size (QA Q18: a fixed
     /// 20 pt let a second line fall off the bottom of its row).
     private var lineH: CGFloat { max(20, titleSize * 1.3) }
     private var subH: CGFloat { max(18, titleSize * 1.16) }
-    @ScaledMetric(relativeTo: .caption) private var timeWidth: CGFloat = 34
+    private var timeWidth: CGFloat { 34 * TypeStep.factor(for: 11, at: hourType) }
     /// The gutter asked for, or wider when the hour labels need it.
     private var gut: CGFloat { max(gutter, hourLabelWidth * (compact ? 0.95 : 1.05) + 10) }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -126,11 +135,10 @@ struct StationerySchedule: View {
             .padding(.bottom, 6)
         }
         .animation(MiraTheme.Motion.spring, value: unfold)
-        // The hours grow with the text up to the largest standard size (QA Q20). Past it, at the
-        // accessibility sizes, an hour would be taller than an iPhone's screen and a short event
-        // couldn't hold one line, so it stops here, as Apple's Calendar day view does; the rest of
-        // Today, and the item sheet a tap opens, follow every size.
-        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        // Titles and the hours with them grow up to AX1; past it an hour would be taller than an
+        // iPhone's screen. Hour numbers and times stop at xxxLarge (`hourCap`, on each of them).
+        // The rest of Today, and the item sheet a tap opens, follow every size.
+        .dynamicTypeSize(...Self.titleCap)
     }
 
     private var foldLine: some View {
@@ -207,6 +215,7 @@ struct StationerySchedule: View {
                 }
                 .frame(width: gut - 10, alignment: .trailing)
                 .minimumScaleFactor(0.7)
+                .dynamicTypeSize(...Self.hourCap)
                 // The now pill takes the hour's place in the gutter when they meet.
                 .opacity(underPill(hr) ? 0 : 1)
                 .offset(y: -4)
@@ -531,6 +540,7 @@ struct StationerySchedule: View {
                     .font(Font.custom("Inter", size: 11, relativeTo: .caption).weight(.semibold)).monospacedDigit()
                     .foregroundStyle(fin ? MiraTheme.faint : MiraTheme.sub)
                     .lineLimit(1).fixedSize()
+                    .dynamicTypeSize(...Self.hourCap)
                     .frame(minWidth: timeWidth, alignment: .leading)
                 glyph(e)
                 Button { open(e) } label: {
@@ -698,6 +708,7 @@ struct StationerySchedule: View {
         let ny = y(now)
         GlowBead().offset(x: gut + 7 - 5.5, y: ny - 5.5)
         NowTag(minute: now, inside: margin == 0)
+            .dynamicTypeSize(...Self.hourCap)
             .fixedSize()
             .alignmentGuide(.leading) { d in margin == 0 ? d.width - (gut - 1) : -(w - margin - 1) }
             .offset(y: ny - 9)

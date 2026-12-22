@@ -148,7 +148,10 @@ public struct SearchView: View {
             LineIcon(.search, size: 17).foregroundStyle(MiraTheme.sub)
             TextField("Search everything", text: $text)
                 .font(MiraTheme.Fonts.serif(18)).foregroundStyle(MiraTheme.ink).textFieldStyle(.plain)
-                .focused($focused).submitLabel(.search)
+                .focused($focused)
+                // The plain grey return, as in Quick Add: the system's Search key is always its own
+                // blue, off Mira's colours (final recheck F6). Results show as she types anyway.
+                .submitLabel(.return)
                 // A name is searched as typed: no capitals, no "zoya" turned into "Soya".
                 .autocorrectionDisabled()
                 #if os(iOS)

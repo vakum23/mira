@@ -43,11 +43,14 @@ struct WeeklyResetCard: View {
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
                             LineIcon(.loop, size: 13)
-                            Text("Weekly reset · \(day.fullName)").fixedSize(horizontal: false, vertical: true)
+                            // One line, a little smaller if it must: two lines in all, never three
+                            // with a cut (final recheck).
+                            Text("Weekly reset · \(day.fullName)").lineLimit(1).minimumScaleFactor(0.45)
                         }
                         Button("Start early", action: start).buttonStyle(MiraButtonStyle(kind: .link, small: true))
                     }
                     .padding(.horizontal, 14).padding(.vertical, 8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .background(MiraTheme.paper2, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
                 .font(MiraTheme.Fonts.serifItalic(14)).foregroundStyle(MiraTheme.sub)

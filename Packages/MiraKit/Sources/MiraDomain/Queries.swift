@@ -181,10 +181,37 @@ public struct Queries {
 
     /// A project's first open task in milestone order: the one "Next" ticks off. Every "next
     /// step" (In focus, the project page, Everything else, nudges, the Watch, Ask) reads this.
-    public func nextTask(of project: Project) -> Entry? {
-        orderedTasks(of: project)
+    ///
+    /// Within the first milestone that still has open tasks (tasks with no milestone are weighed
+    /// among themselves, last): the open task with the earliest day, an overdue one earliest of
+    /// all, a repeating one by its next open day; undated ones after, in the order she set. Before
+    /// Dec 21 it took the first in hand order and never looked at dates, so an imported June task
+    /// beat a December one (astrid).
+    public func nextTask(of project: Project, today: LocalDay = .today()) -> Entry? {
+        let open = orderedTasks(of: project)
             // Not from a reached milestone: its open tasks are folded away there (QA, Dec 19).
-            .first { $0.status == .open && !($0.liveMilestone.map { isReached($0) } ?? false) }
+            .filter { $0.status == .open && !($0.liveMilestone.map { isReached($0) } ?? false) }
+        guard let first = open.first else { return nil }
+        // orderedTasks keeps milestone order, loose tasks last: the first task's group is the one.
+        let group = open.filter { $0.liveMilestone?.id == first.liveMilestone?.id }
+        func when(_ e: Entry) -> LocalDay? { e.isRepeating ? nextOpenDay(of: e, from: today) : e.day }
+        let dated = group.compactMap { e in when(e).map { (e, $0) } }
+        // min(by:) keeps the first of equals, so a tie goes to her order.
+        if let soonest = dated.min(by: { $0.1 < $1.1 }) { return soonest.0 }
+        return group.first
+    }
+
+    /// A repeating item's next day still to do from `today`: today's when it's open, else the next.
+    public func nextOpenDay(of e: Entry, from today: LocalDay) -> LocalDay? {
+        guard e.isRepeating, let start = e.day else { return nil }
+        for n in 0..<370 {
+            let d = today.adding(days: n)
+            if d >= start, RecurrenceEngine.occurs(e.repeatRule, start: start, on: d, weekStart: weekStart), !isDone(e, on: d),
+               e.occurrence(on: d)?.isSkipped != true, e.occurrence(on: d)?.status != .letGo {
+                return d
+            }
+        }
+        return nil
     }
 
     public func projects(status: ProjectStatus? = nil) -> [Project] {
@@ -204,14 +231,14 @@ public struct Queries {
         (project.entries ?? []).filter { $0.deletedAt == nil && $0.kind == .task }
     }
 
-    public func progress(of project: Project) -> ProjectProgress {
+    public func progress(of project: Project, today: LocalDay = .today()) -> ProjectProgress {
         var p = ProjectProgress.compute(tasks(of: project).map { e in
             ProgressTask(title: e.title, isDone: e.isDone, milestoneOrder: e.liveMilestone?.order,
                          order: Int(e.sortOrder), isLetGo: e.status == .letGo,
                          milestoneReached: e.liveMilestone.map { isReached($0) } ?? false)
         }, milestones: milestoneProgress(of: project))
         // One next step everywhere: the same task nextTask names (review 05, architect 4).
-        p.nextStep = nextTask(of: project)?.title
+        p.nextStep = nextTask(of: project, today: today)?.title
         return p
     }
 

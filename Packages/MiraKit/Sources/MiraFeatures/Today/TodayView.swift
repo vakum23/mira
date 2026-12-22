@@ -307,8 +307,9 @@ struct TodayHeader: View {
             HStack(spacing: 10) {
                 Text("\(Weekday.name(today.weekday)) · \(Labels.monthName(today.month)) \(today.day) · \(Labels.time(minute: minute))".uppercased())
                     .font(MiraTheme.Fonts.kicker).tracking(1.5).foregroundStyle(MiraTheme.sub)
-                    // Wraps at the largest sizes rather than "MONDAY · DECEMBE…" (UI recheck R5).
-                    .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                    // Wraps whole at the largest sizes, never "MONDAY · DECEMBER 21…": three lines
+                    // there (UI recheck R5, final recheck).
+                    .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
                 Button { session.opening = .day(tomorrow); openPlace(.calendar) } label: {
                     Text("\(Weekday.name(tomorrow.weekday).prefix(3)) ›").font(MiraTheme.Fonts.inter(11).weight(.semibold)).tracking(1.1)
                         .foregroundStyle(MiraTheme.accent)
@@ -374,8 +375,8 @@ struct SkyChip: View {
             }
             if let light {
                 Rectangle().fill(MiraTheme.line).frame(width: 1, height: 18)
-                // Two lines at the largest sizes, not "Sunset 4:53 ·…" (UI recheck R5).
-                light.lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                // As many lines as it takes at the largest sizes, not "2h 33m of ligh…" (UI R5).
+                light.lineLimit(nil).fixedSize(horizontal: false, vertical: true)
             }
         }
         .font(MiraTheme.Fonts.inter(short ? 12 : 13))

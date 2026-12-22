@@ -38,16 +38,19 @@ struct HabitsList: View {
         let cols = compact ? 1 : 2
         VStack(alignment: .leading, spacing: 16) {
             if compact {
-                HStack(spacing: 8) {
-                    summary(doneToday, due.count)
-                    Spacer(minLength: 0)
-                    MiraSegment([.init(PhoneFilter.all, "All"), .init(.routines, "Routines")], selection: $phoneFilter, small: true).fixedSize()
-                    Button { if phoneFilter == .routines { routineEdit = RoutineTarget(routine: nil) } else { adding = true } } label: {
-                        LineIcon(.plus, size: 16).foregroundStyle(MiraTheme.onDark)
-                            .frame(width: 40, height: 40).background(MiraTheme.dark, in: Circle())
+                // The count on its own line where it doesn't fit whole beside the switch and the +
+                // (final recheck F2: "0 of 45 do…").
+                Fits {
+                    HStack(spacing: 8) {
+                        summary(doneToday, due.count)
+                        Spacer(minLength: 0)
+                        phoneTools
                     }
-                    .buttonStyle(PressScale())
-                    .accessibilityLabel(phoneFilter == .routines ? "New routine" : "New habit")
+                } narrow: {
+                    VStack(alignment: .leading, spacing: 8) {
+                        summary(doneToday, due.count)
+                        HStack(spacing: 8) { Spacer(minLength: 0); phoneTools }
+                    }
                 }
             } else {
                 Fits {
@@ -147,6 +150,18 @@ struct HabitsList: View {
     }
 
     /// "3 of 45 done today", one plain line; the ring only once something is done (UI review 24).
+    private var phoneTools: some View {
+        HStack(spacing: 8) {
+            MiraSegment([.init(PhoneFilter.all, "All"), .init(.routines, "Routines")], selection: $phoneFilter, small: true).fixedSize()
+            Button { if phoneFilter == .routines { routineEdit = RoutineTarget(routine: nil) } else { adding = true } } label: {
+                LineIcon(.plus, size: 16).foregroundStyle(MiraTheme.onDark)
+                    .frame(width: 40, height: 40).background(MiraTheme.dark, in: Circle())
+            }
+            .buttonStyle(PressScale())
+            .accessibilityLabel(phoneFilter == .routines ? "New routine" : "New habit")
+        }
+    }
+
     private func summary(_ done: Int, _ total: Int) -> some View {
         HStack(alignment: .center, spacing: 8) {
             if done > 0 { VisionRing(fraction: total == 0 ? 0 : Double(done) / Double(total), lineWidth: 3, size: 22) }
