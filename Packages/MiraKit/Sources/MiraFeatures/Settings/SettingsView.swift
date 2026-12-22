@@ -297,9 +297,9 @@ struct SettingsCard<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if !title.isEmpty {
-                HStack(alignment: .firstTextBaseline) {
+                TitleRow {
                     Text(title).font(MiraTheme.Fonts.serifItalic(20)).foregroundStyle(MiraTheme.ink)
-                    Spacer()
+                } trailing: {
                     if !meta.isEmpty { Text(meta).font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint) }
                 }
             }
@@ -410,14 +410,16 @@ extension Text {
 }
 
 /// One settings line: a title (and a quiet line under it) with its control at the right.
-func settingRow<C: View>(_ title: String, _ sub: String = "", @ViewBuilder control: () -> C) -> some View {
-    HStack(spacing: 12) {
-        VStack(alignment: .leading, spacing: 1) {
+@MainActor func settingRow<C: View>(_ title: String, _ sub: String = "", @ViewBuilder control: () -> C) -> some View {
+    // The title and its control share a line while both fit whole, else the control goes under
+    // the title; the quiet line runs the whole width under them.
+    VStack(alignment: .leading, spacing: 1) {
+        TitleRow(spacing: 12) {
             Text(title).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
-            if !sub.isEmpty { Text(sub).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub) }
+        } trailing: {
+            control()
         }
-        Spacer(minLength: 8)
-        control()
+        if !sub.isEmpty { Text(sub).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub).fixedSize(horizontal: false, vertical: true) }
     }
     .frame(minHeight: 44)
 }
@@ -1236,12 +1238,13 @@ struct DataSettings: View {
                 Text("Trash is empty.").settingsHelp()
             }
             ForEach(showAllTrash ? trash : Array(trash.prefix(5))) { thing in
-                HStack(spacing: 8) {
-                    Text(thing.title).font(MiraTheme.Fonts.body).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                TitleRow(spacing: 8) {
+                    Text(thing.title).font(MiraTheme.Fonts.body).foregroundStyle(MiraTheme.ink).lineLimit(2)
+                } meta: {
                     if let what = thing.what {
                         Text(what).font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint)
                     }
-                    Spacer()
+                } trailing: {
                     Button("Restore") { session.perform { $0.restore(thing) } }.buttonStyle(MiraButtonStyle(kind: .soft, small: true))
                 }
             }
@@ -1335,13 +1338,14 @@ struct DataSettings: View {
 
     /// One row of the Export and import card: a serif title, a small line, its action.
     private func dataRow<A: View>(_ title: String, detail: String, @ViewBuilder action: () -> A) -> some View {
-        HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
+        // As settingRow: the action beside the title while both fit whole, the line under them.
+        VStack(alignment: .leading, spacing: 2) {
+            TitleRow(spacing: 12) {
                 Text(title).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
-                Text(detail).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub).fixedSize(horizontal: false, vertical: true)
+            } trailing: {
+                action()
             }
-            Spacer(minLength: 8)
-            action()
+            Text(detail).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub).fixedSize(horizontal: false, vertical: true)
         }
         .frame(minHeight: 44)
     }

@@ -550,13 +550,14 @@ struct TasksCard: View {
         let anytime = session.queries.anytime()
 
         Card {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
+            TitleRow {
                 Text("Today").font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink)
+            } meta: {
                 if !tasks.isEmpty {
                     // "36 to do", as the Schedule and Plan my day count (UX recheck P1).
                     Text(DayCountWords.list(total: count.total, done: doneCount)).font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.sub).contentTransition(.numericText())
                 }
-                Spacer()
+            } trailing: {
                 Button("+ Add") { openAdd() }.buttonStyle(MiraButtonStyle(kind: .link, small: true))
             }
             .padding(.bottom, 6)
@@ -756,12 +757,13 @@ struct HabitsCard: View {
         let first = due.filter { inSight.contains($0.id) }
         let rest = due.filter { !inSight.contains($0.id) }
         Card {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text("Habits").font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+            TitleRow {
+                Text("Habits").font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink)
+            } meta: {
                 if !due.isEmpty {
-                    Text("\(due.filter(\.stats.isDoneToday).count) of \(due.count) today").font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.sub).lineLimit(1)
+                    Text("\(due.filter(\.stats.isDoneToday).count) of \(due.count) today").font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.sub)
                 }
-                Spacer(minLength: 0)
+            } trailing: {
                 Button("All") { session.opening = .habits; openPlace(.vision) }.buttonStyle(MiraButtonStyle(kind: .link, small: true))
             }
             if due.isEmpty {
@@ -867,9 +869,9 @@ struct FromYourPage: View {
         let lines = Self.lines(session.queries.pages().filter { $0.dayISO == today.iso }.last ?? session.queries.pages().first, max: max)
         if !lines.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
-                HStack {
+                TitleRow {
                     Kicker("From your page")
-                    Spacer()
+                } trailing: {
                     Button("Open in Planner →") { openPlace(.notebook) }.buttonStyle(MiraButtonStyle(kind: .link, small: true))
                 }
                 .frame(height: 24)
@@ -980,9 +982,9 @@ struct TrackersCard: View {
 struct TrackersHeader: View {
     @Environment(TodayState.self) private var ui
     var body: some View {
-        HStack(alignment: .firstTextBaseline) {
+        TitleRow {
             Text("Trackers").font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink)
-            Spacer()
+        } trailing: {
             Button("Edit") { ui.library = true }.buttonStyle(MiraButtonStyle(kind: .link, small: true))
         }
     }

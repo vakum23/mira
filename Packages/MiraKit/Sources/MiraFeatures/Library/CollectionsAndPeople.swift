@@ -109,9 +109,10 @@ struct CollectionsList: View {
         let items = session.queries.items(in: c)
         let ordered = CollectionStage.ordered(items)
         return VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
+            // The name keeps the row; + and Open go under it when both don't fit whole.
+            TitleRow {
                 Button { open(c) } label: { EmojiTitle(c.title).font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink).multilineTextAlignment(.leading) }.buttonStyle(.plain)
-                Spacer()
+            } trailing: {
                 Button { adding = c } label: { LineIcon(.plus, size: 13) }.buttonStyle(.plain).foregroundStyle(MiraTheme.accentInk)
                     .accessibilityLabel("Add to \(c.title)")
                 Button("Open") { open(c) }.font(MiraTheme.Fonts.inter(13).weight(.semibold)).foregroundStyle(MiraTheme.accentInk).buttonStyle(.plain).padding(.leading, 12)
@@ -784,14 +785,28 @@ struct PersonPage: View {
         let about = PersonAbout(person.about)
         VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 14) {
-                HStack(alignment: .center, spacing: 16) {
-                    PersonAvatar(name: person.name, size: wide ? 76 : 60)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(name).font(MiraTheme.Fonts.serifItalic(wide ? 34 : 28)).foregroundStyle(MiraTheme.ink)
-                        if let role = about.role { Text(role).font(MiraTheme.Fonts.serifItalic(16)).foregroundStyle(MiraTheme.sub) }
+                // The name keeps the whole width: beside the avatar while it fits on one line,
+                // else under it, with the buttons beside the avatar (title rule, Dec 21).
+                let nameBlock = VStack(alignment: .leading, spacing: 3) {
+                    Text(name).font(MiraTheme.Fonts.serifItalic(wide ? 34 : 28)).foregroundStyle(MiraTheme.ink)
+                    if let role = about.role { Text(role).font(MiraTheme.Fonts.serifItalic(16)).foregroundStyle(MiraTheme.sub) }
+                }
+                Fits {
+                    HStack(alignment: .center, spacing: 16) {
+                        PersonAvatar(name: person.name, size: wide ? 76 : 60)
+                        nameBlock
+                        Spacer(minLength: 8)
+                        if wide { moreMenu }
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    if wide { moreMenu }
+                } narrow: {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(alignment: .center, spacing: 16) {
+                            PersonAvatar(name: person.name, size: wide ? 76 : 60)
+                            Spacer(minLength: 0)
+                            if wide { moreMenu }
+                        }
+                        nameBlock.fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 if let notes = about.notes { Text(notes).font(MiraTheme.Fonts.inter(14)).foregroundStyle(MiraTheme.sub) }
                 if let checkIn = about.checkIn { checkInLine(checkIn, today: today) }

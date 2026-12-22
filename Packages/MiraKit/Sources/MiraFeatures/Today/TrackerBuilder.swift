@@ -54,16 +54,17 @@ struct TrackerLibrarySheet: View {
     }
 
     private func row(_ t: Tracker, index: Int, all: [Tracker]) -> some View {
-        HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(t.name.capitalizedFirst).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
-                Text(TrackerDescribe.line(t, session: session)).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub).lineLimit(1)
-            }
-            Spacer()
+        // Four buttons take ~180 points: the name keeps the row, the buttons go under it when tight.
+        VStack(alignment: .leading, spacing: 2) {
+        TitleRow {
+            Text(t.name.capitalizedFirst).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
+        } trailing: {
             iconButton(.chevR, label: "Move up", rotate: -90, disabled: index == 0) { move(all, index, -1) }
             iconButton(.chevR, label: "Move down", rotate: 90, disabled: index == all.count - 1) { move(all, index, 1) }
             iconButton(.pencil, label: "Edit \(t.name)") { then(.edit(t)); dismiss() }
             iconButton(.close, label: "Take \(t.name) off Today") { session.perform { $0.remove(t) } }
+        }
+        Text(TrackerDescribe.line(t, session: session)).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub).lineLimit(2)
         }
         .padding(.vertical, 10)
         .overlay(alignment: .bottom) { Rectangle().fill(MiraTheme.line).frame(height: 1) }
@@ -446,13 +447,15 @@ struct ThingChooser: View {
         let items = session.queries.trackable(only)
         VStack(alignment: .leading, spacing: 10) {
             if let pick {
-                HStack(spacing: 10) {
-                    RemoteCover(ref: pick.coverRef ?? pick.itemID.flatMap { session.queries.collectionItem(id: $0)?.coverRef }, title: pick.title, width: 34)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(pick.title).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
-                        Text("Logs \(ThingUnit.of(pick.type).prompt)").font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub)
+                TitleRow {
+                    HStack(spacing: 10) {
+                        RemoteCover(ref: pick.coverRef ?? pick.itemID.flatMap { session.queries.collectionItem(id: $0)?.coverRef }, title: pick.title, width: 34)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(pick.title).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
+                            Text("Logs \(ThingUnit.of(pick.type).prompt)").font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub)
+                        }
                     }
-                    Spacer()
+                } trailing: {
                     Button("Change") { self.pick = nil }.buttonStyle(MiraButtonStyle(kind: .link, small: true))
                 }
                 .padding(10)

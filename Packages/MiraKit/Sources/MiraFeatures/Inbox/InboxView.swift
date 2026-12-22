@@ -47,7 +47,7 @@ public struct InboxView: View {
         let layout = self.layout
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                HStack(alignment: .bottom) {
+                TitleRow {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Inbox").font(MiraTheme.Fonts.serifItalic(34)).foregroundStyle(MiraTheme.ink)
                         // iPhone: the tab carries the count, so the header is only the title.
@@ -55,7 +55,7 @@ public struct InboxView: View {
                             Text(count == 0 ? "Nothing waiting" : "\(count) waiting").font(MiraTheme.Fonts.inter(13.5)).foregroundStyle(MiraTheme.sub)
                         }
                     }
-                    Spacer()
+                } trailing: {
                     if layout != .phone && accept.count > 1 { acceptAll(accept) }
                 }
                 switch layout {
@@ -792,10 +792,10 @@ struct InboxMiraDidCard: View {
         let did = session.queries.miraDid()
         if !did.isEmpty {
             Card {
-                HStack(alignment: .firstTextBaseline) {
-                    // The same rows as Ask's What Mira did.
+                // The same rows as Ask's What Mira did.
+                TitleRow {
                     Text("Mira did").font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink)
-                    Spacer()
+                } trailing: {
                     Text("this week").font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint)
                 }
                 ForEach(showAll ? did : Array(did.prefix(5))) { a in MiraDidRow(action: a, stacked: stacked) }
@@ -847,14 +847,14 @@ struct UnsortedCard: View {
             }
             VStack(spacing: 0) {
                 ForEach(showAll ? entries : Array(entries.prefix(6))) { e in
-                    HStack {
+                    let days = LocalDay(e.createdAt).days(until: session.today)
+                    TitleRow {
                         if e.sourceLine != nil {
-                            Text(e.sourceLine?.shownText ?? e.title).font(MiraTheme.Fonts.hand(19)).wholeLetters().foregroundStyle(MiraTheme.handInk).lineLimit(1)
+                            Text(e.sourceLine?.shownText ?? e.title).font(MiraTheme.Fonts.hand(19)).wholeLetters().foregroundStyle(MiraTheme.handInk).lineLimit(2)
                         } else {
-                            EmojiTitle(e.title).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                            EmojiTitle(e.title).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink).lineLimit(2)
                         }
-                        Spacer()
-                        let days = LocalDay(e.createdAt).days(until: session.today)
+                    } trailing: {
                         Text(days == 1 ? "1 day" : "\(days) days").font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub)
                             .lineLimit(1).fixedSize()
                     }

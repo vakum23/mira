@@ -36,12 +36,14 @@ public struct CardHeader<Trailing: View>: View {
     }
 
     public var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
+        // The title keeps the whole width; the count and actions go under it when tight.
+        TitleRow {
             Text(title).font(MiraTheme.Fonts.title).foregroundStyle(MiraTheme.ink)
+        } meta: {
             if let detail {
                 Text(detail).font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub)
             }
-            Spacer(minLength: 8)
+        } trailing: {
             trailing
         }
         .padding(.bottom, 6)
@@ -74,14 +76,14 @@ public struct PageHeader<Section: Hashable, Actions: View>: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if sections.isEmpty {
-                HStack(alignment: .firstTextBaseline) {
+                TitleRow {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(title).font(MiraTheme.Fonts.display).foregroundStyle(MiraTheme.ink)
                         if let subtitle {
                             Text(subtitle).font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.sub)
                         }
                     }
-                    Spacer()
+                } trailing: {
                     actions
                 }
             } else {

@@ -548,10 +548,20 @@ struct TodayLinks: View {
     }
     private func row(_ title: String, meta: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text(title).font(MiraTheme.Fonts.serifItalic(18)).foregroundStyle(MiraTheme.ink)
-                Text(meta).font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.sub).lineLimit(1)
-                Spacer()
+            // The words under the title when both don't fit whole; the chevron stays at the end.
+            HStack(spacing: 10) {
+                Fits {
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        Text(title).font(MiraTheme.Fonts.serifItalic(18)).foregroundStyle(MiraTheme.ink)
+                        Text(meta).font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.sub)
+                    }
+                } narrow: {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(title).font(MiraTheme.Fonts.serifItalic(18)).foregroundStyle(MiraTheme.ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text(meta).font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.sub).lineLimit(2)
+                    }
+                }
                 LineIcon(.chevR, size: 14).foregroundStyle(MiraTheme.faint)
             }
             .padding(.vertical, 12).contentShape(Rectangle())
@@ -791,9 +801,9 @@ struct FreeTimeCard: View {
         VStack(alignment: .leading, spacing: 0) {
             Text(title.uppercased()).font(MiraTheme.Fonts.kicker).tracking(1.4).foregroundStyle(MiraTheme.faint).padding(.top, 8).padding(.bottom, 2)
             ForEach(entries.prefix(5)) { e in
-                HStack(spacing: 8) {
-                    Text(e.title.emojiSpaced).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink).lineLimit(1)
-                    Spacer(minLength: 4)
+                TitleRow(spacing: 8) {
+                    Text(e.title.emojiSpaced).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink).lineLimit(3)
+                } trailing: {
                     Button {
                         session.perform { c in
                             e.state == .inbox ? Undo.combined("Planned", [c.move(e, to: .day(day)), c.file(e)]) : c.move(e, to: .day(day))

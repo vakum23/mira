@@ -84,11 +84,14 @@ struct VoiceCaptureSheet: View {
             if !listener.isListening, !things.isEmpty {
                 VStack(spacing: 8) {
                     ForEach(Array(things.enumerated()), id: \.element.id) { i, t in
-                        HStack(spacing: 9) {
+                        HStack(alignment: .firstTextBaseline, spacing: 9) {
                             KindGlyph(t.glyph(today: session.today), size: 10).foregroundStyle(MiraTheme.ink)
-                            EmojiTitle(t.title).font(MiraTheme.Fonts.serif(15.5)).foregroundStyle(MiraTheme.ink).lineLimit(1)
-                            Spacer(minLength: 6)
-                            GuessChip(t.guess(today: session.today))
+                            // The guess goes under the title when both don't fit whole.
+                            TitleRow(spacing: 6) {
+                                EmojiTitle(t.title).font(MiraTheme.Fonts.serif(15.5)).foregroundStyle(MiraTheme.ink).lineLimit(3)
+                            } trailing: {
+                                GuessChip(t.guess(today: session.today))
+                            }
                         }
                         .padding(.horizontal, 12).padding(.vertical, 10)
                         .background(MiraTheme.card, in: RoundedRectangle(cornerRadius: 14))

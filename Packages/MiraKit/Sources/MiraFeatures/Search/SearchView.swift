@@ -227,9 +227,12 @@ public struct SearchView: View {
         Button(action: action) {
             HStack(spacing: 10) {
                 LineIcon(icon, size: 13).foregroundStyle(MiraTheme.sub).frame(width: 18)
-                Text(title).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink).lineLimit(1).fixedSize()
-                Spacer(minLength: 8)
-                Text(sub).font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint).lineLimit(1)
+                // The words go under the title when both don't fit whole; the chevron stays.
+                TitleRow {
+                    Text(title).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
+                } trailing: {
+                    Text(sub).font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint).lineLimit(2)
+                }
                 LineIcon(.chevR, size: 11).foregroundStyle(MiraTheme.faint)
             }
             .frame(minHeight: 38)
@@ -329,10 +332,10 @@ public struct SearchView: View {
                 // 3 a group on iPhone, 4 elsewhere; filtered to one group, all of them.
                 let cap = filter == g ? all.count : (phone ? 3 : 4)
                 Card {
-                    HStack(alignment: .firstTextBaseline) {
+                    TitleRow {
                         Text(g.label).font(MiraTheme.Fonts.serifItalic(21)).foregroundStyle(MiraTheme.ink)
+                    } meta: {
                         Text("\(all.count)").font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.faint)
-                        Spacer()
                     }
                     ForEach(all.prefix(cap)) { hit in
                         switch g {

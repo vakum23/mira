@@ -503,12 +503,14 @@ struct NotesList: View {
                 Button("Delete topic") { renaming = nil; deleting = key }
                     .font(MiraTheme.Fonts.inter(12.5).weight(.semibold)).foregroundStyle(MiraTheme.danger).buttonStyle(.plain)
             } else {
-                HStack(alignment: .firstTextBaseline) {
+                // The topic keeps the whole width; the count and pencil go under it when tight.
+                TitleRow(spacing: 8) {
                     Text(key.isEmpty ? "No topic" : key).font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink)
+                } meta: {
                     if let n = CountRules.section(items.count, page: session.queries.notes().count) {
                         Text("\(n)").font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.faint)
                     }
-                    Spacer()
+                } trailing: {
                     if !key.isEmpty {
                         // A whole finger's worth to tap, not the 12-point pencil alone (QA Q15).
                         Button { newName = key; renaming = key } label: {
@@ -593,22 +595,32 @@ struct NoteRow: View {
     let note: Entry
     @Environment(MiraSession.self) private var session
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                // Titles get the room: two lines before "…" (adaptive layout rule 3; UI review 28).
-                Text(note.title).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink).lineLimit(2).multilineTextAlignment(.leading)
-                if let first = note.body.split(separator: "\n").first {
-                    Text(String(first)).font(MiraTheme.Fonts.hand(19)).wholeLetters().foregroundStyle(MiraTheme.handInk).lineLimit(1)
-                }
+        // The title has the row while the date and chips fit beside it whole; else they go under.
+        let date = Text(note.createdAt.formatted(.dateTime.month(.abbreviated).day())).font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint)
+        Fits {
+            HStack(alignment: .top, spacing: 10) {
+                words
+                Spacer(minLength: 6)
+                VStack(alignment: .trailing, spacing: 4) { date; NoteChips(note: note, vertical: true) }
             }
-            Spacer(minLength: 6)
-            VStack(alignment: .trailing, spacing: 4) {
-                Text(note.createdAt.formatted(.dateTime.month(.abbreviated).day())).font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint)
-                NoteChips(note: note, vertical: true)
+        } narrow: {
+            VStack(alignment: .leading, spacing: 4) {
+                words
+                HStack(alignment: .firstTextBaseline, spacing: 8) { date; NoteChips(note: note, vertical: false) }
             }
         }
         .padding(.vertical, 9)
         .contentShape(Rectangle())
+    }
+
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            // Titles get the room: two lines before "…" (adaptive layout rule 3; UI review 28).
+            Text(note.title).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink).lineLimit(2).multilineTextAlignment(.leading)
+            if let first = note.body.split(separator: "\n").first {
+                Text(String(first)).font(MiraTheme.Fonts.hand(19)).wholeLetters().foregroundStyle(MiraTheme.handInk).lineLimit(1)
+            }
+        }
     }
 }
 

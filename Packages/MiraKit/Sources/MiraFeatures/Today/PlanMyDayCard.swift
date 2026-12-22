@@ -27,10 +27,11 @@ struct PlanMyDayCard: View {
         if today == session.today, session.preferences.proactivity != .quiet, dismissedISO != today.iso {
             if PlanMyDay.folded(doneISO: doneISO, doneID: doneID, today: today, session) {
                 Card(warm: true) {
-                    HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        Text("Plan my day").font(MiraTheme.Fonts.serifItalic(19)).foregroundStyle(MiraTheme.ink).fixedSize()
+                    TitleRow {
+                        Text("Plan my day").font(MiraTheme.Fonts.serifItalic(19)).foregroundStyle(MiraTheme.ink)
+                    } meta: {
                         Text(doneWords).font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.sub).lineLimit(2)
-                        Spacer(minLength: 4)
+                    } trailing: {
                         // Back for the rest of the day while there's still more than fits.
                         if PlanMyDay.plan(session, connections) != nil {
                             Button("Plan again") { withAnimation(MiraTheme.Motion.ease) { doneISO = "" } }
@@ -115,12 +116,13 @@ struct PlanMyDayContent: View {
 
     private func moveRow(_ m: DayPlanner.Move) -> some View {
         let c = choice(m)
-        return HStack(alignment: .firstTextBaseline, spacing: 6) {
+        // The title keeps the row; the choice goes under it when both don't fit whole.
+        return TitleRow(spacing: 6) {
             Text(m.title).font(MiraTheme.Fonts.serif(15))
                 .foregroundStyle(c == .keep || c == .letGo ? MiraTheme.sub : MiraTheme.ink)
                 .strikethrough(c == .letGo, color: MiraTheme.sub)
-                .lineLimit(2)
-            Spacer(minLength: 4)
+                .lineLimit(3)
+        } trailing: {
             Menu {
                 Button("Keep it today") { set(m, .keep) }
                 Button("Move to \(Labels.day(planned(m), today: today))") { set(m, .move(planned(m))) }
