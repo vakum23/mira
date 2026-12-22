@@ -194,6 +194,8 @@ public final class Routine {
     public var deletedAt: Date?
     /// The Nebula id it was imported from (V6), so a second import, on any device, makes no doubles.
     public var nebulaID: String?
+    /// The days it's for (V7): a `RoutineDays`, or nil for every day.
+    public var repeatData: Data?
 
     @Relationship(deleteRule: .nullify, inverse: \Habit.routine)
     public var habits: [Habit]? = []
@@ -206,6 +208,15 @@ public final class Routine {
 }
 
 extension Routine {
+    /// The days it's for; nil is every day.
+    public var days: RoutineDays? {
+        get { BlobCoding.decode(RoutineDays.self, from: repeatData) }
+        set { repeatData = BlobCoding.encode(newValue) }
+    }
+
+    /// True when it's for `day`.
+    public func isDue(on day: LocalDay) -> Bool { days?.isDue(on: day) ?? true }
+
     public var steps: [RoutineStep] {
         get { BlobCoding.decode([RoutineStep].self, from: stepsData) ?? [] }
         set { stepsData = BlobCoding.encode(newValue) }
@@ -284,6 +295,14 @@ public enum CalendarUpgrade {
 
     public static func fill(_ context: ModelContext) {
         for link in (try? context.fetch(FetchDescriptor<CalendarLink>())) ?? [] {
+            link.isShown = !link.isHidden
+        }
+        defaults.set(true, forKey: pendingKey)
+    }
+
+    /// Inside the version 6 stage, which reads version 6's frozen calendar links.
+    static func fillFrozen(_ context: ModelContext) {
+        for link in (try? context.fetch(FetchDescriptor<MiraSchemaV6.CalendarLink>())) ?? [] {
             link.isShown = !link.isHidden
         }
         defaults.set(true, forKey: pendingKey)

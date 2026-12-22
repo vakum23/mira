@@ -13,8 +13,8 @@ public struct NebulaBackup: Codable, Sendable {
         public var createdAt: Date?; public var excludedDates: [Date]?; public var completedDates: [Date]?; public var area: String?; public var goal: String?; public var milestone: String?
     }
     public struct Habit: Codable, Sendable { public var id: String?; public var title: String?; public var recurrenceRule: String?; public var notes: String?; public var completedDates: [Date]?; public var createdAt: Date?; public var area: String? }
-    public struct Routine: Codable, Sendable { public var id: String?; public var title: String?; public var recurrenceRule: String?; public var scheduledTime: Date?; public var area: String? }
-    public struct Step: Codable, Sendable { public var id: String?; public var order: Int?; public var routine: String?; public var habit: String? }
+    public struct Routine: Codable, Sendable { public var id: String?; public var title: String?; public var recurrenceRule: String?; public var scheduledTime: Date?; public var area: String?; public var createdAt: Date? }
+    public struct Step: Codable, Sendable { public var id: String?; public var order: Int?; public var routine: String?; public var habit: String?; public var completedDates: [Date]? }
     public struct Event: Codable, Sendable {
         public var id: String?; public var title: String?; public var type: String?; public var recurrenceRule: String?; public var notes: String?
         public var startDate: Date?; public var endDate: Date?; public var recurrenceEndDate: Date?; public var isAllDay: Bool?; public var excludedDates: [Date]?; public var area: String?
@@ -297,6 +297,11 @@ extension NebulaBackup {
     public func eventsAhead(today: LocalDay) -> [Event] { (events ?? []).filter { Self.canImport($0) && Self.isAhead($0, today: today) } }
     public func eventsPast(today: LocalDay) -> [Event] { (events ?? []).filter { Self.canImport($0) && Self.isPast($0, today: today) } }
     public var habitList: [Habit] { (habits ?? []).filter { $0.id != nil && !Self.clean($0.title).isEmpty } }
+    /// Habits that are no routine's step: in Mira, a habit used as a step is that step.
+    public var habitsNotSteps: [Habit] {
+        let steps = Set((routineSteps ?? []).compactMap(\.habit))
+        return habitList.filter { !steps.contains($0.id ?? "") }
+    }
     public var routineList: [Routine] { (routines ?? []).filter { $0.id != nil && !Self.clean($0.title).isEmpty } }
     public var personList: [Person] { (people ?? []).filter { $0.id != nil && !Self.clean($0.name).isEmpty } }
     public var plainLists: [List] { (lists ?? []).filter { $0.id != nil && !Self.clean($0.title).isEmpty && Self.collectionMatch($0) == nil } }
@@ -316,7 +321,7 @@ extension NebulaBackup {
             .openTasks: openTasks.count,
             .events: eventsAhead(today: today).count,
             .pastEvents: eventsPast(today: today).count,
-            .habits: habitList.count,
+            .habits: habitsNotSteps.count,
             .routines: routineList.count,
             .people: personList.count,
             .lists: plainLists.count,

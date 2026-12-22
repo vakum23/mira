@@ -100,6 +100,26 @@ public enum MiraSchemaV6: VersionedSchema {
 
     public static var models: [any PersistentModel.Type] {
         [
+            MiraSchemaV6.Entry.self, MiraSchemaV6.Occurrence.self,
+            MiraSchemaV6.Area.self, MiraSchemaV6.Project.self, MiraSchemaV6.Milestone.self,
+            MiraSchemaV6.Habit.self, MiraSchemaV6.HabitLog.self, MiraSchemaV6.Routine.self,
+            MiraSchemaV6.Tracker.self, MiraSchemaV6.TrackerLog.self,
+            MiraSchemaV6.Person.self, MiraSchemaV6.LibraryCollection.self, MiraSchemaV6.CollectionItem.self,
+            MiraSchemaV6.MasterList.self, MiraSchemaV6.DayRecord.self, MiraSchemaV6.CalendarLink.self,
+            MiraSchemaV6.Page.self, MiraSchemaV6.CaptureLine.self,
+            FilingRule.self, MiraAction.self,
+        ]
+    }
+}
+
+/// Version 7 (Dec 21, build 10): a routine keeps the days it's for (Nebula's routine repeats were
+/// dropped, so every routine showed every day), and people and collection items keep the order
+/// she puts them in. Every new field has a default or is optional; nothing to fill after.
+public enum MiraSchemaV7: VersionedSchema {
+    public static var versionIdentifier: Schema.Version { Schema.Version(7, 0, 0) }
+
+    public static var models: [any PersistentModel.Type] {
+        [
             Entry.self, Occurrence.self,
             Area.self, Project.self, Milestone.self,
             Habit.self, HabitLog.self, Routine.self,
@@ -113,19 +133,21 @@ public enum MiraSchemaV6: VersionedSchema {
 }
 
 /// The schema the app runs on now.
-public typealias MiraSchemaCurrent = MiraSchemaV6
+public typealias MiraSchemaCurrent = MiraSchemaV7
 
 public enum MiraMigrationPlan: SchemaMigrationPlan {
     public static var schemas: [any VersionedSchema.Type] {
-        [MiraSchemaV1.self, MiraSchemaV2.self, MiraSchemaV3.self, MiraSchemaV4.self, MiraSchemaV5.self, MiraSchemaV6.self]
+        [MiraSchemaV1.self, MiraSchemaV2.self, MiraSchemaV3.self, MiraSchemaV4.self, MiraSchemaV5.self, MiraSchemaV6.self, MiraSchemaV7.self]
     }
-    public static var stages: [MigrationStage] { [v1toV2, v2toV3, v3toV4, v4toV5, v5toV6] }
+    public static var stages: [MigrationStage] { [v1toV2, v2toV3, v3toV4, v4toV5, v5toV6, v6toV7] }
+
+    static let v6toV7 = MigrationStage.lightweight(fromVersion: MiraSchemaV6.self, toVersion: MiraSchemaV7.self)
 
     static let v5toV6 = MigrationStage.custom(
         fromVersion: MiraSchemaV5.self, toVersion: MiraSchemaV6.self,
         willMigrate: nil,
         didMigrate: { context in
-            CalendarUpgrade.fill(context)
+            CalendarUpgrade.fillFrozen(context)
             try context.save()
         })
 

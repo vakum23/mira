@@ -94,11 +94,15 @@ extension ImportJob {
             if g == .events { job.rows.append(row(.pastEvents, under: NebulaGroup.events.rawValue)) }
         }
         job.always = importer.inboxLeftovers
-        job.repairs = importer.tasksOutOfOrder
-        job.repairWords = NebulaImporter.reorderedWords(job.repairs)
+        let tasks = importer.tasksOutOfOrder, routines = importer.routinesOutOfStep
+        job.repairs = tasks + routines
+        let fixes = NebulaImporter.repairWords(tasks: tasks, routines: routines)
+        let fixRoutines = routines == 1 ? "1 routine" : "\(routines) routines"
+        job.repairWords = routines == 0 ? NebulaImporter.reorderedWords(tasks)
+            : tasks == 0 ? "Fix \(fixRoutines)" : "Fix \(fixRoutines) and put \(plural(tasks, "task", "tasks")) back in order"
         if importer.everythingAlreadyIn {
             job.alreadyIn = job.repairs > 0
-                ? "Everything in this backup is already in Mira. Importing it again only puts \(plural(job.repairs, "task", "tasks")) back in Nebula’s order."
+                ? "Everything in this backup is already in Mira. Importing it again only \(fixes)."
                 : job.everythingIn
         }
         job.steps = { on in importer.steps(for: Set(on.compactMap(NebulaGroup.init(rawValue:)))).map { s in ImportStep(s.run) } }
@@ -138,6 +142,7 @@ extension ImportJob {
             }
             if n(.chats) > 0 { out.append(Landed(icon: .globe, place: "Library notes", what: plural(n(.chats), "old chat", "old chats"))) }
             if s.reordered > 0 { out.append(Landed(icon: .check, place: "Order", what: NebulaImporter.reorderedWords(s.reordered))) }
+            if s.routinesFixed > 0 { out.append(Landed(icon: .loop, place: "Routines", what: NebulaImporter.routinesFixedWords(s.routinesFixed))) }
             return out
         }
         return job
@@ -166,7 +171,7 @@ extension ImportJob {
             let n = (b.milestones ?? []).count
             return n == 0 ? g.destination : "With their \(plural(n, "milestone", "milestones"))"
         case .habits:
-            let n = b.habitList.reduce(0) { $0 + ($1.completedDates ?? []).count }
+            let n = b.habitsNotSteps.reduce(0) { $0 + ($1.completedDates ?? []).count }
             return n == 0 ? g.destination : "With \(plural(n, "done day", "done days")), so streaks carry over"
         case .routines:
             let n = (b.routineSteps ?? []).count

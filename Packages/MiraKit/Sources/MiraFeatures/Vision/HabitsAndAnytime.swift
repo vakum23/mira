@@ -76,6 +76,8 @@ struct HabitsList: View {
                         .background(MiraTheme.card, in: RoundedRectangle(cornerRadius: MiraTheme.Metrics.cardRadius))
                         .miraCardShadow()
                     }
+                    // Routines show with the habits, not only under Routines (Dec 21).
+                    routines(cols: 1, today: today, heading: true)
                     pausedTray(paused, stats: stats)
                     archivedFold
                 } else {
@@ -231,7 +233,11 @@ struct HabitsList: View {
 
     @ViewBuilder
     private func routines(cols: Int, today: LocalDay, heading: Bool) -> some View {
-        let progress = session.queries.routineProgress(on: today)
+        let all = session.queries.routineProgress(on: today, everyDay: true)
+        // Today's first; the rest under "Other days", folded but never hidden (astrid: "as long as
+        // my routines also show").
+        let progress = all.filter { $0.routine.isDue(on: today) }
+        let other = all.filter { !$0.routine.isDue(on: today) }
         let done = Set(session.queries.dayRecord(on: today)?.doneStepIDs ?? [])
         if heading {
             HStack(alignment: .firstTextBaseline) {
@@ -242,10 +248,19 @@ struct HabitsList: View {
             }
             .padding(.top, 18)
         }
-        if progress.isEmpty {
+        if all.isEmpty {
             Text("A routine is a few steps you do together, like a morning or a night.")
                 .font(MiraTheme.Fonts.inter(13.5)).foregroundStyle(MiraTheme.sub)
         }
+        routineGrid(progress, cols: cols, today: today, done: done)
+        if !other.isEmpty {
+            FoldSection("Other days", id: "habits.routines.other", count: other.count, startsOpen: progress.isEmpty) {
+                routineGrid(other, cols: cols, today: today, done: done)
+            }
+        }
+    }
+
+    private func routineGrid(_ progress: [(routine: Routine, done: Int, total: Int)], cols: Int, today: LocalDay, done: Set<String>) -> some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14, alignment: .top), count: cols), spacing: 14) {
             ForEach(progress, id: \.routine.id) { r in
                 let list = progress.map(\.routine)
@@ -582,11 +597,19 @@ struct RoutineCard: View {
     @Environment(MiraSession.self) private var session
     @ScaledMetric(relativeTo: .body) private var ring: CGFloat = 72
 
+    /// "ROUTINE · 7:00 AM · MON, WED".
+    private var kicker: String {
+        var parts = ["ROUTINE"]
+        if let m = routine.timeMinute { parts.append(Labels.time(minute: m)) }
+        if let days = routine.days { parts.append(days.label.uppercased()) }
+        return parts.joined(separator: " · ")
+    }
+
     var body: some View {
         let next = routine.steps.first { !doneIDs.contains($0.id.uuidString) }
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("ROUTINE" + (routine.timeMinute.map { " · " + Labels.time(minute: $0) } ?? ""))
+                Text(kicker)
                     .font(MiraTheme.Fonts.inter(10).weight(.semibold)).tracking(1.4).foregroundStyle(MiraTheme.faint)
                 Spacer()
                 Text("\(total) \(total == 1 ? "step" : "steps")").font(MiraTheme.Fonts.inter(10.5).weight(.semibold)).foregroundStyle(MiraTheme.chipInk)
@@ -603,7 +626,8 @@ struct RoutineCard: View {
                 .accessibilityLabel("\(done) of \(total) steps done")
                 VStack(alignment: .leading, spacing: 3) {
                     Text(routine.title).font(MiraTheme.Fonts.serifItalic(23)).foregroundStyle(MiraTheme.ink)
-                    Text(total > 0 && done == total ? "all steps done" : next.map { "next: \($0.title)" } ?? "")
+                        .lineLimit(3).fixedSize(horizontal: false, vertical: true)
+                    Text(total == 0 ? "No steps yet" : done == total ? "all steps done" : next.map { "next: \($0.title)" } ?? "")
                         .font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub)
                 }
             }

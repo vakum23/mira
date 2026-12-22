@@ -130,6 +130,8 @@ public final class Person {
     public var birthdayData: Data?
     /// Only the one contact the user picked is read from Contacts.
     public var contactID: String?
+    /// Where she put them in People (V7).
+    public var sortOrder: Double = 0
     public var createdAt: Date = Date()
     public var deletedAt: Date?
     /// The Nebula id it was imported from (V6), so a second import, on any device, makes no doubles.
@@ -255,6 +257,8 @@ public final class CollectionItem {
     public var rating: Int?
     public var tags: [String] = []
     public var note: String = ""
+    /// Where she put it in its collection (V7).
+    public var sortOrder: Double = 0
     public var startedAt: Date?
     public var finishedAt: Date?
     /// A key for the cover cached on disk (books come from Open Library). Never the image itself.

@@ -1,5 +1,6 @@
 import Foundation
 import SwiftData
+import CryptoKit
 import MiraCore
 import MiraModel
 #if canImport(UIKit)
@@ -82,7 +83,8 @@ public final class NebulaImporter {
             .doneTasks: new(b.doneTasks, \.id),
             .events: new(b.eventsAhead(today: today), \.id),
             .pastEvents: new(b.eventsPast(today: today), \.id),
-            .habits: new(b.habitList, \.id),
+            // A habit used as a routine step comes in as that step, not as a habit ("Steps only", Dec 21).
+            .habits: new(b.habitList.filter { !stepOnlyHabits.contains($0.id ?? "") }, \.id),
             .routines: new(b.routineList, \.id),
             .people: new(b.personList, \.id),
             .lists: new(b.plainLists, \.id),
@@ -126,6 +128,10 @@ public final class NebulaImporter {
         public var trackerLogs = 0
         /// Tasks already in Mira from an earlier import, put back in Nebula's order.
         public var reordered = 0
+        /// Routines from an earlier import given back their steps, days and order.
+        public var routinesFixed = 0
+        /// Days a routine step was checked in Nebula, now checked in Mira.
+        public var stepDays = 0
         public var total: Int { filed.values.reduce(0, +) + inbox }
         public init() {}
     }
@@ -395,6 +401,17 @@ public final class NebulaImporter {
 
     /// How many tasks a new import would put back in Nebula's order, for the review.
     public var tasksOutOfOrder: Int { outOfOrder().count }
+    /// How many routines from an earlier import it would give back their steps, days and order.
+    public var routinesOutOfStep: Int { routinesToFix().count }
+
+    /// What importing again would fix, for the review: "puts 3 tasks back in Nebula's order and
+    /// gives 15 routines back their steps and days".
+    public static func repairWords(tasks: Int, routines: Int) -> String {
+        var parts: [String] = []
+        if tasks > 0 { parts.append("puts " + (tasks == 1 ? "1 task" : "\(tasks) tasks") + " back in Nebula’s order") }
+        if routines > 0 { parts.append("gives " + (routines == 1 ? "1 routine its" : "\(routines) routines their") + " steps and days back") }
+        return parts.joined(separator: " and ")
+    }
 
     private func reorderExisting() {
         for (e, want) in outOfOrder() {
@@ -403,6 +420,129 @@ public final class NebulaImporter {
             ledger.revert { e.sortOrder = before }
             summary.reordered += 1
         }
+        fixRoutines()
+    }
+
+    // MARK: Routines
+
+    /// Nebula habits used as a routine step. In Nebula every step is a habit; in Mira, under
+    /// "Steps only" (astrid, Dec 21), they're steps inside each routine that uses them, with no
+    /// streak, and the Habits page keeps only the habits that are no routine's step.
+    private lazy var stepOnlyHabits: Set<String> = Set((backup.routineSteps ?? []).compactMap(\.habit))
+
+    /// One routine as Nebula has it: its steps (a habit shared by several routines is a step in
+    /// each), its days, its place in the day, and the days each step was checked.
+    private struct RoutinePlan {
+        var steps: [RoutineStep]
+        var days: RoutineDays?
+        var order: Double
+        var checked: [(step: String, day: LocalDay)]
+    }
+
+    private func plan(_ r: NebulaBackup.Routine, at index: Int) -> RoutinePlan {
+        let id = r.id ?? ""
+        let rows = (backup.routineSteps ?? []).filter { $0.routine == id }.sorted { ($0.order ?? 0) < ($1.order ?? 0) }
+        var steps: [RoutineStep] = []
+        var checked: [(String, LocalDay)] = []
+        for s in rows {
+            guard let hid = s.habit else { continue }
+            let title = name((backup.habits ?? []).first { $0.id == hid }?.title)
+            guard !title.isEmpty else { continue }
+            // The same id every import, so a second import rewrites rather than doubles, and
+            // what she checked stays checked.
+            let step = RoutineStep(id: Self.stableID("routine-step|" + (s.id ?? id + "|" + hid)), title: title)
+            steps.append(step)
+            var seen = Set<String>()
+            for date in s.completedDates ?? [] {
+                let d = LocalDay(date, calendar: calendar)
+                if seen.insert(d.iso).inserted { checked.append((step.id.uuidString, d)) }
+            }
+        }
+        let since = day(r.createdAt) ?? today
+        let part = RoutineDays.part(of: name(r.title))
+        return RoutinePlan(steps: steps, days: RoutineDays.nebula(r.recurrenceRule, since: since),
+                           order: Double(part.rawValue * 1000 + index + 1), checked: checked)
+    }
+
+    /// A UUID that is always the same for the same words.
+    static func stableID(_ s: String) -> UUID {
+        var b = Array(SHA256.hash(data: Data(s.utf8)).prefix(16))
+        b[6] = (b[6] & 0x0F) | 0x50
+        b[8] = (b[8] & 0x3F) | 0x80
+        return UUID(uuid: (b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7], b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15]))
+    }
+
+    /// Routines from an earlier import whose steps, days or order aren't Nebula's.
+    private func routinesToFix() -> [(Routine, RoutinePlan)] {
+        backup.routineList.enumerated().compactMap { i, r in
+            guard let id = r.id, let routine = existing[id] as? Routine, routine.deletedAt == nil, !madeHere.contains(routine.id) else { return nil }
+            let p = plan(r, at: i)
+            let same = routine.steps == p.steps && routine.days == p.days && routine.sortOrder == p.order
+            return same && earlierStepHabits().isEmpty ? nil : (routine, p)
+        }
+    }
+
+    /// Habits an earlier import made from Nebula habits that are only steps: archived, never
+    /// deleted, so their history stays.
+    private func earlierStepHabits() -> [Habit] {
+        stepOnlyHabits.compactMap { existing[$0] as? Habit }.filter { $0.archivedAt == nil && $0.deletedAt == nil && !madeHere.contains($0.id) }
+    }
+
+    private var madeHere: Set<UUID> { Set(madeIDs) }
+
+    private func fixRoutines() {
+        let fixes = routinesToFix()
+        for (routine, p) in fixes {
+            let old = routine.steps
+            let before = (routine.stepsData, routine.repeatData, routine.sortOrder)
+            routine.steps = p.steps
+            routine.days = p.days
+            routine.sortOrder = p.order
+            ledger.revert { routine.stepsData = before.0; routine.repeatData = before.1; routine.sortOrder = before.2 }
+            // What she checked in Mira since the first import stays checked: the old step's
+            // ticks move to the new step of the same name.
+            let byTitle = Dictionary(p.steps.map { (Self.key($0.title), $0.id.uuidString) }, uniquingKeysWith: { a, _ in a })
+            for o in old where !p.steps.contains(where: { $0.id == o.id }) {
+                guard let new = byTitle[Self.key(o.title)] else { continue }
+                for r in dayRecords.values where r.doneStepIDs.contains(o.id.uuidString) {
+                    if let d = LocalDay(iso: r.dayISO) { tick(new, on: d) }
+                }
+            }
+            for c in p.checked { tick(c.step, on: c.day) }
+            summary.routinesFixed += 1
+        }
+        for h in earlierStepHabits() {
+            let before = (h.archivedAt, h.routine)
+            h.archivedAt = Date()
+            h.routine = nil
+            ledger.revert { h.archivedAt = before.0; h.routine = before.1 }
+        }
+    }
+
+    private lazy var dayRecords: [String: DayRecord] = Dictionary(
+        ((try? context.fetch(FetchDescriptor<DayRecord>(predicate: #Predicate { $0.deletedAt == nil }))) ?? []).map { ($0.dayISO, $0) },
+        uniquingKeysWith: { a, _ in a })
+
+    /// Checks a step on a day, the way checking it in Mira would.
+    private func tick(_ step: String, on d: LocalDay) {
+        let r: DayRecord
+        if let had = dayRecords[d.iso] {
+            r = had
+        } else {
+            r = DayRecord(day: d)
+            context.insert(r)
+            ledger.made(r)
+            dayRecords[d.iso] = r
+        }
+        guard !r.doneStepIDs.contains(step) else { return }
+        r.doneStepIDs.append(step)
+        ledger.revert { r.doneStepIDs.removeAll { $0 == step } }
+        summary.stepDays += 1
+    }
+
+    /// "Gave 15 routines back their steps and days".
+    public static func routinesFixedWords(_ n: Int) -> String {
+        n == 1 ? "Gave 1 routine back its steps and days" : "Gave \(n) routines back their steps and days"
     }
 
     /// "Put 12 tasks back in Nebula's order".
@@ -450,6 +590,9 @@ public final class NebulaImporter {
 
     private func habit(_ h: NebulaBackup.Habit, make: Bool) {
         guard let id = h.id else { return }
+        // A step, not a habit: it comes in inside its routines (and an earlier import's habit
+        // for it is archived when routines are fixed).
+        if stepOnlyHabits.contains(id) { return }
         if let existing = found(Habit.self, id) { habitByNebula[id] = existing; return }
         let title = name(h.title)
         // A habit she already has by this name is the same habit: its history stays hers.
@@ -485,22 +628,14 @@ public final class NebulaImporter {
             matched(same, \.nebulaID, to: id)
             return
         }
-        let steps = (backup.routineSteps ?? []).filter { $0.routine == id }.sorted { ($0.order ?? 0) < ($1.order ?? 0) }
-        let routineSteps: [RoutineStep] = steps.compactMap { s in
-            guard let hid = s.habit else { return nil }
-            let habit = habitByNebula[hid]
-            let name = habit?.title ?? clean((backup.habits ?? []).first { $0.id == hid }?.title)
-            return name.isEmpty ? nil : RoutineStep(title: name, habitID: habit?.id)
-        }
-        guard let routine = try? commands.makeRoutine(title: title, timeMinute: r.scheduledTime.map(minute), steps: routineSteps) else { return }
+        let index = backup.routineList.firstIndex { $0.id == id } ?? 0
+        let p = plan(r, at: index)
+        guard let routine = try? commands.makeRoutine(title: title, timeMinute: r.scheduledTime.map(minute), steps: p.steps) else { return }
+        routine.days = p.days
+        routine.sortOrder = p.order
         made(routine, \.nebulaID, from: id, group: .routines)
-        summary.routineSteps += routineSteps.count
-        for s in steps {
-            guard let hid = s.habit, let habit = habitByNebula[hid] else { continue }
-            let before = habit.routine
-            habit.routine = routine
-            ledger.revert { habit.routine = before }
-        }
+        summary.routineSteps += p.steps.count
+        for c in p.checked { tick(c.step, on: c.day) }
     }
 
     private func person(_ p: NebulaBackup.Person) {

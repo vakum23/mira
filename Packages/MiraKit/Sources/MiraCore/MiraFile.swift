@@ -239,6 +239,8 @@ public struct MiraFile: Codable, Equatable, Sendable {
         public var habits: [String]?
         /// The same, with steps that aren't habits. Mira writes these.
         @MiraList public var steps: [MiraWritten<Step>] = []
+        /// The days it's for; left out for every day.
+        public var days: RoutineDays?
         public var order: Double?
         public var nebula: String?
         public init() {}
@@ -258,6 +260,7 @@ public struct MiraFile: Codable, Equatable, Sendable {
         /// The contact picked for them on this device.
         public var contact: String?
         public var created: MiraMoment?
+        public var order: Double?
         public var nebula: String?
         public init() {}
         public func check() throws { try Self.need(name, id: id) }
@@ -332,6 +335,7 @@ public struct MiraFile: Codable, Equatable, Sendable {
         /// Her own picture, in base64.
         public var photo: Data?
         public var created: MiraMoment?
+        public var order: Double?
         public var nebula: String?
         public init() {}
         public func check() throws { try Self.need(title, id: id) }

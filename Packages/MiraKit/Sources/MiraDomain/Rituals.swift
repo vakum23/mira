@@ -141,10 +141,11 @@ extension Queries {
         }
     }
 
-    /// Routines as schedule blocks for `day`, with how many steps are done.
-    public func routineProgress(on day: LocalDay) -> [(routine: Routine, done: Int, total: Int)] {
+    /// Routines for `day` (a routine for some days only shows on those), with how many steps are
+    /// done; `everyDay` adds the ones that aren't for `day`, for the Habits page.
+    public func routineProgress(on day: LocalDay, everyDay: Bool = false) -> [(routine: Routine, done: Int, total: Int)] {
         let record = dayRecord(on: day)
-        return routines().map { r in
+        return routines().filter { everyDay || $0.isDue(on: day) }.map { r in
             let ids = Set(record?.doneStepIDs ?? [])
             return (r, r.steps.filter { ids.contains($0.id.uuidString) }.count, r.steps.count)
         }

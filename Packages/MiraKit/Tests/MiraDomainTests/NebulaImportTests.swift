@@ -34,9 +34,10 @@ struct NebulaImportTests {
       {"id":"E2","title":"Dentist","type":"event","recurrenceRule":"","source":"","notes":"","startDate":\(t("2027-01-05", 9)),"endDate":\(t("2027-01-05", 10)),"isAllDay":false,"isEditable":true,"excludedDates":[],"createdAt":0},
       {"id":"E3","title":"Last year's party","type":"event","recurrenceRule":"","source":"","notes":"","startDate":\(t("2025-12-20", 19)),"isAllDay":false,"isEditable":true,"excludedDates":[],"createdAt":0}],
      "habits":[{"id":"H1","title":"Stretch","recurrenceRule":"daily","notes":"","streakCount":2,"completedDates":[\(t("2026-12-15")),\(t("2026-12-16"))],"createdAt":\(t("2026-12-01"))},
-               {"id":"H2","title":"Long walk","recurrenceRule":"weekly","notes":"","streakCount":0,"completedDates":[],"createdAt":\(t("2026-12-02"))}],
+               {"id":"H2","title":"Long walk","recurrenceRule":"weekly","notes":"","streakCount":0,"completedDates":[],"createdAt":\(t("2026-12-02"))},
+               {"id":"H3","title":"Floss","recurrenceRule":"daily","notes":"","streakCount":0,"completedDates":[],"createdAt":\(t("2026-12-02"))}],
      "routines":[{"id":"R1","title":"Morning","recurrenceRule":"daily","scheduledTime":\(t("2026-12-01", 7, 15)),"createdAt":0}],
-     "routineSteps":[{"id":"S1","order":0,"completedDates":[],"createdAt":0,"routine":"R1","habit":"H1"}],
+     "routineSteps":[{"id":"S1","order":0,"completedDates":[],"createdAt":0,"routine":"R1","habit":"H3"}],
      "lists":[{"id":"L1","title":"Films to see","icon":"","createdAt":0,"updatedAt":0},
               {"id":"L2","title":"Books to read","icon":"","createdAt":0,"updatedAt":0},
               {"id":"L3","title":"Grocery list","icon":"","createdAt":0,"updatedAt":0},
@@ -118,8 +119,11 @@ struct NebulaImportTests {
         #expect(birthday.kind == .event && birthday.startMinute == nil && birthday.repeatRule?.every == 12)
         #expect(entries.first { $0.title == "Dentist" }?.durationMinutes == 60)
         let habit = try #require(try ctx.fetch(FetchDescriptor<Habit>()).first { $0.title == "Stretch" })
-        #expect(habit.logs?.count == 2 && habit.routine?.title == "Morning")
-        #expect(habit.routine?.steps.first?.habitID == habit.id && habit.routine?.timeMinute == 7 * 60 + 15)
+        #expect(habit.logs?.count == 2 && habit.routine == nil)
+        // A Nebula habit used as a routine step is that step, with no habit of its own ("Steps only").
+        let morning = try #require(q.routines().first { $0.title == "Morning" })
+        #expect(morning.steps.map(\.title) == ["Floss"] && morning.steps.first?.habitID == nil && morning.timeMinute == 7 * 60 + 15)
+        #expect(try ctx.fetch(FetchDescriptor<Habit>()).allSatisfy { $0.title != "Floss" })
         let zoya = try #require(try ctx.fetch(FetchDescriptor<Person>()).first { $0.name == "Zoya" })
         #expect(zoya.birthday == MonthDay(month: 5, day: 9, year: 1994) && zoya.about.contains("Check in every 14 days."))
         #expect(q.masterLists().first { $0.title == "Grocery list" }?.lines == ["oat milk", "✓ lemons"])

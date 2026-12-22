@@ -397,6 +397,7 @@ public final class MiraFileImporter {
         if literal(p.id) { person.name = p.name }
         person.contactID = p.contact
         if let c = p.created { person.createdAt = c.date }
+        if let o = p.order { person.sortOrder = o }
         person.nebulaID = p.nebula
         count(.people)
     }
@@ -569,6 +570,7 @@ public final class MiraFileImporter {
         routines.made(i, routine)
         if let id = routines.ids[i] { routine.id = id }
         if let o = r.order { routine.sortOrder = o }
+        routine.days = r.days
         routine.nebulaID = r.nebula
         if literal(r.id) {
             routine.title = r.title
@@ -744,6 +746,7 @@ public final class MiraFileImporter {
         made(item)
         if let id = MiraFileID.uuid(t.id, section: "things|" + shelf.title, name: t.title) { item.id = id }
         item.note = t.note ?? ""
+        if let o = t.order { item.sortOrder = o }
         item.rating = t.rating
         item.startedAt = t.started?.date
         item.finishedAt = t.finished?.date

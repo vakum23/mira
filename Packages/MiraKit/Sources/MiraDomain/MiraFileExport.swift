@@ -78,6 +78,7 @@ extension MiraFile {
             var o = Routine()
             o.id = r.id.uuidString; o.title = r.title; o.time = r.timeMinute.map(MiraClock.init)
             o.order = r.sortOrder; o.nebula = r.nebulaID
+            o.days = r.days
             let habitIDs = Set(habits.compactMap(\.id))
             o.steps = r.steps.map { s in
                 var k = Step()
@@ -93,6 +94,7 @@ extension MiraFile {
             o.id = p.id.uuidString; o.name = p.name; o.about = Self.words(p.about)
             o.birthday = p.birthday.map(MiraBirthday.init); o.contact = p.contactID
             o.created = MiraMoment(p.createdAt); o.nebula = p.nebulaID
+            o.order = p.sortOrder == 0 ? nil : p.sortOrder
             return o
         }
         lists = try ordered(live(MasterList.self, \.deletedAt), \.sortOrder, \.id).map { l in
@@ -117,6 +119,7 @@ extension MiraFile {
                 t.year = i.year; t.link = i.link; t.type = i.itemTypeRaw.flatMap(ItemType.init(rawValue:)).map(MiraWord.init)
                 t.length = i.total; t.minutes = i.runtime; t.cover = i.coverRef; t.catalogueID = i.sourceID; t.photo = i.photo
                 t.created = MiraMoment(i.createdAt); t.nebula = i.nebulaID
+                t.order = i.sortOrder == 0 ? nil : i.sortOrder
                 return .full(t)
             }
             return o
