@@ -1165,7 +1165,7 @@ struct DataSettings: View {
             dataRow("Import a Mira file", detail: "A backup, or a file you wrote by hand or with Claude. You see it all before anything changes.") {
                 Button("Choose a file") { choosingMira = true }.buttonStyle(MiraButtonStyle(kind: .soft, small: true))
             }
-            dataRow("Import from Nebula", detail: session.queries.hasNebulaImport() ? "Nebula imported" : "Your Nebula backup, filed into its places. Nothing changes until you tap Import.") {
+            dataRow("Import from Nebula", detail: session.queries.hasNebulaImport() ? "Imported. You can import a backup again: only what’s new comes in, and tasks go back in Nebula’s order." : "Your Nebula backup, filed into its places. Nothing changes until you tap Import.") {
                 Button("Choose a file") { choosingNebula = true }.buttonStyle(MiraButtonStyle(kind: .soft, small: true))
             }
             if session.queries.hasNebulaImport() {
