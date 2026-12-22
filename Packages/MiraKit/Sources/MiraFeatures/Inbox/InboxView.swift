@@ -364,7 +364,10 @@ struct InboxCard: View {
                 } else {
                     // Mira asks, and the answers are right under the question: one tap files it
                     // (UX review, Dec 21: "File it" used to open choices first, then file).
+                    // Wraps on a narrow card; the handwriting's lean never cuts its last word (real-data crawl, Dec 21).
                     Text(hint).font(MiraTheme.Fonts.hand(17)).wholeLetters().foregroundStyle(MiraTheme.accentInk)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     FlowLayout(spacing: 8) {
                         answerButton("Task", .task)
                         answerButton("Event", .event)

@@ -587,6 +587,14 @@ struct CollectionNowLine: View {
     let items: [CollectionItem]
 
     @State private var breathe = false
+
+    /// What the line says, whole: for VoiceOver and for a tile that keeps the line short.
+    static func spoken(_ collection: LibraryCollection, _ items: [CollectionItem]) -> String {
+        if let cur = items.first(where: \.isStarted) { return "\(collection.startTag ?? "Now"), \(cur.title)" }
+        if let next = items.first(where: \.isWaiting) { return "Next, \(next.title)" }
+        return CollectionCount.label(items.count, title: collection.title)
+    }
+
     var body: some View {
         if let cur = items.first(where: \.isStarted) {
             line(on: true, collection.startTag ?? "Now", cur.title)
@@ -597,13 +605,17 @@ struct CollectionNowLine: View {
         }
     }
     private func line(on: Bool, _ label: String, _ title: String) -> some View {
-        HStack(spacing: 7) {
+        HStack(alignment: .firstTextBaseline, spacing: 7) {
             Circle().fill(on ? MiraTheme.accent : MiraTheme.line).frame(width: 7, height: 7)
                 .scaleEffect(on && breathe ? 1.25 : 1)
                 .onAppear { if on { withAnimation(.easeInOut(duration: 1.2).repeatForever()) { breathe = true } } }
             Text(label).font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
-            Text(title).font(MiraTheme.Fonts.serifItalic(14)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+            // Two lines before "…", the whole title read out (real-data crawl, Dec 21).
+            Text(title).font(MiraTheme.Fonts.serifItalic(14)).foregroundStyle(MiraTheme.ink).lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(label), \(title)")
     }
 }
 

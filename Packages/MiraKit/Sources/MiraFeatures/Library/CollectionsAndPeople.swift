@@ -97,7 +97,7 @@ struct CollectionsList: View {
                 EmojiTitle(c.title).font(MiraTheme.Fonts.serifItalic(18)).foregroundStyle(MiraTheme.ink)
                     .lineLimit(2).multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
-                if !ordered.isEmpty { CollectionNowLine(collection: c, items: ordered).lineLimit(1) }
+                if !ordered.isEmpty { CollectionNowLine(collection: c, items: ordered) }
             }
             .padding(12)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -109,6 +109,7 @@ struct CollectionsList: View {
         .buttonStyle(PressScale())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(c.title)
+        .accessibilityValue(ordered.isEmpty ? "" : CollectionNowLine.spoken(c, ordered))
         .accessibilityHint("Opens the collection")
     }
 

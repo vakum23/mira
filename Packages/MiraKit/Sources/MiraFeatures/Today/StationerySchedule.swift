@@ -72,7 +72,10 @@ struct StationerySchedule: View {
     private var subH: CGFloat { max(18, titleSize * 1.16) }
     private var timeWidth: CGFloat { 34 * TypeStep.factor(for: 11, at: hourType) }
     /// The gutter asked for, or wider when the hour labels need it.
-    private var gut: CGFloat { max(gutter, hourLabelWidth * (compact ? 0.95 : 1.05) + 10) }
+    private var gut: CGFloat { Self.gut(asked: gutter, hourType: hourType, compact: compact) }
+    static func gut(asked: CGFloat, hourType: DynamicTypeSize, compact: Bool) -> CGFloat {
+        max(asked, 40 * TypeStep.factor(for: 17, at: hourType) * (compact ? 0.95 : 1.05) + 10)
+    }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Worked out once per drawing: `y` reads the ruler hundreds of times, and each read sorted
@@ -774,6 +777,9 @@ private struct NowTag: View {
         .background(MiraTheme.accent, in: UnevenRoundedRectangle(topLeadingRadius: inside ? 10 : 0, bottomLeadingRadius: inside ? 10 : 0,
                                                                 bottomTrailingRadius: 10, topTrailingRadius: 10))
         .shadow(color: Color(red: 160 / 255, green: 100 / 255, blue: 20 / 255).opacity(0.5), radius: 7, y: 6)
+        // The tag shows just the time in the hours' gutter (sized to it, never cut: see
+        // ScheduleClipTests); "Now" and the period are read out (real-data crawl, Dec 21).
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel("Now, \(Labels.time(minute: minute))")
     }
 }

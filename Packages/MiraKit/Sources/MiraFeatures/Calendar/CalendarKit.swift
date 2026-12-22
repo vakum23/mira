@@ -247,7 +247,9 @@ struct CalHabitsCard: View {
         // week" (UI review 3; final recheck: Day said "0 of 1 this week" where Week said that).
         let meta = Text([HabitPeriod.rhythm(h.rhythm, unit: h.unit), sub(h, st, done: done, future: future)]
                             .filter { !$0.isEmpty }.joined(separator: " · "))
-            .font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub).lineLimit(1)
+            .font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub)
+            // Wraps under the name in a narrow side panel rather than ending in "…" (real-data crawl, Dec 21).
+            .fixedSize(horizontal: false, vertical: true)
         let ringView = Group {
             if logs {
                 Button { session.perform { $0.log(h, on: today) } } label: { ring }
