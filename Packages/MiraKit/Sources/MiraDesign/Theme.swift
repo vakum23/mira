@@ -218,6 +218,11 @@ public enum MiraTheme {
         public static let chipHeight: CGFloat = 21
         /// Every control in a form: chips, the date button, dropdowns, the time field.
         public static let controlHeight: CGFloat = 34
+        /// A one-point rule: under a field, between a form's parts.
+        public static let hairline: CGFloat = 1
+        /// How wide a form sheet (such as the event form) opens on the Mac, where a sheet takes
+        /// its content's size instead of the screen's.
+        public static let formSheetWidth: CGFloat = 520
     }
 
     public enum Motion {

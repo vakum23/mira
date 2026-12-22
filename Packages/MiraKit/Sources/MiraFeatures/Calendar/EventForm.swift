@@ -105,7 +105,7 @@ struct EventForm: View {
         .safeAreaInset(edge: .bottom) { buttons }
         .background(MiraTheme.paper)
         #if os(macOS)
-        .frame(width: 520)
+        .frame(width: MiraTheme.Metrics.formSheetWidth)
         .frame(minHeight: 480, idealHeight: 640)
         #endif
         .presentationBackground(MiraTheme.paper)
@@ -134,7 +134,7 @@ struct EventForm: View {
                 .onChange(of: draft.title) { titleFlagged = false }
                 .shake(when: titleFlagged)
                 .accessibilityIdentifier("event.title")
-            Rectangle().fill(titleFlagged ? MiraTheme.danger : MiraTheme.line).frame(height: 1)
+            Rectangle().fill(titleFlagged ? MiraTheme.danger : MiraTheme.line).frame(height: MiraTheme.Metrics.hairline)
             if titleFlagged { Text("Add a title").font(MiraTheme.Fonts.caption).foregroundStyle(MiraTheme.danger) }
         }
     }
@@ -161,7 +161,7 @@ struct EventForm: View {
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(MiraTheme.line))
     }
 
-    private var rule: some View { Rectangle().fill(MiraTheme.line).frame(height: 1) }
+    private var rule: some View { Rectangle().fill(MiraTheme.line).frame(height: MiraTheme.Metrics.hairline) }
 
     /// One picker open at a time across both rows.
     private func part(end: Bool) -> Binding<DayTimeRow.Part?> {
