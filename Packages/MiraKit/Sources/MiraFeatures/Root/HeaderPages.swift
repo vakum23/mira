@@ -1,0 +1,35 @@
+import MiraCore
+import MiraDesign
+
+/// Every section page's header as a value (build 10): what its one control is, if any. The pages
+/// build their controls from these lists, so what is checked here is what is drawn.
+enum HeaderPage: CaseIterable {
+    case projects, areas, habits, anytime, notebook, notes, collections, people
+
+    var control: HeaderControl {
+        switch self {
+        case .projects: return .segment(Self.projectFilters.map(\.1), counted: true)
+        case .areas, .collections, .people: return .none
+        case .habits: return .segment(Self.habitFilters.map(\.1), counted: false)
+        case .anytime: return .segment(AnytimeList.Sort.allCases.map(\.rawValue), counted: false)
+        case .notebook: return .search(button: Self.openNotebook)
+        case .notes: return .segment(Self.notesOrders.map(\.1), counted: false)
+        }
+    }
+
+    /// The tab words the page sits under, on a phone and on iPad and Mac.
+    func tabs(compact: Bool) -> [String] {
+        switch self {
+        case .projects, .areas, .habits, .anytime:
+            return compact ? ["Projects", "Areas", "Habits", "Anytime"] : ["Projects", "Habits", "Anytime"]
+        case .notebook, .notes, .collections, .people:
+            return ["Notebook", "Notes", "Collections", "People"]
+        }
+    }
+
+    /// All, then each status.
+    static let projectFilters: [(ProjectStatus?, String)] = [(nil, "All")] + ProjectStatus.allCases.map { ($0, $0.label) }
+    static let habitFilters: [(HabitsList.PhoneFilter, String)] = [(.all, "All"), (.routines, "Routines")]
+    static let notesOrders: [(Bool, String)] = [(true, "By topic"), (false, "By date")]
+    static let openNotebook = "Open notebook"
+}

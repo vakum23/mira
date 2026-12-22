@@ -174,8 +174,12 @@ public struct MiraSegment<Value: Hashable>: View {
         let label: String
         let icon: MiraIcon?
         let orb: Bool
-        public init(_ value: Value, _ label: String, icon: MiraIcon? = nil, orb: Bool = false) {
-            self.value = value; self.label = label; self.icon = icon; self.orb = orb
+        /// Shown after the words while this option is the chosen one (the `fill` style).
+        let count: Int?
+        /// The count as VoiceOver says it, "20 projects".
+        let said: String?
+        public init(_ value: Value, _ label: String, icon: MiraIcon? = nil, orb: Bool = false, count: Int? = nil, said: String? = nil) {
+            self.value = value; self.label = label; self.icon = icon; self.orb = orb; self.count = count; self.said = said
         }
     }
 
@@ -184,18 +188,87 @@ public struct MiraSegment<Value: Hashable>: View {
     let small: Bool
     /// Icons without their words, where the words don't fit; the words are still spoken.
     let iconsOnly: Bool
+    /// The page header's switch (build 10): the whole width, 44 tall, options sharing it equally;
+    /// it scrolls sideways where large text doesn't fit, never cut or wrapped.
+    let fill: Bool
 
-    public init(_ options: [Option], selection: Binding<Value>, small: Bool = false, iconsOnly: Bool = false) {
+    public init(_ options: [Option], selection: Binding<Value>, small: Bool = false, iconsOnly: Bool = false, fill: Bool = false) {
         self.options = options
         self._selection = selection
         self.small = small
         self.iconsOnly = iconsOnly
+        self.fill = fill
     }
 
     @Namespace private var ns
     @Environment(\.colorScheme) private var scheme
+    @State private var width: CGFloat = 0
+    @ScaledMetric(relativeTo: .subheadline) private var textScale: CGFloat = 1
 
     public var body: some View {
+        if fill { filled } else { capsule }
+    }
+
+    /// The chosen option's lifted card.
+    private var pill: some View {
+        // In dark mode the card is barely lighter than the well, so the chosen
+        // half is lifted with the ink and edged (UI review 45).
+        Capsule().fill(MiraTheme.card)
+            .overlay(Capsule().fill(MiraTheme.ink.opacity(scheme == .dark ? 0.12 : 0)))
+            .shadow(color: Color(red: 60 / 255, green: 40 / 255, blue: 20 / 255).opacity(0.18), radius: 4, y: 2)
+            .overlay(Capsule().strokeBorder(scheme == .dark ? MiraTheme.ink.opacity(0.22)
+                                            : Color(red: 60 / 255, green: 40 / 255, blue: 20 / 255).opacity(0.05)))
+            .matchedGeometryEffect(id: "seg", in: ns)
+    }
+
+    private var counts: [Int?] { options.map { $0.value == selection ? $0.count : nil } }
+
+    private var filled: some View {
+        let scrolls = HeaderFit.scrolls(options.map(\.label), counts: counts, width: width, scale: textScale)
+        return Group {
+            if scrolls {
+                ScrollView(.horizontal, showsIndicators: false) { fillRow }
+                    .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+            } else {
+                fillRow
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: HeaderFit.row)
+        .background(MiraTheme.paper2, in: Capsule())
+        .overlay(Capsule().strokeBorder(Color(red: 60 / 255, green: 40 / 255, blue: 20 / 255).opacity(0.06)))
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .animation(MiraTheme.Motion.spring, value: selection)
+        .sensoryFeedback(.selection, trigger: selection)
+    }
+
+    private var fillRow: some View {
+        ShareRow(spacing: HeaderFit.spacing) {
+            ForEach(Array(options.enumerated()), id: \.offset) { _, o in
+                let on = o.value == selection
+                Button { selection = o.value } label: {
+                    HStack(alignment: .firstTextBaseline, spacing: HeaderFit.countGap * textScale) {
+                        Text(o.label).font(MiraTheme.Fonts.inter(14).weight(on ? .semibold : .medium))
+                            .foregroundStyle(on ? MiraTheme.ink : MiraTheme.sub)
+                        if on, let n = o.count {
+                            Text("\(n)").font(MiraTheme.Fonts.inter(14).weight(.medium)).foregroundStyle(MiraTheme.sub)
+                        }
+                    }
+                    .lineLimit(1).fixedSize()
+                    .padding(.horizontal, HeaderFit.side)
+                    .frame(maxWidth: .infinity, minHeight: HeaderFit.pill)
+                    .background { if on { pill } }
+                    .contentShape(Capsule())
+                    .hitArea(minWidth: MiraButtonStyle.tapSize, minHeight: HeaderFit.row)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(on && o.said != nil ? "\(o.label), \(o.said!)" : o.label)
+                .accessibilityAddTraits(on ? [.isSelected, .isButton] : .isButton)
+            }
+        }
+        .padding(HeaderFit.inset)
+    }
+
+    private var capsule: some View {
         HStack(spacing: 2) {
             ForEach(Array(options.enumerated()), id: \.offset) { _, o in
                 let on = o.value == selection
@@ -215,18 +288,7 @@ public struct MiraSegment<Value: Hashable>: View {
                     .foregroundStyle(on ? MiraTheme.ink : MiraTheme.sub)
                     .padding(.horizontal, small ? 11 : 18)
                     .frame(height: small ? 28 : 34)
-                    .background {
-                        if on {
-                            // In dark mode the card is barely lighter than the well, so the chosen
-                            // half is lifted with the ink and edged (UI review 45).
-                            Capsule().fill(MiraTheme.card)
-                                .overlay(Capsule().fill(MiraTheme.ink.opacity(scheme == .dark ? 0.12 : 0)))
-                                .shadow(color: Color(red: 60 / 255, green: 40 / 255, blue: 20 / 255).opacity(0.18), radius: 4, y: 2)
-                                .overlay(Capsule().strokeBorder(scheme == .dark ? MiraTheme.ink.opacity(0.22)
-                                                                : Color(red: 60 / 255, green: 40 / 255, blue: 20 / 255).opacity(0.05)))
-                                .matchedGeometryEffect(id: "seg", in: ns)
-                        }
-                    }
+                    .background { if on { pill } }
                     .contentShape(Capsule())
                     // Drawn 28 or 34 tall; the tap reaches 44 (build 9).
                     .hitArea(minWidth: MiraButtonStyle.tapSize, minHeight: MiraButtonStyle.tapSize)

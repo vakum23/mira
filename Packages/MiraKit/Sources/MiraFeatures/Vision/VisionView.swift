@@ -18,7 +18,10 @@ public struct VisionView: View {
     /// Focus or Areas on iPad and Mac Projects. Kept here, so back from an area comes back to
     /// Areas, and opening on Areas picks it (QA Q9).
     @State private var projectsMode: ProjectsList.Mode = .focus
-    @State private var query = ""
+    /// Each list's switch, in the header (build 10), kept here so the header can hold it.
+    @State private var projectFilter: ProjectStatus?
+    @State private var habitFilter: HabitsList.PhoneFilter = .all
+    @State private var anytimeSort: AnytimeList.Sort = .yours
     @State private var scroll = ScrollPosition(edge: .top)
 
     enum Section: Hashable { case projects, areas, habits, anytime }
@@ -90,25 +93,12 @@ public struct VisionView: View {
                     backLink("Areas") { self.area = nil }
                     AreaPage(groupID: area, open: { project = $0 }, gone: { self.area = nil })
                 } else {
-                    PageHeader("Vision", sections: tabs, selection: $section) {
-                        // iPhone has no room for search. New project is the page's + (build 10).
-                        if section == .projects && !compact {
-                            HStack(spacing: 8) {
-                                LineIcon(.search, size: 13).foregroundStyle(MiraTheme.faint)
-                                TextField("Find a project", text: $query)
-                                    .font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink)
-                            }
-                            .padding(.horizontal, 14).padding(.vertical, 9).frame(width: 220)
-                            .frame(minHeight: 40)
-                            .background(MiraTheme.card, in: Capsule())
-                            .overlay(Capsule().strokeBorder(MiraTheme.line))
-                        }
-                    }
+                    listHeader
                     switch section {
-                    case .projects: ProjectsList(open: { project = $0 }, openArea: { area = $0 }, mode: $projectsMode, query: compact ? "" : query)
+                    case .projects: ProjectsList(open: { project = $0 }, openArea: { area = $0 }, mode: $projectsMode, filter: projectFilter)
                     case .areas: AreasList(openArea: { area = $0 })
-                    case .habits: HabitsList(open: { habit = $0 })
-                    case .anytime: AnytimeList()
+                    case .habits: HabitsList(open: { habit = $0 }, phoneFilter: $habitFilter)
+                    case .anytime: AnytimeList(sort: $anytimeSort)
                     }
                 }
             }
@@ -145,6 +135,39 @@ public struct VisionView: View {
         }
     }
 
+    private var headerPage: HeaderPage {
+        switch section {
+        case .projects: return .projects
+        case .areas: return .areas
+        case .habits: return .habits
+        case .anytime: return .anytime
+        }
+    }
+
+    /// The tabs and the list's one switch (build 10). No count line and no + here: counts sit with
+    /// what they count, and the floating + adds.
+    private var listHeader: some View {
+        PageHeader("Vision", sections: tabs, selection: $section, control: headerPage.control) {
+            switch section {
+            case .projects: projectSwitch
+            case .areas: EmptyView()
+            case .habits:
+                MiraSegment(HeaderPage.habitFilters.map { .init($0.0, $0.1) }, selection: $habitFilter, fill: true)
+            case .anytime:
+                MiraSegment(AnytimeList.Sort.allCases.map { .init($0, $0.rawValue) }, selection: $anytimeSort, fill: true)
+            }
+        }
+    }
+
+    /// All / Active / Paused / Someday / Done; the chosen one shows how many ("All 20").
+    private var projectSwitch: some View {
+        let all = session.queries.projects()
+        return MiraSegment(HeaderPage.projectFilters.map { s, label in
+            let n = all.filter { s == nil || $0.status == s }.count
+            return .init(s, label, count: n, said: "\(n) \(n == 1 ? "project" : "projects")")
+        }, selection: $projectFilter, fill: true)
+    }
+
     private func backLink(_ label: String, action: @escaping () -> Void) -> some View {
         MiraBackLink(label, trim: 10, action: action)
             .keyboardShortcut(.cancelAction)
@@ -153,17 +176,20 @@ public struct VisionView: View {
 
 // MARK: - Projects
 
-/// Projects (prototype `vision.css` .pj-*): on iPad and Mac a Focus | Areas switch and a status
-/// filter with counts; on iPhone the filter alone, under the count. New project is the page's +. "In focus"
-/// cards; then "Everything else" folded by area. No milestones or tasks here: they're on the page.
+/// Projects (prototype `vision.css` .pj-*): the status filter is in the page header (build 10); on
+/// iPad and Mac the Focus | Areas switch and Find a project sit over the list. "In focus" cards;
+/// then one list across areas. No milestones or tasks here: they're on the page.
 struct ProjectsList: View {
     let open: (Project) -> Void
     let openArea: (String) -> Void
     @Binding var mode: Mode
-    var query: String = ""
+    /// The header's status filter; nil is All.
+    let filter: ProjectStatus?
     @Environment(MiraSession.self) private var session
     @Environment(\.horizontalSizeClass) private var sizeClass
-    @State private var filter: ProjectStatus?
+    @State private var query = ""
+    @State private var finding = false
+    @FocusState private var findFocused: Bool
     @State private var width: CGFloat = 1100
     @ScaledMetric(relativeTo: .body) private var cardWidth: CGFloat = 260
 
@@ -177,29 +203,11 @@ struct ProjectsList: View {
         let shown = matching.filter { filter == nil || $0.status == filter }
         let compact = sizeClass == .compact
         VStack(alignment: .leading, spacing: 18) {
-            if compact {
-                // The count on its own; the filter has the whole width under it.
-                HStack(alignment: .firstTextBaseline, spacing: 5) {
-                    Text("\(shown.count)").font(MiraTheme.Fonts.serif(26)).foregroundStyle(MiraTheme.ink)
-                    Text(shown.count == 1 ? "project" : "projects").font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub)
-                }
-                .lineLimit(1).fixedSize()
-                .accessibilityElement(children: .combine)
-                // Not ViewThatFits: a scroll view inside one is laid out off the main thread while
-                // an animation runs, and that crashed (Dec 18, accents in Settings).
-                ScrollView(.horizontal, showsIndicators: false) { statusSwitch(all, counts: false) }
-                    .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-            } else {
-                // At the largest sizes the switch and the five statuses are wider than the iPad:
-                // the statuses go under the switch and scroll, so the page stays on screen (UI 7).
-                Fits {
-                    HStack(spacing: 12) { Spacer(minLength: 0); modeSwitch; statusSwitch(all, counts: true) }
-                } narrow: {
-                    VStack(alignment: .leading, spacing: 10) {
-                        modeSwitch
-                        ScrollView(.horizontal, showsIndicators: false) { statusSwitch(all, counts: true) }
-                            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-                    }
+            if !compact {
+                // Find a project is a 44-point button until it's wanted, then the field.
+                HStack(spacing: 10) {
+                    if finding { findField } else { Spacer(minLength: 0); findButton }
+                    modeSwitch
                 }
             }
             if !compact && mode == .areas {
@@ -242,31 +250,31 @@ struct ProjectsList: View {
         MiraSegment([.init(Mode.focus, "Focus"), .init(Mode.areas, "Areas")], selection: $mode).fixedSize()
     }
 
-    private func statusSwitch(_ all: [Project], counts: Bool) -> some View {
-        let opts: [ProjectStatus?] = [nil] + ProjectStatus.allCases.map { Optional($0) }
-        return HStack(spacing: 2) {
-            ForEach(opts, id: \.self) { s in
-                let n = all.filter { s == nil || $0.status == s }.count
-                Button { filter = s } label: {
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text(s?.label ?? "All").font(MiraTheme.Fonts.inter(14).weight(filter == s ? .semibold : .medium))
-                            .lineLimit(1).fixedSize()
-                        if counts { Text("\(n)").font(MiraTheme.Fonts.inter(11)).foregroundStyle(MiraTheme.faint) }
-                    }
-                    .foregroundStyle(filter == s ? MiraTheme.ink : MiraTheme.sub)
-                    .padding(.horizontal, counts ? 16 : 12).padding(.vertical, 7).frame(minHeight: HitSize.full)
-                    .background {
-                        if filter == s { Capsule().fill(MiraTheme.card).shadow(color: .black.opacity(0.08), radius: 4, y: 2) }
-                    }
-                    .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(filter == s ? .isSelected : [])
-            }
+    private var findButton: some View {
+        Button { finding = true; findFocused = true } label: {
+            LineIcon(.search, size: 17).foregroundStyle(MiraTheme.sub)
+                .frame(minWidth: HitSize.full, minHeight: HitSize.full)
+                .background(MiraTheme.paper2, in: Circle())
         }
-        .padding(4)
-        .background(MiraTheme.paper2, in: Capsule())
-        .sensoryFeedback(.selection, trigger: filter)
+        .buttonStyle(PressScale())
+        .accessibilityLabel("Find a project")
+    }
+
+    private var findField: some View {
+        HStack(spacing: 8) {
+            LineIcon(.search, size: 13).foregroundStyle(MiraTheme.faint)
+            TextField("Find a project", text: $query)
+                .font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink).textFieldStyle(.plain)
+                .focused($findFocused)
+                .onSubmit { if query.isEmpty { finding = false } }
+            Button { query = ""; finding = false } label: { LineIcon(.close, size: 12).foregroundStyle(MiraTheme.faint).hitArea() }
+                .buttonStyle(.plain).accessibilityLabel("Stop finding")
+        }
+        .padding(.horizontal, 14).frame(minHeight: HitSize.full)
+        .frame(maxWidth: 360)
+        .background(MiraTheme.card, in: Capsule())
+        .overlay(Capsule().strokeBorder(MiraTheme.line))
+        .frame(maxWidth: .infinity, alignment: .trailing)
     }
 
     private func sectionTitle(_ t: String, count: Int?) -> some View {
