@@ -42,7 +42,8 @@ let package = Package(
 
         .testTarget(name: "MiraCoreTests", dependencies: ["MiraCore"]),
         .testTarget(name: "MiraParseTests", dependencies: ["MiraCore", "MiraParse"]),
-        .testTarget(name: "MiraDomainTests", dependencies: ["MiraCore", "MiraModel", "MiraDomain", "MiraParse", "MiraServices", "MiraPreviewData", "MiraDesign", "MiraFeatures"]),
+        .testTarget(name: "MiraDomainTests", dependencies: ["MiraCore", "MiraModel", "MiraDomain", "MiraParse", "MiraServices", "MiraPreviewData", "MiraDesign", "MiraFeatures"],
+                    exclude: ["DesignGuardAllowlist.txt"]),
     ],
     swiftLanguageModes: [.v6]
 )
