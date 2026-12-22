@@ -226,12 +226,11 @@ struct WeeklyResetSheet: View {
         }
         ForEach(projects) { p in
             let prog = session.queries.progress(of: p)
-            HStack(spacing: 10) {
-                VStack(alignment: .leading, spacing: 3) {
-                    EmojiTitle(p.title).font(MiraTheme.Fonts.serifItalic(17)).foregroundStyle(MiraTheme.ink)
-                    Text("\(prog.done) of \(prog.total)").font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub)
-                }
-                Spacer()
+            TitleRow {
+                EmojiTitle(p.title).font(MiraTheme.Fonts.serifItalic(17)).foregroundStyle(MiraTheme.ink)
+            } meta: {
+                Text("\(prog.done) of \(prog.total)").font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub)
+            } trailing: {
                 ChipButton(p.isFocus ? "In focus" : "Not in focus", isOn: p.isFocus) {
                     session.perform { $0.setFocus(p, !p.isFocus) }
                 }

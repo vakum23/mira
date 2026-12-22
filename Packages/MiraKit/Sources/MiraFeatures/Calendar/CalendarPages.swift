@@ -216,13 +216,13 @@ struct DayMainCard: View {
     private func untimedTail(_ s: DaySummary<CalLine>) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             if s.foldsAnyTime {
-                FoldSection("Any time", id: "calendar.anytime", count: s.anyTime.count) { looseRows(s.anyTime) }
+                FoldSection("Any time", id: "calendar.anytime", count: s.anyTime.count) { looseRows(s.anyTime, ordered: true) }
                     .padding(.top, 6)
             } else if !s.anyTime.isEmpty {
                 Text("Any time").font(MiraTheme.Fonts.serifItalic(19)).foregroundStyle(MiraTheme.ink)
                     .padding(.top, 14).padding(.bottom, 2)
                     .accessibilityAddTraits(.isHeader)
-                looseRows(s.anyTime)
+                looseRows(s.anyTime, ordered: true)
             }
             if !s.ticked.isEmpty {
                 FoldSection("Done", id: "calendar.done", count: s.ticked.count) { looseRows(s.ticked) }
@@ -231,10 +231,32 @@ struct DayMainCard: View {
         }
     }
 
-    private func looseRows(_ rows: [CalLine]) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
+    private func looseRows(_ rows: [CalLine], ordered: Bool = false) -> some View {
+        // Undated tasks keep her order: drag one onto another, or Move up / down (Dec 21).
+        let entries = ordered ? Self.entries(rows) : []
+        let reorderMove = { (c: MiraDomain.Commands, e: Entry, _: [Entry], before: Entry?) in c.moveDayTask(e, in: entries, before: before) }
+        return VStack(alignment: .leading, spacing: 0) {
             // A ticked one leaves for the Done fold, so it gets its Undo.
-            ForEach(rows) { l in AgendaRow(line: l, now: nil, toggle: { toggle(l, leaves: true) }, open: { tap(l) }) }
+            ForEach(rows) { l in
+                let row = AgendaRow(line: l, now: nil, toggle: { toggle(l, leaves: true) }, open: { tap(l) })
+                if ordered, case .item(let i)? = l.thing {
+                    row.reorderable("mira.daytask:", id: i.entry.id.uuidString,
+                                    moves: listMoves(session, entries, i.entry, reorderMove)) { id in
+                        listDrop(session, entries, id: id, idOf: { $0.id }, before: i.entry, reorderMove)
+                    }
+                } else {
+                    row
+                }
+            }
+        }
+    }
+
+    /// The Mira tasks among calendar lines, once each, in the lines' order.
+    static func entries(_ rows: [CalLine]) -> [Entry] {
+        var seen = Set<UUID>()
+        return rows.compactMap { l -> Entry? in
+            if case .item(let i)? = l.thing, seen.insert(i.entry.id).inserted { return i.entry }
+            return nil
         }
     }
 
@@ -548,10 +570,20 @@ struct TodayLinks: View {
     }
     private func row(_ title: String, meta: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text(title).font(MiraTheme.Fonts.serifItalic(18)).foregroundStyle(MiraTheme.ink)
-                Text(meta).font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.sub).lineLimit(1)
-                Spacer()
+            // The words under the title when both don't fit whole; the chevron stays at the end.
+            HStack(spacing: 10) {
+                Fits {
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        Text(title).font(MiraTheme.Fonts.serifItalic(18)).foregroundStyle(MiraTheme.ink)
+                        Text(meta).font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.sub)
+                    }
+                } narrow: {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(title).font(MiraTheme.Fonts.serifItalic(18)).foregroundStyle(MiraTheme.ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text(meta).font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.sub).lineLimit(2)
+                    }
+                }
                 LineIcon(.chevR, size: 14).foregroundStyle(MiraTheme.faint)
             }
             .padding(.vertical, 12).contentShape(Rectangle())
@@ -791,9 +823,9 @@ struct FreeTimeCard: View {
         VStack(alignment: .leading, spacing: 0) {
             Text(title.uppercased()).font(MiraTheme.Fonts.kicker).tracking(1.4).foregroundStyle(MiraTheme.faint).padding(.top, 8).padding(.bottom, 2)
             ForEach(entries.prefix(5)) { e in
-                HStack(spacing: 8) {
-                    Text(e.title.emojiSpaced).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink).lineLimit(1)
-                    Spacer(minLength: 4)
+                TitleRow(spacing: 8) {
+                    Text(e.title.emojiSpaced).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink).lineLimit(3)
+                } trailing: {
                     Button {
                         session.perform { c in
                             e.state == .inbox ? Undo.combined("Planned", [c.move(e, to: .day(day)), c.file(e)]) : c.move(e, to: .day(day))

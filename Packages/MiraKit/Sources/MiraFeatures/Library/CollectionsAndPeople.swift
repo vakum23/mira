@@ -49,11 +49,11 @@ struct CollectionsList: View {
             if sizeClass == .compact {
                 // iPhone: two-up mini tiles that open the collection (prototype `.cl-tiles`).
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: min(tileWidth, 300)), spacing: 12, alignment: .top)], spacing: 12) {
-                    ForEach(collections) { c in tile(c) }
+                    ForEach(collections) { c in tile(c).modifier(reorder(c, collections)) }
                 }
             } else {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 18, alignment: .top), count: cols), spacing: 18) {
-                    ForEach(collections) { c in widget(c) }
+                    ForEach(collections) { c in widget(c).modifier(reorder(c, collections)) }
                 }
             }
         }
@@ -62,6 +62,13 @@ struct CollectionsList: View {
             AddItemSheet(collection: $0) { justAdded = $0 }
         }
         .sheet(item: $openItem) { ItemSheet(item: $0) }
+    }
+
+    /// Drag a collection onto another, or Move up / Move down, in her order (Dec 21).
+    private func reorder(_ c: LibraryCollection, _ all: [LibraryCollection]) -> CollectionReorder {
+        CollectionReorder(id: c.id.uuidString,
+                          moves: listMoves(session, all, c) { $0.moveCollection($1, in: $2, before: $3) },
+                          drop: { id in listDrop(session, all, id: id, idOf: { $0.id }, before: c) { $0.moveCollection($1, in: $2, before: $3) } })
     }
 
     /// A small tile: a mini stage (up to 6 spines, 2 covers, 1 record), the name in italic
@@ -109,9 +116,10 @@ struct CollectionsList: View {
         let items = session.queries.items(in: c)
         let ordered = CollectionStage.ordered(items)
         return VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
+            // The name keeps the row; + and Open go under it when both don't fit whole.
+            TitleRow {
                 Button { open(c) } label: { EmojiTitle(c.title).font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink).multilineTextAlignment(.leading) }.buttonStyle(.plain)
-                Spacer()
+            } trailing: {
                 Button { adding = c } label: { LineIcon(.plus, size: 13) }.buttonStyle(.plain).foregroundStyle(MiraTheme.accentInk)
                     .accessibilityLabel("Add to \(c.title)")
                 Button("Open") { open(c) }.font(MiraTheme.Fonts.inter(13).weight(.semibold)).foregroundStyle(MiraTheme.accentInk).buttonStyle(.plain).padding(.leading, 12)
@@ -784,14 +792,28 @@ struct PersonPage: View {
         let about = PersonAbout(person.about)
         VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 14) {
-                HStack(alignment: .center, spacing: 16) {
-                    PersonAvatar(name: person.name, size: wide ? 76 : 60)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(name).font(MiraTheme.Fonts.serifItalic(wide ? 34 : 28)).foregroundStyle(MiraTheme.ink)
-                        if let role = about.role { Text(role).font(MiraTheme.Fonts.serifItalic(16)).foregroundStyle(MiraTheme.sub) }
+                // The name keeps the whole width: beside the avatar while it fits on one line,
+                // else under it, with the buttons beside the avatar (title rule, Dec 21).
+                let nameBlock = VStack(alignment: .leading, spacing: 3) {
+                    Text(name).font(MiraTheme.Fonts.serifItalic(wide ? 34 : 28)).foregroundStyle(MiraTheme.ink)
+                    if let role = about.role { Text(role).font(MiraTheme.Fonts.serifItalic(16)).foregroundStyle(MiraTheme.sub) }
+                }
+                Fits {
+                    HStack(alignment: .center, spacing: 16) {
+                        PersonAvatar(name: person.name, size: wide ? 76 : 60)
+                        nameBlock
+                        Spacer(minLength: 8)
+                        if wide { moreMenu }
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    if wide { moreMenu }
+                } narrow: {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(alignment: .center, spacing: 16) {
+                            PersonAvatar(name: person.name, size: wide ? 76 : 60)
+                            Spacer(minLength: 0)
+                            if wide { moreMenu }
+                        }
+                        nameBlock.fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 if let notes = about.notes { Text(notes).font(MiraTheme.Fonts.inter(14)).foregroundStyle(MiraTheme.sub) }
                 if let checkIn = about.checkIn { checkInLine(checkIn, today: today) }
@@ -1078,5 +1100,15 @@ struct Stars: View {
 
     private func star(_ n: Int) -> some View {
         Text("★").font(MiraTheme.Fonts.inter(size)).foregroundStyle(n <= rating ? MiraTheme.Library.star : MiraTheme.Library.starOff)
+    }
+}
+
+/// A collection tile or widget, reorderable.
+private struct CollectionReorder: ViewModifier {
+    let id: String
+    let moves: ReorderMoves
+    let drop: (String) -> Void
+    func body(content: Content) -> some View {
+        content.reorderable("mira.collection:", id: id, moves: moves, dropBefore: drop)
     }
 }

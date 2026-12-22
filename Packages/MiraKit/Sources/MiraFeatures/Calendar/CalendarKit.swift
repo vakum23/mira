@@ -206,9 +206,9 @@ struct CalHabitsCard: View {
         let weekStart = session.weekStart
         let days = (0..<7).map { day.startOfWeek(weekStart).adding(days: $0) }
         Card {
-            HStack(alignment: .firstTextBaseline) {
+            TitleRow {
                 Text("Habits").font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink)
-                Spacer()
+            } trailing: {
                 Button("All") { session.opening = .habits; openPlace(.vision) }.buttonStyle(MiraButtonStyle(kind: .link, small: true))
             }
             if habits.isEmpty {
@@ -459,18 +459,13 @@ struct CalCardHead<Trailing: View>: View {
         self.trailing = trailing()
     }
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            if meta.isEmpty {
-                name
-                Spacer(minLength: 0)
-            } else {
-                // The count goes under the title when there's no room beside it, never "15 to…".
-                Fits {
-                    HStack(alignment: .firstTextBaseline, spacing: 10) { name; count.lineLimit(1) }
-                } narrow: {
-                    VStack(alignment: .leading, spacing: 1) { name; count.lineLimit(2).fixedSize(horizontal: false, vertical: true) }
-                }
-            }
+        // The title keeps the whole width: the count and the buttons go under it when the row
+        // can't hold them whole, never "15 to…" or a title a word a line (TitleRow).
+        TitleRow {
+            name
+        } meta: {
+            if !meta.isEmpty { count.lineLimit(2) }
+        } trailing: {
             trailing
         }
         .padding(.bottom, 6)
