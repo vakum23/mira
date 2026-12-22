@@ -4,7 +4,7 @@ import MiraModel
 import MiraDomain
 import MiraDesign
 
-/// Vision: Projects, Areas (on iPhone), Habits and Anytime. Detail pages open from the lists,
+/// Vision: Projects, Areas, Habits and Anytime, the same four tabs on every device (build 11). Detail pages open from the lists,
 /// and the parent tab stays lit.
 public struct VisionView: View {
     @Environment(MiraSession.self) private var session
@@ -15,9 +15,6 @@ public struct VisionView: View {
     @State private var habit: Habit?
     /// An area's page: the id of its group (`AreaGroup.id`).
     @State private var area: String?
-    /// Focus or Areas on iPad and Mac Projects. Kept here, so back from an area comes back to
-    /// Areas, and opening on Areas picks it (QA Q9).
-    @State private var projectsMode: ProjectsList.Mode = .focus
     /// Each list's switch, in the header (build 10), kept here so the header can hold it.
     @State private var projectFilter: ProjectStatus?
     @State private var habitFilter: HabitsList.PhoneFilter = .all
@@ -36,18 +33,16 @@ public struct VisionView: View {
         switch UserDefaults.standard.string(forKey: "MiraVisionTab") {
         case "habits": _section = State(initialValue: .habits)
         case "anytime": _section = State(initialValue: .anytime)
-        case "areas": _section = State(initialValue: .areas); _projectsMode = State(initialValue: .areas)
+        case "areas": _section = State(initialValue: .areas)
         default: break
         }
     }
 
-    /// The tabs: on iPhone Areas is its own tab (prototype phone-mid-_vision_projects); on iPad
-    /// and Mac it's the Focus | Areas switch on Projects.
-    private var tabs: [(Section, String)] {
-        sizeClass == .compact
-            ? [(.projects, "Projects"), (.areas, "Areas"), (.habits, "Habits"), (.anytime, "Anytime")]
-            : [(.projects, "Projects"), (.habits, "Habits"), (.anytime, "Anytime")]
-    }
+    /// The tabs: Areas is its own tab everywhere (prototype phone-mid-_vision_projects). On iPad
+    /// and Mac it replaced the Focus | Areas switch on Projects (build 11), so the header is the
+    /// tabs and at most one control there too.
+    static let tabs: [(Section, String)] = [(.projects, "Projects"), (.areas, "Areas"), (.habits, "Habits"), (.anytime, "Anytime")]
+    private var tabs: [(Section, String)] { Self.tabs }
 
     public var body: some View {
         content.onChange(of: session.opening, initial: true) { _, o in
@@ -64,21 +59,15 @@ public struct VisionView: View {
             default: break
             }
         }
-        // iPad to iPhone width: the Areas tab isn't there, so its list shows under Projects.
-        // Initial too: opened straight on Areas on an iPad, Projects is lit with Areas picked.
-        .onChange(of: sizeClass, initial: true) {
-            if sizeClass != nil && sizeClass != .compact && section == .areas { section = .projects; projectsMode = .areas }
-        }
     }
 
     @ViewBuilder private var content: some View {
         let _ = session.revision
-        let compact = sizeClass == .compact
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 if let project, project.deletedAt == nil {
                     PageHeader("Vision", sections: tabs,
-                               selection: Binding<Section>(get: { .projects }, set: { s in self.project = nil; area = nil; section = s }))
+                               selection: Binding<Section>(get: { area != nil ? .areas : .projects }, set: { s in self.project = nil; area = nil; section = s }))
                     // Back names where it goes: the area's name, not "Area" (recheck N16).
                     backLink(area != nil ? (project.liveArea?.name.withoutLeadingEmoji ?? "Areas") : "Projects") { self.project = nil }
                     ProjectPage(project: project)
@@ -89,13 +78,13 @@ public struct VisionView: View {
                     HabitPage(habit: habit, gone: { self.habit = nil })
                 } else if let area {
                     PageHeader("Vision", sections: tabs,
-                               selection: Binding<Section>(get: { compact ? .areas : .projects }, set: { s in self.area = nil; section = s }))
+                               selection: Binding<Section>(get: { .areas }, set: { s in self.area = nil; section = s }))
                     backLink("Areas") { self.area = nil }
                     AreaPage(groupID: area, open: { project = $0 }, gone: { self.area = nil })
                 } else {
                     listHeader
                     switch section {
-                    case .projects: ProjectsList(open: { project = $0 }, openArea: { area = $0 }, mode: $projectsMode, filter: projectFilter)
+                    case .projects: ProjectsList(open: { project = $0 }, filter: projectFilter)
                     case .areas: AreasList(openArea: { area = $0 })
                     case .habits: HabitsList(open: { habit = $0 }, phoneFilter: $habitFilter)
                     case .anytime: AnytimeList(sort: $anytimeSort)
@@ -177,12 +166,10 @@ public struct VisionView: View {
 // MARK: - Projects
 
 /// Projects (prototype `vision.css` .pj-*): the status filter is in the page header (build 10); on
-/// iPad and Mac the Focus | Areas switch and Find a project sit over the list. "In focus" cards;
+/// iPad and Mac Find a project sits over the list (Areas is its own tab, build 11). "In focus" cards;
 /// then one list across areas. No milestones or tasks here: they're on the page.
 struct ProjectsList: View {
     let open: (Project) -> Void
-    let openArea: (String) -> Void
-    @Binding var mode: Mode
     /// The header's status filter; nil is All.
     let filter: ProjectStatus?
     @Environment(MiraSession.self) private var session
@@ -192,8 +179,6 @@ struct ProjectsList: View {
     @FocusState private var findFocused: Bool
     @State private var width: CGFloat = 1100
     @ScaledMetric(relativeTo: .body) private var cardWidth: CGFloat = 260
-
-    enum Mode: Hashable { case focus, areas }
 
     var body: some View {
         let _ = session.revision
@@ -207,12 +192,9 @@ struct ProjectsList: View {
                 // Find a project is a 44-point button until it's wanted, then the field.
                 HStack(spacing: 10) {
                     if finding { findField } else { Spacer(minLength: 0); findButton }
-                    modeSwitch
                 }
             }
-            if !compact && mode == .areas {
-                AreaCards(projects: shown, openArea: openArea)
-            } else if shown.isEmpty {
+            if shown.isEmpty {
                 // A status picked with none in it says so, not "No projects yet." (QA, Dec 19). It
                 // takes the list's place, so it can never show over another one.
                 Text(!q.isEmpty ? "Nothing matches “\(query)”." : filter.map { "No \($0.rawValue) projects." } ?? "No projects yet.")
@@ -244,10 +226,6 @@ struct ProjectsList: View {
                 ProjectList(projects: rest, filter: filter, open: open)
             }
         }
-    }
-
-    private var modeSwitch: some View {
-        MiraSegment([.init(Mode.focus, "Focus"), .init(Mode.areas, "Areas")], selection: $mode).fixedSize()
     }
 
     private var findButton: some View {
@@ -286,8 +264,8 @@ struct ProjectsList: View {
 }
 
 /// Areas as small cards: the emoji, the name and how much is in it. Never the projects themselves
-/// (astrid, Dec 21). Two across on iPhone, one at large text. A tap opens the area. The iPhone Areas
-/// tab and the iPad and Mac Focus | Areas switch both show this.
+/// (astrid, Dec 21). Two across on iPhone, one at large text. A tap opens the area. The Areas tab
+/// shows this on every device.
 struct AreaCards: View {
     let projects: [Project]
     let openArea: (String) -> Void
@@ -401,7 +379,7 @@ private struct DraggableArea: ViewModifier {
     }
 }
 
-/// The iPhone Areas tab: every area as a card that opens its page.
+/// The Areas tab: every area as a card that opens its page.
 struct AreasList: View {
     let openArea: (String) -> Void
     @Environment(MiraSession.self) private var session

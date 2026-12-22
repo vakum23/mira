@@ -21,7 +21,8 @@ enum HeaderPage: CaseIterable {
     func tabs(compact: Bool) -> [String] {
         switch self {
         case .projects, .areas, .habits, .anytime:
-            return compact ? ["Projects", "Areas", "Habits", "Anytime"] : ["Projects", "Habits", "Anytime"]
+            // The same four on every device (build 11): Areas replaced iPad's Focus | Areas switch.
+            return VisionView.tabs.map(\.1)
         case .notebook, .notes, .collections, .people:
             return ["Notebook", "Notes", "Collections", "People"]
         }
