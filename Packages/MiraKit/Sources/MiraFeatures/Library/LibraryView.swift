@@ -736,7 +736,7 @@ struct DeleteNoteSheet: View {
     var deleted: () -> Void = {}
     @Environment(MiraSession.self) private var session
     var body: some View {
-        ConfirmSheet(title: "Delete \(note.title.isEmpty ? "this note" : "“\(note.title)”")?", message: "It stays in Trash until you empty it.", confirmLabel: "Delete") {
+        ConfirmSheet(title: "Delete \(note.title.isEmpty ? "this note" : "“\(note.title)”")?", message: DeleteWords.goesToTrash, confirmLabel: "Delete") {
             session.perform { $0.delete(note) }
             deleted()
         }

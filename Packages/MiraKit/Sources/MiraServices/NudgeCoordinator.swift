@@ -56,8 +56,9 @@ public final class NudgeCoordinator {
                                  scope: entry.isRepeating ? .thisDayOnly : .everyTime, from: entry.isRepeating ? today : nil)
         case .today:
             undo = commands.move(entry, to: .day(today))
-        case .letGo:
-            undo = commands.letGo(entry, on: entry.isRepeating ? today : nil)
+        case .delete:
+            // To Trash, or only today's turn of a repeat (build 13, 1.5: was "Let go").
+            undo = commands.delete(entry, on: entry.isRepeating ? today : nil)
         case .later, .open, .moveOpen:
             undo = nil
         }

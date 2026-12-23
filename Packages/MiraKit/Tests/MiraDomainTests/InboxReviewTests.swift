@@ -28,15 +28,23 @@ struct InboxReviewTests {
         return e
     }
 
-    /// UI 5: lines under two weeks old plus erased lines are "waiting"; older ones are Unsorted.
-    @Test func waitingIsTheLastTwoWeeks() throws {
+    /// Build 13, 3.1 (was UI 5): one list, newest first, everything waiting counted; lines older
+    /// than two weeks sit under their heading, not in a second tab.
+    @Test func everythingWaitsInOneList() throws {
         let before = queries.waitingCount(today: today)
         let fresh = try inboxLine("fresh line", daysOld: 10)
         let old = try inboxLine("old line", daysOld: 20)
-        #expect(queries.waitingInbox(today: today).contains { $0 === fresh })
-        #expect(!queries.waitingInbox(today: today).contains { $0 === old })
-        #expect(queries.olderInbox(today: today).contains { $0 === old })
-        #expect(queries.waitingCount(today: today) == before + 1)
+        let all = queries.waitingInbox(today: today)
+        #expect(all.contains { $0 === fresh } && all.contains { $0 === old })
+        let fi = try #require(all.firstIndex { $0 === fresh }), oi = try #require(all.firstIndex { $0 === old })
+        #expect(fi < oi, "newest first")
+        #expect(zip(all, all.dropFirst()).allSatisfy { $0.createdAt >= $1.createdAt })
+        let parts = queries.inboxByAge(today: today)
+        #expect(parts.older.contains { $0 === old } && !parts.older.contains { $0 === fresh })
+        #expect(parts.recent.contains { $0 === fresh })
+        #expect(parts.recent.count + parts.older.count == all.count)
+        #expect(queries.waitingCount(today: today) == before + 2, "the badge counts everything waiting")
+        #expect(Queries.olderHeading == "Older than two weeks")
     }
 
     /// UI 6: Accept every guess leaves possible duplicates (and unreadable lines) alone.

@@ -40,7 +40,7 @@ final class SettingsQATests: XCTestCase {
     }
 
     func testEveryPageFitsAPhone() {
-        for page in ["account", "themes", "ai", "privacy", "planner", "notebook", "notifications", "connections", "time", "data"] {
+        for page in ["account", "themes", "ai", "privacy", "planner", "notebook", "notifications", "connections", "data", "trash"] {
             open(page)
             XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 10))
             Thread.sleep(forTimeInterval: 1.5)
@@ -71,17 +71,18 @@ final class SettingsQATests: XCTestCase {
         shot("planner-reset-days")
     }
 
-    /// Quiet says what it does, and Hands-on doesn't promise what Mira can't do yet.
+    /// Quiet says what it does, and Hands-on, which did nothing more than Helpful, is hidden
+    /// (build 13, 3.3).
     func testProactivityWords() {
         open("ai")
         let quiet = app.buttons["Quiet"].firstMatch
         XCTAssertTrue(quiet.waitForExistence(timeout: 8))
         quiet.tap()
         XCTAssertTrue(app.staticTexts["Reminders only"].waitForExistence(timeout: 3))
-        app.buttons["Hands-on"].firstMatch.tap()
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Like Helpful'")).firstMatch.waitForExistence(timeout: 3))
-        shot("ai-hands-on")
+        XCTAssertFalse(app.buttons["Hands-on"].exists, "Hands-on is back")
         app.buttons["Helpful"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Reminders, pacing'")).firstMatch.waitForExistence(timeout: 3))
+        shot("ai-helpful")
     }
 
     /// Nudges show what iOS really says: in a fresh simulator nothing has been asked yet.

@@ -63,23 +63,32 @@ struct PeopleAndFinishingTests {
         #expect(!due.isDone)
     }
 
-    @Test func finishingAProjectCanLetItsOpenTasksGo() throws {
+    /// Build 13, 1.5: "Delete them too" sends the open tasks to Trash; "Keep them" leaves them.
+    @Test func finishingAProjectCanDeleteItsOpenTasks() throws {
         let p = try #require(queries.projects().first { queries.stillOpen(in: $0).tasks > 0 })
         let open = queries.tasks(of: p).filter { $0.status == .open }
-        let undo = commands.finish(p, letGo: true)
+        let undo = commands.finish(p, deleteOpen: true)
         #expect(p.status == .done && p.finishedAt != nil)
-        #expect(undo.message == "Finished \(p.title.withoutDoneMark) · let go of \(open.count) \(open.count == 1 ? "task" : "tasks")")
-        #expect(open.allSatisfy { $0.status == .letGo })
-        // A let-go task can come back from the project's Let go list.
-        let back = commands.bringBack(open[0])
-        #expect(open[0].status == .open)
-        try back.revert()
-        #expect(open[0].status == .letGo)
+        #expect(undo.message == "Finished \(p.title.withoutDoneMark) · \(open.count) \(open.count == 1 ? "task" : "tasks") in Trash")
+        #expect(open.allSatisfy { $0.deletedAt != nil && $0.status == .open }, "to Trash, never the old let-go state")
+        #expect(open.allSatisfy { e in queries.trash().contains { $0 === e } })
         try undo.revert()
         #expect(p.status != .done && p.finishedAt == nil)
-        #expect(open.allSatisfy { $0.status == .open })
-        _ = commands.finish(p, letGo: false)
-        #expect(open.allSatisfy { $0.status == .open })
+        #expect(open.allSatisfy { $0.status == .open && $0.deletedAt == nil })
+        _ = commands.finish(p, deleteOpen: false)
+        #expect(open.allSatisfy { $0.status == .open && $0.deletedAt == nil })
+    }
+
+    /// A task let go before build 13 can still be put back.
+    @Test func aTaskLetGoEarlierCanBePutBack() throws {
+        let p = try #require(queries.projects().first { queries.stillOpen(in: $0).tasks > 0 })
+        let e = try #require(queries.tasks(of: p).first { $0.status == .open })
+        _ = commands.letGo(e)
+        let back = commands.bringBack(e)
+        #expect(back.message == "Put back \(e.title.withoutDoneMark)")
+        #expect(e.status == .open)
+        try back.revert()
+        #expect(e.status == .letGo)
     }
 
     @Test func whatIsStillOpenReadsPlainly() {
@@ -87,10 +96,11 @@ struct PeopleAndFinishingTests {
         #expect(FinishWordsProject.stillOpen(milestones: 1, tasks: 0) == "1 milestone is still open.")
         #expect(FinishWordsProject.stillOpen(milestones: 0, tasks: 0) == nil)
         let sheet = FinishWordsProject.sheet(milestones: 1, tasks: 3)
-        #expect(sheet?.contains("under Let go") == true && sheet?.contains("in Anytime") == true)
+        #expect(sheet?.contains("Delete them too and they go to Trash.") == true && sheet?.contains("in Anytime") == true)
+        #expect(sheet?.contains("Let") == false, "no \"let go\" left (build 13, 1.5)")
         #expect(FinishWordsProject.sheet(milestones: 1, tasks: 0) == "1 milestone is still open.")
-        #expect(FinishWordsProject.toast("garden", letGo: 0) == "Finished garden")
-        #expect(FinishWordsProject.toast("garden", letGo: 1) == "Finished garden · let go of 1 task")
+        #expect(FinishWordsProject.toast("garden", deleted: 0) == "Finished garden")
+        #expect(FinishWordsProject.toast("garden", deleted: 1) == "Finished garden · 1 task in Trash")
     }
 
     @Test func aReachedMilestoneMovesProgress() throws {

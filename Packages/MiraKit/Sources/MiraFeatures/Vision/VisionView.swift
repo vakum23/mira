@@ -683,10 +683,10 @@ struct ProjectPage: View {
             let open = session.queries.stillOpen(in: project)
             ConfirmSheet(title: "Finish \(project.title.withoutDoneMark)?",
                          message: FinishWordsProject.sheet(milestones: open.milestones, tasks: open.tasks),
-                         confirmLabel: open.tasks > 0 ? "Finish, let them go" : "Finish", danger: false,
-                         secondaryLabel: open.tasks > 0 ? "Finish, keep tasks open" : nil,
-                         secondary: open.tasks > 0 ? { session.perform { $0.finish(project, letGo: false) } } : nil) {
-                session.perform { $0.finish(project, letGo: open.tasks > 0) }
+                         confirmLabel: open.tasks > 0 ? FinishWordsProject.deleteThemToo : "Finish", danger: open.tasks > 0,
+                         secondaryLabel: open.tasks > 0 ? FinishWordsProject.keepThem : nil,
+                         secondary: open.tasks > 0 ? { session.perform { $0.finish(project, deleteOpen: false) } } : nil) {
+                session.perform { $0.finish(project, deleteOpen: open.tasks > 0) }
             }
         }
         .sheet(isPresented: $confirmDelete) {
@@ -700,7 +700,7 @@ struct ProjectPage: View {
                     session.perform { $0.delete(project, tasks: .delete) }
                 }
             } else {
-                ConfirmSheet(title: "Delete \(project.title)?", message: "It goes to Trash until you empty it.", confirmLabel: "Delete") {
+                ConfirmSheet(title: "Delete \(project.title)?", message: DeleteWords.goesToTrash, confirmLabel: "Delete") {
                     session.perform { $0.delete(project, tasks: .keep) }
                 }
             }
@@ -823,7 +823,7 @@ struct ProjectPage: View {
     private func askFinish() {
         let open = session.queries.stillOpen(in: project)
         if open.milestones + open.tasks == 0 {
-            session.perform { $0.finish(project, letGo: false) }
+            session.perform { $0.finish(project, deleteOpen: false) }
         } else {
             confirmFinish = true
         }
@@ -890,14 +890,15 @@ struct ProjectPage: View {
                     }
                     .padding(.leading, ms.isEmpty ? 0 : 34)
                 }
-                // Where "Finish, let them go" put them, each one able to come back (recheck N8).
+                // Tasks let go before build 13 (it had "Finish, let them go"), each able to come
+                // back. Nothing new lands here; the fold stays while it has any (1.5).
                 if !letGone.isEmpty {
-                    FoldSection("Let go · \(letGone.count) \(letGone.count == 1 ? "task" : "tasks")", id: "project.\(project.id.uuidString).letgo") {
+                    FoldSection("Let go earlier · \(letGone.count) \(letGone.count == 1 ? "task" : "tasks")", id: "project.\(project.id.uuidString).letgo") {
                         ForEach(letGone) { e in
                             HStack(spacing: 10) {
                                 Text(e.title.emojiSpaced).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.pencil)
                                     .frame(maxWidth: .infinity, alignment: .leading)
-                                Button("Bring back") { session.perform { $0.bringBack(e) } }
+                                Button("Put back") { session.perform { $0.bringBack(e) } }
                                     .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
                             }
                             .padding(.vertical, 4)

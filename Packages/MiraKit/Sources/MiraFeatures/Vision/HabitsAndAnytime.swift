@@ -587,7 +587,7 @@ struct RoutineEditSheet: View {
         }
         // The shared confirm sheet, as for a project or a habit (review 05, UI 13).
         .sheet(isPresented: $confirmDelete) {
-            ConfirmSheet(title: "Delete \(routine?.title ?? "this routine")?", message: "It goes to Trash until you empty it.", confirmLabel: "Delete") {
+            ConfirmSheet(title: "Delete \(routine?.title ?? "this routine")?", message: DeleteWords.goesToTrash, confirmLabel: "Delete") {
                 if let routine { session.perform { $0.delete(routine) } }
                 dismiss()
             }
@@ -695,7 +695,7 @@ struct HabitPage: View {
             }
         }
         .sheet(isPresented: $confirmDelete) {
-            ConfirmSheet(title: "Delete \(habit.title)?", message: "It goes to Trash with its history, until you empty it.", confirmLabel: "Delete") {
+            ConfirmSheet(title: "Delete \(habit.title)?", message: "\(DeleteWords.goesToTrash) Its history goes with it.", confirmLabel: "Delete") {
                 session.perform { $0.delete(habit) }
                 gone()
             }
@@ -1049,7 +1049,7 @@ struct Stepper3: View {
 // MARK: - Anytime
 
 /// Anytime: things with no day, folded by project, with a field to find one. Mira's order and By
-/// project fold; Newest is one list by date. Check, plan onto a day, or let go, each with Undo.
+/// project fold; Newest is one list by date. Check, plan onto a day, or delete, each with Undo.
 /// The sort is the page header's switch (build 10); how many is the list card's heading.
 struct AnytimeList: View {
     @Binding var sort: Sort
@@ -1189,8 +1189,9 @@ struct AnytimeList: View {
         .contextMenu {
             Button("Today") { session.perform { $0.move(e, to: .day(session.today)) } }
             Button("Plan…") { moving = e }
-            Button("Let go", role: .destructive) { session.perform { $0.letGo(e) } }
             ReorderMenuItems(anytimeMoves(e, in: visibleList(for: e)))
+            // Delete goes to Trash, with Undo (build 13, 1.5: was "Let go").
+            Button("Delete", role: .destructive) { session.perform { $0.delete(e) } }
         }
     }
 

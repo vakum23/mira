@@ -159,6 +159,20 @@ extension Queries {
     public func lastUsed(_ tracker: Tracker) -> LocalDay? {
         (tracker.logs ?? []).filter { $0.deletedAt == nil }.compactMap { LocalDay(iso: $0.dayISO) }.max()
     }
+
+    /// Tasks let go before build 13, when "Let go" hid a task without deleting it. Trash lists them
+    /// under "Let go earlier" with Put back. They are not in Trash, so Empty Trash never takes them
+    /// (build 13, 1.5). Newest first.
+    public func letGoEarlier() -> [Entry] {
+        let letGo = EntryStatus.letGo.rawValue
+        let d = FetchDescriptor<Entry>(predicate: #Predicate { $0.deletedAt == nil && $0.statusRaw == letGo },
+                                       sortBy: [SortDescriptor(\.updatedAt, order: .reverse)])
+        return (try? context.fetch(d)) ?? []
+    }
+
+    /// What the Trash row on Settings counts: everything in Trash, and the tasks let go earlier
+    /// that it lists too.
+    public func trashRowCount() -> Int { trashAll().count + letGoEarlier().count }
 }
 
 extension Commands {

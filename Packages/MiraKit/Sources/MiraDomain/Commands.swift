@@ -202,7 +202,30 @@ public final class Commands {
         }
     }
 
-    /// Lets an item go: it leaves every list but isn't deleted. For a repeating entry, only `day`.
+    /// Delete, as every task menu says it (build 13, 1.5): the task goes to Trash, with Undo. On
+    /// one day of a repeating task it is "Skip this time": only that day goes, the series stays.
+    public func delete(_ entry: Entry, on day: LocalDay?) -> Undo {
+        guard entry.isRepeating, let day else { return delete(entry) }
+        let occ = occurrence(of: entry, on: day)
+        let before = OccurrenceSnapshot(occ)
+        occ.isSkipped = true
+        occ.updatedAt = Date()
+        save()
+        return Undo("Skipped \(entry.title) this time") { [self] in
+            before.apply(to: occ)
+            self.save()
+        }
+    }
+
+    /// The word a task menu shows for `delete(_:on:)`: "Skip this time" on one day of a
+    /// repeating task, "Delete" otherwise.
+    public nonisolated static func deleteWord(repeating: Bool, onADay: Bool) -> String {
+        repeating && onADay ? "Skip this time" : "Delete"
+    }
+
+    /// The old "Let go" (before build 13): the item leaves every list but isn't deleted. No screen
+    /// offers it any more; it stays so tasks already let go keep their state, and Mira files that
+    /// carry it still import. For a repeating entry, only `day`.
     public func letGo(_ entry: Entry, on day: LocalDay? = nil) -> Undo {
         if entry.isRepeating, let day {
             let occ = occurrence(of: entry, on: day)

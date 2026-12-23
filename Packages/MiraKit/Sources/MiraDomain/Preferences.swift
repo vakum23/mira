@@ -48,6 +48,12 @@ public struct Preferences: Codable, Equatable, Sendable {
     public var handedness: Handedness = .right
     public var showMarks = true
     public var proactivity: Proactivity = .gentle
+    /// How much Mira speaks up, as she reads it. "Hands-on" did nothing more than Helpful, so it
+    /// is hidden and anyone set to it reads as Helpful; the stored choice is left as it was
+    /// (build 13, 3.3).
+    public var proactivityLevel: Proactivity { proactivity == .chatty ? .gentle : proactivity }
+    /// The choices Settings offers.
+    public static let proactivityChoices: [Proactivity] = [.quiet, .gentle]
     /// Ask Mira may read these. Off means the model never sees them.
     public var askReadsNotes = true
     public var askReadsPeople = true

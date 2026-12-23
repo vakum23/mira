@@ -212,7 +212,7 @@ private struct StartCard: View {
     }
 }
 
-/// Close out: what got done, what moves to tomorrow (or is let go), a line about today.
+/// Close out: what got done, what moves to tomorrow (or is deleted), a line about today.
 private struct CloseCard: View {
     let today: LocalDay
     @Environment(MiraSession.self) private var session
@@ -319,7 +319,7 @@ private struct CloseCard: View {
                 session.perform { $0.move(t.entry, to: .day(today.adding(days: 1)), scope: t.isOccurrence ? .thisDayOnly : .everyTime, from: t.day) }
             }
             .buttonStyle(MiraButtonStyle(kind: .soft, small: true))
-            Button("Let go") { session.perform { $0.letGo(t.entry, on: t.day) } }
+            Button(Commands.deleteWord(repeating: t.isOccurrence, onADay: true)) { session.perform { $0.delete(t.entry, on: t.day) } }
                 .buttonStyle(MiraButtonStyle(kind: .link, small: true))
         }
         .fixedSize()
@@ -471,7 +471,7 @@ struct ScheduleCard: View {
                                        case .move: move(item)
                                        case .tomorrow:
                                            session.perform { $0.move(item.entry, to: .day(today.adding(days: 1)), scope: item.isOccurrence ? .thisDayOnly : .everyTime, from: item.day) }
-                                       case .letGo: session.perform { $0.letGo(item.entry, on: item.day) }
+                                       case .delete: session.perform { $0.delete(item.entry, on: item.day) }
                                        }
                                    })
             }
@@ -563,7 +563,7 @@ struct TasksCard: View {
                              open: { open(item) },
                              move: { move(item) },
                              tomorrow: { session.perform { $0.move(item.entry, to: .day(today.adding(days: 1)), scope: item.isOccurrence ? .thisDayOnly : .everyTime, from: item.day) } },
-                             letGo: { session.perform { $0.letGo(item.entry, on: item.day) } },
+                             delete: { session.perform { $0.delete(item.entry, on: item.day) } },
                              moves: moves, carried: carried[item.entry.id])
                 .reorderable("mira.daytask:", id: item.entry.id.uuidString, moves: moves, menu: false) { id in
                     listDrop(session, order, id: id, idOf: { $0.id }, before: item.entry, reorderMove)
@@ -759,7 +759,8 @@ struct TodayTaskRow: View {
     let open: () -> Void
     let move: () -> Void
     let tomorrow: () -> Void
-    let letGo: () -> Void
+    /// Delete (to Trash), or "Skip this time" on one day of a repeating task (build 13, 1.5).
+    let delete: () -> Void
     /// Move up / Move down in her order, in the long-press menu.
     var moves = ReorderMoves()
     /// The day it was carried from, read once for the whole list (a fetch per row made ticks slow).
@@ -777,11 +778,13 @@ struct TodayTaskRow: View {
         return ("from \(Weekday.name(from.weekday))", .neutral)
     }
 
+    private var deleteWord: String { Commands.deleteWord(repeating: item.isOccurrence, onADay: true) }
+
     var body: some View {
         let note = item.entry.sourceLine?.marginNote
         let density = RowDensity.comfortable
         MiraTaskRow(item.title, done: item.isDone, density: density,
-                    actions: [MiraRowAction("Tomorrow", tomorrow), MiraRowAction("Move to", move), MiraRowAction("Let go", letGo)], open: open) {
+                    actions: [MiraRowAction("Tomorrow", tomorrow), MiraRowAction("Move to", move), MiraRowAction(deleteWord, delete)], open: open) {
             Check(isDone: item.isDone, size: density.box, label: item.title, action: toggle).onFirstLine(density)
         } beside: {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -814,11 +817,12 @@ struct TodayTaskRow: View {
         .miraHover(.wash, radius: 8)
         .overlay(alignment: .bottom) { if !last { Rectangle().fill(MiraTheme.line).frame(height: 1) } }
         .contextMenu {
+            // One order for every row menu (build 13, 2.13).
             Button("Edit", action: open)
-            Button("Tomorrow", action: tomorrow)
             Button("Move to…", action: move)
+            Button("Tomorrow", action: tomorrow)
             ReorderMenuItems(moves)
-            Button("Let go", role: .destructive, action: letGo)
+            Button(deleteWord, role: .destructive, action: delete)
         }
         .animation(MiraTheme.Motion.ease, value: item.isDone)
     }

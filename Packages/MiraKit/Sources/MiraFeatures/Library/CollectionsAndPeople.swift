@@ -484,7 +484,7 @@ struct ItemSheet: View {
         }
         .sheet(isPresented: $confirmRemove) {
             ConfirmSheet(title: "Remove \(item.title)?",
-                         message: "It leaves \(item.collection?.title ?? "the collection"), with its rating, tags and note.",
+                         message: "\(DeleteWords.goesToTrash) It leaves \(item.collection?.title ?? "the collection") with its rating, tags and note.",
                          confirmLabel: "Remove") {
                 settled = true
                 session.perform { $0.remove(item) }
@@ -897,7 +897,7 @@ struct PersonPage: View {
         .sheet(isPresented: $editing) { PersonEditSheet(person: person) }
         .sheet(item: $openEntry) { EditorSheet(target: $0) }
         .sheet(isPresented: $confirmDelete) {
-            ConfirmSheet(title: "Delete \(name)?", message: "Their items stay.", confirmLabel: "Delete") {
+            ConfirmSheet(title: "Delete \(name)?", message: "\(DeleteWords.goesToTrash) Everything that mentions them stays.", confirmLabel: "Delete") {
                 session.perform { $0.delete(person) }
             }
         }
@@ -1072,7 +1072,7 @@ struct DeleteCollectionSheet: View {
     var body: some View {
         let trackers = session.queries.trackers(following: collection)
         if trackers.isEmpty {
-            ConfirmSheet(title: "Delete \(collection.title)?", message: "Its items go with it. It stays in Trash until you empty it.",
+            ConfirmSheet(title: "Delete \(collection.title)?", message: "\(DeleteWords.goesToTrash) Its items go with it.",
                          confirmLabel: "Delete") {
                 session.perform { $0.delete(collection) }
             }
