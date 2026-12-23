@@ -272,3 +272,52 @@ extension Tracker {
     /// True when she logs it herself.
     public var takesManualLogs: Bool { readOnlySource == nil }
 }
+
+// MARK: - A day's total (build 13, spec 1.9)
+
+extension Queries {
+    /// What was logged on `day` itself: the number "set a day's total" shows and replaces. For a
+    /// running total it's that day's share, not the total so far.
+    public func dayTotal(of tracker: Tracker, on day: LocalDay) -> Double { tracker.total(on: day) }
+
+    /// Whether a tracker's day can be set by typing: a number she logs herself (a total, a goal, a
+    /// count, typed sleep), not Apple Health or the calendar, not a book or show (pages go through
+    /// "where did you stop"), not a face, a scale or a yes/no.
+    public func takesDayTotal(_ tracker: Tracker) -> Bool {
+        guard tracker.takesManualLogs else { return false }
+        let c = tracker.config
+        switch tracker.kind {
+        case .water, .steps, .sleep, .mindful: return true
+        case .mood, .reading, .watching, .countdown: return false
+        case .custom:
+            if c.resolvedMode == .check { return c.check == .count }
+            return c.resolvedMode == .number && c.resolvedFrom == .typed && [.goal, .total].contains(c.number ?? .total)
+        }
+    }
+}
+
+extension Commands {
+    /// Sets a day's total for a number tracker: the day's logs are replaced by one of `total`, or
+    /// none for 0. Undo brings the old ones back. Nil when nothing changes or Mira reads the value
+    /// (Apple Health, the calendar). A negative total is refused.
+    public func setTotal(_ tracker: Tracker, on day: LocalDay, to total: Double) throws -> Undo? {
+        guard total >= 0, total.isFinite else { throw DomainError.invalidAmount }
+        guard tracker.takesManualLogs else { return nil }
+        let old = (tracker.logs ?? []).filter { $0.dayISO == day.iso && $0.deletedAt == nil }
+        guard old.reduce(0, { $0 + $1.value }) != total else { return nil }
+        let now = Date()
+        for l in old { l.deletedAt = now }
+        var made: TrackerLog?
+        if total > 0 {
+            let log = TrackerLog(day: day, value: total, tracker: tracker)
+            context.insert(log)
+            made = log
+        }
+        persist()
+        return Undo("Total set") { [self] in
+            if let made { self.context.delete(made) }
+            for l in old { l.deletedAt = nil }
+            self.persist()
+        }
+    }
+}

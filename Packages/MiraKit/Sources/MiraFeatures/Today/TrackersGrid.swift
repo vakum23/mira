@@ -161,7 +161,10 @@ struct TrackersGrid: View {
                     WaterGlass(level: min(1, value / goal)).frame(width: 72 * 120 / 170, height: 72)
                     VStack(alignment: .leading, spacing: 3) {
                         TileKicker("Water", color: MiraTheme.Tracker.water)
-                        BigValue("\(Int(value))", small: " of \(Int(goal))")
+                        // The number opens the day's total, to put a wrong one right (spec 1.9).
+                        Button { ui.amount = t } label: { BigValue("\(Int(value))", small: " of \(Int(goal))") }
+                            .buttonStyle(.plain)
+                            .accessibilityHint("Sets the day’s total")
                         TileButton("+ Glass", color: MiraTheme.Tracker.water) { log(t, 1) }
                     }
                 }
@@ -174,7 +177,9 @@ struct TrackersGrid: View {
                 StepsPath(progress: p).frame(height: 58)
                 HStack(alignment: .center) {
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        BigValue(Int(value).formatted())
+                        Button { if t.takesManualLogs { ui.amount = t } else { ui.library = true } } label: { BigValue(Int(value).formatted()) }
+                            .buttonStyle(.plain)
+                            .accessibilityHint(t.takesManualLogs ? "Sets the day’s total" : "")
                         Text(p >= 1 ? "goal reached" : "\(Int(goal - value).formatted()) to go").font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint)
                             .lineLimit(1).minimumScaleFactor(0.8)
                     }

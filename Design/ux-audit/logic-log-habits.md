@@ -11,3 +11,6 @@
 - The week's day letters (habit page, iPad cards, Calendar day and week) are circles you can tap to log or un-log that day; days to come and rest days are plain letters. Toast names the day: "Read · logged for Mon". Before, a past day couldn't be logged at all.
 - On a past day, an amount habit's circle opens that day's total rather than adding a blind step.
 - Calendar's week letters were rounded squares; squares mean tasks, so they're circles now.
+- A tracker's number and an amount habit's long press open one shared "set a day's total" sheet: pick the day, type the total, + buttons still add. It replaces that day's total, so a wrong number can be fixed after the toast has gone. Before, numbers could only be added to.
+- On a tracker tile, "Other amount" is now "Set amount", and opens that sheet. Books and shows keep their own "how many pages" sheet.
+- An amount habit's daily goal is typed ("10,000"), not stepped about 60 times.

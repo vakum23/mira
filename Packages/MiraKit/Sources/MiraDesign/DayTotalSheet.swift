@@ -11,6 +11,7 @@ import MiraDomain
 public struct DayTotalSheet: View {
     public enum Target {
         case habit(Habit)
+        case tracker(Tracker)
     }
 
     let target: Target
@@ -21,9 +22,16 @@ public struct DayTotalSheet: View {
     @State private var failed = false
     @State private var loadedFor: LocalDay?
     @FocusState private var focused: Bool
+    /// False in the component tests, which measure what's inside the sheet at each width.
+    var chrome = true
 
     public init(habit: Habit, day: LocalDay) {
         self.target = .habit(habit)
+        self._day = State(initialValue: day)
+    }
+
+    public init(tracker: Tracker, day: LocalDay) {
+        self.target = .tracker(tracker)
         self._day = State(initialValue: day)
     }
 
@@ -32,12 +40,14 @@ public struct DayTotalSheet: View {
     var name: String {
         switch target {
         case .habit(let h): return h.title
+        case .tracker(let t): return t.name
         }
     }
 
     var unit: String? {
         switch target {
         case .habit(let h): return h.unit
+        case .tracker(let t): return t.kind == .sleep ? "hours" : t.kind == .water ? "glasses" : t.kind == .mindful ? "minutes" : t.unit
         }
     }
 
@@ -45,19 +55,35 @@ public struct DayTotalSheet: View {
     var fromHealth: Bool {
         switch target {
         case .habit(let h): return h.source == .health
+        case .tracker(let t): return !t.takesManualLogs
         }
+    }
+
+    /// Where a read-only value comes from: "From Apple Health", "From your calendar".
+    var sourceNote: String {
+        if case .tracker(let t) = target, let from = t.readOnlySource { return from.note }
+        return "From Apple Health"
     }
 
     /// The + buttons: a habit's quick step; a tracker's own steps.
     var steps: [Double] {
         switch target {
         case .habit(let h): return h.rhythm.quickStep.map { [$0] } ?? [1]
+        case .tracker(let t):
+            switch t.kind {
+            case .water: return [1]
+            case .steps: return [1_500]
+            case .mindful: return [2]
+            case .sleep: return [0.5]
+            default: return [session.queries.quickStep(for: t)]
+            }
         }
     }
 
     func total(on d: LocalDay) -> Double {
         switch target {
         case .habit(let h): return session.queries.total(of: h, on: d)
+        case .tracker(let t): return session.queries.dayTotal(of: t, on: d)
         }
     }
 
@@ -85,7 +111,7 @@ public struct DayTotalSheet: View {
                     Text(HabitTapWords.number(total(on: shownDay))).font(MiraTheme.Fonts.serif(28)).foregroundStyle(MiraTheme.ink)
                     if let unit { Text(unit).font(MiraTheme.Fonts.inter(14)).foregroundStyle(MiraTheme.sub) }
                 }
-                Text("From Apple Health").font(MiraTheme.Fonts.inter(12.5).weight(.semibold)).foregroundStyle(MiraTheme.sub)
+                Text(sourceNote).font(MiraTheme.Fonts.inter(12.5).weight(.semibold)).foregroundStyle(MiraTheme.sub)
             } else {
                 HStack(spacing: 10) {
                     TextField("0", text: Binding(get: { text }, set: { new in
@@ -117,12 +143,12 @@ public struct DayTotalSheet: View {
                         .accessibilityLabel("Add \(HabitTapWords.number(step))")
                     }
                 }
-                Text(failed ? "Type a number, 0 or more." : "Replaces the total for \(Labels.dayInSentence(shownDay, today: today)).")
+                Text(failed ? "Type a number, 0 or more." : help(shownDay, today: today))
                     .font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(failed ? MiraTheme.danger : MiraTheme.sub)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .miraSheet(.small)
+        .modifier(SheetChrome(on: chrome))
         .onChange(of: day, initial: true) { _, d in
             let d = d ?? today
             guard loadedFor != d else { return }
@@ -135,6 +161,15 @@ public struct DayTotalSheet: View {
             try? await Task.sleep(for: .milliseconds(350))
             focused = true
         }
+    }
+
+    /// What saving does, in words: a running total says it's that day's share.
+    func help(_ d: LocalDay, today: LocalDay) -> String {
+        let when = Labels.dayInSentence(d, today: today)
+        if case .tracker(let t) = target, session.queries.runsOn(t) {
+            return "Replaces what you added \(when == "today" || when == "yesterday" ? when : "on \(when)"). Your total so far is \(HabitTapWords.number(session.queries.shownValue(of: t, on: today)))."
+        }
+        return "Replaces the total for \(when)."
     }
 
     /// The typed total, read as she'd write it ("2,5" is 2.5). Empty is 0.
@@ -151,6 +186,7 @@ public struct DayTotalSheet: View {
             let undo: Undo?
             switch target {
             case .habit(let h): undo = try session.commands.setTotal(h, on: d, to: v)
+            case .tracker(let t): undo = try session.commands.setTotal(t, on: d, to: v)
             }
             if let undo {
                 session.show(Undo(HabitTapWords.total(title: name, total: v, unit: unit, day: d, today: session.today), revert: undo.revert))
@@ -159,5 +195,12 @@ public struct DayTotalSheet: View {
         } catch {
             failed = true
         }
+    }
+}
+
+private struct SheetChrome: ViewModifier {
+    let on: Bool
+    func body(content: Content) -> some View {
+        if on { content.miraSheet(.small) } else { content }
     }
 }

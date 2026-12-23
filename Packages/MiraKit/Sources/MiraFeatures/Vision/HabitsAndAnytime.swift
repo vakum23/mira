@@ -895,7 +895,8 @@ struct HabitEditSheet: View {
     @State private var mode: Mode = .daily
     @State private var days: Set<Weekday> = []
     @State private var perWeek = 3
-    @State private var amount = 10.0
+    @State private var amountText = "10"
+    @State private var amountFailed = false
     @State private var unit = ""
     @State private var failed = false
 
@@ -929,8 +930,13 @@ struct HabitEditSheet: View {
                 case .perWeek:
                     Stepper3(value: $perWeek, range: 1...7, label: { $0 == 1 ? "once a week" : "\($0) times a week" })
                 case .amount:
-                    Stepper3(value: Binding(get: { Int(amount) }, set: { amount = Double($0) }), range: 1...100_000,
-                             step: amount >= 1000 ? 500 : amount >= 100 ? 50 : amount >= 20 ? 5 : 1, label: { "\($0) a day" })
+                    // Typed, not stepped: 10,000 steps took about 60 taps of a stepper (spec 3.12).
+                    HStack(spacing: 8) {
+                        NumberField(placeholder: "10,000", text: $amountText, failed: amountFailed)
+                            .onChange(of: amountText) { amountFailed = false }
+                        Text("a day").font(MiraTheme.Fonts.inter(14)).foregroundStyle(MiraTheme.sub)
+                    }
+                    if amountFailed { Text("Type how much a day, more than 0.").font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.danger) }
                     PlainField(placeholder: "Unit, such as pages or steps", text: $unit)
                 }
                 HStack {
@@ -959,8 +965,19 @@ struct HabitEditSheet: View {
         case .daily: return .daily
         case .onDays: return days.isEmpty ? .daily : .onDays(Weekday.allCases.filter { days.contains($0) })
         case .perWeek: return .timesPerWeek(perWeek)
-        case .amount: return .amountPerDay(amount)
+        case .amount: return .amountPerDay(Self.amount(from: amountText) ?? 0)
         }
+    }
+
+    /// A typed goal as she'd write it: "10,000" and "10000" are ten thousand, "2,5" and "2.5" are
+    /// two and a half. Nil for nothing or not a number.
+    static func amount(from text: String) -> Double? {
+        let t = text.trimmingCharacters(in: .whitespaces)
+        guard !t.isEmpty else { return nil }
+        // A comma before exactly three digits, with no point, groups thousands; otherwise it's a decimal comma.
+        let grouped = !t.contains(".") && t.components(separatedBy: ",").dropFirst().allSatisfy { $0.count == 3 }
+        let plain = grouped ? t.replacingOccurrences(of: ",", with: "") : t.replacingOccurrences(of: ",", with: ".")
+        return Double(plain)
     }
 
     private func load() {
@@ -971,12 +988,13 @@ struct HabitEditSheet: View {
         case .daily: mode = .daily
         case .onDays(let d): mode = .onDays; days = Set(d)
         case .timesPerWeek(let n): mode = .perWeek; perWeek = n
-        case .amountPerDay(let a): mode = .amount; amount = a
+        case .amountPerDay(let a): mode = .amount; amountText = HabitTapWords.number(a)
         }
     }
 
     private func save() {
         let u = unit.trimmingCharacters(in: .whitespaces)
+        if mode == .amount, (Self.amount(from: amountText) ?? 0) <= 0 { amountFailed = true; return }
         do {
             if let habit {
                 try session.perform { try $0.update(habit, title: title, rhythm: rhythm, unit: u.isEmpty ? nil : u) }

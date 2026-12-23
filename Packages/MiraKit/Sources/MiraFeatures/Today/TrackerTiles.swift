@@ -84,7 +84,12 @@ struct CustomTile: View {
             TrackerShell {
                 VStack(alignment: .leading, spacing: 3) {
                     TileKicker(tracker.name, color: tint)
-                    BigValue(Labels.number(value), small: goal.map { " of \(Labels.number($0))\(tracker.unit.map { " \($0)" } ?? "")" } ?? tracker.unit.map { " \($0)" } ?? "")
+                    // The number opens the day's total, to put it right (spec 1.9).
+                    Button(action: askAmount) {
+                        BigValue(Labels.number(value), small: goal.map { " of \(Labels.number($0))\(tracker.unit.map { " \($0)" } ?? "")" } ?? tracker.unit.map { " \($0)" } ?? "")
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Sets the day’s total")
                     TileButton("+1", color: tint) { log(1) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -137,7 +142,11 @@ struct CustomTile: View {
                 TrackerShell {
                     VStack(alignment: .leading, spacing: 3) {
                         TileKicker(tracker.name, color: tint)
-                        BigValue(Labels.number(total), small: (goal.map { " of \(Labels.number($0))" } ?? "") + (tracker.unit.map { " \($0)" } ?? ""))
+                        Button(action: askAmount) {
+                            BigValue(Labels.number(total), small: (goal.map { " of \(Labels.number($0))" } ?? "") + (tracker.unit.map { " \($0)" } ?? ""))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityHint("Sets the day’s total")
                         if let goal, goal > 0 {
                             GeometryReader { g in
                                 Capsule().fill(tint.opacity(0.18))
@@ -145,11 +154,12 @@ struct CustomTile: View {
                             }
                             .frame(height: 5).padding(.vertical, 3)
                         }
-                        // The usual amount in one tap; Other amount types an exact one (UX review W6).
+                        // The usual amount in one tap; Set amount types the day's total, to add
+                        // or to put a wrong number right (UX review W6; build 13, spec 1.9).
                         let step = session.queries.quickStep(for: tracker)
                         FlowLayout(spacing: 6) {
                             TileButton(TrackerWords.step(step), color: tint) { log(step) }
-                            TileButton("Other amount", color: tint, quiet: true, action: askAmount)
+                            TileButton("Set amount", color: tint, quiet: true, action: askAmount)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -183,7 +193,8 @@ struct CustomTile: View {
     }
 }
 
-/// "How much today?": a number typed in.
+/// "How much today?": pages or episodes typed in, for a book or show. Every other number uses
+/// the shared `DayTotalSheet`, which sets the day's total.
 struct AmountSheet: View {
     let tracker: Tracker
     let add: (Double) -> Void
