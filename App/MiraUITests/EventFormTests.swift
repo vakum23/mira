@@ -83,10 +83,16 @@ final class EventFormTests: XCTestCase {
             // Holds down the page until one lands on an empty hour, not on an event. The hours
             // sit right of the hour numbers: on iPad the day is a column with pencil notes and
             // cards beside it, so a spot by the page's width can miss the day.
-            let hourLabel = app.staticTexts.matching(NSPredicate(format: "label == '11'")).firstMatch
-            let column = hourLabel.exists ? (hourLabel.frame.maxX + 70) / app.windows.firstMatch.frame.width : 0.45
-            for y in stride(from: 0.3, through: 0.75, by: 0.09) where !title.exists {
-                app.coordinate(withNormalizedOffset: CGVector(dx: column, dy: y)).press(forDuration: 0.8)
+            // The schedule opens near now (2:20 PM on the sample day, build 13), so the morning's
+            // hours are folded away and the day can end above the bottom of the screen: hold
+            // beside the hour numbers that are shown, just under each one, until one is empty.
+            let window = app.windows.firstMatch.frame
+            let hours = (1...12).map { h in app.staticTexts.matching(NSPredicate(format: "label == %@", "\(h)")).firstMatch }
+                .filter { $0.exists && $0.frame.minY > window.height * 0.12 && $0.frame.maxY < window.height * 0.85 }
+            XCTAssertFalse(hours.isEmpty, "No hours shown on \(place)")
+            for hour in hours where !title.exists {
+                let spot = CGVector(dx: (hour.frame.maxX + 70) / window.width, dy: (hour.frame.midY + 14) / window.height)
+                app.coordinate(withNormalizedOffset: spot).press(forDuration: 0.8)
                 _ = title.waitForExistence(timeout: 1.5)
             }
             XCTAssertTrue(title.exists, "Holding an empty hour on \(place) did nothing")

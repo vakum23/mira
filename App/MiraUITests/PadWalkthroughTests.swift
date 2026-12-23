@@ -298,7 +298,10 @@ final class PadWalkthroughTests: XCTestCase {
         XCTAssertTrue(film.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Age of Ultron'")).firstMatch.waitForExistence(timeout: 5), "The swap didn't stick")
         XCTAssertFalse(film.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Endgame'")).firstMatch.exists, "Still shows Endgame")
         XCTAssertTrue(film.buttons["Watched it"].exists, "The new film shows as already watched")
-        film.buttons["Watched it"].tap()
+        // Clear of the tab bar: a tap on a button under it lands on the bar (it opened Vision).
+        let watched = film.buttons["Watched it"]
+        for _ in 0..<6 where !(watched.isHittable && watched.frame.maxY < bar) { scrollDown() }
+        watched.tap()
         XCTAssertTrue(film.staticTexts["Watched ✓ · today"].waitForExistence(timeout: 3), "Watched it did nothing after the swap")
         shot("film-2-after-swap")
 
