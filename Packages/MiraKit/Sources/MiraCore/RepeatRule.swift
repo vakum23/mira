@@ -38,6 +38,21 @@ public struct RepeatRule: Hashable, Codable, Sendable {
     public static func weekly(_ days: [Weekday] = []) -> RepeatRule { RepeatRule(freq: .weekly, days: days) }
 
     public var repeats: Bool { freq != .none }
+    /// Comes round less than weekly (monthly, yearly, every 2 weeks or more): a missed one is
+    /// kept in sight until it's done, skipped or the next comes (build 13). Daily and weekly ones
+    /// come round again soon, so a missed one isn't carried.
+    public var comesRoundSlowly: Bool {
+        switch freq {
+        case .none, .daily, .weekdays, .weekly: false
+        case .monthly: true
+        case .custom:
+            switch unit {
+            case .month: true
+            case .week: every >= 2
+            case .day: every >= 8
+            }
+        }
+    }
 }
 
 /// Answers every "does this repeat land on this day?" question in the app.

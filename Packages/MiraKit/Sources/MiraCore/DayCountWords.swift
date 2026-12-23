@@ -18,3 +18,25 @@ public enum DayCountWords {
         return "\(open) to do today: \(listed) on your list, \(timed) at a set time"
     }
 }
+
+/// Today's "From earlier" group (build 13): the first few in sight, the rest behind "Show N more".
+public enum EarlierFold {
+    public static let inSight = 3
+    public static func shown(_ count: Int) -> Int { min(inSight, count) }
+    /// The day a task from earlier was for: "Sat" within the week, else "Dec 12".
+    public static func dayLabel(_ day: LocalDay, today: LocalDay) -> String {
+        let back = day.days(until: today)
+        if back == 1 { return "Yesterday" }
+        if back >= 2 && back <= 6 { return day.weekday.short }
+        return day.year == today.year ? Labels.monthDay(day) : "\(Labels.monthDay(day)), \(day.year)"
+    }
+}
+
+extension DayCountWords {
+    /// "4 to do · 3 from earlier": today's own and the earlier ones, said apart.
+    public static func withEarlier(_ today: String, earlier: Int) -> String {
+        guard earlier > 0 else { return today }
+        let more = "\(earlier) from earlier"
+        return today.isEmpty ? more : "\(today) · \(more)"
+    }
+}
