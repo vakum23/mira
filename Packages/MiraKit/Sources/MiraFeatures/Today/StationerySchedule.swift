@@ -102,22 +102,35 @@ struct StationerySchedule: View {
         return memo
     }
     private var sorted: [SchedEntry] { plan().sorted }
+    /// Today: the hour the page opens at, near now. What ended before it, and the free time
+    /// with it, folds into the "Earlier" line (build 13: at 7:05 PM the page still opened at
+    /// 7 AM on "Free until 6 PM", a stretch already over).
+    private var nearHour: Int? {
+        guard startsNearNow, let now else { return nil }
+        return ScheduleStart.hour(now: now, spans: entries.map { $0.start..<$0.end }, from: from, to: to)
+    }
+    /// Things that end by this hour fold into "Earlier".
+    private var foldHour: Int? {
+        switch (foldBefore, nearHour) {
+        case let (a?, b?): max(a, b)
+        case let (a?, nil): a
+        case let (nil, b?): b
+        default: nil
+        }
+    }
     private var folded: [SchedEntry] {
-        guard let foldBefore, !unfold else { return [] }
-        return sorted.filter { $0.end <= foldBefore * 60 }
+        guard let foldHour, !unfold else { return [] }
+        return sorted.filter { $0.end <= foldHour * 60 }
     }
     private var firstHour: Int { plan().firstHour }
     private func computeFirstHour(_ sorted: [SchedEntry]) -> Int {
-        let folded: [SchedEntry] = {
-            guard let foldBefore, !unfold else { return [] }
-            return sorted.filter { $0.end <= foldBefore * 60 }
-        }()
-        if startsNearNow, !unfold, let now, let near = ScheduleStart.hour(now: now, starts: sorted.filter { !isFolded($0) }.map(\.start), from: from, to: to) { return near }
-        guard let foldBefore, !folded.isEmpty else { return from }
-        let later = sorted.filter { $0.end > foldBefore * 60 }.map { $0.start / 60 }
-        return ([max(from, foldBefore)] + later).min() ?? from
+        guard !unfold, let foldHour else { return from }
+        if nearHour == nil, !sorted.contains(where: { $0.end <= foldHour * 60 }) { return from }
+        let later = sorted.filter { $0.end > foldHour * 60 }.map { $0.start / 60 }
+        return max(from, ([max(from, foldHour)] + later).min() ?? from)
     }
-    private func isFolded(_ e: SchedEntry) -> Bool { foldBefore.map { e.end <= $0 * 60 } ?? false }
+    /// Hours above the page are hidden behind the "Earlier" line.
+    private var hidesEarlier: Bool { !unfold && (firstHour > from || !folded.isEmpty) }
     private var visible: [SchedEntry] { plan().visible }
     /// No notes, no margin: an empty pink rule down the side meant nothing (UX review P4).
     private var margin: CGFloat { marginWidth > 0 && !notes.isEmpty ? max(120, marginWidth) : 0 }
@@ -131,7 +144,7 @@ struct StationerySchedule: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if !folded.isEmpty || (unfold && foldBefore != nil) { foldLine }
+            if hidesEarlier || (unfold && foldHour != nil) { foldLine }
             GeometryReader { geo in
                 page(width: geo.size.width)
             }
@@ -151,7 +164,7 @@ struct StationerySchedule: View {
             HStack(spacing: 7) {
                 LineIcon(unfold ? .chev : .check, size: 12)
                 Text(unfold ? "Hide earlier" : "Earlier").font(Font.custom("Inter", size: 12, relativeTo: .caption).weight(.semibold))
-                Text(sorted.filter { $0.end <= (foldBefore ?? 0) * 60 }.map(\.title).joined(separator: " · "))
+                Text(unfold ? "" : earlierSummary)
                     .font(MiraTheme.Fonts.serifItalic(13)).foregroundStyle(MiraTheme.faint).lineLimit(1)
                 Spacer(minLength: 0)
             }
@@ -163,8 +176,16 @@ struct StationerySchedule: View {
                 Line().stroke(MiraTheme.line, style: StrokeStyle(lineWidth: 1, dash: [3, 3])).frame(height: 1)
             }
             .contentShape(Rectangle())
+            .hitArea()
         }
         .buttonStyle(.plain)
+    }
+
+    /// What the folded morning held: its titles, or that it was free.
+    private var earlierSummary: String {
+        let titles = folded.map(\.title)
+        if !titles.isEmpty { return titles.joined(separator: " · ") }
+        return "Free until \(Labels.time(minute: firstHour * 60, withPeriod: true))"
     }
 
     // MARK: The page
@@ -328,13 +349,18 @@ struct StationerySchedule: View {
     /// last column, which lists them (Dec 21: an event and a task at 9 PM read "9:0915:00").
     private typealias Lanes = [String: (lane: Int, of: Int, more: [SchedEntry], first: Double)]
 
+    /// The share a written line gets beside a block. Build 13: at an even split an 8:00 task
+    /// beside a flight was cut to "tak…"; the line's words need the room more than the block,
+    /// whose title can wrap inside it.
+    static func besideFavour(_ size: DynamicTypeSize) -> Double { size >= .xxLarge ? 0.62 : 0.58 }
+
     private func laneMap(width w: CGFloat) -> Lanes {
         let full = w - (gut + 16) - right - 4
         let spans = visible.map { $0.start..<max($0.end, $0.start + 30) }
         let places = TimeLanes.place(spans, max: TimeLanes.most(room: full, word: WordWidth.whole("planner", serif: titleSize)))
         // From XXL a task beside an event gets the wider share (UI final recheck R10).
         let shares = TimeLanes.firstShare(spans, places: places, wantsRoom: visible.map { !isBlock($0) },
-                                          favour: typeSize >= .xxLarge ? 0.62 : 0.5)
+                                          favour: Self.besideFavour(typeSize))
         var out: Lanes = [:]
         for (i, p) in places.enumerated() {
             guard let lane = p.lane else { continue }
@@ -388,9 +414,14 @@ struct StationerySchedule: View {
         // gives way (Dec 19: "te 10:00", "Pi 11:30").
         let narrow = colW < 130
         let showsGlyph = e.glyph != .event && !(narrow && colW < 90)
-        let titleLines = roomy ? max(1, min(3, Int((h - 44) / (lineH - 1)))) : (narrow && h >= 2 * lineH + 4 ? 2 : 1)
-        // Two title lines fill a short block: the time steps aside whole, never cut in half.
-        let timeFits = roomy || titleLines == 1
+        let titleRoom = colW - 19 - (showsGlyph ? 20 : 0) - (ln.more.isEmpty ? 0 : 30)
+        // As many lines as the words need, up to three (build 13: "Flight to Los Angeles (UA 1…"
+        // hid the flight number). The block grows to hold them rather than cut them.
+        let titleLines = Self.blockTitleLines(e.title.emojiSpaced, room: titleRoom, serif: titleSize)
+        let timeFits = true
+        // The countdown and the range share a line only where both fit whole; otherwise the
+        // one happening now shows its countdown in the range's place (the hours say the range).
+        let countdownOnly = isNow && !Self.rangeAndCountdownFit(colW)
 
         Group {
             if slim {
@@ -413,7 +444,7 @@ struct StationerySchedule: View {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         if showsGlyph { glyph(e) }
-                        titleButton(e, lines: titleLines, room: colW - 19 - (showsGlyph ? 20 : 0) - (ln.more.isEmpty ? 0 : 30), fin: fin)
+                        titleButton(e, lines: titleLines, room: titleRoom, fin: fin)
                         if !ln.more.isEmpty { Spacer(minLength: 0); moreMenu(ln.more) }
                     }
                     if roomy, let first = inline.first {
@@ -426,17 +457,25 @@ struct StationerySchedule: View {
                             Text(sub).font(MiraTheme.Fonts.serifItalic(13)).foregroundStyle(MiraTheme.faint).lineLimit(1)
                                 .layoutPriority(-1)
                         }
-                        Text(narrow ? Labels.time(minute: e.start, withPeriod: false) : range)
-                            .font(Font.custom("Inter", size: 11, relativeTo: .caption).weight(.semibold)).tracking(0.2).monospacedDigit()
-                            .foregroundStyle(MiraTheme.faint).lineLimit(1).fixedSize()
-                        if isNow, !narrow { minutesLeft(e) }
+                        if countdownOnly {
+                            minutesLeft(e)
+                        } else {
+                            Text(narrow ? Labels.time(minute: e.start, withPeriod: false) : range)
+                                .font(Font.custom("Inter", size: 11, relativeTo: .caption).weight(.semibold)).tracking(0.2).monospacedDigit()
+                                .foregroundStyle(MiraTheme.faint).lineLimit(1).fixedSize()
+                            if isNow { minutesLeft(e) }
+                        }
                         if let moved = e.movedTo {
                             Text("→ \(moved)").font(MiraTheme.Fonts.hand(16)).wholeLetters().foregroundStyle(MiraTheme.accentInk).lineLimit(1)
                         }
                     } }
                 }
                 .padding(.leading, 12).padding(.trailing, 6).padding(.vertical, roomy ? 5 : 3)
-                .frame(width: max(40, colW), height: h, alignment: .topLeading)
+                // At least its time's height, taller when its words need it: nothing is cut by
+                // its border (build 13).
+                .frame(width: max(40, colW), alignment: .topLeading)
+                .frame(minHeight: h, alignment: .topLeading)
+                .fixedSize(horizontal: false, vertical: true)
             }
         }
         .background(isNow ? MiraTheme.accent.opacity(0.10) : Color.clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
@@ -457,10 +496,19 @@ struct StationerySchedule: View {
         .accessibilityElement(children: .contain)
     }
 
+    /// A block's title lines: what its words need, up to three; one when a word won't fit whole.
+    /// A word wider than the column wraps inside itself rather than cutting the rest away.
+    static func blockTitleLines(_ title: String, room: CGFloat, serif: CGFloat) -> Int {
+        besideTitleLines(title, width: room, room: .infinity, lineH: 1, serif: serif, most: 4)
+    }
+
+    /// "6:48–8:22" and "1h 17m left" side by side need about this much of a block's width.
+    static func rangeAndCountdownFit(_ colW: CGFloat) -> Bool { colW - 18 >= 160 }
+
     private func titleButton(_ e: SchedEntry, lines most: Int, room: CGFloat, fin: Bool) -> some View {
-        // Never "Budge / t review": more than one line only where each word fits whole.
-        let lines = WordWidth.fits(e.title, in: room, serif: titleSize) ? most : 1
-        return titleText(e, lines: lines, fin: fin)
+        // The lines were worked out from the words (`blockTitleLines`): a word wider than the
+        // column wraps inside itself rather than cutting the title (build 13).
+        titleText(e, lines: most, fin: fin)
     }
 
     private func titleText(_ e: SchedEntry, lines: Int, fin: Bool) -> some View {
@@ -510,6 +558,23 @@ struct StationerySchedule: View {
 
     /// Lines for a timed title sharing the hour with an event: what its words need, within the
     /// room before the next entry, at most three. A word too wide for the column keeps one cut line.
+    /// Room a line's box (and a repeating task's ↻ badge) takes before its title.
+    static let loopBadgeRoom: CGFloat = 8
+    static func besideGlyphRoom(_ glyph: SchedEntry.Glyph) -> CGFloat { glyph == .loop ? 31 : 23 }
+    /// A line's title room beside a block: its column less its box.
+    static func besideTitleRoom(width: CGFloat, glyph: SchedEntry.Glyph) -> CGFloat { width - besideGlyphRoom(glyph) - 2 }
+
+    /// Lines for a line's title beside a block (build 13): every line its words need, within
+    /// the room down to the next thing in its column, up to six. A word wider than the column
+    /// wraps inside itself rather than cutting the title to "tak…".
+    static func besideTitleLines(_ title: String, width: CGFloat, room: CGFloat, lineH: CGFloat, serif: CGFloat, most: Int = 6) -> Int {
+        let need = WordWidth.fits(title, in: width, serif: serif)
+            ? WordWidth.lines(title, in: width, serif: serif)
+            : Int((WordWidth.whole(title, serif: serif) / max(1, width)).rounded(.up)) + 1
+        let fit = room.isFinite ? max(1, Int((room - 4) / lineH)) : most
+        return max(1, min(most, fit, need))
+    }
+
     static func besideLines(_ title: String, width: CGFloat, room: CGFloat, lineH: CGFloat, serif: CGFloat) -> Int {
         guard WordWidth.fits(title, in: width, serif: serif) else { return 1 }
         let fit = max(1, Int((room - 4) / lineH))
@@ -534,7 +599,7 @@ struct StationerySchedule: View {
             return (left + col.x + 6, col.width - 6)
         }()
         let isNow = now.map { e.start <= $0 && e.end > $0 } ?? false
-        let nextIndex = now.flatMap { n in visible.firstIndex { $0.start > n } }
+        let nextIndex = now.flatMap { Self.nextIndex(visible, now: $0) }
         let isNext = nextIndex == i
         let long = e.duration >= 45
         let inline = margin == 0 ? notesFor(e) : []
@@ -550,27 +615,40 @@ struct StationerySchedule: View {
         // Beside another entry, a title that would cut to a word takes a second line when the
         // hour has room under it (UI recheck R10: "play…").
         // Build 9: as many lines as the words need (up to three), not a flat two ("play / one ches…").
-        let besideRoom = width - timeWidth - 34
-        let titleLines = ln.of < 2 ? min(3, max(1, Int((room - 4) / lineH)))
-            : Self.besideLines(e.title.emojiSpaced, width: besideRoom, room: room, lineH: lineH, serif: titleSize)
+        // Build 13: beside a block the time moves under the title, so the title has the
+        // column's width less its box ("tak…" had about 50 points after the time and box).
+        let beside = ln.of > 1
+        let besideRoom = Self.besideTitleRoom(width: width, glyph: e.glyph)
+        // Room down to the next thing in this column (the block beside it doesn't count).
+        let laneRoom: CGFloat = {
+            guard let j = visible.indices.first(where: { $0 > i && (lanes[visible[$0].id].map { $0.lane == ln.lane || $0.of < 2 } ?? false) })
+            else { return y(to * 60) - y(e.start) }
+            return y(visible[j].start) - y(e.start)
+        }()
+        let titleLines = !beside ? min(3, max(1, Int((room - 4) / lineH)))
+            : Self.besideTitleLines(e.title.emojiSpaced, width: besideRoom, room: laneRoom, lineH: lineH, serif: titleSize)
         let subBelow = e.sub != nil && !compact && ln.of < 2 && inline.isEmpty && hasBelow && !lineFits
             && room >= CGFloat(min(titleLines, lineFits ? 1 : 2)) * lineH + subH
 
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .firstTextBaseline, spacing: ln.of > 1 ? 6 : 9) {
-                Text(Labels.time(minute: e.start, withPeriod: false))
-                    .font(Font.custom("Inter", size: 11, relativeTo: .caption).weight(.semibold)).monospacedDigit()
-                    .foregroundStyle(fin ? MiraTheme.faint : MiraTheme.sub)
-                    .lineLimit(1).fixedSize()
-                    .dynamicTypeSize(...Self.hourCap)
-                    .frame(minWidth: timeWidth, alignment: .leading)
+            HStack(alignment: .firstTextBaseline, spacing: beside ? 6 : 9) {
+                if !beside {
+                    Text(Labels.time(minute: e.start, withPeriod: false))
+                        .font(Font.custom("Inter", size: 11, relativeTo: .caption).weight(.semibold)).monospacedDigit()
+                        .foregroundStyle(fin ? MiraTheme.faint : MiraTheme.sub)
+                        .lineLimit(1).fixedSize()
+                        .dynamicTypeSize(...Self.hourCap)
+                        .frame(minWidth: timeWidth, alignment: .leading)
+                }
                 glyph(e)
                 Button { open(e) } label: {
                     EmojiTitle(e.title).font(MiraTheme.Fonts.serif(compact ? 15 : 15.5))
                         .foregroundStyle(e.done ? MiraTheme.sub : MiraTheme.ink)
                         .strikethrough(e.done, color: MiraTheme.ink.opacity(0.55))
-                        // Wraps rather than cuts; only side-by-side lanes keep to one line.
+                        // Wraps rather than cuts, beside a block too.
                         .lineLimit(titleLines)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: titleLines > 1)
                 }
                 .buttonStyle(.plain)
                 // The title keeps its words; the note and subtitle give way first.
@@ -591,7 +669,19 @@ struct StationerySchedule: View {
                         .shadow(color: Color(red: 90 / 255, green: 60 / 255, blue: 20 / 255).opacity(0.35), radius: 6, y: 4)
                 }
             }
-            if hasBelow {
+            if beside {
+                // The time, and "in 20m" or what's left, under the title beside a block.
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(Labels.time(minute: e.start, withPeriod: false))
+                        .font(Font.custom("Inter", size: 11, relativeTo: .caption).weight(.semibold)).monospacedDigit()
+                        .foregroundStyle(fin ? MiraTheme.faint : MiraTheme.sub)
+                        .lineLimit(1).fixedSize()
+                        .dynamicTypeSize(...Self.hourCap)
+                    pencilNotes(e, isNow: isNow, isNext: isNext)
+                }
+                .padding(.leading, Self.besideGlyphRoom(e.glyph))
+                .frame(minHeight: 18)
+            } else if hasBelow {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     if subBelow, let sub = e.sub {
                         Text(sub).font(MiraTheme.Fonts.serifItalic(13)).foregroundStyle(MiraTheme.faint).lineLimit(1)
@@ -618,12 +708,18 @@ struct StationerySchedule: View {
             }
         }
         // Paper behind the words where the now line passes, so it stops at them.
-        .background { if nowCrosses(y(e.start), CGFloat(titleLines) * lineH + (hasBelow ? subH + 4 : 4)) { MiraTheme.card.padding(.horizontal, -4) } }
+        .background { if nowCrosses(y(e.start), CGFloat(titleLines) * lineH + (hasBelow || beside ? subH + 4 : 4)) { MiraTheme.card.padding(.horizontal, -4) } }
         .padding(.top, 3)
         .frame(width: max(40, width), alignment: .leading)
         .modifier(TaskMenu(entry: e, menu: menu))
         .offset(x: x, y: y(e.start))
         .accessibilityElement(children: .contain)
+    }
+
+    /// The next thing still to do after now: a ticked task is done, so it gets no "in 55m"
+    /// (build 13: the 8:00 task was ticked and still said "in 55m").
+    static func nextIndex(_ entries: [SchedEntry], now: Int) -> Int? {
+        entries.firstIndex { $0.start > now && !$0.done }
     }
 
     @ViewBuilder
@@ -657,8 +753,11 @@ struct StationerySchedule: View {
             Button { toggle(e) } label: {
                 TaskBox(done: e.done).frame(width: 17, height: 17)
                     .overlay(alignment: .bottomTrailing) {
-                        RepeatMark().scaleEffect(0.75).offset(x: 9, y: 5).accessibilityHidden(true)
+                        RepeatMark().scaleEffect(0.75).offset(x: 8, y: 5).accessibilityHidden(true)
                     }
+                    // The ↻ badge has its own room, so it never sits on the title's emoji plate
+                    // (build 13).
+                    .padding(.trailing, Self.loopBadgeRoom)
                     .hitArea()
             }
             .buttonStyle(PressScale())

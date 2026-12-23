@@ -187,4 +187,12 @@ public enum ScheduleStart {
         guard !starts.contains(where: { $0 < now }) else { return nil }
         return max(from, min(now / 60, to - 2))
     }
+
+    /// The hour today's page opens at: the start of whatever is still going on (or now, when
+    /// nothing is), so the page opens near now; what ended before it folds away. At least two
+    /// hours always show.
+    public static func hour(now: Int, spans: [Range<Int>], from: Int, to: Int) -> Int {
+        let going = spans.filter { $0.lowerBound <= now && $0.upperBound > now }.map(\.lowerBound).min() ?? now
+        return max(from, min(min(going, now) / 60, to - 2))
+    }
 }
