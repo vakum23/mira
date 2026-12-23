@@ -13,6 +13,8 @@ struct SchedEntry: Identifiable, Equatable {
     let glyph: Glyph
     var done = false
     var movedTo: String? = nil
+    /// Four hours or more: drawn as a quiet band at its real length, with other things over it.
+    var band = false
     var end: Int { start + duration }
 }
 
@@ -93,11 +95,12 @@ struct StationerySchedule: View {
         if memo.unfold == unfold, memo.grow == grow, memo.scale != nil { return memo }
         memo.unfold = unfold
         memo.grow = grow
-        memo.sorted = entries.sorted { $0.start < $1.start }
+        memo.sorted = entries.filter { !$0.band }.sorted { $0.start < $1.start }
         memo.firstHour = computeFirstHour(memo.sorted)
         memo.visible = memo.sorted.filter { $0.start >= memo.firstHour * 60 - 1 }
         memo.scale = HourScale(first: memo.firstHour, last: to, hourHeight: Double(hourPx), bandHeight: 44,
-                               busy: memo.visible.map { $0.start..<max($0.end, $0.start + 30) },
+                               busy: memo.visible.map { $0.start..<max($0.end, $0.start + 30) }
+                                   + bandEntries.map { max($0.start, memo.firstHour * 60)..<max($0.end, $0.start + 30) },
                                marks: (now.map { [$0] } ?? []) + notes.map(\.minute))
         return memo
     }
@@ -107,7 +110,7 @@ struct StationerySchedule: View {
     /// 7 AM on "Free until 6 PM", a stretch already over).
     private var nearHour: Int? {
         guard startsNearNow, let now else { return nil }
-        return ScheduleStart.hour(now: now, spans: entries.map { $0.start..<$0.end }, from: from, to: to)
+        return ScheduleStart.hour(now: now, spans: entries.filter { !$0.band }.map { $0.start..<$0.end }, from: from, to: to)
     }
     /// Things that end by this hour fold into "Earlier".
     private var foldHour: Int? {
@@ -201,6 +204,7 @@ struct StationerySchedule: View {
             // Behind everything written, so it never strikes through a title.
             if let now, now >= firstHour * 60, now < to * 60 { nowLine(now, width: w) }
             freeGaps(width: w)
+            ForEach(bandEntries.filter { $0.end > firstHour * 60 && $0.start < to * 60 }) { b in band(b, width: w) }
             if let sunset, !compact, sunset >= firstHour * 60, sunset < to * 60, ruler.fold(at: sunset) == nil {
                 Text("sunset \(Labels.time(minute: sunset, withPeriod: false))")
                     .font(MiraTheme.Fonts.hand(15)).wholeLetters().foregroundStyle(MiraTheme.faint)
@@ -336,6 +340,36 @@ struct StationerySchedule: View {
     }
 
     // MARK: Entries
+
+    private var bandEntries: [SchedEntry] { entries.filter(\.band) }
+
+    /// A long event (four hours or more) at its real length: a quiet tinted band with its title
+    /// at the top, under everything else on the page. A tap opens it.
+    private func band(_ b: SchedEntry, width w: CGFloat) -> some View {
+        let top = y(max(b.start, firstHour * 60))
+        let bottom = y(min(b.end, to * 60))
+        let left = gut + 16
+        let range = "\(Labels.time(minute: b.start, withPeriod: false))–\(Labels.time(minute: b.end % (24 * 60), withPeriod: false))"
+        return Button { open(b) } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                EmojiTitle(b.title).font(MiraTheme.Fonts.serifItalic(compact ? 14 : 15)).foregroundStyle(MiraTheme.sub).lineLimit(1)
+                Text(range).font(Font.custom("Inter", size: 10.5, relativeTo: .caption).weight(.semibold)).monospacedDigit()
+                    .foregroundStyle(MiraTheme.faint).lineLimit(1).fixedSize()
+                    .dynamicTypeSize(...Self.hourCap)
+                Spacer(minLength: 0)
+            }
+            .padding(.leading, 12).padding(.trailing, 6).padding(.top, 4)
+            .frame(width: max(40, w - left - right - 4), height: max(24, bottom - top), alignment: .topLeading)
+            .background(MiraTheme.accent.opacity(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .overlay(alignment: .leading) {
+                RoundedRectangle(cornerRadius: 1.5).fill(MiraTheme.accent.opacity(0.35)).frame(width: 3).padding(.vertical, 4).padding(.leading, 4)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .offset(x: left, y: top)
+        .accessibilityLabel("\(b.title), \(range)")
+    }
 
     private func isFinished(_ e: SchedEntry) -> Bool { e.done || (now.map { e.end <= $0 } ?? false) }
     private func fill(_ e: SchedEntry) -> Double {

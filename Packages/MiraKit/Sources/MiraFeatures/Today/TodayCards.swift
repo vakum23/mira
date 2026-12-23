@@ -404,6 +404,7 @@ struct ScheduleCard: View {
     @Environment(MiraSession.self) private var session
     @Environment(Connections.self) private var connections: Connections?
     @Environment(TodayState.self) private var ui
+    @Environment(\.openPlace) private var openPlace
 
     var body: some View {
         let _ = session.revision
@@ -411,7 +412,9 @@ struct ScheduleCard: View {
         let items = session.queries.items(on: today)
         let routines = session.queries.routineProgress(on: today)
         let events = calendarEvents(connections, today)
-        let entries = entries(session.queries.timeline(on: today, events: events))
+        let timeline = session.queries.timeline(on: today, events: events)
+        let entries = entries(timeline)
+        let strip = StripItem.items(timeline, deadlines: session.queries.deadlines(in: today...today), day: today)
         let prefs = session.preferences
         let asleep = prefs.awake.asleepSpans
         let notes = scheduleMarginNotes(session.queries, on: today, untimedAt: minute)
@@ -433,9 +436,19 @@ struct ScheduleCard: View {
             }
             // Past AX3 "Schedule" no longer fits a 320-point row (measured: SmallPhoneFitTests).
             .dynamicTypeSize(...DynamicTypeSize.accessibility3)
-            if entries.isEmpty {
+            if !strip.isEmpty {
+                ScheduleStripView(items: strip) { s in
+                    switch s.target {
+                    case .event(let ev): ui.event = ev
+                    case .item(let item): open(item)
+                    case .project(let id): session.opening = .project(id); openPlace(.vision)
+                    }
+                }
+            }
+            // "Nothing planned" only when the hours, the long bands and the strip are all empty.
+            if entries.isEmpty && strip.isEmpty {
                 PencilNote("Nothing planned. Write it on your page and I’ll put it here.", size: 19).padding(.top, 8)
-            } else {
+            } else if !entries.isEmpty {
                 StationerySchedule(entries: entries, now: minute, day: today, hourHeight: hourHeight, gutter: gutter, marginWidth: marginWidth,
                                    compact: compact, foldBefore: foldBefore, startsNearNow: true, sunset: sky?.sunset, asleep: asleep, notes: notes,
                                    toggle: { e in
@@ -467,11 +480,13 @@ struct ScheduleCard: View {
 
     /// The day timeline's timed lines (one rule with Calendar: bands, default lengths, linked
     /// events), as the schedule draws them.
+    /// Events of four hours or more come too, drawn as quiet bands at their real length
+    /// (build 13: they were left out, as if the day were empty).
     private func entries(_ timeline: DayTimeline) -> [SchedEntry] {
-        timeline.blocks.compactMap { l in
+        (timeline.blocks + timeline.bands).compactMap { l in
             guard let start = l.start else { return nil }
             let glyph: SchedEntry.Glyph = switch l.kind { case .event: .event; case .task: .task; case .loop: .loop; case .routine: .routine }
-            return SchedEntry(id: l.id, title: l.title, sub: l.sub, start: start, duration: l.duration, glyph: glyph, done: l.done)
+            return SchedEntry(id: l.id, title: l.title, sub: l.sub, start: start, duration: l.duration, glyph: glyph, done: l.done, band: l.isBand)
         }
     }
 }
