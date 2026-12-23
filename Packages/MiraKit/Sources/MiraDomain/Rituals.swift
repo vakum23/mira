@@ -118,8 +118,12 @@ extension Queries {
     /// Mira's one line under the date. Short and useful; she never narrates.
     public func miraLine(on day: LocalDay, minute: Int) -> String {
         let items = items(on: day)
-        let upcoming = items.filter { ($0.startMinute ?? -1) > minute && !$0.isDone && !($0.durationMinutes ?? 0 >= 240) }
+        // Long events count too (build 13: a 4-hour event was skipped as if the day were empty).
+        let upcoming = items.filter { ($0.startMinute ?? -1) > minute && !$0.isDone }
         let openTasks = items.filter { $0.kind == .task && !$0.isDone }
+        // Open tasks from earlier days are said apart: "4 to do · 3 from earlier."
+        let earlier = day <= LocalDay.today() ? earlierOpen(before: day).count : 0
+        let more = earlier > 0 ? " · \(earlier) from earlier" : ""
         switch DayPhase(minute: minute) {
         case .morning:
             if let next = upcoming.first(where: { $0.kind == .event }), let m = next.startMinute {
@@ -127,12 +131,14 @@ extension Queries {
                 return busy <= 3 ? "Easy morning. \(next.title.capitalizedFirst) at \(Labels.time(minute: m))."
                                  : "\(next.title.capitalizedFirst) at \(Labels.time(minute: m))."
             }
-            return openTasks.isEmpty ? "A clear day." : "\(openTasks.count) to do today."
+            if openTasks.isEmpty { return earlier > 0 ? "\(earlier) open from earlier." : "A clear day." }
+            return "\(openTasks.count) to do\(more.isEmpty ? " today" : more)."
         case .midday:
             if let next = upcoming.first, let m = next.startMinute {
                 return "Next: \(next.title) at \(Labels.time(minute: m))."
             }
-            return openTasks.isEmpty ? "Everything's done." : "\(openTasks.count) left for today."
+            if openTasks.isEmpty { return earlier > 0 ? "\(earlier) open from earlier." : "Everything's done." }
+            return "\(openTasks.count) left\(more.isEmpty ? " for today" : more)."
         case .evening:
             if let last = openTasks.last {
                 return openTasks.count == 1 ? "\(last.title.capitalizedFirst) is the last thing open." : "\(openTasks.count) still open."

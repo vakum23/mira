@@ -59,7 +59,12 @@ struct WidgetReader {
         // is in the schedule, never counted twice (architect 7).
         // A repeating task (.loop) is a task too: it was left off the widget.
         let tasks = day.filter { ($0.kind == .task || $0.kind == .loop) && $0.start == nil && $0.item != nil }.map(row).sorted { !$0.done && $1.done }
-        return TodaySnap(day: today, sky: SkyShare.line(day: today.iso), schedule: schedule, tasks: tasks,
+        // Then what's still open from earlier days (build 13, "From earlier"), after today's own.
+        let earlier = q.earlierOpen(before: today).map { i in
+            TodaySnap.Row(id: i.entry.id.uuidString, title: i.title, start: nil, end: nil, isEvent: false, done: false,
+                          note: nil, repeats: i.isOccurrence)
+        }
+        return TodaySnap(day: today, sky: SkyShare.line(day: today.iso), schedule: schedule, tasks: tasks + earlier,
                          habits: habitsSnap().rows, trackers: trackers(trackerIDs, limit: trackerLimit))
     }
 

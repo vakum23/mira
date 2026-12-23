@@ -174,12 +174,12 @@ private struct StartCard: View {
                 }
                 .padding(.bottom, 10)
             }
-            // What came over from yesterday (iPad and Mac, as the prototype's rit-carried).
-            let carried = tasks.filter { !$0.isDone && session.queries.carriedFrom($0.entry) == today.adding(days: -1) }
-            if !phone && !carried.isEmpty {
+            // Still open from earlier days (build 13: this knew only what Close out had moved).
+            let earlier = session.queries.earlierOpen(before: today)
+            if !phone && !earlier.isEmpty {
                 HStack(spacing: 8) {
-                    Chip("from yesterday", kind: .neutral, icon: .undo)
-                    Text(FullDay.names(carried.map(\.title))).font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub).lineLimit(2)
+                    Chip("\(earlier.count) from earlier", kind: .neutral, icon: .undo)
+                    Text(FullDay.names(earlier.map(\.title))).font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub).lineLimit(2)
                 }
                 .padding(.bottom, 10)
             }
@@ -251,6 +251,20 @@ private struct CloseCard: View {
             }
             .padding(.top, done.isEmpty ? 10 : 0)
             .padding(.bottom, 12)
+            // Close out offers what's still open from earlier days too (build 13).
+            let earlier = session.queries.earlierOpen(before: today)
+            if !earlier.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    Kicker("Still open from earlier · \(earlier.count)")
+                    Text(FullDay.names(earlier.map(\.title))).font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub).lineLimit(2)
+                    HStack(spacing: 14) {
+                        Button("Move to tomorrow") { session.perform { $0.moveAll(earlier, to: .day(today.adding(days: 1))) } }
+                        Button("To Anytime") { session.perform { $0.moveAll(earlier, to: .anytime) } }
+                    }
+                    .buttonStyle(MiraButtonStyle(kind: .link, small: true))
+                }
+                .padding(.bottom, 12)
+            }
             VStack(alignment: .leading, spacing: 4) {
                 let unread = session.queries.pages().filter { $0.dayISO == today.iso && $0.hasUnparsedChanges }.count
                 if unread > 0 {
@@ -518,6 +532,8 @@ struct TasksCard: View {
     private var anytimeOpen: Bool { ui.anytimeOpen }
     /// The rows in sight, so a ticked one stays where it is.
     @State private var holding: [String] = []
+    /// "Show 9 more" opened on From earlier.
+    @State private var allEarlier = false
 
     private func rows(_ items: [DayItem], today: LocalDay, carried: [UUID: LocalDay], order: [Entry]) -> some View {
         let shown = items.map(\.entry)
@@ -542,9 +558,12 @@ struct TasksCard: View {
 
     var body: some View {
         let _ = session.revision
-        let tasks = session.queries.items(on: today).filter { $0.kind == .task && $0.startMinute == nil }
+        // Every task for the day, timed ones first with their time (build 13: the header counted
+        // them all and the list showed only the untimed ones). They're on the Schedule too.
+        let tasks = session.queries.items(on: today).filter { $0.kind == .task }
         let carried = session.queries.carriedFrom(tasks.map(\.entry))
-        let count = session.queries.taskCount(on: today, scope: .untimed)
+        let count = session.queries.taskCount(on: today, scope: .all)
+        let earlier = session.queries.earlierOpen(before: today)
         let doneCount = count.done
         let cleared = count.total > 0 && doneCount == count.total
         let anytime = session.queries.anytime()
@@ -553,9 +572,11 @@ struct TasksCard: View {
             TitleRow {
                 Text("Today").font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink)
             } meta: {
-                if !tasks.isEmpty {
-                    // "36 to do", as the Schedule and Plan my day count (UX recheck P1).
-                    Text(DayCountWords.list(total: count.total, done: doneCount)).font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.sub).contentTransition(.numericText())
+                if !tasks.isEmpty || !earlier.isEmpty {
+                    // "36 to do", as the Schedule and Plan my day count (UX recheck P1), and what's
+                    // still open from earlier days, said apart.
+                    Text(DayCountWords.withEarlier(DayCountWords.list(total: count.total, done: doneCount), earlier: earlier.count))
+                        .font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.sub).contentTransition(.numericText())
                 }
             }
             .padding(.bottom, 6)
@@ -571,6 +592,7 @@ struct TasksCard: View {
                 .pop(on: cleared)
                 .padding(.bottom, 4)
             }
+            if !earlier.isEmpty { earlierGroup(earlier) }
             if tasks.isEmpty {
                 Text("Nothing on today’s list.").font(MiraTheme.Fonts.inter(13.5)).foregroundStyle(MiraTheme.sub).padding(.vertical, 6)
             }
@@ -611,6 +633,44 @@ struct TasksCard: View {
         .overlay { Confetti(trigger: cleared ? 1 : 0) }
         .sensoryFeedback(.success, trigger: cleared) { _, new in new }
         .miraEntrance(delay: 0.08)
+    }
+
+    /// "From earlier": open tasks from earlier days at the top of the list, each with the day it
+    /// was for. Three in sight, then "Show N more"; "Move all" to today or Anytime, one Undo.
+    @ViewBuilder
+    private func earlierGroup(_ earlier: [DayItem]) -> some View {
+        let shown = allEarlier ? earlier : Array(earlier.prefix(EarlierFold.inSight))
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("From earlier").font(MiraTheme.Fonts.serifItalic(17)).foregroundStyle(MiraTheme.ink)
+                Text("\(earlier.count)").font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.faint)
+                Spacer(minLength: 8)
+                Menu {
+                    Button("To today") { session.perform { $0.moveAll(earlier, to: .day(today)) } }
+                    Button("To Anytime") { session.perform { $0.moveAll(earlier, to: .anytime) } }
+                } label: {
+                    Text("Move all").font(MiraTheme.Fonts.inter(12.5).weight(.semibold)).foregroundStyle(MiraTheme.accentInk)
+                        .hitArea()
+                }
+                .menuStyle(.button).buttonStyle(.plain).fixedSize()
+                .accessibilityIdentifier("today.earlier.moveAll")
+            }
+            ForEach(Array(shown.enumerated()), id: \.element.id) { i, item in
+                TodayTaskRow(item: item, today: today, last: i == shown.count - 1,
+                             toggle: { toggleTask(item) },
+                             open: { open(item) },
+                             move: { move(item) },
+                             tomorrow: { session.perform { $0.move(item.entry, to: .day(today.adding(days: 1)), scope: item.isOccurrence ? .thisDayOnly : .everyTime, from: item.day) } },
+                             letGo: { session.perform { $0.letGo(item.entry, on: item.day) } },
+                             earlierDay: EarlierFold.dayLabel(item.day, today: today))
+            }
+            if earlier.count > shown.count {
+                Button("Show \(earlier.count - shown.count) more") { withAnimation(MiraTheme.Motion.ease) { allEarlier = true } }
+                    .buttonStyle(MiraButtonStyle(kind: .link, small: true)).padding(.top, 4)
+            }
+        }
+        .padding(.bottom, 8)
+        .accessibilityIdentifier("today.earlier")
     }
 
     /// The day's tasks once each, in the day's order: what a move is placed among.
@@ -688,11 +748,14 @@ struct TodayTaskRow: View {
     var moves = ReorderMoves()
     /// The day it was carried from, read once for the whole list (a fetch per row made ticks slow).
     var carried: LocalDay? = nil
+    /// Under From earlier: the day it was for ("Sat", "Dec 12").
+    var earlierDay: String? = nil
     @Environment(MiraSession.self) private var session
 
     /// "from yesterday" only on a task that was really carried here (Close out, "Tomorrow",
     /// Move), never guessed from when it was written (Dec 19).
     private var chip: (String, ChipKind)? {
+        if let earlierDay { return (earlierDay, .neutral) }
         guard !item.isDone, !item.isOccurrence, let from = carried else { return nil }
         if from == today.adding(days: -1) { return ("from yesterday", .neutral) }
         return ("from \(Weekday.name(from.weekday))", .neutral)
@@ -706,6 +769,11 @@ struct TodayTaskRow: View {
             Check(isDone: item.isDone, size: density.box, label: item.title, action: toggle).onFirstLine(density)
         } beside: {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
+                // A task with a time says it, as on the Schedule.
+                if let m = item.startMinute, earlierDay == nil {
+                    Text(Labels.time(minute: m)).font(MiraTheme.Fonts.inter(12).weight(.semibold)).monospacedDigit()
+                        .foregroundStyle(MiraTheme.sub).fixedSize()
+                }
                 if item.isOccurrence { RepeatMark() }
                 if let chip { Chip(chip.0, kind: chip.1, icon: .undo).fixedSize() }
             }

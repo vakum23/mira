@@ -50,8 +50,9 @@ struct WatchDay {
         d.now = timed.first { $0.start <= minute && $0.start + $0.length > minute }
         d.next = timed.first { $0.start > minute }
         let tasks = items.filter { $0.kind == .task && $0.status != .letGo }
-        d.open = tasks.filter { !$0.isDone }
-        d.doneCount = tasks.count - d.open.count
+        // Today's own, then what's still open from earlier days (build 13).
+        d.open = tasks.filter { !$0.isDone } + (day == .today() ? q.earlierOpen(before: day) : [])
+        d.doneCount = tasks.filter(\.isDone).count
         // A focus project's next step that is already on To do isn't listed twice.
         let onList = Set(d.open.map(\.entry.id))
         d.steps = q.focusProjects().compactMap { p in
