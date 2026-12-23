@@ -21,8 +21,10 @@ public enum AddTarget: Equatable, Sendable {
     case collection, item
     /// People; on a person, a task about them, or on their Notes, a note.
     case person, personTask, personNote
-    /// Calendar › Year › Lists.
+    /// Library › Collections: a list (build 13; held, the + offers a collection too).
     case list
+    /// An open list: the cursor to its next line.
+    case line
     /// Add anything: say it, snap it or write it (`AddAnythingSheet`).
     case anything
 
@@ -41,6 +43,7 @@ public enum AddTarget: Equatable, Sendable {
         case .item: return "New item"
         case .person: return "New person"
         case .list: return "New list"
+        case .line: return "New line"
         case .anything: return "Add anything"
         }
     }
@@ -49,7 +52,7 @@ public enum AddTarget: Equatable, Sendable {
     public var shellOpens: Bool {
         switch self {
         case .event, .task, .habit, .project, .area, .anytime, .anything: return true
-        case .routine, .page, .note, .collection, .item, .person, .personTask, .personNote, .list: return false
+        case .routine, .page, .note, .collection, .item, .person, .personTask, .personNote, .list, .line: return false
         }
     }
 
@@ -71,7 +74,6 @@ public enum AddTarget: Equatable, Sendable {
         case .calendar:
             switch spot {
             case .calendar(let d)?: return .event(d)
-            case .lists?: return .list
             default: return .anything
             }
         case .vision:
@@ -89,7 +91,8 @@ public enum AddTarget: Equatable, Sendable {
             switch spot {
             case .notebook?: return .page
             case .notes?: return .note
-            case .collections?: return .collection
+            case .collections?: return .list
+            case .list?: return .line
             case .collection?: return .item
             case .people?: return .person
             case .person?: return .personTask
@@ -97,6 +100,12 @@ public enum AddTarget: Equatable, Sendable {
             default: return .anything
             }
         }
+    }
+
+    /// What the held + offers first on this page, before everything there is to add: on
+    /// Collections, where the + makes a list, a list and a collection (build 13).
+    public var heldFirst: [AddTarget] {
+        self == .list ? [.list, .collection] : []
     }
 
     /// Calendar's Week and Year: today when it's in view, else the first day shown.
@@ -113,8 +122,8 @@ public enum AddSpot: Equatable, Sendable {
     case today(TodayTab, LocalDay)
     /// Calendar, and the day a new event goes on.
     case calendar(LocalDay)
-    /// Calendar › Year › Lists.
-    case lists
+    /// An open list in Library › Collections.
+    case list
     /// A Vision list: Projects, Areas, Habits (or the iPhone's Routines filter), Anytime.
     case vision(VisionTab)
     /// Inside a project; inside an area (its id, nil for "No area").

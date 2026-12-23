@@ -359,7 +359,7 @@ public enum PreviewWorld {
             ("Mercer Hall", "venue · Berkeley", "want to", nil),
         ])
 
-        // Year › Lists
+        // Lists, in Library › Collections
         context.insert(MasterList(title: "2027 big things", lines: [
             "land in Ghana", "first amateur Muay Thai fight", "finish Of All the Stars", "open the social club"]))
         context.insert(MasterList(title: "places to go", lines: ["Lisbon", "Puerto Rico", "Accra", "Kyoto"]))

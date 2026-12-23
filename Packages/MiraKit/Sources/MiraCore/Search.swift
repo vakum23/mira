@@ -9,6 +9,12 @@ public enum SearchKind: String, Sendable, CaseIterable, Codable {
     case handwriting
     /// A birthday, a deadline, or a day.
     case date
+    /// A list in Library › Collections, or one of its lines (build 13).
+    case list
+    /// A routine, or one of its steps (build 13).
+    case routine
+    /// A tracker (build 13).
+    case tracker
 }
 
 /// One searchable thing, as plain values.

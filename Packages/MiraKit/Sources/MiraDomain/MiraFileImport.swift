@@ -603,19 +603,27 @@ public final class MiraFileImporter {
 
     // Lists
 
-    /// The lines it lacks. A line she has ticked, or one ticked in the file, is the same line.
-    private func newLines(_ l: File.List, _ list: MasterList?) -> [String] {
+    /// The lines it lacks, each with its tick. A line ticked in the file (`"done": true`) comes in
+    /// ticked; a line written as just its words, as every file before build 13 has them, comes in
+    /// unticked. A line she already has, ticked or not, is the same line.
+    private func newLines(_ l: File.List, _ list: MasterList?) -> [(line: String, done: Bool)] {
         let exact = literal(l.id) && list == nil
-        let lines = l.items.map { i in
-            switch i { case .words(let s): exact ? s : clean(s); case .full(let f): f.words }
+        let lines: [(line: String, done: Bool)] = l.items.map { i in
+            switch i {
+            case .words(let s): return (exact ? s : clean(s), false)
+            case .full(var f):
+                let done = f.done == true
+                f.done = nil
+                return (f.words, done)
+            }
         }
         if exact { return lines }
         func key(_ s: String) -> String { MiraMatches<Area>.key(s.hasPrefix("✓ ") ? String(s.dropFirst(2)) : s) }
         var have: [String: Int] = [:]
         for s in list?.lines ?? [] { have[key(s), default: 0] += 1 }
         return lines.filter { s in
-            guard !key(s).isEmpty else { return false }
-            if let n = have[key(s)], n > 0 { have[key(s)] = n - 1; return false }
+            guard !key(s.line).isEmpty else { return false }
+            if let n = have[key(s.line)], n > 0 { have[key(s.line)] = n - 1; return false }
             return true
         }
     }
@@ -626,14 +634,18 @@ public final class MiraFileImporter {
             let back = untrash(have, \.deletedAt)
             let more = newLines(l, have)
             if !more.isEmpty {
-                let before = have.lines
-                have.lines += more
-                ledger.revert { have.lines = before }
+                let before = (have.lines, have.lineDone)
+                let ticks = have.ticks
+                have.lines += more.map(\.line)
+                have.lineDone = ticks + more.map(\.done)
+                ledger.revert { have.lines = before.0; have.lineDone = before.1 }
             }
             if back || !more.isEmpty, !isRepeat(lists, i) { count(.lists) }
             return
         }
-        guard case .new = lists.all[i], let list = try? commands.makeList(named(l.title), lines: newLines(l, nil)) else { return }
+        let lines = newLines(l, nil)
+        guard case .new = lists.all[i], let list = try? commands.makeList(named(l.title), lines: lines.map(\.line)) else { return }
+        if lines.contains(where: \.done) { list.lineDone = lines.map(\.done) }
         made(list)
         lists.made(i, list)
         if let id = lists.ids[i] { list.id = id }

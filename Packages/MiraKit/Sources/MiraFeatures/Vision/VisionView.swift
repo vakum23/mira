@@ -56,6 +56,8 @@ public struct VisionView: View {
                 habit = session.queries.habits().first { $0.id == id }
             case .habits?: session.opening = nil; project = nil; habit = nil; area = nil; section = .habits
             case .anytime?: session.opening = nil; project = nil; habit = nil; area = nil; section = .anytime
+            // A routine: the Habits tab, which opens it and clears the opening.
+            case .routine?: project = nil; habit = nil; area = nil; section = .habits
             default: break
             }
         }

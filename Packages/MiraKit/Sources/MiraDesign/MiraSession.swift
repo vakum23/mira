@@ -67,6 +67,10 @@ public final class MiraSession {
         case tracker(UUID, finish: Bool)
         /// One task or event, over whatever page she's on (Quick Add's toast "Open").
         case entry(UUID)
+        /// A list in Library › Collections, scrolled to a line when given (from Search and Ask).
+        case list(UUID, line: Int?)
+        /// A routine on Vision › Habits, its steps open (from Search and Ask).
+        case routine(UUID)
     }
     public var opening: Opening?
 

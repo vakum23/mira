@@ -28,7 +28,8 @@ public struct CalendarView: View {
     enum DayStyle: String, CaseIterable, Hashable { case agenda = "Agenda", blocks = "Blocks", journal = "Journal", todo = "To do", habits = "Habits" }
     enum WeekStyle: String, CaseIterable, Hashable { case list = "List", blocks = "Blocks", spread = "Spread", habits = "Habits", projects = "Projects" }
     enum MonthStyle: String, CaseIterable, Hashable { case grid = "Grid", due = "Due", spread = "Spread", habits = "Habits", projects = "Projects" }
-    enum YearStyle: String, CaseIterable, Hashable { case glance = "Glance", lists = "Lists", ahead = "Ahead" }
+    // Lists moved to Library › Collections (build 13); a Year view saved as "Lists" reads as Glance.
+    enum YearStyle: String, CaseIterable, Hashable { case glance = "Glance", ahead = "Ahead" }
 
     public init() {}
 
@@ -186,7 +187,7 @@ public struct CalendarView: View {
             EventSheet(event: e, today: today, openDay: period == .day && e.day == day ? nil : { go($0, .day) })
         }
         .sheet(item: $routine) { RoutineSheet(routine: $0.routine, day: $0.day) }
-        // The page's + (build 10): a new event on the day on show (Year › Lists says for itself),
+        // The page's + (build 10): a new event on the day on show,
         // above the floating tray when there is one.
         .offersAdd(.calendar(addDay(day, today: today)))
         .preference(key: AddLiftKey.self, value: floatingTray ? trayHeight : 0)
@@ -386,7 +387,7 @@ struct CalViewsSheet: View {
         "Agenda": "a list by time", "Blocks": "the day on the hours", "Journal": "the page you wrote",
         "List": "each day as a list", "Spread": "your notebook pages", "To do": "tasks for the day",
         "Habits": "each habit’s progress", "Projects": "projects in focus", "Grid": "the month as a calendar",
-        "Due": "deadlines and dated tasks", "Glance": "all twelve months", "Lists": "lists you name", "Ahead": "what’s coming up",
+        "Due": "deadlines and dated tasks", "Glance": "all twelve months", "Ahead": "what’s coming up",
     ]
 
     var body: some View {
