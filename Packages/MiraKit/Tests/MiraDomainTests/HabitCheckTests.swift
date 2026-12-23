@@ -129,6 +129,20 @@ struct HabitCheckTests {
         #expect(HabitTapWords.dayWord(today.adding(days: -9), today: today) == "Dec 8", "over a week back: the date")
     }
 
+    @Test func aPastDayOfAnAmountOpensItsTotalAndDaysToComeDoNothing() throws {
+        let w = try habit("glasses of water", .amountPerDay(8), unit: "glasses")
+        let monday = today.adding(days: -3)
+        #expect(HabitCheck.actionLabel(w, mark: .open(progress: 0), day: monday, today: today) == "Set glasses of water’s total for Mon, Dec 14")
+        #expect(HabitCheck.actionLabel(w, mark: .open(progress: 0), day: today, today: today) == "Add 4 glasses to glasses of water")
+        let s = session()
+        let tomorrow = today.adding(days: 1)
+        #expect(!queries.mark(of: w, on: tomorrow, today: today).logs)
+        // The week a habit page shows: Mon to Sun; the days after today are flat.
+        let week = (0..<7).map { today.startOfWeek(.monday).adding(days: $0) }
+        #expect(week.filter { queries.mark(of: w, on: $0, today: today).logs } == Array(week.prefix(4)))
+        _ = s
+    }
+
     // MARK: A day's total (spec 1.9)
 
     @Test func settingADaysTotalReplacesItAndUndoes() throws {

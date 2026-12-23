@@ -119,45 +119,6 @@ struct LineGlyph: View {
     }
 }
 
-/// Week pips: M T W T F S S, filled ink where the habit was met, ringed amber on the day shown.
-struct WeekPips: View {
-    let values: [Double?]
-    let days: [LocalDay]
-    let marked: LocalDay
-    let today: LocalDay
-    var small = false
-    // Seven pips built right here in body, with no ForEach: inside a ViewThatFits, iPadOS sizes
-    // the options on its background renderer, which ran ForEach's main-actor row closure off the
-    // main thread and stopped Mira (Dec 18, turning the iPad on a calendar day).
-    var body: some View {
-        HStack(spacing: small ? 3 : 4) {
-            if days.count > 0 { pip(0) }
-            if days.count > 1 { pip(1) }
-            if days.count > 2 { pip(2) }
-            if days.count > 3 { pip(3) }
-            if days.count > 4 { pip(4) }
-            if days.count > 5 { pip(5) }
-            if days.count > 6 { pip(6) }
-        }
-    }
-
-    private func pip(_ i: Int) -> some View {
-        let d = days[i]
-        let v = i < values.count ? values[i] : nil
-        let met = (v ?? 0) > 0
-        let off = v == nil
-        let edge: Color? = d == marked ? MiraTheme.accent
-            : (!off && !met && d <= today) ? MiraTheme.faint.opacity(0.55)
-            : (!off && !met) ? MiraTheme.faint.opacity(0.35) : nil
-        return Text(d.weekday.initial)
-            .font(MiraTheme.Fonts.inter(9.5).weight(.semibold))
-            .foregroundStyle(met ? MiraTheme.paper : off ? MiraTheme.pencil2 : MiraTheme.sub)
-            .frame(width: small ? 14 : 18, height: small ? 18 : 22)
-            .background(met ? MiraTheme.ink : .clear, in: RoundedRectangle(cornerRadius: 5))
-            .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(edge ?? .clear, lineWidth: d == marked ? 1.5 : 1))
-    }
-}
-
 /// The Habits card on a calendar day (prototype `habitsDay` in rows): ring, italic title, how it's
 /// going, the rhythm in small caps, and the week's pips. The habits are those due that day, and
 /// "done" means met by its goal (architect 5, `Queries.habitsMet`), as Today and Close out count.
@@ -221,7 +182,8 @@ struct CalHabitsCard: View {
             .font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub)
             // Wraps under the name in a narrow side panel rather than ending in "…" (real-data crawl, Dec 21).
             .fixedSize(horizontal: false, vertical: true)
-        let pips = WeekPips(values: st.week, days: days, marked: day, today: today, small: true)
+        // The week's circles: each day up to today ticks or unticks that day (spec 1.6).
+        let pips = HabitWeekCircles(habit: h, days: days, marked: day, small: true)
         // One layout for every row: the week's letters straight under the name, then its line,
         // never beside one row and under the next (UI final recheck 3; astrid's dark-mode Day).
         return HStack(alignment: .top, spacing: 12) {

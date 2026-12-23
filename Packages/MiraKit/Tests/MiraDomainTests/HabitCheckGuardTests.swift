@@ -78,4 +78,18 @@ struct HabitCheckGuardTests {
         #expect(!vision.contains("Button(action: open) {\n                HStack(spacing: 12) {\n                    ZStack"))
         #expect(vision.contains("Button(action: open) {\n                VStack(alignment: .leading, spacing: 2)"))
     }
+
+    @Test("Spec 1.6: the week's days are circles to tick on the habit page, the iPad cards and Calendar")
+    func weekCirclesEverywhere() throws {
+        let vision = try Self.read("MiraFeatures/Vision/HabitsAndAnytime.swift")
+        #expect(vision.components(separatedBy: "HabitWeekCircles(habit:").count - 1 >= 3, "habit page week, card week, card rest day")
+        #expect(try Self.read("MiraFeatures/Calendar/CalendarKit.swift").contains("HabitWeekCircles(habit: h, days: days, marked: day"))
+        #expect(try Self.read("MiraFeatures/Calendar/CalendarPages.swift").contains("HabitWeekCircles(habit: h, days: days, marked: today)"))
+        for (name, text) in Self.swiftFiles(under: Self.sources) {
+            #expect(!text.contains("struct WeekPips"), "\(name): the week's letters that ignored a tap are gone")
+        }
+        let control = try Self.read("MiraDesign/HabitCheck.swift")
+        // Only days that log are buttons; days to come and rest days are plain letters.
+        #expect(control.contains("if mark.logs {"))
+    }
 }

@@ -317,14 +317,6 @@ enum HabitWords {
         if stats.isDoneToday, let doneAt { return "done at \(DoneStamp.words(doneAt))" }
         return stats.isDoneToday ? "done today" : "not yet today"
     }
-
-    /// The week as "met" flags for the pips: 1 when the day's goal was reached, 0 when it was due
-    /// and not, nil on a rest day. One meaning of met everywhere (review 05, UI 6).
-    static func metWeek(_ h: Habit, stats: HabitStats) -> [Double?] {
-        let goal = h.rhythm.dailyGoal
-        if case .timesPerWeek = h.rhythm { return stats.week.map { $0.map { $0 > 0 ? 1 : 0 } } }
-        return stats.week.map { $0.map { $0 >= goal ? 1 : 0 } }
-    }
 }
 
 /// One habit as a row on iPhone: the habit's circle (tap logs it), then the italic title and how
@@ -429,29 +421,16 @@ struct HabitCard: View {
     @ViewBuilder
     private func footer(_ h: Habit, restDay: Bool, today: LocalDay) -> some View {
         let days = (0..<7).map { today.startOfWeek(session.weekStart).adding(days: $0) }
-        let met = HabitWords.metWeek(h, stats: stats)
         switch span {
         case .week:
-            WeekPips(values: met, days: days, marked: today, today: today)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(stats.weekMet) of \(stats.weekTarget) this week")
+            HabitWeekCircles(habit: h, days: days, marked: today)
         case .month:
             MonthHeat(habit: h, today: today)
         case .today:
             if restDay {
-                HStack(spacing: 0) {
-                    ForEach(Array(days.enumerated()), id: \.offset) { i, d in
-                        let v = i < met.count ? met[i] : nil
-                        let hit = (v ?? 0) > 0
-                        Text(d.weekday.initial).font(MiraTheme.Fonts.inter(11).weight(.semibold))
-                            .foregroundStyle(hit ? MiraTheme.paper : v == nil ? MiraTheme.faint.opacity(0.6) : MiraTheme.ink)
-                            .frame(minWidth: 24, minHeight: 24)
-                            .background(hit ? MiraTheme.ink : .clear, in: Circle())
-                            .overlay(alignment: .bottom) { if d == today { Rule(MiraTheme.accent, weight: MiraTheme.Metrics.markRule, length: 26).offset(y: 5) } }
-                            .frame(maxWidth: .infinity)
-                            .accessibilityLabel("\(Weekday.name(d.weekday)), \(v == nil ? "rest day" : hit ? "done" : "not done")")
-                    }
-                }
+                // A rest day has no circle of its own: the week's circles instead, so an earlier
+                // day can still be put right (spec 1.6).
+                HabitWeekCircles(habit: h, days: days, marked: today)
             } else if case .amountPerDay = h.rhythm {
                 ProgressLine(stats.progress, grows: true)
             }
@@ -800,7 +779,6 @@ struct HabitPage: View {
     private func weekCard(_ stats: HabitStats, _ today: LocalDay) -> some View {
         let start = today.startOfWeek(session.weekStart)
         let days = (0..<7).map { start.adding(days: $0) }
-        let met = HabitWords.metWeek(habit, stats: stats)
         return Card {
             kicker("This week")
             HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -815,19 +793,9 @@ struct HabitPage: View {
                         .font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub)
                 }
             }
-            HStack(spacing: 0) {
-                ForEach(Array(days.enumerated()), id: \.offset) { i, d in
-                    let v = i < met.count ? met[i] : nil
-                    let hit = (v ?? 0) > 0
-                    Text(d.weekday.initial).font(MiraTheme.Fonts.inter(11.5).weight(.semibold))
-                        .foregroundStyle(hit ? MiraTheme.paper : d > today || v == nil ? MiraTheme.faint.opacity(0.6) : MiraTheme.ink)
-                        .frame(minWidth: 24, minHeight: 24)
-                        .background(hit ? MiraTheme.ink : .clear, in: Circle())
-                        .overlay(alignment: .bottom) { if d == today { Rule(MiraTheme.accent, weight: MiraTheme.Metrics.markRule, length: 40).offset(y: 6) } }
-                        .frame(maxWidth: .infinity)
-                        .accessibilityLabel("\(Weekday.name(d.weekday)), \(v == nil ? "rest day" : hit ? "done" : d > today ? "to come" : "not done")")
-                }
-            }
+            // Each day so far is a circle to tick or untick for that day (spec 1.6); days to
+            // come and rest days are plain letters.
+            HabitWeekCircles(habit: habit, days: days, marked: today)
             .padding(.top, 2)
         }
         .frame(maxWidth: .infinity)

@@ -8,3 +8,6 @@
 - A habit Apple Health fills keeps its ring, but tapping it opens the habit, since there's nothing to tick.
 - Week and month habit progress in Calendar is a bar, not a ring; a month tile opens the habit.
 - A routine's progress is a bar with "2 of 4", not a ring; "3 of 8 done today" on Habits has no ring beside it. Circles only ever mean a habit you can tick.
+- The week's day letters (habit page, iPad cards, Calendar day and week) are circles you can tap to log or un-log that day; days to come and rest days are plain letters. Toast names the day: "Read · logged for Mon". Before, a past day couldn't be logged at all.
+- On a past day, an amount habit's circle opens that day's total rather than adding a blind step.
+- Calendar's week letters were rounded squares; squares mean tasks, so they're circles now.

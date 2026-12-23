@@ -68,6 +68,9 @@ public struct HabitCheck: View {
             case .open, .done:
                 Button {
                     if held { held = false; return }
+                    // An amount on another day opens that day's total: adding a blind step to a
+                    // past day is a guess (spec 1.6).
+                    if habit.rhythm.isAmount && day != session.today { editing = true; return }
                     taps += 1
                     session.tapHabit(habit, on: day)
                 } label: {
@@ -82,7 +85,7 @@ public struct HabitCheck: View {
                     editing = true
                 })
                 .sensoryFeedback(.impact(weight: .light), trigger: taps)
-                .accessibilityLabel(Self.actionLabel(habit, mark: mark))
+                .accessibilityLabel(Self.actionLabel(habit, mark: mark, day: day, today: session.today))
                 .accessibilityValue(Self.spoken(habit, mark: mark, today: session.today))
                 .accessibilityAddTraits(mark == .done ? [.isSelected] : [])
                 .accessibilityActions {
@@ -153,7 +156,10 @@ public struct HabitCheck: View {
 
     /// What VoiceOver says the circle does: "Mark Read done", "Mark Read not done", "Add 4
     /// glasses to Water".
-    public static func actionLabel(_ habit: Habit, mark: HabitMark) -> String {
+    public static func actionLabel(_ habit: Habit, mark: HabitMark, day: LocalDay? = nil, today: LocalDay? = nil) -> String {
+        if habit.rhythm.isAmount, let day, let today, day != today {
+            return "Set \(habit.title)’s total for \(Labels.day(day, today: today))"
+        }
         if let step = habit.rhythm.quickStep {
             return "Add \(HabitTapWords.added(step, unit: habit.unit).dropFirst()) to \(habit.title)"
         }
@@ -233,3 +239,105 @@ private struct HabitMenu<More: View>: ViewModifier {
     }
 }
 
+
+// MARK: - The week's circles (spec 1.6)
+
+/// The week as seven lettered circles, M T W T F S S, on the habit page, the iPad cards and the
+/// Calendar's habits. Each past day and today is the same toggle as the habit's circle, for that
+/// day: tap to log or take it back ("Read · logged for Mon"), long press an amount for that day's
+/// total. A day to come or a rest day is a plain letter with no ring: nothing to press.
+public struct HabitWeekCircles: View {
+    let habit: Habit
+    let days: [LocalDay]
+    /// The day the page is about (today on Habits, the day shown in Calendar): underlined.
+    let marked: LocalDay
+    let small: Bool
+    @Environment(MiraSession.self) private var session
+
+    public init(habit: Habit, days: [LocalDay], marked: LocalDay, small: Bool = false) {
+        self.habit = habit
+        self.days = days
+        self.marked = marked
+        self.small = small
+    }
+
+    // Seven circles built right here, with no ForEach: inside a ViewThatFits, iPadOS sizes the
+    // options off the main thread (the WeekPips crash of Dec 18).
+    public var body: some View {
+        let _ = session.revision
+        HStack(spacing: small ? 2 : 4) {
+            if days.count > 0 { HabitDayCircle(habit: habit, day: days[0], marked: marked, small: small) }
+            if days.count > 1 { HabitDayCircle(habit: habit, day: days[1], marked: marked, small: small) }
+            if days.count > 2 { HabitDayCircle(habit: habit, day: days[2], marked: marked, small: small) }
+            if days.count > 3 { HabitDayCircle(habit: habit, day: days[3], marked: marked, small: small) }
+            if days.count > 4 { HabitDayCircle(habit: habit, day: days[4], marked: marked, small: small) }
+            if days.count > 5 { HabitDayCircle(habit: habit, day: days[5], marked: marked, small: small) }
+            if days.count > 6 { HabitDayCircle(habit: habit, day: days[6], marked: marked, small: small) }
+        }
+    }
+}
+
+/// One day of `HabitWeekCircles`.
+public struct HabitDayCircle: View {
+    let habit: Habit
+    let day: LocalDay
+    let marked: LocalDay
+    let small: Bool
+    @Environment(MiraSession.self) private var session
+    @State private var taps = 0
+    @State private var editing = false
+    @State private var held = false
+
+    public init(habit: Habit, day: LocalDay, marked: LocalDay, small: Bool = false) {
+        self.habit = habit
+        self.day = day
+        self.marked = marked
+        self.small = small
+    }
+
+    public var body: some View {
+        let today = session.today
+        let mark = session.queries.mark(of: habit, on: day, today: today, weekStart: session.weekStart)
+        let d = small ? 18.0 : 24.0
+        let met: Bool = { if case .done = mark { return true }; if case .health(_, true) = mark { return true }; return false }()
+        let letter = Text(day.weekday.initial)
+            .font(MiraTheme.Fonts.inter(small ? 9.5 : 11.5).weight(.semibold))
+            .foregroundStyle(met ? MiraTheme.paper : mark.isCircle ? MiraTheme.ink : MiraTheme.faint.opacity(0.6))
+            .frame(width: d, height: d)
+            .background(met ? MiraTheme.ink : .clear, in: Circle())
+            .overlay { if mark.isCircle && !met { Circle().strokeBorder(MiraTheme.faint.opacity(0.7), lineWidth: 1) } }
+            .overlay(alignment: .bottom) {
+                if day == marked { Capsule().fill(MiraTheme.accent).frame(width: d, height: MiraTheme.Metrics.markRule).offset(y: small ? 3 : 5) }
+            }
+        let name = "\(day.weekday.fullName), \(Labels.monthDay(day))"
+        Group {
+            if mark.logs {
+                Button {
+                    if held { held = false; return }
+                    // An amount opens that day's total; a check ticks or unticks it.
+                    if habit.rhythm.isAmount { editing = true; return }
+                    taps += 1
+                    session.tapHabit(habit, on: day)
+                } label: {
+                    letter.frame(maxWidth: .infinity).frame(minHeight: HitSize.full).contentShape(Rectangle())
+                }
+                .buttonStyle(PressScale())
+                .simultaneousGesture(LongPressGesture(minimumDuration: 0.45).onEnded { _ in
+                    guard habit.rhythm.isAmount else { return }
+                    held = true
+                    editing = true
+                })
+                .sensoryFeedback(.impact(weight: .light), trigger: taps)
+                .accessibilityLabel(habit.rhythm.isAmount ? "Set \(habit.title)’s total for \(name)"
+                                    : met ? "Mark \(habit.title) not done on \(name)" : "Mark \(habit.title) done on \(name)")
+                .accessibilityValue(met ? "done" : "not done")
+                .accessibilityAddTraits(met ? [.isSelected] : [])
+                .sheet(isPresented: $editing) { DayTotalSheet(habit: habit, day: day) }
+            } else {
+                letter.frame(maxWidth: .infinity)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("\(name), \(day > today ? "to come" : met ? "done, from Apple Health" : { if case .rest = mark { return "rest day" }; return "from Apple Health" }())")
+            }
+        }
+    }
+}
