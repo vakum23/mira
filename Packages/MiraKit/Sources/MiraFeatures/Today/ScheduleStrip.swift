@@ -29,7 +29,7 @@ struct StripItem: Identifiable {
         }
         for l in timeline.untimed where l.kind == .event {
             guard let item = l.item else { continue }
-            out.append(StripItem(id: "untimed-\(l.id)", title: l.title, detail: "no set time", target: .item(item)))
+            out.append(StripItem(id: "untimed-\(l.id)", title: l.title, detail: "all day", target: .item(item)))
         }
         for d in deadlines where d.day == day {
             let title = d.milestone != nil ? "\(d.project.title): \(d.title)" : d.title

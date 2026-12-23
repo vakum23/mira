@@ -152,12 +152,11 @@ struct EventForm: View {
 
     private var when: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if inCalendar {
-                SwitchRow(title: "All day", isOn: Binding(get: { draft.isAllDay }, set: { on in
-                    withAnimation(MiraTheme.Motion.ease) { open = nil; draft.setAllDay(on) }
-                }))
-                rule
-            }
+            // Mira's own events can be all day too (build 13, 2.6); Place stays for calendar ones.
+            SwitchRow(title: "All day", isOn: Binding(get: { draft.isAllDay }, set: { on in
+                withAnimation(MiraTheme.Motion.ease) { open = nil; draft.setAllDay(on) }
+            }))
+            rule
             DayTimeRow("Starts", day: draft.startDay, minute: draft.isAllDay ? nil : draft.startMinute, today: session.today,
                        weekStart: session.weekStart, open: part(end: false),
                        setDay: { draft.setStart(day: $0) }, setMinute: { draft.setStart(minute: $0) })

@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 import MiraCore
+import MiraDomain
 
 /// Build 13, batch 2: the same thing works the same everywhere.
 struct Batch2SameEverywhereTests {
@@ -48,5 +49,30 @@ struct Batch2SameEverywhereTests {
     @Test func dayClosedIsATickNotABox() throws {
         let s = try Self.source("Sources/MiraFeatures/Today/TodayCards.swift")
         #expect(!s.contains("Check(isDone: true, size: 22) {}.allowsHitTesting(false)"))
+    }
+}
+
+/// 2.6: an event kept in Mira can be all day; Place shows only for calendar events (no field to keep it in yet).
+struct MiraEventAllDayTests {
+    @Test func allDayRoundTrips() {
+        let today = LocalDay(year: 2027, month: 3, day: 3)!
+        var e = EntryDraft(kind: .event)
+        e.day = today
+        e.startMinute = nil
+        let ev = EventDraft(e, today: today)
+        #expect(ev.isAllDay)
+        var back = EntryDraft(kind: .event)
+        back.take(ev)
+        #expect(back.startMinute == nil && back.durationMinutes == nil && back.day == today)
+        var timed = ev
+        timed.setAllDay(false)
+        back.take(timed)
+        #expect(back.startMinute != nil)
+    }
+
+    @Test func placeOnlyForCalendarEvents() throws {
+        let s = try Batch2SameEverywhereTests.source("Sources/MiraFeatures/Calendar/EventForm.swift")
+        #expect(s.contains("if inCalendar { calendarField; placeField }"))
+        #expect(!s.contains("if inCalendar {\n                SwitchRow(title: \"All day\""))
     }
 }

@@ -155,10 +155,16 @@ public struct ItemEditor: View {
                 ChipButton(k.label, isOn: becomes == nil && draft.kind == k) {
                     becomes = nil
                     draft.kind = k
-                    // An event needs a day and a time: today at 9 AM until she picks.
+                    // An event needs a day and a time: the next free half hour until she picks (2.5).
                     if k == .event {
                         if draft.day == nil { draft.day = session.today; draft.isAnytime = false }
-                        if draft.startMinute == nil { draft.startMinute = 9 * 60; draft.durationMinutes = draft.durationMinutes ?? 60 }
+                        if draft.startMinute == nil {
+                            let on = draft.day ?? session.today
+                            let busy = session.queries.items(on: on).compactMap { i in i.entry.startMinute.map { $0..<($0 + max(i.entry.durationMinutes ?? 60, 1)) } }
+                            draft.startMinute = EventDraft.defaultStart(on: on, today: session.today, now: session.minuteNow(),
+                                                                        dayStart: session.preferences.awake.start, busy: busy)
+                            draft.durationMinutes = draft.durationMinutes ?? 60
+                        }
                     }
                 }
             }
@@ -181,7 +187,8 @@ public struct ItemEditor: View {
         if !draft.isAnytime && draft.day != nil {
             VStack(alignment: .leading, spacing: 6) {
                 FieldLabel("Time")
-                MiraTimePicker(minute: $draft.startMinute)
+                // An event kept in Mira can be all day, as a calendar one can (build 13, 2.6).
+                MiraTimePicker(minute: $draft.startMinute, noneLabel: draft.kind == .event ? "All day" : "No time")
             }
             if draft.startMinute != nil {
                 VStack(alignment: .leading, spacing: 6) {

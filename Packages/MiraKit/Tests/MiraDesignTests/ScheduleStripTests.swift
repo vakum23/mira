@@ -43,7 +43,7 @@ struct ScheduleStripTests {
         let said = Dictionary(uniqueKeysWithValues: strip.map { ($0.title, $0.detail) })
         #expect(said["Wedding"] == "all day")
         #expect(said["Trip to the lakes"] == "day 2 of 5")
-        #expect(said["Pick up the cake"] == "no set time")
+        #expect(said["Pick up the cake"] == "all day")
         #expect(said["Garden shed"] == "due · must be done")
     }
 
