@@ -526,7 +526,8 @@ struct ItemDetailSheet: View {
         let on = day ?? entry.day ?? session.today
         let item = entry.isRepeating ? session.queries.items(on: on).first { $0.entry.id == entry.id } : nil
         let done = item?.isDone ?? entry.isDone
-        // A day gone by, seen from Calendar: it can be checked off late, not moved (prototype `cal-item`).
+        // A day gone by, seen from Calendar: it can be checked off late, and moved to today or any
+        // day (build 13: the prototype hid every move, so a missed task stayed stuck in the past).
         let late = openDay != nil && on < session.today
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
@@ -557,6 +558,13 @@ struct ItemDetailSheet: View {
                         session.tick(entry, on: on)
                     }
                     .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
+                    if !done && late {
+                        Button("Move to today") {
+                            session.perform { $0.move(entry, to: .day(session.today), scope: entry.isRepeating ? .thisDayOnly : .everyTime, from: on) }
+                            dismiss()
+                        }
+                        .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
+                    }
                     if !done && !late {
                         Button("Tomorrow") {
                             session.perform { $0.move(entry, to: .day(on.adding(days: 1)), scope: .thisDayOnly, from: on) }
@@ -565,7 +573,7 @@ struct ItemDetailSheet: View {
                         .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
                     }
                 }
-                if !late {
+                if !done || !late {
                     Button("Move to…") { moving = true }.buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
                 }
                 if let openDay, shownDay != on {
