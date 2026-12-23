@@ -22,7 +22,7 @@ The look stays the same. These are the places where the prototype's behaviour di
 - Search finds your lists, routines and trackers.
 - Lists live in Library › Collections, not inside Calendar.
 
-**Waiting for your yes**
+**You said yes to these on Dec 22**
 - "Let go" becomes "Delete" and goes to Trash.
 - The Inbox is one list, without the Unsorted tab.
 - The switch on Today says Page / Day, so "Mira" only ever means the chat.

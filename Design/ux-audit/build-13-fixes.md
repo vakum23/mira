@@ -42,7 +42,7 @@ The header counts them all, the list shows only untimed ones. List every task fo
 - "Nothing planned" only when all of these are empty. `miraLine` stops skipping long events.
 - Same on iPad, Mac, widgets. Tests for each kind, and for the empty wording.
 
-**1.5 "Let go" means two different things. In code. Mock. On astrid's card.**
+**1.5 "Let go" means two different things. In code. Mock. Approved by astrid Dec 22.**
 On Today, Anytime, notifications and Plan my day it hides the task where only a project page can bring it back; in Weekly reset it deletes.
 - Use "Delete" everywhere. It goes to Trash, with Undo. On one day of a repeating task, "Skip this time".
 - Finishing a project with open tasks: "Delete them too" / "Keep them". 
@@ -92,12 +92,12 @@ The ✕ sets `deletedAt`; Trash doesn't list trackers, and Put back makes a new 
 
 # Batch 3: dead ends, hidden places and words
 
-**3.1 Inbox in one list. In code. Mock. On astrid's card.** After 14 days a line moves itself to a second tab, "Unsorted", and "File these" folds them into one note. One list instead, newest first, with an "Older than two weeks" heading and the same actions. The badge counts everything waiting.
+**3.1 Inbox in one list. In code. Mock. Approved by astrid Dec 22.** After 14 days a line moves itself to a second tab, "Unsorted", and "File these" folds them into one note. One list instead, newest first, with an "Older than two weeks" heading and the same actions. The badge counts everything waiting.
 **3.2 Trash is buried in Settings › Data. In code.** Give it its own row on the main Settings page, with a count. Delete messages say "It goes to Trash". The item "Remove" already goes there but doesn't say so. Search with no result offers "Look in Trash".
-**3.3 The "Hands-on" choice does nothing. In code. On astrid's card.** Its own caption admits it. Hide it until it does. Anyone set to it reads as Helpful.
-**3.4 "Time zone & travel" has no controls. In code. On astrid's card.** Fold its one line into Settings › Planner.
+**3.3 The "Hands-on" choice does nothing. In code. Approved by astrid Dec 22.** Its own caption admits it. Hide it until it does. Anyone set to it reads as Helpful.
+**3.4 "Time zone & travel" has no controls. In code. Approved by astrid Dec 22.** Fold its one line into Settings › Planner.
 **3.5 "What Mira did" opens the wrong tab. In code.** It opens Ask. Open the list of what Mira did.
-**3.6 Two things are called Mira. In code. On astrid's card.** On Today the switch says Planner / Mira on iPhone and Notebook / Mira on iPad, and Mira is also the chat in the middle tab. The switch says "Page" / "Day" on every device: the page you write, the day laid out. Keep the pencil icon; drop the orb there, so the orb always means the chat.
+**3.6 Two things are called Mira. In code. Approved by astrid Dec 22.** On Today the switch says Planner / Mira on iPhone and Notebook / Mira on iPad, and Mira is also the chat in the middle tab. The switch says "Page" / "Day" on every device: the page you write, the day laid out. Keep the pencil icon; drop the orb there, so the orb always means the chat.
    The three tabs under it say Day, To do, Habits on iPhone: rename that first tab "Schedule", as its own card is titled.
 **3.7 Words. In code.** Hard/Soft deadline: "Must be done by" / "Aim for". Blocks/Spread/Glance in Calendar: keep the names, but show the existing one-line explanation under each in the menu on iPhone too (Check). "Free until 6 PM" stays.
 **3.8 The free-time band says in its code that it opens when tapped. It doesn't. In code.** Tap opens the hours; holding an empty hour adds there.
@@ -119,7 +119,7 @@ The ✕ sets `deletedAt`; Trash doesn't list trackers, and Put back makes a new 
 The one adaptive +, the held + menu, the orb-only middle tab, the header, the Schedule's width on iPad, no date chips, tags on collection items, trackers' making flow. All approved by astrid and none are in the way.
 
 # Order
-Batch 1 first, then 2, then 3. Items on astrid's card (1.5, 3.1, 3.3, 3.4, 3.6) wait for the answer; everything else can start.
+Batch 1 first, then 2, then 3. astrid approved 1.5, 3.1, 3.3, 3.4 and 3.6 on a card (Dec 22, 7:30 PM PT), so nothing is held.
 
 # Mock
 https://claude.ai/artifact/9E2ofcrgr45NoX5ggZXFZt (source: /mnt/project-files/mocks/build-13-flows/index.html). It shows behaviour and layout; use the real shared pieces for exact sizes.
