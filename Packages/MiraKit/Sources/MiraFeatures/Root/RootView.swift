@@ -813,7 +813,7 @@ struct WordRail: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(p == .ask ? "Ask Mira" : p.word)
+        .accessibilityLabel(p.word)
         .accessibilityValue(p == .inbox && inboxCount > 0 ? "\(inboxCount) waiting" : "")
         .accessibilityAddTraits(on ? [.isSelected, .isButton] : .isButton)
     }
@@ -928,7 +928,7 @@ struct MacTitleBar: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(p == .ask ? "Ask Mira" : p.word)
+        .accessibilityLabel(p.word)
         .accessibilityAddTraits(on ? [.isSelected, .isButton] : .isButton)
         .accessibilityValue(on ? "Current" : "")
         .accessibilityIdentifier("mac.place.\(p.rawValue)")

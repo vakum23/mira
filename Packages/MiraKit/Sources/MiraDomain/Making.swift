@@ -76,6 +76,9 @@ extension Commands {
         let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !n.isEmpty else { throw DomainError.emptyTitle }
         let p = Person(name: n, about: about, birthday: birthday)
+        // Once she has put People in her own order, someone new (an import too) goes last, not
+        // first (build 13). Before that everyone keeps 0 and People reads A to Z.
+        if lastPersonOrder() > 1 { p.sortOrder = lastPersonOrder() }
         context.insert(p)
         return p
     }
@@ -129,6 +132,9 @@ extension Commands {
         let item = CollectionItem(title: t, creator: creator, status: "", collection: collection)
         item.tags = Self.cleanTags(tags)
         item.coverRef = coverRef
+        // Once the collection is in her own order, a new thing (an import too) goes last.
+        let last = Self.lastItemOrder(in: collection, besides: item)
+        if last > 1 { item.sortOrder = last }
         context.insert(item)
         return item
     }

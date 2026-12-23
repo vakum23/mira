@@ -201,8 +201,10 @@ public struct TodayView: View {
 
     /// iPad landscape's Schedule card width for a page this wide: two thirds of the room inside
     /// the page's margins (astrid: 5/8 to 3/4 of the screen). Tested at every iPad's width.
+    /// In a narrow window (Split View, Stage Manager) never under 5/8 of it (build 13: about 0.62
+    /// at 1000 wide).
     static func padScheduleWidth(_ pageWidth: CGFloat) -> CGFloat {
-        (Swift.max(0, pageWidth - 56) * 0.66).rounded()
+        Swift.max((Swift.max(0, pageWidth - 56) * 0.66).rounded(), (pageWidth * 5 / 8).rounded(.up))
     }
 
     @ViewBuilder

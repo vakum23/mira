@@ -536,9 +536,9 @@ struct StationerySchedule: View {
                 .padding(.horizontal, 6).padding(.vertical, 2)
                 .background(MiraTheme.accentSoft, in: Capsule())
                 .padding(8).contentShape(Rectangle()).padding(-8)
-                // A dense pill beside a title: at least 44 wide and 30 tall whatever its count
-                // (build 11: "+2" reached 41 across).
-                .hitArea(minHeight: HitSize.chip)
+                // At least 44 by 44 whatever its count (build 11: "+2" reached 41 across; build 13:
+                // the "+1" was 30 tall).
+                .hitArea()
         }
         .menuStyle(.button).buttonStyle(.plain)
         .accessibilityLabel("\(more.count) more at this time: \(more.map(\.title).joined(separator: ", "))")

@@ -631,7 +631,8 @@ struct MoreButton: View {
                 Text("+\(count)").lineLimit(1).fixedSize()
             }
             .font(MiraTheme.Fonts.inter(size).weight(.semibold)).foregroundStyle(MiraTheme.accent)
-            .contentShape(Rectangle().inset(by: -8))
+            // 44 by 44 to tap, however short its words (build 13: "+1 more" was under 44).
+            .hitArea()
         }
         .buttonStyle(.plain)
         .accessibilityLabel(spoken ?? "\(count) more")
