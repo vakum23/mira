@@ -342,6 +342,8 @@ struct StationerySchedule: View {
     // MARK: Entries
 
     private var bandEntries: [SchedEntry] { entries.filter(\.band) }
+    /// The tinted edge of a long band.
+    static let bandStripe: CGFloat = 3
 
     /// A long event (four hours or more) at its real length: a quiet tinted band with its title
     /// at the top, under everything else on the page. A tap opens it.
@@ -362,7 +364,7 @@ struct StationerySchedule: View {
             .frame(width: max(40, w - left - right - 4), height: max(24, bottom - top), alignment: .topLeading)
             .background(MiraTheme.accent.opacity(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             .overlay(alignment: .leading) {
-                RoundedRectangle(cornerRadius: 1.5).fill(MiraTheme.accent.opacity(0.35)).frame(width: 3).padding(.vertical, 4).padding(.leading, 4)
+                RoundedRectangle(cornerRadius: 1.5).fill(MiraTheme.accent.opacity(0.35)).frame(width: Self.bandStripe).padding(.vertical, 4).padding(.leading, 4)
             }
             .contentShape(Rectangle())
         }

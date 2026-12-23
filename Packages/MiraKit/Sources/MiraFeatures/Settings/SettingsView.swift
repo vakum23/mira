@@ -680,24 +680,11 @@ struct SwitchRow: View {
 
     var body: some View {
         Button { isOn.toggle() } label: {
-            HStack(spacing: 10) {
-                if let dot { Circle().fill(dot).frame(width: 10, height: 10) }
-                // One row style for all of Settings (designer 1): serif 16 title, 12 pt line.
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
-                    if let detail { Text(detail).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub) }
-                }
-                Spacer()
-                // The prototype's `.sy-tg`: warm grey when off, a white knob with a soft shadow.
-                Capsule()
-                    .fill(isOn ? MiraTheme.accent : MiraTheme.Settings.switchOff)
-                    .frame(width: 46, height: 28)
-                    .overlay(alignment: isOn ? .trailing : .leading) {
-                        Circle().fill(Color.white).frame(width: 22, height: 22)
-                            .shadow(color: Color.black.opacity(0.25), radius: 3, y: 2)
-                            .padding(3)
-                    }
-                    .animation(MiraTheme.Motion.spring, value: isOn)
+            // Side by side; in a very narrow room (the largest text on a small phone, inside a
+            // card) the switch goes under the words rather than running past the edge.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) { words; Spacer(); knob }
+                VStack(alignment: .leading, spacing: 8) { words; knob }.frame(maxWidth: .infinity, alignment: .leading)
             }
             .frame(minHeight: 44)
             .contentShape(Rectangle())
@@ -706,6 +693,30 @@ struct SwitchRow: View {
         .accessibilityLabel(title)
         .accessibilityValue(isOn ? "On" : "Off")
         .accessibilityAddTraits(.isToggle)
+    }
+
+    private var words: some View {
+        HStack(spacing: 10) {
+            if let dot { Circle().fill(dot).frame(width: 10, height: 10) }
+            // One row style for all of Settings (designer 1): serif 16 title, 12 pt line.
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
+                if let detail { Text(detail).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub) }
+            }
+        }
+    }
+
+    /// The prototype's `.sy-tg`: warm grey when off, a white knob with a soft shadow.
+    private var knob: some View {
+        Capsule()
+            .fill(isOn ? MiraTheme.accent : MiraTheme.Settings.switchOff)
+            .frame(width: 46, height: 28)
+            .overlay(alignment: isOn ? .trailing : .leading) {
+                Circle().fill(Color.white).frame(width: 22, height: 22)
+                    .shadow(color: Color.black.opacity(0.25), radius: 3, y: 2)
+                    .padding(3)
+            }
+            .animation(MiraTheme.Motion.spring, value: isOn)
     }
 }
 

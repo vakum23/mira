@@ -53,6 +53,7 @@ struct Batch2SameEverywhereTests {
 }
 
 /// 2.6: an event kept in Mira can be all day; Place shows only for calendar events (no field to keep it in yet).
+@MainActor
 struct MiraEventAllDayTests {
     @Test func allDayRoundTrips() {
         let today = LocalDay(year: 2027, month: 3, day: 3)!

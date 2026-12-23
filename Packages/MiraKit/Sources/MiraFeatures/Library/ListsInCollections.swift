@@ -131,12 +131,13 @@ struct ListsHeading: View {
 
 /// A list's small square: the emoji its name starts with, else a few lines.
 struct ListBadge: View {
+    static let badge: CGFloat = 36
     let title: String
     var body: some View {
         Group {
             if let e = title.leadingEmoji { Text(String(e.prefix(1))).font(.system(size: 18)) } else { LineIcon(.text, size: 15).foregroundStyle(MiraTheme.sub) }
         }
-        .frame(width: 36, height: 36)
+        .frame(width: Self.badge, height: Self.badge)
         .background(MiraTheme.chip, in: RoundedRectangle(cornerRadius: 10))
         .accessibilityHidden(true)
     }
@@ -194,7 +195,7 @@ struct ListPage: View {
                         lineRow(index, text).id(Self.lineID(index))
                     }
                     HStack(spacing: 4) {
-                        Color.clear.frame(width: 44, height: 1)
+                        Color.clear.frame(width: HitSize.full, height: MiraTheme.Metrics.hairline)
                         TextField("Add a line", text: $newLine)
                             .font(MiraTheme.Fonts.hand(21)).wholeLetters().foregroundStyle(MiraTheme.accentInk)
                             .textFieldStyle(.plain)
@@ -247,7 +248,7 @@ struct ListPage: View {
         }
         return HStack(spacing: 4) {
             Check(isDone: done, size: 22, label: text, action: toggle)
-                .frame(width: 44, height: 44)
+                .frame(width: HitSize.full, height: HitSize.full)
             TextField("", text: Binding(get: { edits[index] ?? text }, set: { edits[index] = $0 }))
                 .font(MiraTheme.Fonts.hand(22)).wholeLetters()
                 .foregroundStyle(done && !active ? MiraTheme.faint : MiraTheme.Today.pageInk)
