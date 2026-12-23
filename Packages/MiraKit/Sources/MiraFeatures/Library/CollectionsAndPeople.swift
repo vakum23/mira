@@ -31,6 +31,9 @@ extension CollectionStyle {
 /// boxes, records, recipe cards, stamps; each with "+", Open and what's under way.
 struct CollectionsList: View {
     let open: (LibraryCollection) -> Void
+    /// Her lists sit under the collections (build 13).
+    var openList: (MasterList) -> Void = { _ in }
+    var namingList: Binding<Bool> = .constant(false)
     @Environment(MiraSession.self) private var session
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var adding: LibraryCollection?
@@ -42,7 +45,10 @@ struct CollectionsList: View {
     var body: some View {
         let collections = session.queries.collections()
         let cols = sizeClass == .compact ? 1 : width < 760 ? 1 : 2
+        let hasLists = !session.queries.masterLists().isEmpty || namingList.wrappedValue
         VStack(alignment: .leading, spacing: 18) {
+            // Named only when lists share the page.
+            if hasLists { ListsHeading(title: "Collections", count: collections.count) }
             if collections.isEmpty {
                 Text("No collections yet.").font(MiraTheme.Fonts.hand(20)).wholeLetters().foregroundStyle(MiraTheme.pencil)
             }
@@ -56,6 +62,8 @@ struct CollectionsList: View {
                     ForEach(collections) { c in widget(c).modifier(reorder(c, collections)) }
                 }
             }
+            ListsShelf(open: openList, naming: namingList)
+                .padding(.top, 6)
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .sheet(item: $adding, onDismiss: { if let i = justAdded { justAdded = nil; openItem = i } }) {

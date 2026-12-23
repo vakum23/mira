@@ -373,14 +373,15 @@ struct NowNextCard: View {
     }
 }
 
-/// The ring tick the Watch uses for tasks and next steps.
+/// The box the Watch uses for tasks and next steps: a rounded square (build 13: squares are
+/// tasks, circles are habits).
 struct WCheck: View {
     let done: Bool
     var body: some View {
         ZStack {
-            Circle().strokeBorder(done ? MiraTheme.accent : MiraTheme.faint, lineWidth: 1.8)
+            RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(done ? MiraTheme.accent : MiraTheme.faint, lineWidth: 1.8)
             if done {
-                Circle().fill(MiraTheme.accent).padding(3)
+                RoundedRectangle(cornerRadius: 3, style: .continuous).fill(MiraTheme.accent).padding(3)
                 Image(systemName: "checkmark").font(.system(size: 9, weight: .heavy)).foregroundStyle(.black)
             }
         }

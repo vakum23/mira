@@ -4,7 +4,8 @@ import MiraModel
 import MiraDomain
 import MiraDesign
 
-/// Under a countdown whose day has gone by: a new date, or take it off Today (UX review W5).
+/// Under a countdown whose day has gone by: a new date, or delete it (UX review W5); "Delete
+/// tracker", the one word for it everywhere (build 13, house rule 4).
 struct PassedActions: View {
     let tracker: Tracker
     @Environment(MiraSession.self) private var session
@@ -13,7 +14,7 @@ struct PassedActions: View {
     var body: some View {
         FlowLayout(spacing: 8) {
             TileButton("New date", color: MiraTheme.accent) { ui.redating = tracker }
-            Button("Take off Today") { session.perform { $0.remove(tracker) } }
+            Button("Delete tracker") { session.perform { $0.remove(tracker) } }
                 .buttonStyle(MiraButtonStyle(kind: .link, small: true))
         }
     }

@@ -21,6 +21,12 @@ public struct LibraryView: View {
     @State private var addingPerson = false
     /// A thing Ask or Search asked to open, shown over its collection.
     @State private var showingItem: CollectionItem?
+    /// The page's + on Collections: a new list's name field (build 13).
+    @State private var namingList = false
+    /// The line a search opened the list at.
+    @State private var listLine: Int?
+    /// Bumped by the + on an open list: the cursor goes to its next line.
+    @State private var addLine = 0
 
     enum Section: Hashable { case notebook, notes, collections, people }
 
@@ -29,6 +35,8 @@ public struct LibraryView: View {
         case note(Entry)
         case collection(LibraryCollection)
         case person(Person)
+        /// A list, in Library › Collections (build 13).
+        case list(MasterList)
 
         static func == (a: Detail, b: Detail) -> Bool {
             switch (a, b) {
@@ -36,6 +44,7 @@ public struct LibraryView: View {
             case let (.note(x), .note(y)): return x.id == y.id
             case let (.collection(x), .collection(y)): return x.id == y.id
             case let (.person(x), .person(y)): return x.id == y.id
+            case let (.list(x), .list(y)): return x.id == y.id
             default: return false
             }
         }
@@ -56,6 +65,7 @@ public struct LibraryView: View {
         case .note(let n)?: return n.deletedAt != nil
         case .collection(let c)?: return c.deletedAt != nil
         case .person(let p)?: return p.deletedAt != nil
+        case .list(let l)?: return l.deletedAt != nil
         default: return false
         }
     }
@@ -80,6 +90,9 @@ public struct LibraryView: View {
                 if let i = session.queries.collectionItem(id: id), let c = i.collection {
                     section = .collections; detail = .collection(c); showingItem = i
                 }
+            case .list(let id, let line)?:
+                session.opening = nil
+                if let l = session.queries.masterList(id: id) { section = .collections; listLine = line; detail = .list(l) }
             default: break
             }
         }
@@ -90,6 +103,8 @@ public struct LibraryView: View {
             case .page: newPage()
             case .note: newNote()
             case .collection: addingCollection = true
+            case .list: namingList = true
+            case .line: addLine += 1
             case .person: addingPerson = true
             default: break
             }
@@ -100,6 +115,7 @@ public struct LibraryView: View {
     private var addSpot: AddSpot {
         switch detail {
         case .page?, .note?: return .hidden
+        case .list?: return .list
         case .some: return .other
         case nil:
             switch section {
@@ -131,6 +147,9 @@ public struct LibraryView: View {
                     case .collection(let c)?:
                         backBar("Collections")
                         CollectionPage(collection: c, showing: showingItem?.collection?.id == c.id ? showingItem : nil)
+                    case .list(let l)?:
+                        backBar("Collections")
+                        ListPage(list: l, line: listLine, addRequest: addLine)
                     case .person(let p)?:
                         backBar("People")
                         PersonPage(person: p, openNote: { detail = .note($0) }, openPage: { detail = .page($0) })
@@ -138,7 +157,8 @@ public struct LibraryView: View {
                         switch section {
                         case .notebook: NotebookOverview(open: { detail = .page($0) }, query: notebookQuery)
                         case .notes: NotesList(byTopic: notesByTopic, open: { detail = .note($0) })
-                        case .collections: CollectionsList(open: { detail = .collection($0) })
+                        case .collections: CollectionsList(open: { detail = .collection($0) },
+                                                           openList: { listLine = nil; detail = .list($0) }, namingList: $namingList)
                         case .people: PeopleList(open: { detail = .person($0) })
                         }
                     }

@@ -18,7 +18,6 @@ struct FloatingAddTests {
             (.today, .today(.todo, day), .task(day: day, project: nil), "New task"),
             (.today, .today(.habits, day), .habit, "New habit"),
             (.calendar, .calendar(day), .event(day), "New event"),
-            (.calendar, .lists, .list, "New list"),
             (.vision, .vision(.projects), .project(area: nil), "New project"),
             (.vision, .vision(.areas), .area, "New area"),
             (.vision, .vision(.habits), .habit, "New habit"),
@@ -29,7 +28,9 @@ struct FloatingAddTests {
             (.vision, .other, .anything, "Add anything"),
             (.library, .notebook, .page, "New page"),
             (.library, .notes, .note, "New note"),
-            (.library, .collections, .collection, "New collection"),
+            // Build 13: lists live in Collections; the + makes a list there, and inside one, a line.
+            (.library, .collections, .list, "New list"),
+            (.library, .list, .line, "New line"),
             (.library, .collection, .item, "New item"),
             (.library, .people, .person, "New person"),
             (.library, .person, .personTask, "New task"),
@@ -56,7 +57,7 @@ struct FloatingAddTests {
         }
         #expect(AddTarget.for(place: .today, spot: .vision(.projects)) == .anything)
         #expect(AddTarget.for(place: .vision, spot: .calendar(day)) == .anything)
-        #expect(AddTarget.for(place: .library, spot: .lists) == .anything)
+        #expect(AddTarget.for(place: .calendar, spot: .list) == .anything)
         // An open note or page hides it wherever it shows.
         #expect(AddTarget.for(place: .vision, spot: .hidden) == nil)
     }
@@ -66,7 +67,7 @@ struct FloatingAddTests {
         for t: AddTarget in [.event(day), .task(day: day, project: nil), .habit, .project(area: nil), .area, .anytime, .anything] {
             #expect(t.shellOpens, "\(t)")
         }
-        for t: AddTarget in [.routine, .page, .note, .collection, .item, .person, .personTask, .personNote, .list] {
+        for t: AddTarget in [.routine, .page, .note, .collection, .item, .person, .personTask, .personNote, .list, .line] {
             #expect(!t.shellOpens, "\(t)")
         }
     }
@@ -81,6 +82,15 @@ struct FloatingAddTests {
     @Test("Holding the + offers everything, Add anything first")
     func menu() {
         #expect(AddMenuItem.allCases.map(\.label) == ["Say or write anything", "Note", "Habit", "Project", "Task", "Event"])
+    }
+
+    @Test("On Collections the + makes a list; held, it offers a list and a collection first")
+    func collectionsHold() throws {
+        let target = try #require(AddTarget.for(place: .library, spot: .collections))
+        #expect(target == .list)
+        #expect(target.heldFirst.map(\.label) == ["New list", "New collection"])
+        #expect(AddTarget.event(day).heldFirst.isEmpty && AddTarget.collection.heldFirst.isEmpty)
+        #expect(try Self.source("Root/RootView.swift").contains("floatingTarget?.heldFirst"))
     }
 
     @Test("The button is Apple's 56 points, its menu 264 wide with 54-tall rows")
@@ -129,7 +139,7 @@ struct FloatingAddTests {
         // The pluses that stay add something other than the page's own thing (a step, a tag, a
         // line to a day, one collection's item), or are the + itself. A new one needs a reason.
         let kept: [String: Int] = [
-            "Settings/SettingsView.swift": 1, "Calendar/MasterListsView.swift": 1, "Calendar/CalendarPages.swift": 2,
+            "Settings/SettingsView.swift": 1, "Calendar/CalendarPages.swift": 2,
             "Today/TrackerBuilder.swift": 1, "Today/TrackersGrid.swift": 1, "Library/LibraryView.swift": 1,
             "Vision/HabitsAndAnytime.swift": 2, "Library/CollectionsAndPeople.swift": 2, "Library/CollectionSheets.swift": 2,
             "Root/RootView.swift": 1, "Notebook/NotebookView.swift": 1,
@@ -144,7 +154,7 @@ struct FloatingAddTests {
         }
         // Every page that shows the + says what it adds there.
         for rel in ["Vision/VisionView.swift", "Vision/HabitsAndAnytime.swift", "Today/TodayView.swift", "Calendar/CalendarView.swift",
-                    "Calendar/MasterListsView.swift", "Library/LibraryView.swift", "Library/CollectionsAndPeople.swift"] {
+                    "Library/LibraryView.swift", "Library/CollectionsAndPeople.swift"] {
             #expect(try Self.source(rel).contains(".offersAdd("), "\(rel) doesn't tell the + where it is")
         }
     }

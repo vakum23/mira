@@ -301,6 +301,9 @@ public struct AskView: View {
         case .habit(let h): session.opening = .habit(h.id); openPlace(.vision)
         case .page(let p, _): session.opening = .page(p.id); openPlace(.library)
         case .day(let d): session.opening = .day(d); openPlace(.calendar)
+        case .list(let l, let line): session.opening = .list(l.id, line: line); openPlace(.library)
+        case .routine(let r): session.opening = .routine(r.id); openPlace(.vision)
+        case .tracker(let t): session.opening = .tracker(t.id, finish: false); openPlace(.today)
         }
     }
 }
@@ -579,6 +582,9 @@ struct ItemMark: View {
             case .habit: Circle().strokeBorder(MiraTheme.ink, lineWidth: 1.5).frame(width: 10, height: 10)
             case .handwriting: LineIcon(.pencil, size: 12)
             case .date: LineIcon(.calendar, size: 12)
+            case .list: LineIcon(.text, size: 12)
+            case .routine: LineIcon(.loop, size: 12)
+            case .tracker: LineIcon(.data, size: 12)
             case .collection:
                 if case .item(let i)? = session.queries.target(of: doc) {
                     CoverView(item: i, width: size * 0.66)

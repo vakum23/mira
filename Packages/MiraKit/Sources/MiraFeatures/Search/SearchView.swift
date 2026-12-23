@@ -47,11 +47,12 @@ public struct SearchView: View {
 
         init(_ kind: SearchKind) {
             switch kind {
-            case .item, .habit, .project: self = .items
+            case .item, .habit, .project, .routine, .tracker: self = .items
             case .handwriting: self = .handwriting
             case .note: self = .notes
             case .person: self = .people
-            case .collection: self = .collections
+            // Lists live in Library › Collections (build 13).
+            case .collection, .list: self = .collections
             case .date: self = .dates
             }
         }
@@ -326,6 +327,7 @@ public struct SearchView: View {
                     openPlace(.ask)
                 } label: { HStack(spacing: 6) { Orb(size: 14, breathes: false); Text("Ask Mira instead") } }
                     .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
+                trashOffer
             }
             .padding(.vertical, 12)
         } else {
@@ -356,6 +358,30 @@ public struct SearchView: View {
             }
         }
     }
+
+    /// Nothing found: Trash may have it (spec 3.2). Said only when Trash has anything in it, with
+    /// how many there match. Trash lives in Settings › Data.
+    @ViewBuilder
+    private var trashOffer: some View {
+        if let n = session.queries.trashMatches(text, today: session.today) {
+            VStack(alignment: .leading, spacing: 4) {
+                if n > 0 {
+                    Text(n == 1 ? "1 thing in Trash matches." : "\(n) things in Trash match.")
+                        .font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
+                }
+                Button("Look in Trash") {
+                    remember(text)
+                    session.settingsPage = SearchView.trashPage
+                    openPlace(.settings)
+                }
+                .buttonStyle(MiraButtonStyle(kind: .link, small: true))
+                .frame(minHeight: 44)
+            }
+        }
+    }
+
+    /// The Settings page Trash is on.
+    static let trashPage = "data"
 
     private func resultRow(_ doc: SearchDoc) -> some View {
         Button { remember(text); open(doc) } label: {

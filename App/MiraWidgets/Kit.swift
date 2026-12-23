@@ -90,17 +90,20 @@ struct Pencil: View {
     }
 }
 
-/// The round check: an empty ring, or amber with a tick when done.
+/// The check: an empty ring, or amber with a tick when done. A task's is a rounded square
+/// (build 13: squares are tasks, circles are habits).
 struct CheckMark: View {
     let done: Bool
     var size: CGFloat = 22
+    var task = false
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: task ? (size * 0.26).rounded() : size / 2, style: .continuous)
         ZStack {
             if done {
-                Circle().fill(MiraTheme.accent)
+                shape.fill(MiraTheme.accent)
                 LineIcon(.check, size: size * 0.6, weight: 2.6).foregroundStyle(.white)
             } else {
-                Circle().strokeBorder(MiraTheme.faint, lineWidth: 1.6)
+                shape.strokeBorder(MiraTheme.faint, lineWidth: 1.6)
             }
         }
         .frame(width: size, height: size)

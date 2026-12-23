@@ -23,6 +23,13 @@ struct AddAnythingSheet: View {
     var toEvent: ((String) -> Void)? = nil
     @Environment(MiraSession.self) private var session
     @Environment(\.dismiss) private var dismiss
+
+    /// A new event with no time said starts at the next free half hour, as the + does (build 13).
+    private func defaultEventStart(_ day: LocalDay) -> Int {
+        let blocks = session.queries.timeline(on: day, events: []).blocks
+        return EventDraft.defaultStart(on: day, today: session.today, now: session.minuteNow(), dayStart: session.preferences.awake.start,
+                                       busy: blocks.compactMap { b in b.start.map { $0..<($0 + max(b.duration, 1)) } })
+    }
     @State private var text = ""
     @State private var kindOverride: AddKind?
     @State private var invalid = false
@@ -242,7 +249,7 @@ struct AddAnythingSheet: View {
                 // unless it says "anytime" or "someday".
                 let onDay = anytime ? p.day : CaptureDefaults.day(for: p, capturedOn: day ?? session.today)
                 var d = EntryDraft(kind: k == .event ? .event : .task, title: title, body: p.detail ?? "", day: onDay,
-                                   startMinute: p.startMinute ?? (k == .event ? 12 * 60 : nil),
+                                   startMinute: p.startMinute ?? (k == .event ? defaultEventStart(onDay ?? session.today) : nil),
                                    durationMinutes: p.durationMinutes ?? (k == .event || p.startMinute != nil ? 60 : nil),
                                    isAnytime: onDay == nil, repeatRule: p.repeatRule)
                 d.project = project ?? session.queries.projects().first { $0.title == p.project }

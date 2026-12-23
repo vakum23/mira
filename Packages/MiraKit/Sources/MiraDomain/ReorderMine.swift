@@ -15,10 +15,7 @@ extension Commands {
         reorder(list, moving: masterList, before: target, order: \.sortOrder, message: "\(masterList.title) · moved")
     }
 
-    /// A line of a list, by its place in the list.
-    public func moveLine(of masterList: MasterList, from: Int, before: Int?) -> Undo {
-        reorder(masterList, \.lines, from: from, before: before, message: "\(masterList.title) · line moved")
-    }
+    // A line of a list moves with its tick: `moveLine(of:from:before:)` in Lists.swift.
 
     public func moveTracker(_ tracker: Tracker, in list: [Tracker], before target: Tracker?) -> Undo {
         reorder(list, moving: tracker, before: target, order: \.sortOrder, message: "\(tracker.name.capitalizedFirst) · moved")

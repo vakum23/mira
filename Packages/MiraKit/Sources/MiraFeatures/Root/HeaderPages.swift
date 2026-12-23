@@ -30,7 +30,8 @@ enum HeaderPage: CaseIterable {
 
     /// All, then each status.
     static let projectFilters: [(ProjectStatus?, String)] = [(nil, "All")] + ProjectStatus.allCases.map { ($0, $0.label) }
-    static let habitFilters: [(HabitsList.PhoneFilter, String)] = [(.all, "All"), (.routines, "Routines")]
+    /// "Habits | Routines": the first shows habits with their routines, so "All" said more than it did (spec 3.11).
+    static let habitFilters: [(HabitsList.PhoneFilter, String)] = [(.all, "Habits"), (.routines, "Routines")]
     static let notesOrders: [(Bool, String)] = [(true, "By topic"), (false, "By date")]
     static let openNotebook = "Open notebook"
 }

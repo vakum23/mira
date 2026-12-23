@@ -14,6 +14,8 @@ public enum Trashed: @MainActor Identifiable {
     case item(CollectionItem)
     /// Dec 21: habits and areas can be deleted too.
     case habit(Habit), area(Area)
+    /// Build 13 (spec 1.8): a tracker deleted from Today, with its history.
+    case tracker(Tracker)
 
     public var id: PersistentIdentifier { model.persistentModelID }
 
@@ -30,6 +32,7 @@ public enum Trashed: @MainActor Identifiable {
         case .item(let m): m
         case .habit(let m): m
         case .area(let m): m
+        case .tracker(let m): m
         }
     }
 
@@ -46,6 +49,7 @@ public enum Trashed: @MainActor Identifiable {
         case .item(let i): i.title
         case .habit(let h): h.title
         case .area(let a): a.name
+        case .tracker(let t): t.name.capitalizedFirst
         }
     }
 
@@ -64,6 +68,7 @@ public enum Trashed: @MainActor Identifiable {
         case .item(let i): i.collection.map { "from \($0.title)" }
         case .habit: "habit"
         case .area: "area"
+        case .tracker: "tracker"
         }
     }
 
@@ -80,6 +85,7 @@ public enum Trashed: @MainActor Identifiable {
         case .item(let i): i.deletedAt
         case .habit(let h): h.deletedAt
         case .area(let a): a.deletedAt
+        case .tracker(let t): t.deletedAt
         }
         return d ?? .distantPast
     }
@@ -97,6 +103,7 @@ public enum Trashed: @MainActor Identifiable {
         case .item(let i): i.deletedAt = d
         case .habit(let h): h.deletedAt = d
         case .area(let a): a.deletedAt = d
+        case .tracker(let t): t.deletedAt = d
         }
     }
 }
@@ -120,6 +127,7 @@ extension Queries {
         out += fetch(Routine.self, #Predicate { $0.deletedAt != nil }).map { .routine($0) }
         out += fetch(Habit.self, #Predicate { $0.deletedAt != nil }).map { .habit($0) }
         out += fetch(Area.self, #Predicate { $0.deletedAt != nil }).map { .area($0) }
+        out += removedTrackers().map { .tracker($0) }
         // A milestone whose project is in Trash too comes back with the project, so only loose ones show.
         out += fetch(Milestone.self, #Predicate { $0.deletedAt != nil }).filter { $0.project?.deletedAt == nil }.map { .milestone($0) }
         // A thing taken out of a live collection; one in a deleted collection goes with it.
@@ -130,6 +138,28 @@ extension Queries {
 }
 
 extension Queries {
+    /// Trackers deleted from Today that can come back, newest first (spec 1.8): not one that comes
+    /// back with its deleted collection, and not the spare a book tracker made when it moved on to
+    /// the next book (it shares the live tracker's book).
+    public func removedTrackers() -> [Tracker] {
+        let gone = (try? context.fetch(FetchDescriptor<Tracker>(predicate: #Predicate { $0.deletedAt != nil }))) ?? []
+        let liveItems = Set(trackers().compactMap(\.itemID))
+        let collections = (try? context.fetch(FetchDescriptor<LibraryCollection>(predicate: #Predicate { $0.deletedAt != nil }))) ?? []
+        var withCollection: [UUID: Date] = [:]
+        for c in collections { for i in c.items ?? [] { if let d = c.deletedAt { withCollection[i.id] = d } } }
+        return gone.filter { t in
+            if let id = t.itemID, liveItems.contains(id) { return false }
+            if let id = t.itemID, let d = withCollection[id], d == t.deletedAt { return false }
+            return true
+        }
+        .sorted { ($0.deletedAt ?? .distantPast) > ($1.deletedAt ?? .distantPast) }
+    }
+
+    /// The last day anything was logged on a tracker: "last used Dec 12" when putting one back.
+    public func lastUsed(_ tracker: Tracker) -> LocalDay? {
+        (tracker.logs ?? []).filter { $0.deletedAt == nil }.compactMap { LocalDay(iso: $0.dayISO) }.max()
+    }
+
     /// Tasks let go before build 13, when "Let go" hid a task without deleting it. Trash lists them
     /// under "Let go earlier" with Put back. They are not in Trash, so Empty Trash never takes them
     /// (build 13, 1.5). Newest first.

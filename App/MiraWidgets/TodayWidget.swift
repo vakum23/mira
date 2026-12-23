@@ -316,7 +316,7 @@ struct TaskLine: View {
     var body: some View {
         Button(intent: MarkDoneIntent(item: ItemEntity(id: row.id, title: row.title))) {
             HStack(spacing: 9) {
-                CheckMark(done: row.done)
+                CheckMark(done: row.done, task: true)
                 Text(row.title.emojiSpaced).font(W.serif(size))
                     .foregroundStyle(row.done ? MiraTheme.faint : MiraTheme.ink)
                     .strikethrough(row.done, color: MiraTheme.faint)
@@ -348,7 +348,7 @@ struct HabitLine: View {
 
     private var line: some View {
         HStack(spacing: 9) {
-            CheckMark(done: row.done)
+            CheckMark(done: row.done, task: true)
             Text(row.title.emojiSpaced).font(W.serif(size)).foregroundStyle(MiraTheme.ink).lineLimit(1)
             Spacer(minLength: 4)
             if let n = row.note { Pencil(n, size: 16) }

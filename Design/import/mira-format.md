@@ -58,7 +58,7 @@ so a backup can be imported back and gives the same things, ids included.
 | `habits` | **title**, rhythm, start (date), routine, paused, log (dates, or `{"date", "value"}`) | Vision › Habits |
 | `routines` | **title**, time, habits (names, in order), steps (strings, or `{"title", "habit"}`) | Habits › Routines |
 | `people` | **name**, role, about, birthday (`"03-14"` or a full date), checkInEvery (days)\* | Library › People |
-| `lists` | **title**, items (strings, or `{"title", "done", "link", "note"}`) | Library › Lists |
+| `lists` | **title**, items (strings, or `{"title", "done", "link", "note"}`; a line with `"done": true` comes in ticked, a string unticked) | Library › Collections › Lists |
 | `collections` | **title**, type (`books`/`films`/`shows`/`games`/`places`/`things`), tags, startTag, finishTag, items (strings, or `{"title", "creator", "tags", "note", "rating", "started", "finished"}`) | Library › Collections |
 | `trackers` | **name**, kind (`check`/`number`/`thing`), unit, goal, target (date, countdowns only), item (a collection thing, for `thing`), show (`today`/`library`), log (`{"date", "value", "label", "note"}`) | Today › Trackers |
 | `inbox` | strings, or tasks written in full | Inbox, read like handwriting |

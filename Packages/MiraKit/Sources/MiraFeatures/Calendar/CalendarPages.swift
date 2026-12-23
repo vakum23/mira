@@ -631,7 +631,8 @@ struct MoreButton: View {
                 Text("+\(count)").lineLimit(1).fixedSize()
             }
             .font(MiraTheme.Fonts.inter(size).weight(.semibold)).foregroundStyle(MiraTheme.accent)
-            .contentShape(Rectangle().inset(by: -8))
+            // 44 by 44 to tap, however short its words (build 13: "+1 more" was under 44).
+            .hitArea()
         }
         .buttonStyle(.plain)
         .accessibilityLabel(spoken ?? "\(count) more")
@@ -1623,27 +1624,31 @@ struct WeekHabitsCard: View {
             if case .timesPerWeek(let n) = h.rhythm { return min(1, Double(st.countThisWeek) / Double(max(1, n))) }
             return due.isEmpty ? 0 : Double(met) / Double(due.count)
         }()
-        return Button { session.opening = .habit(h.id); openPlace(.vision) } label: {
-            VStack(alignment: .leading, spacing: 8) {
-                // The rhythm once, in sentence case, with how it's going: no caps line (UI review 3).
-                HStack(spacing: 12) {
-                    CalRing(progress: pct, done: pct >= 1)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(h.title.emojiSpaced).font(MiraTheme.Fonts.serifItalic(17)).foregroundStyle(MiraTheme.ink).lineLimit(1)
-                        Text(HabitPeriod.rhythm(h.rhythm, unit: h.unit) + " · " + HabitPeriod.week(h.rhythm, metDays: met, dueDays: dueWeek, times: st.countThisWeek))
-                            .font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub).fixedSize(horizontal: false, vertical: true)
-                    }
+        let openIt = { session.opening = .habit(h.id); openPlace(.vision) }
+        return VStack(alignment: .leading, spacing: 8) {
+            // The rhythm once, in sentence case, with how it's going: no caps line (UI review 3).
+            // Progress over the week is a bar, never a circle: circles are habits to tick
+            // (build 13, spec 2.2; house rule 2). The name opens the habit; each day's circle
+            // ticks that day (spec 1.6).
+            Button(action: openIt) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(h.title.emojiSpaced).font(MiraTheme.Fonts.serifItalic(17)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                    Text(HabitPeriod.rhythm(h.rhythm, unit: h.unit) + " · " + HabitPeriod.week(h.rhythm, metDays: met, dueDays: dueWeek, times: st.countThisWeek))
+                        .font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub).fixedSize(horizontal: false, vertical: true)
                 }
-                WeekPips(values: st.week, days: days, marked: today, today: today)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
             }
-            .padding(.horizontal, 14).padding(.vertical, 12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(pct >= 1 ? LinearGradient(colors: [MiraTheme.Today.warmB, MiraTheme.card], startPoint: .top, endPoint: .bottom) : LinearGradient(colors: [MiraTheme.card], startPoint: .top, endPoint: .bottom),
-                        in: RoundedRectangle(cornerRadius: 18))
-            .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(MiraTheme.line))
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+            .accessibilityHint("Opens the habit")
+            ProgressLine(pct)
+            HabitWeekCircles(habit: h, days: days, marked: today)
         }
-        .buttonStyle(.plain)
+        .padding(.horizontal, 14).padding(.vertical, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(pct >= 1 ? LinearGradient(colors: [MiraTheme.Today.warmB, MiraTheme.card], startPoint: .top, endPoint: .bottom) : LinearGradient(colors: [MiraTheme.card], startPoint: .top, endPoint: .bottom),
+                    in: RoundedRectangle(cornerRadius: 18))
+        .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(MiraTheme.line))
         .miraHover(.lift, radius: 18)
     }
 }
@@ -2146,16 +2151,16 @@ struct MonthHabitsCard: View {
         let weekMet = weeks.filter { w in (0..<7).filter { q.isMet(h, on: w.adding(days: $0)) }.count >= (weekly ?? 1) }
         let pct = weekly != nil ? (weeks.isEmpty ? 0 : Double(weekMet.count) / Double(weeks.count))
                                 : (due.isEmpty ? 0 : Double(met) / Double(due.count))
+        // The tile opens the habit (spec 2.2); its progress is the bar of days, not a ring.
+        Button { session.opening = .habit(h.id); openPlace(.vision) } label: {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 12) {
-                CalRing(progress: pct, done: pct >= 1)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(h.title.emojiSpaced).font(MiraTheme.Fonts.serifItalic(17)).foregroundStyle(MiraTheme.ink).lineLimit(1)
-                    Text(HabitPeriod.rhythm(h.rhythm, unit: h.unit) + " · "
-                         + (weekly != nil ? HabitPeriod.monthOfWeeks(met: weekMet.count, weeks: weeks.count) : "\(met) of \(due.count) days"))
-                        .font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub).fixedSize(horizontal: false, vertical: true)
-                }
+            VStack(alignment: .leading, spacing: 1) {
+                Text(h.title.emojiSpaced).font(MiraTheme.Fonts.serifItalic(17)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                Text(HabitPeriod.rhythm(h.rhythm, unit: h.unit) + " · "
+                     + (weekly != nil ? HabitPeriod.monthOfWeeks(met: weekMet.count, weeks: weeks.count) : "\(met) of \(due.count) days"))
+                    .font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub).fixedSize(horizontal: false, vertical: true)
             }
+            ProgressLine(pct)
             if weekly != nil {
                 HStack(spacing: 4) {
                     ForEach(weeks, id: \.self) { w in
@@ -2178,9 +2183,15 @@ struct MonthHabitsCard: View {
             }
         }
         .padding(.horizontal, 14).padding(.vertical, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .background(MiraTheme.card, in: RoundedRectangle(cornerRadius: 18))
         .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(MiraTheme.line))
+        .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .miraHover(.lift, radius: 18)
         .accessibilityElement(children: .combine)
+        .accessibilityHint("Opens the habit")
     }
 }
 
@@ -2340,8 +2351,6 @@ struct YearPage: View {
                 await reader.load(from: first, through: last)
                 loaded += 1
             }
-        case .lists:
-            MasterListsView()
         case .ahead:
             AheadTimeline(today: today, layout: layout, reader: reader, openDay: openDay)
         }

@@ -30,6 +30,16 @@ struct PadLandscapeTodayTests {
         }
     }
 
+    @Test("In any landscape window from 880 points wide, the Schedule is 5/8 to 3/4, and the cards keep 240")
+    func narrowWindows() {
+        for w in stride(from: CGFloat(880), through: 1400, by: 4) {
+            let sched = TodayView.padScheduleWidth(w)
+            let share = sched / w
+            #expect(share >= 5.0 / 8 && share <= 3.0 / 4, "\(Int(w)) wide: \(share)")
+            #expect(w - 56 - 18 - sched >= 240, "\(Int(w)) wide: the cards get \(w - 56 - 18 - sched)")
+        }
+    }
+
     @Test("Today's landscape layout uses that width")
     func sourceUsesTheRule() throws {
         let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()

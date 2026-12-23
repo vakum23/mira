@@ -9,6 +9,8 @@ extension EventDraft {
     public init(_ d: EntryDraft, today: LocalDay) {
         self.init(title: d.title, startDay: d.day ?? today, startMinute: d.startMinute ?? CaptureDefaults.eventStartMinute,
                   minutes: d.durationMinutes ?? CaptureDefaults.eventDuration, notes: d.body, repeatRule: d.repeatRule)
+        // A Mira event on a day with no time is all day.
+        if d.day != nil && d.startMinute == nil { setAllDay(true) }
     }
 }
 
@@ -18,8 +20,8 @@ extension EntryDraft {
         body = e.notes
         day = e.startDay
         isAnytime = false
-        startMinute = e.startMinute
-        durationMinutes = e.minutes
+        startMinute = e.isAllDay ? nil : e.startMinute
+        durationMinutes = e.isAllDay ? nil : e.minutes
         repeatRule = e.repeatRule
     }
 }

@@ -4,11 +4,22 @@ import MiraCore
 import MiraModel
 
 extension Queries {
-    /// Master lists on Year › Lists, in the user's order.
+    /// Her lists, in Library › Collections, in her order.
     public func masterLists() -> [MasterList] {
         (try? context.fetch(FetchDescriptor<MasterList>(
             predicate: #Predicate { $0.deletedAt == nil },
             sortBy: [SortDescriptor(\.sortOrder)]))) ?? []
+    }
+
+    /// How many of a list's lines are still to tick, out of all of them ("5 of 9 left").
+    public func linesLeft(in list: MasterList) -> ListLeft {
+        let ticks = list.ticks
+        return ListLeft(left: ticks.filter { !$0 }.count, total: ticks.count)
+    }
+
+    /// A list by its id, if it isn't deleted.
+    public func masterList(id: UUID) -> MasterList? {
+        try? context.fetch(FetchDescriptor<MasterList>(predicate: #Predicate { $0.id == id && $0.deletedAt == nil })).first
     }
 
     /// Device calendars Mira knows and that are off. A calendar Mira hasn't seen is off too, but
@@ -28,6 +39,20 @@ extension Queries {
     public func shownCalendarCount(among ids: [String]) -> Int {
         let on = shownCalendarIDs()
         return Set(ids).filter(on.contains).count
+    }
+}
+
+/// What a list's row says under its name: "5 of 9 left", "7 left" with nothing ticked yet,
+/// "all done", and nothing for a list with no lines.
+public struct ListLeft: Equatable, Sendable {
+    public var left: Int
+    public var total: Int
+    public init(left: Int, total: Int) { self.left = left; self.total = total }
+
+    public var words: String {
+        if total == 0 { return "" }
+        if left == 0 { return "all done" }
+        return left == total ? "\(total) left" : "\(left) of \(total) left"
     }
 }
 
@@ -66,43 +91,99 @@ extension Commands {
         }
     }
 
+    /// Puts back a list's lines and ticks as they were, for an Undo.
+    private func restore(_ list: MasterList, _ was: (lines: [String], ticks: [Bool])) {
+        list.lines = was.lines
+        list.lineDone = was.ticks
+        commit()
+    }
+
+    private func snapshot(_ list: MasterList) -> (lines: [String], ticks: [Bool]) { (list.lines, list.lineDone) }
+
     public func addLine(_ text: String, to list: MasterList) throws -> Undo {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { throw DomainError.emptyTitle }
-        let before = list.lines
+        let was = snapshot(list)
+        let ticks = list.ticks
         list.lines.append(t)
+        list.lineDone = ticks + [false]
         commit()
-        return Undo("Added") { [self] in
-            list.lines = before
-            self.commit()
-        }
+        return Undo("Added") { [self] in self.restore(list, was) }
     }
 
+    /// New words for a line; its tick stays.
     public func editLine(at index: Int, of list: MasterList, to text: String) throws -> Undo {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { throw DomainError.emptyTitle }
         guard list.lines.indices.contains(index) else { throw DomainError.notFound }
-        let before = list.lines
+        let was = snapshot(list)
+        let ticks = list.ticks
         list.lines[index] = t
+        list.lineDone = ticks
         commit()
-        return Undo("Saved") { [self] in
-            list.lines = before
-            self.commit()
-        }
+        return Undo("Saved") { [self] in self.restore(list, was) }
     }
 
     public func deleteLine(at index: Int, of list: MasterList) throws -> Undo {
         guard list.lines.indices.contains(index) else { throw DomainError.notFound }
-        let before = list.lines
+        let was = snapshot(list)
+        var ticks = list.ticks
         list.lines.remove(at: index)
+        ticks.remove(at: index)
+        list.lineDone = ticks
         commit()
-        return Undo("Line removed") { [self] in
-            list.lines = before
-            self.commit()
-        }
+        return Undo("Line removed") { [self] in self.restore(list, was) }
     }
 
-    /// Turns a list line into an Anytime task. The line stays on the list.
+    /// Ticks a line, or unticks a ticked one. It stays where it is.
+    public func toggleLine(at index: Int, of list: MasterList) throws -> Undo {
+        guard list.lines.indices.contains(index) else { throw DomainError.notFound }
+        let was = snapshot(list)
+        var ticks = list.ticks
+        ticks[index].toggle()
+        list.lineDone = ticks
+        commit()
+        let words = list.lines[index].trimmingCharacters(in: .whitespacesAndNewlines)
+        return Undo("\(words) · \(ticks[index] ? "done" : "not done")") { [self] in self.restore(list, was) }
+    }
+
+    /// Takes every ticked line off the list, as a shopping list after the shop.
+    public func clearTicked(of list: MasterList) -> Undo {
+        let was = snapshot(list)
+        let ticks = list.ticks
+        let n = ticks.filter { $0 }.count
+        guard n > 0 else { return Undo("Nothing ticked") {} }
+        list.lines = zip(list.lines, ticks).filter { !$0.1 }.map(\.0)
+        list.lineDone = Array(repeating: false, count: list.lines.count)
+        commit()
+        return Undo(n == 1 ? "1 ticked line cleared" : "\(n) ticked lines cleared") { [self] in self.restore(list, was) }
+    }
+
+    /// Unticks every line, keeping them all, as a packing list to use again.
+    public func untickAll(of list: MasterList) -> Undo {
+        let was = snapshot(list)
+        guard list.ticks.contains(true) else { return Undo("Nothing ticked") {} }
+        list.lineDone = Array(repeating: false, count: list.lines.count)
+        commit()
+        return Undo("All unticked") { [self] in self.restore(list, was) }
+    }
+
+    /// A line of a list, by its place in the list; its tick goes with it.
+    public func moveLine(of list: MasterList, from: Int, before: Int?) -> Undo {
+        guard list.lines.indices.contains(from) else { return Undo("") {} }
+        let was = snapshot(list)
+        var lines = list.lines, ticks = list.ticks
+        let line = lines.remove(at: from), tick = ticks.remove(at: from)
+        let at = min(max(0, before.map { $0 > from ? $0 - 1 : $0 } ?? lines.count), lines.count)
+        lines.insert(line, at: at)
+        ticks.insert(tick, at: at)
+        list.lines = lines
+        list.lineDone = ticks
+        commit()
+        return Undo("\(list.title) · line moved") { [self] in self.restore(list, was) }
+    }
+
+    /// Turns a list line into an Anytime task. The line stays on the list, with its tick.
     public func sendToAnytime(lineAt index: Int, of list: MasterList) throws -> Undo {
         guard list.lines.indices.contains(index) else { throw DomainError.emptyTitle }
         let line = list.lines[index]

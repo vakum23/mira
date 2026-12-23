@@ -50,12 +50,21 @@ struct TrackersGrid: View {
 
     struct Cell { let key: String; let tracker: Tracker?; let span: Int }
 
-    /// Her order (Dec 21): drag a tile onto another, or Move up / Move down on a long press.
+    /// Her order (Dec 21): drag a tile onto another. A long press (build 13, spec 2.11): Edit, Set
+    /// amount for a number she logs, Move up / Move down, Delete tracker.
     private func orderedTile(_ t: Tracker, _ trackers: [Tracker]) -> some View {
         let move = { (c: MiraDomain.Commands, x: Tracker, all: [Tracker], before: Tracker?) in c.moveTracker(x, in: all, before: before) }
-        return tile(t).reorderable("mira.tracker:", id: t.id.uuidString, moves: listMoves(session, trackers, t, move)) { id in
-            listDrop(session, trackers, id: id, idOf: { $0.id }, before: t, move)
-        }
+        let moves = listMoves(session, trackers, t, move)
+        return tile(t)
+            .contextMenu {
+                Button("Edit") { ui.editingTracker = t }
+                if session.queries.takesDayTotal(t) { Button("Set amount") { ui.amount = t } }
+                ReorderMenuItems(moves)
+                Button("Delete tracker", role: .destructive) { session.perform { $0.remove(t) } }
+            }
+            .reorderable("mira.tracker:", id: t.id.uuidString, moves: moves, menu: false) { id in
+                listDrop(session, trackers, id: id, idOf: { $0.id }, before: t, move)
+            }
     }
 
     private func orderedAdd(_ trackers: [Tracker]) -> some View {
@@ -161,7 +170,10 @@ struct TrackersGrid: View {
                     WaterGlass(level: min(1, value / goal)).frame(width: 72 * 120 / 170, height: 72)
                     VStack(alignment: .leading, spacing: 3) {
                         TileKicker("Water", color: MiraTheme.Tracker.water)
-                        BigValue("\(Int(value))", small: " of \(Int(goal))")
+                        // The number opens the day's total, to put a wrong one right (spec 1.9).
+                        Button { ui.amount = t } label: { BigValue("\(Int(value))", small: " of \(Int(goal))") }
+                            .buttonStyle(.plain)
+                            .accessibilityHint("Sets the day’s total")
                         TileButton("+ Glass", color: MiraTheme.Tracker.water) { log(t, 1) }
                     }
                 }
@@ -174,7 +186,9 @@ struct TrackersGrid: View {
                 StepsPath(progress: p).frame(height: 58)
                 HStack(alignment: .center) {
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        BigValue(Int(value).formatted())
+                        Button { if t.takesManualLogs { ui.amount = t } else { ui.library = true } } label: { BigValue(Int(value).formatted()) }
+                            .buttonStyle(.plain)
+                            .accessibilityHint(t.takesManualLogs ? "Sets the day’s total" : "")
                         Text(p >= 1 ? "goal reached" : "\(Int(goal - value).formatted()) to go").font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint)
                             .lineLimit(1).minimumScaleFactor(0.8)
                     }

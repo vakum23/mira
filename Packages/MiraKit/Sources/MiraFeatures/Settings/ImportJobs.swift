@@ -214,7 +214,7 @@ extension ImportJob {
             row(.habits, .loop, "Habits", logs == 0 ? "Vision › Habits" : "With \(plural(logs, "logged day", "logged days")), so streaks carry over"),
             row(.routines, .loop, "Routines", "Habits › Routines"),
             row(.people, .person, "People", "Library › People"),
-            row(.lists, .text, "Lists", "Library › Lists"),
+            row(.lists, .text, "Lists", "Library › Collections"),
             row(.collections, .book, "Collections", things == 0 ? "Library › Collections" : "With \(plural(things, "thing", "things")) in them"),
             row(.trackers, .data, "Trackers", trackerLogs == 0 ? "Today › Trackers" : "With \(plural(trackerLogs, "log", "logs"))"),
             row(.inbox, .inbox, "Inbox", "Waiting for you to sort"),

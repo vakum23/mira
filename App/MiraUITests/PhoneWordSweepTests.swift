@@ -202,7 +202,7 @@ final class PhoneWordSweepTests: XCTestCase {
     func testCalendar() {
         everySize { size in
             for (scale, views) in [("day", ["Agenda", "Blocks", "Journal"]), ("week", ["List", "Blocks", "Spread", "Habits", "Projects"]),
-                                   ("month", ["Grid", "Due", "Spread", "Habits", "Projects"]), ("year", ["Glance", "Lists", "Ahead"])] {
+                                   ("month", ["Grid", "Due", "Spread", "Habits", "Projects"]), ("year", ["Glance", "Ahead"])] {
                 for v in views {
                     open(size, ["-MiraOpen", "calendar", "-MiraCalPeriod", scale, "-MiraCalStyle", v])
                     look("calendar-\(scale)-\(v.lowercased())", pages: 3)

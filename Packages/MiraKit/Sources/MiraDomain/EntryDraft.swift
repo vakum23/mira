@@ -110,4 +110,6 @@ public enum DomainError: Error, Equatable {
     case notFound
     /// "Mark done" for something already done that day: nothing changes.
     case alreadyDone
+    /// A total below zero, or not a number (setting a day's total, build 13).
+    case invalidAmount
 }
