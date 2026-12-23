@@ -18,6 +18,8 @@ final class TodayState {
     var findingNext: Tracker?
     /// A countdown gone by, getting a new date.
     var redating: Tracker?
+    /// A tracker opened in its editor from the tile's long-press menu (build 13, spec 2.11).
+    var editingTracker: Tracker?
     var opened: CollectionItem?
     var library = false
     /// The Start the day and Close out lines, as typed so far.

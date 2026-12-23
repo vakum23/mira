@@ -14,3 +14,9 @@
 - A tracker's number and an amount habit's long press open one shared "set a day's total" sheet: pick the day, type the total, + buttons still add. It replaces that day's total, so a wrong number can be fixed after the toast has gone. Before, numbers could only be added to.
 - On a tracker tile, "Other amount" is now "Set amount", and opens that sheet. Books and shows keep their own "how many pages" sheet.
 - An amount habit's daily goal is typed ("10,000"), not stepped about 60 times.
+- A deleted tracker goes to Trash with its history, and comes back whole from Trash or from "Put back" in the Trackers sheet, which lists the ones you deleted (with when you last used them) before the built-ins. Before, Put back made a new empty one.
+- The word is "Delete tracker" everywhere (the Trackers sheet, a passed countdown, the tile menu), not an ✕ or "Take off Today".
+- A tracker tile's long press: Edit, Set amount (numbers you log), Move up / Move down, Delete tracker. Before, tiles had only Move.
+- Editing a tracker uses the making flow's words in its order: What it counts (Days until, Days since, A total), then Where it comes from (I add it, Apple Health, Count in my calendar). "A total" with a goal shows progress to it, when made and when edited; before, a goal set while making was saved and never drawn.
+- Undoing "Added tracker" takes it away completely rather than leaving it in Trash.
+- Habits: the "New routine" link is gone (the page's + makes one), and the filter reads "Habits | Routines" instead of "All | Routines".

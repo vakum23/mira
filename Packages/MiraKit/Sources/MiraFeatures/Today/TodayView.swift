@@ -117,6 +117,7 @@ public struct TodayView: View {
             }
         }
         .sheet(item: $ui.redating) { t in NewDateSheet(tracker: t, today: today) }
+        .sheet(item: $ui.editingTracker) { t in TrackerBuilderSheet(tracker: t) }
         .sheet(item: $ui.stopping) { t in WhereDidYouStopSheet(tracker: t, today: today) }
         .sheet(item: $ui.findingNext) { t in
             let type = session.queries.thing(of: t)?.type ?? t.config.itemType ?? .book

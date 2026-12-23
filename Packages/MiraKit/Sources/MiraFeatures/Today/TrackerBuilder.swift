@@ -8,7 +8,7 @@ import MiraDesign
 // MARK: - The trackers sheet
 
 /// Trackers (prototype `tracker-library`): the ones on Today in order, each to edit, move or
-/// take off; a new tracker of any kind; and the built-in ones to put back.
+/// delete; a new tracker of any kind; then Put back: the ones she deleted, then the built-ins.
 struct TrackerLibrarySheet: View {
     @Environment(MiraSession.self) private var session
     /// What to open once this list has closed: a new tracker or one to edit. Sheets are never
@@ -42,15 +42,23 @@ struct TrackerLibrarySheet: View {
                     }
                     .buttonStyle(MiraButtonStyle(kind: .dark))
                     .padding(.top, 14)
-                    let missing = Self.builtIns.filter { b in !on.contains { $0.kind == b.0 } }
-                    if !missing.isEmpty {
+                    // Put back (spec 1.8): the real ones she deleted first, with their history,
+                    // by name and when last used; then the built-ins she never had.
+                    let removed = session.queries.removedTrackers()
+                    let missing = Self.builtIns.filter { b in !on.contains { $0.kind == b.0 } && !removed.contains { $0.kind == b.0 } }
+                    if !removed.isEmpty || !missing.isEmpty {
                         FieldLabel("Put back").padding(.top, 18)
-                        FlowLayout(spacing: 6) {
-                            ForEach(missing, id: \.0) { kind, name, _ in
-                                ChipButton("+ \(name)") { session.perform { $0.addTracker(kind).1 } }
-                            }
+                        VStack(alignment: .leading, spacing: 0) {
+                            ForEach(removed) { t in putBackRow(t) }
                         }
-                        .padding(.top, 6)
+                        if !missing.isEmpty {
+                            FlowLayout(spacing: 6) {
+                                ForEach(missing, id: \.0) { kind, name, _ in
+                                    ChipButton("+ \(name)") { session.perform { $0.addTracker(kind).1 } }
+                                }
+                            }
+                            .padding(.top, 6)
+                        }
                     }
                 }
                 .padding(.top, 12)
@@ -68,12 +76,32 @@ struct TrackerLibrarySheet: View {
             iconButton(.chevR, label: "Move up", rotate: -90, disabled: index == 0) { move(all, index, -1) }
             iconButton(.chevR, label: "Move down", rotate: 90, disabled: index == all.count - 1) { move(all, index, 1) }
             iconButton(.pencil, label: "Edit \(t.name)") { then(.edit(t)); dismiss() }
-            iconButton(.close, label: "Take \(t.name) off Today") { session.perform { $0.remove(t) } }
         }
         Text(TrackerDescribe.line(t, session: session)).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub).lineLimit(2)
+        // A word, not an ✕ (spec 1.8): it goes to Trash, with its history, and comes back under Put back.
+        Button("Delete tracker") { session.perform { $0.remove(t) } }
+            .buttonStyle(MiraButtonStyle(kind: .link, small: true))
+            .accessibilityLabel("Delete \(t.name)")
         }
         .padding(.vertical, 10)
         .overlay(alignment: .bottom) { Rectangle().fill(MiraTheme.line).frame(height: 1) }
+    }
+
+    /// One deleted tracker to bring back: its name, when it was last used, and Put back.
+    private func putBackRow(_ t: Tracker) -> some View {
+        TitleRow {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(t.name.capitalizedFirst).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
+                if let last = session.queries.lastUsed(t) {
+                    Text("last used \(Labels.dayInSentence(last, today: session.today))").font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub)
+                }
+            }
+        } trailing: {
+            Button("Put back") { session.perform { $0.restore(.tracker(t)) } }
+                .buttonStyle(MiraButtonStyle(kind: .soft, small: true))
+                .accessibilityLabel("Put back \(t.name)")
+        }
+        .padding(.vertical, 8)
     }
 
     private func iconButton(_ icon: MiraIcon, label: String, rotate: Double = 0, disabled: Bool = false, action: @escaping () -> Void) -> some View {
@@ -245,24 +273,31 @@ struct TrackerBuilderSheet: View {
 
     // MARK: Daily check
 
+    // Editing uses the making flow's words and order (build 13, spec 2.10): Answer with Faces,
+    // 1 to 5, Yes or no, A count; then What it counts (Days until, Days since, A total) and, for
+    // a total, Where it comes from (I add it, Apple Health, Count in my calendar).
+
     @ViewBuilder
     private var checkOptions: some View {
         FieldLabel("Answer with")
         FlowLayout(spacing: 6) {
-            ForEach([(CheckStyle.faces, "Faces"), (.scale, "1 to 5"), (.yesNo, "Yes or no"), (.count, "A count"), (.health, "Apple Health")], id: \.0) { s, label in
+            // Apple Health as an answer isn't offered when making one; an old tracker set that way keeps it.
+            let styles: [(CheckStyle, String)] = [(.faces, "Faces"), (.scale, "1 to 5"), (.yesNo, "Yes or no"), (.count, "A count")]
+                + (tracker.config.check == .health ? [(.health, "Apple Health")] : [])
+            ForEach(styles, id: \.0) { s, label in
                 ChipButton(label, isOn: config.check == s) { config.check = s }
             }
         }
         switch config.check ?? .yesNo {
         case .scale:
-            HStack(spacing: 8) {
-                PlainField(placeholder: "1 means… (rough)", text: Binding(get: { config.scaleLow ?? "" }, set: { config.scaleLow = $0.isEmpty ? nil : $0 }))
-                PlainField(placeholder: "5 means… (great)", text: Binding(get: { config.scaleHigh ?? "" }, set: { config.scaleHigh = $0.isEmpty ? nil : $0 }))
+            HStack(alignment: .top, spacing: 8) {
+                LabeledField("1 means") { PlainField(placeholder: "Low", text: Binding(get: { config.scaleLow ?? "" }, set: { config.scaleLow = $0.isEmpty ? nil : $0 })) }
+                LabeledField("5 means") { PlainField(placeholder: "High", text: Binding(get: { config.scaleHigh ?? "" }, set: { config.scaleHigh = $0.isEmpty ? nil : $0 })) }
             }
         case .count:
-            HStack(spacing: 8) {
-                NumberField(placeholder: "Daily goal", text: $goal)
-                PlainField(placeholder: "Unit (glasses, pages)", text: $unit).lowercaseInput()
+            HStack(alignment: .top, spacing: 8) {
+                LabeledField("Daily goal") { NumberField(placeholder: "8", text: $goal) }
+                LabeledField("Unit") { PlainField(placeholder: "glasses", text: $unit).lowercaseInput() }
             }
         case .health:
             healthList
@@ -273,49 +308,52 @@ struct TrackerBuilderSheet: View {
 
     // MARK: Number
 
+    /// "A total" covers a running total and one with a goal: a goal typed makes it progress to that goal.
+    private var isTotal: Bool { [NumberKind.goal, .total].contains(config.number ?? .total) }
+
     @ViewBuilder
     private var numberOptions: some View {
-        FieldLabel("Comes from")
+        FieldLabel("What it counts")
         FlowLayout(spacing: 6) {
-            ChipButton("I add it", isOn: config.resolvedFrom == .typed) { config.from = .typed }
-            ChipButton("Apple Health", isOn: config.from == .health) { config.from = .health }
-            ChipButton("Count in my calendar", isOn: config.from == .calendar) { config.from = .calendar }
+            ChipButton("Days until", isOn: config.number == .until) { config.number = .until; config.from = .typed }
+            ChipButton("Days since", isOn: config.number == .since) { config.number = .since; config.from = .typed }
+            ChipButton("A total", isOn: isTotal) { if !isTotal { config.number = .total } }
         }
-        switch config.resolvedFrom {
-        case .typed:
-            FieldLabel("Show it as")
+        if !isTotal {
+            FieldLabel(config.number == .until ? "What date?" : "Since when?")
+            DayPicker(day: $day, today: session.today, noneLabel: nil, weekStart: session.weekStart)
+        } else {
+            FieldLabel("Where it comes from")
             FlowLayout(spacing: 6) {
-                ForEach([(NumberKind.goal, "Progress to a goal"), (.total, "A running total"), (.since, "Days since"), (.until, "Days until")], id: \.0) { k, label in
-                    ChipButton(label, isOn: config.number == k) { config.number = k }
-                }
+                ChipButton("I add it", isOn: config.resolvedFrom == .typed) { config.from = .typed }
+                ChipButton("Apple Health", isOn: config.from == .health) { config.from = .health }
+                ChipButton("Count in my calendar", isOn: config.from == .calendar) { config.from = .calendar }
             }
-            switch config.number ?? .total {
-            case .goal:
-                HStack(spacing: 8) {
-                    NumberField(placeholder: "Goal", text: $goal)
-                    NumberField(placeholder: "Starting at", text: Binding(get: { config.start.map(Labels.number) ?? "" }, set: { config.start = Double($0) }))
-                    PlainField(placeholder: "Unit ($, km)", text: $unit).lowercaseInput()
+            switch config.resolvedFrom {
+            case .typed:
+                HStack(alignment: .top, spacing: 8) {
+                    LabeledField("Goal (optional)") { NumberField(placeholder: "20", text: $goal) }
+                    LabeledField("Unit") { PlainField(placeholder: "$, km, books", text: $unit).lowercaseInput() }
                 }
-            case .total:
-                PlainField(placeholder: "Unit (books, km, $)", text: $unit).lowercaseInput()
-            case .since, .until:
-                FieldLabel(config.number == .since ? "Since" : "Until")
-                DayPicker(day: $day, today: session.today, noneLabel: nil, weekStart: session.weekStart)
-            }
-        case .health:
-            healthList
-        case .calendar:
-            FieldLabel("Count events called")
-            PlainField(placeholder: "date night", text: Binding(get: { config.phrase ?? "" }, set: { config.phrase = $0 }),
-                       failed: failed == "phrase")
-            FlowLayout(spacing: 6) {
-                ForEach(CountPeriod.allCases, id: \.self) { p in
-                    ChipButton(p.label.capitalizedFirst, isOn: config.resolvedPeriod == p) { config.period = p }
+                LabeledField("Starting at (optional)") {
+                    NumberField(placeholder: "0", text: Binding(get: { config.start.map(Labels.number) ?? "" }, set: { config.start = Double($0) }))
                 }
-            }
-            if let phrase = config.phrase, !phrase.isEmpty, let cal = connections?.calendar, cal.hasAccess {
-                let n = cal.count(phrase: phrase, period: config.resolvedPeriod, today: session.today, weekStart: session.preferences.weekStart)
-                PencilNote("\(n) so far \(config.resolvedPeriod.label)", size: 17)
+            case .health:
+                healthList
+            case .calendar:
+                LabeledField("Events called") {
+                    PlainField(placeholder: "date night", text: Binding(get: { config.phrase ?? "" }, set: { config.phrase = $0 }),
+                               failed: failed == "phrase")
+                }
+                FlowLayout(spacing: 6) {
+                    ForEach(CountPeriod.allCases, id: \.self) { p in
+                        ChipButton(p.label.capitalizedFirst, isOn: config.resolvedPeriod == p) { config.period = p }
+                    }
+                }
+                if let phrase = config.phrase, !phrase.isEmpty, let cal = connections?.calendar, cal.hasAccess {
+                    let n = cal.count(phrase: phrase, period: config.resolvedPeriod, today: session.today, weekStart: session.preferences.weekStart)
+                    PencilNote("\(n) so far \(config.resolvedPeriod.label)", size: 17)
+                }
             }
         }
     }
@@ -384,6 +422,10 @@ struct TrackerBuilderSheet: View {
         }
     }
 
+    /// "A total" with a goal is progress to it; without one, a running total. Making and editing
+    /// both decide it this way (spec 2.10).
+    static func totalKind(goal: Double?) -> NumberKind { (goal ?? 0) > 0 ? .goal : .total }
+
     private func save() {
         let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
         var c = config
@@ -396,6 +438,10 @@ struct TrackerBuilderSheet: View {
         }
         let g = Double(goal.replacingOccurrences(of: ",", with: ""))
         let u = unit.trimmingCharacters(in: .whitespaces).isEmpty ? nil : unit.trimmingCharacters(in: .whitespaces)
+        // A total she adds to shows progress when it has a goal, and runs on when it hasn't.
+        if c.resolvedMode == .number, c.resolvedFrom == .typed, [NumberKind.goal, .total].contains(c.number ?? .total) {
+            c.number = Self.totalKind(goal: g)
+        }
         do {
             if c.resolvedMode == .thing {
                 guard let thing else { failed = "Pick what you're tracking"; return }

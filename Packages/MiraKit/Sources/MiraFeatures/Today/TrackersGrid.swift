@@ -50,12 +50,21 @@ struct TrackersGrid: View {
 
     struct Cell { let key: String; let tracker: Tracker?; let span: Int }
 
-    /// Her order (Dec 21): drag a tile onto another, or Move up / Move down on a long press.
+    /// Her order (Dec 21): drag a tile onto another. A long press (build 13, spec 2.11): Edit, Set
+    /// amount for a number she logs, Move up / Move down, Delete tracker.
     private func orderedTile(_ t: Tracker, _ trackers: [Tracker]) -> some View {
         let move = { (c: MiraDomain.Commands, x: Tracker, all: [Tracker], before: Tracker?) in c.moveTracker(x, in: all, before: before) }
-        return tile(t).reorderable("mira.tracker:", id: t.id.uuidString, moves: listMoves(session, trackers, t, move)) { id in
-            listDrop(session, trackers, id: id, idOf: { $0.id }, before: t, move)
-        }
+        let moves = listMoves(session, trackers, t, move)
+        return tile(t)
+            .contextMenu {
+                Button("Edit") { ui.editingTracker = t }
+                if session.queries.takesDayTotal(t) { Button("Set amount") { ui.amount = t } }
+                ReorderMenuItems(moves)
+                Button("Delete tracker", role: .destructive) { session.perform { $0.remove(t) } }
+            }
+            .reorderable("mira.tracker:", id: t.id.uuidString, moves: moves, menu: false) { id in
+                listDrop(session, trackers, id: id, idOf: { $0.id }, before: t, move)
+            }
     }
 
     private func orderedAdd(_ trackers: [Tracker]) -> some View {

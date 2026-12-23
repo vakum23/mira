@@ -62,8 +62,9 @@ extension Commands {
                            kind: TrackerKind = .custom) throws -> (Tracker, Undo) {
         let t = try makeTracker(name: name, config: config, unit: unit, goal: goal, kind: kind)
         persist()
+        // Undoing an add takes it away for good: a tracker that never was isn't kept in Trash.
         return (t, Undo("Added \(t.name)") { [self] in
-            t.deletedAt = Date()
+            self.context.delete(t)
             self.persist()
         })
     }

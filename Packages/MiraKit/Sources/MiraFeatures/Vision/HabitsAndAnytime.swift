@@ -213,13 +213,9 @@ struct HabitsList: View {
         let other = all.filter { !$0.routine.isDue(on: today) }
         let done = Set(session.queries.dayRecord(on: today)?.doneStepIDs ?? [])
         if heading {
-            HStack(alignment: .firstTextBaseline) {
-                Text("Routines").font(MiraTheme.Fonts.serifItalic(28)).foregroundStyle(MiraTheme.ink)
-                Spacer()
-                Button { routineEdit = RoutineTarget(routine: nil) } label: { HStack(spacing: 5) { LineIcon(.plus, size: 13); Text("New routine") } }
-                    .buttonStyle(MiraButtonStyle(kind: .link, small: true))
-            }
-            .padding(.top, 18)
+            // No "New routine" link here: the page's + makes one (spec 3.11).
+            Text("Routines").font(MiraTheme.Fonts.serifItalic(28)).foregroundStyle(MiraTheme.ink)
+                .padding(.top, 18)
         }
         if all.isEmpty {
             Text("A routine is a few steps you do together, like a morning or a night.")
