@@ -134,16 +134,19 @@ public struct DayPicker: View {
     /// A chip for "no day", such as "Anytime". nil hides it.
     let noneLabel: String?
     let weekStart: Weekday
+    /// The last day that can be picked (nil: any). Later days can't be tapped or typed.
+    let latest: LocalDay?
     @State private var showMonth = false
     @State private var month: LocalDay
 
     /// `startsOpen`: the month and the type-in field show at once (Calendar's Go to).
     public init(day: Binding<LocalDay?>, today: LocalDay, noneLabel: String? = "Anytime", weekStart: Weekday = .monday,
-                startsOpen: Bool = false) {
+                startsOpen: Bool = false, latest: LocalDay? = nil) {
         self._day = day
         self.today = today
         self.noneLabel = noneLabel
         self.weekStart = weekStart
+        self.latest = latest
         self._month = State(initialValue: (day.wrappedValue ?? today).firstOfMonth)
         self._showMonth = State(initialValue: startsOpen)
     }
@@ -161,10 +164,10 @@ public struct DayPicker: View {
                 MonthGrid(month: $month, selection: Binding(get: { day }, set: { d in
                     day = d
                     withAnimation(MiraTheme.Motion.ease) { showMonth = false }
-                }), today: today, weekStart: weekStart)
+                }), today: today, weekStart: weekStart, latest: latest)
                     .transition(.opacity.combined(with: .move(edge: .top)))
                 TypeInField(placeholder: "or type: next fri, jan 9, june…") { text in
-                    guard let d = WhenParser.day(text, today: today) else { return false }
+                    guard let d = WhenParser.day(text, today: today), latest.map({ d <= $0 }) ?? true else { return false }
                     day = d
                     month = d.firstOfMonth
                     withAnimation(MiraTheme.Motion.ease) { showMonth = false }
@@ -216,12 +219,17 @@ public struct MonthGrid: View {
     @Binding var selection: LocalDay?
     let today: LocalDay
     let weekStart: Weekday
+    /// The last day that can be picked; later days are shown faint and can't be chosen (a day's
+    /// total can't be set for a day still to come). Nil: any day.
+    let latest: LocalDay?
 
-    public init(month: Binding<LocalDay>, selection: Binding<LocalDay?>, today: LocalDay, weekStart: Weekday = .monday) {
+    public init(month: Binding<LocalDay>, selection: Binding<LocalDay?>, today: LocalDay, weekStart: Weekday = .monday,
+                latest: LocalDay? = nil) {
         self._month = month
         self._selection = selection
         self.today = today
         self.weekStart = weekStart
+        self.latest = latest
     }
 
     private var cells: [LocalDay?] {
@@ -253,16 +261,19 @@ public struct MonthGrid: View {
                 }
                 ForEach(Array(cells.enumerated()), id: \.offset) { _, d in
                     if let d {
+                        let late = latest.map { d > $0 } ?? false
                         Button { selection = d } label: {
                             Text("\(d.day)")
                                 .font(MiraTheme.Fonts.callout)
-                                .foregroundStyle(selection == d ? MiraTheme.paper : d == today ? MiraTheme.accent : MiraTheme.ink)
+                                .foregroundStyle(selection == d ? MiraTheme.paper : late ? MiraTheme.faint.opacity(0.5)
+                                                 : d == today ? MiraTheme.accent : MiraTheme.ink)
                                 .frame(maxWidth: .infinity, minHeight: 30)
                                 .background(selection == d ? MiraTheme.ink : .clear, in: Circle())
                                 // The whole cell takes the tap, not just the digit.
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .disabled(late)
                         .accessibilityLabel(Labels.day(d, today: today))
                     } else {
                         Color.clear.frame(height: 30)

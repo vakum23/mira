@@ -108,7 +108,7 @@ public struct DayTotalSheet: View {
                 }
             }
             FieldLabel("Day")
-            DayPicker(day: $day, today: today, noneLabel: nil, weekStart: session.weekStart)
+            DayPicker(day: $day, today: today, noneLabel: nil, weekStart: session.weekStart, latest: today)
             FieldLabel("Total")
             if fromHealth {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
