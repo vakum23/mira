@@ -164,7 +164,7 @@ public struct PressScale: ButtonStyle {
 
 // MARK: - Check
 
-/// The round check. The tick draws itself in when checked.
+/// The task box: a rounded square. The tick draws itself in when checked.
 public struct Check: View {
     let isDone: Bool
     let size: CGFloat
@@ -183,9 +183,11 @@ public struct Check: View {
     public var body: some View {
         Button(action: action) {
             ZStack {
-                Circle()
+                // Squares are tasks, circles are habits (build 13, house rule 2): the task box is a
+                // rounded square everywhere, as on the Schedule and in Calendar.
+                RoundedRectangle(cornerRadius: Check.corner(size), style: .continuous)
                     .fill(isDone ? MiraTheme.checkDone : .clear)
-                Circle()
+                RoundedRectangle(cornerRadius: Check.corner(size), style: .continuous)
                     .strokeBorder(isDone ? MiraTheme.checkDone : MiraTheme.checkRing, lineWidth: 1.7)
                 TickShape()
                     .trim(from: 0, to: isDone ? 1 : 0)
@@ -194,7 +196,7 @@ public struct Check: View {
             }
             .frame(width: size, height: size)
             .pop(on: isDone)
-            .contentShape(Circle().inset(by: -Check.reach(size)))
+            .contentShape(Rectangle().inset(by: -Check.reach(size)))
             .modifier(ReachReport(outset: Check.reach(size)))
             .animation(reduceMotion ? nil : .easeOut(duration: 0.45), value: isDone)
         }
@@ -210,6 +212,8 @@ extension Check {
     /// How far the tap shape reaches past a box of `size`: 10 points, or more on a small box, so
     /// the tap area is never under 44 across. Only the tap area: the box and the row keep their size.
     public static func reach(_ size: CGFloat) -> CGFloat { max(10, (44 - size) / 2) }
+    /// The box's corner: a soft square, never a circle.
+    public static func corner(_ size: CGFloat) -> CGFloat { (size * 0.26).rounded() }
 }
 
 public struct TickShape: Shape {

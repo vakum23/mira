@@ -47,6 +47,13 @@ public struct EventDraft: Equatable, Sendable {
         endDay = max(first, last)
     }
 
+    /// Where a new event starts, everywhere (build 13: three answers before, the next free half
+    /// hour, 12 PM and 9 AM): today, the next free half hour after now; another day, the first
+    /// free half hour from when her day starts.
+    public static func defaultStart(on day: LocalDay, today: LocalDay, now: Int, dayStart: Int, busy: [Range<Int>]) -> Int {
+        nextFreeHalfHour(now: day == today ? now : max(0, dayStart - 1), busy: busy)
+    }
+
     /// Today's + (build 10): the first half hour after `now` that nothing timed covers. `busy` is
     /// each timed thing's minutes, start up to its end. Late in a full day, the day's last half hour.
     public static func nextFreeHalfHour(now: Int, busy: [Range<Int>]) -> Int {

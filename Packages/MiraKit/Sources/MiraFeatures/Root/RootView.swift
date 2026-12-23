@@ -525,12 +525,21 @@ public struct RootView: View {
         addMenu = false
         switch item {
         case .anything: adding = true
-        case .note: addSheet = .anything(kind: .note)
+        case .note: addSheet = .anything(kind: .note, day: shownDay)
         case .habit: add(.habit)
         case .project: add(.project(area: nil))
-        case .task: addSheet = .anything(kind: .task)
-        case .event:
-            if case .event(let d)? = floatingTarget { add(.event(d)) } else { add(.event(session.today)) }
+        case .task: addSheet = .anything(kind: .task, day: shownDay)
+        case .event: add(.event(shownDay ?? session.today))
+        }
+    }
+
+    /// The day on screen, when the page shows one (Calendar's day, Today): the held + adds there,
+    /// not to today (build 13, house rule 6).
+    private var shownDay: LocalDay? {
+        switch floatingTarget {
+        case .event(let d)?: d
+        case .task(let d?, _)?: d
+        default: place == .today ? session.today : nil
         }
     }
 
@@ -539,7 +548,7 @@ public struct RootView: View {
     private func add(_ target: AddTarget) {
         addMenu = false
         switch target {
-        case .event(let d): addSheet = .event(newEvent(on: d), taskSwitch: place == .today && d == session.today)
+        case .event(let d): addSheet = .event(newEvent(on: d), taskSwitch: place == .today || place == .calendar)
         case .task(let day, let project): addSheet = .anything(kind: .task, day: day, project: project)
         case .anytime: addSheet = .anything(anytime: true)
         case .habit: addSheet = .habit
@@ -551,14 +560,13 @@ public struct RootView: View {
         }
     }
 
-    /// A new event on a day; today, at the next half hour nothing covers.
+    /// A new event on a day: the next free half hour (today after now; another day from when her
+    /// day starts), one rule everywhere (build 13).
     private func newEvent(on day: LocalDay, title: String = "") -> EventDraft {
         let today = session.today, now = session.minuteNow()
-        var minute: Int?
-        if day == today {
-            let blocks = session.queries.timeline(on: day, events: calendarEvents(connections, day)).blocks
-            minute = EventDraft.nextFreeHalfHour(now: now, busy: blocks.compactMap { b in b.start.map { $0..<($0 + max(b.duration, 1)) } })
-        }
+        let blocks = session.queries.timeline(on: day, events: calendarEvents(connections, day)).blocks
+        let minute = EventDraft.defaultStart(on: day, today: today, now: now, dayStart: session.preferences.awake.start,
+                                             busy: blocks.compactMap { b in b.start.map { $0..<($0 + max(b.duration, 1)) } })
         var d = EventDraft.new(on: day, at: minute, today: today, now: now)
         d.title = title
         return d

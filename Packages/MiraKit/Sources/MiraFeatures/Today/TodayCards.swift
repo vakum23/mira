@@ -358,7 +358,8 @@ private struct ClosedCard: View {
     var body: some View {
         Card(warm: true) {
             HStack(spacing: 10) {
-                Check(isDone: true, size: 22) {}.allowsHitTesting(false)
+                // A plain tick, not a box: nothing here looks tappable that isn't (build 13 release gate).
+                LineIcon(.check, size: 18, weight: 2.4).foregroundStyle(MiraTheme.accentInk).accessibilityHidden(true)
                 Text("Day closed").font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink)
             }
             let note = record?.closeNote ?? ""
