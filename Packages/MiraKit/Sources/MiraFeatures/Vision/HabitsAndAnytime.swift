@@ -1150,7 +1150,7 @@ struct Stepper3: View {
 // MARK: - Anytime
 
 /// Anytime: things with no day, folded by project, with a field to find one. Mira's order and By
-/// project fold; Newest is one list by date. Check, plan onto a day, or let go, each with Undo.
+/// project fold; Newest is one list by date. Check, plan onto a day, or delete, each with Undo.
 /// The sort is the page header's switch (build 10); how many is the list card's heading.
 struct AnytimeList: View {
     @Binding var sort: Sort
@@ -1290,8 +1290,9 @@ struct AnytimeList: View {
         .contextMenu {
             Button("Today") { session.perform { $0.move(e, to: .day(session.today)) } }
             Button("Plan…") { moving = e }
-            Button("Let go", role: .destructive) { session.perform { $0.letGo(e) } }
             ReorderMenuItems(anytimeMoves(e, in: visibleList(for: e)))
+            // Delete goes to Trash, with Undo (build 13, 1.5: was "Let go").
+            Button("Delete", role: .destructive) { session.perform { $0.delete(e) } }
         }
     }
 

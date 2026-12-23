@@ -70,31 +70,34 @@ extension Commands {
         }
     }
 
-    /// Finishes a project. `letGo`: its open tasks are let go too; otherwise they stay open.
-    public func finish(_ project: Project, letGo: Bool) -> Undo {
+    /// Finishes a project. `deleteOpen`: its open tasks go to Trash too ("Delete them too");
+    /// otherwise they stay open where they are ("Keep them"). Build 13, 1.5: no more "let go".
+    public func finish(_ project: Project, deleteOpen: Bool) -> Undo {
         let before = (project.status, project.finishedAt)
-        let open = letGo ? Queries(context).tasks(of: project).filter { $0.status == .open } : []
+        let open = deleteOpen ? Queries(context).tasks(of: project).filter { $0.status == .open } : []
+        let now = Date()
         project.status = .done
-        project.finishedAt = Date()
-        for e in open { e.status = .letGo }
+        project.finishedAt = now
+        for e in open { e.deletedAt = now }
         try? context.save()
         // Says where the open tasks went (recheck N8).
-        return Undo(FinishWordsProject.toast(project.title.withoutDoneMark, letGo: open.count)) { [self] in
+        return Undo(FinishWordsProject.toast(project.title.withoutDoneMark, deleted: open.count)) { [self] in
             project.status = before.0
             project.finishedAt = before.1
-            for e in open { e.status = .open }
+            for e in open { e.deletedAt = nil }
             try? context.save()
         }
     }
 }
 
 extension Commands {
-    /// Brings a let-go task back as open, from a project's Let go list.
+    /// Puts a task let go before build 13 back as open, from Trash's "Let go earlier" list or a
+    /// project's fold.
     public func bringBack(_ entry: Entry) -> Undo {
         let was = entry.status
         entry.status = .open
         try? context.save()
-        return Undo("\(entry.title.withoutDoneMark) brought back") { [self] in
+        return Undo("Put back \(entry.title.withoutDoneMark)") { [self] in
             entry.status = was
             try? context.save()
         }
@@ -122,15 +125,19 @@ public enum FinishWordsProject {
     public static func sheet(milestones: Int, tasks: Int) -> String? {
         guard let open = stillOpen(milestones: milestones, tasks: tasks) else { return nil }
         guard tasks > 0 else { return open }
-        let them = tasks == 1 ? "it" : "them", they = tasks == 1 ? "it leaves" : "they leave"
-        return open + " Let \(them) go and \(they) your lists; this page keeps \(them) under Let go, to bring back. "
+        let them = tasks == 1 ? "it" : "them", they = tasks == 1 ? "it goes" : "they go"
+        return open + " Delete \(them) too and \(they) to Trash. "
             + "Keep \(them) and \(tasks == 1 ? "it stays" : "they stay") where \(tasks == 1 ? "it is" : "they are"), on \(tasks == 1 ? "its day" : "their days") or in Anytime."
     }
 
-    /// "Finished garden", or "Finished garden · let go of 3 tasks".
-    public static func toast(_ title: String, letGo n: Int) -> String {
-        n == 0 ? "Finished \(title)" : "Finished \(title) · let go of \(n) \(n == 1 ? "task" : "tasks")"
+    /// "Finished garden", or "Finished garden · 3 tasks in Trash".
+    public static func toast(_ title: String, deleted n: Int) -> String {
+        n == 0 ? "Finished \(title)" : "Finished \(title) · \(n) \(n == 1 ? "task" : "tasks") in Trash"
     }
+
+    /// The finish sheet's two answers when tasks are open (build 13, 1.5).
+    public static let deleteThemToo = "Delete them too"
+    public static let keepThem = "Keep them"
 }
 
 extension Commands {

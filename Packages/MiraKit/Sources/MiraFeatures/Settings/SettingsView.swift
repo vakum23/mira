@@ -1138,6 +1138,70 @@ struct AskSettings: View {
     }
 }
 
+/// Trash: what was deleted, each with Restore, and Empty trash. Under it, tasks let go before
+/// build 13 ("Let go" hid a task without deleting it), each with Put back; Empty trash never takes
+/// those (build 13, 1.5).
+struct TrashSettings: View {
+    @Environment(MiraSession.self) private var session
+    @State private var confirmEmpty = false
+    @State private var showAllTrash = false
+    @State private var showAllLetGo = false
+
+    var body: some View {
+        let _ = session.revision
+        let trash = session.queries.trashAll()
+        let letGo = session.queries.letGoEarlier()
+        SettingsCard(title: "Trash", meta: trash.isEmpty ? "" : "\(trash.count)") {
+            if trash.isEmpty {
+                Text("Trash is empty.").settingsHelp()
+            }
+            ForEach(showAllTrash ? trash : Array(trash.prefix(5))) { thing in
+                TitleRow(spacing: 8) {
+                    Text(thing.title).font(MiraTheme.Fonts.body).foregroundStyle(MiraTheme.ink).lineLimit(2)
+                } meta: {
+                    if let what = thing.what {
+                        Text(what).font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint)
+                    }
+                } trailing: {
+                    Button("Restore") { session.perform { $0.restore(thing) } }.buttonStyle(MiraButtonStyle(kind: .soft, small: true))
+                }
+            }
+            if trash.count > 5 && !showAllTrash {
+                Button("+\(trash.count - 5) more") { withAnimation(MiraTheme.Motion.ease) { showAllTrash = true } }
+                    .buttonStyle(MiraButtonStyle(kind: .link, small: true))
+            }
+            if !trash.isEmpty {
+                Button("Empty trash") { confirmEmpty = true }.buttonStyle(MiraButtonStyle(kind: .danger, small: true))
+                    .sheet(isPresented: $confirmEmpty) {
+                        ConfirmSheet(title: "Empty the trash?",
+                                     message: "\(trash.count) \(trash.count == 1 ? "item" : "items") will be gone for good.",
+                                     confirmLabel: "Empty trash") { session.emptyTrash() }
+                    }
+            }
+        }
+        if !letGo.isEmpty {
+            SettingsCard(title: "Let go earlier", meta: "\(letGo.count)") {
+                Text("Tasks you let go before Mira had Delete. They stay here until you put them back.").settingsHelp()
+                ForEach(showAllLetGo ? letGo : Array(letGo.prefix(5))) { e in
+                    TitleRow(spacing: 8) {
+                        Text(e.title).font(MiraTheme.Fonts.body).foregroundStyle(MiraTheme.ink).lineLimit(2)
+                    } meta: {
+                        if let p = e.project {
+                            Text(p.title).font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint)
+                        }
+                    } trailing: {
+                        Button("Put back") { session.perform { $0.bringBack(e) } }.buttonStyle(MiraButtonStyle(kind: .soft, small: true))
+                    }
+                }
+                if letGo.count > 5 && !showAllLetGo {
+                    Button("+\(letGo.count - 5) more") { withAnimation(MiraTheme.Motion.ease) { showAllLetGo = true } }
+                        .buttonStyle(MiraButtonStyle(kind: .link, small: true))
+                }
+            }
+        }
+    }
+}
+
 struct DataSettings: View {
     @Environment(MiraSession.self) private var session
     @Environment(Connections.self) private var connections: Connections?
@@ -1146,8 +1210,6 @@ struct DataSettings: View {
     @State private var exporting = false
     @State private var confirmText = ""
     @State private var showDelete = false
-    @State private var confirmEmpty = false
-    @State private var showAllTrash = false
     @State private var choosingNebula = false
     @State private var nebulaFile: NebulaFile?
     @State private var choosingMira = false
@@ -1158,7 +1220,6 @@ struct DataSettings: View {
 
     var body: some View {
         let _ = session.revision
-        let trash = session.queries.trashAll()
         // Export, Import from Nebula and Import a list sit together: one entry each (UX review P21).
         SettingsCard(title: "Export and import") {
             dataRow("Back up Mira", detail: "Everything in Mira as one file, except Trash and settings. Import a Mira file brings it back.") {
@@ -1233,34 +1294,7 @@ struct DataSettings: View {
                     .buttonStyle(MiraButtonStyle(kind: .soft, small: true))
             }
         }
-        SettingsCard(title: "Trash", meta: trash.isEmpty ? "" : "\(trash.count)") {
-            if trash.isEmpty {
-                Text("Trash is empty.").settingsHelp()
-            }
-            ForEach(showAllTrash ? trash : Array(trash.prefix(5))) { thing in
-                TitleRow(spacing: 8) {
-                    Text(thing.title).font(MiraTheme.Fonts.body).foregroundStyle(MiraTheme.ink).lineLimit(2)
-                } meta: {
-                    if let what = thing.what {
-                        Text(what).font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint)
-                    }
-                } trailing: {
-                    Button("Restore") { session.perform { $0.restore(thing) } }.buttonStyle(MiraButtonStyle(kind: .soft, small: true))
-                }
-            }
-            if trash.count > 5 && !showAllTrash {
-                Button("+\(trash.count - 5) more") { withAnimation(MiraTheme.Motion.ease) { showAllTrash = true } }
-                    .buttonStyle(MiraButtonStyle(kind: .link, small: true))
-            }
-            if !trash.isEmpty {
-                Button("Empty trash") { confirmEmpty = true }.buttonStyle(MiraButtonStyle(kind: .danger, small: true))
-                    .sheet(isPresented: $confirmEmpty) {
-                        ConfirmSheet(title: "Empty the trash?",
-                                     message: "\(trash.count) \(trash.count == 1 ? "item" : "items") will be gone for good.",
-                                     confirmLabel: "Empty trash") { session.emptyTrash() }
-                    }
-            }
-        }
+        TrashSettings()
         #if DEBUG
         SampleDayCard()
         #endif

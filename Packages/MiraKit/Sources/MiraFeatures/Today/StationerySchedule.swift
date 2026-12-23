@@ -45,7 +45,7 @@ struct StationerySchedule: View {
     var notes: [(minute: Int, text: String)] = []
     var toggle: (SchedEntry) -> Void = { _ in }
     var open: (SchedEntry) -> Void = { _ in }
-    /// The same menu as the Today list for a task or a session: Edit · Tomorrow · Move to… · Let go.
+    /// The same menu as the Today list for a task or a session: Edit · Move to… · Tomorrow · Delete.
     var menu: ((SchedEntry, TaskMenuAction) -> Void)? = nil
 
     @State private var unfold = false
@@ -846,7 +846,7 @@ private struct LoopGlyph: View {
 
 
 /// What a task's menu does, on the Schedule and in the Today list.
-enum TaskMenuAction { case edit, tomorrow, move, letGo }
+enum TaskMenuAction { case edit, tomorrow, move, delete }
 
 /// Long press (right click on the Mac) on a task or session on the Schedule.
 private struct TaskMenu: ViewModifier {
@@ -857,9 +857,10 @@ private struct TaskMenu: ViewModifier {
             content.contextMenu {
                 Button("Edit") { menu(entry, .edit) }
                 if !entry.done {
-                    Button("Tomorrow") { menu(entry, .tomorrow) }
                     Button("Move to…") { menu(entry, .move) }
-                    Button("Let go", role: .destructive) { menu(entry, .letGo) }
+                    Button("Tomorrow") { menu(entry, .tomorrow) }
+                    // Delete goes to Trash; on one day of a repeat, only that day (build 13, 1.5).
+                    Button(entry.glyph == .loop ? "Skip this time" : "Delete", role: .destructive) { menu(entry, .delete) }
                 }
             }
         } else {

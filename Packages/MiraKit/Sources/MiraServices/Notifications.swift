@@ -12,7 +12,9 @@ public enum NudgeAction: String, Sendable {
     case tomorrow = "mira.tomorrow"
     /// Resurfacing: put the item on today.
     case today = "mira.today"
-    case letGo = "mira.letgo"
+    /// Delete (to Trash). The identifier is the old "Let go" one, so a notification already
+    /// delivered still answers.
+    case delete = "mira.letgo"
     /// Close out the day: open tasks move to tomorrow, the day stays open.
     case moveOpen = "mira.moveopen"
     case open = "mira.open"
@@ -53,6 +55,8 @@ public final class LocalNudgeScheduler: NSObject, NudgeScheduler, UNUserNotifica
     /// Called on the main actor when the user taps a nudge or one of its buttons.
     public var onAction: (@MainActor (NudgeAction, _ subjectID: String, _ kind: NudgeKind, _ nudgeID: String) -> Void)?
 
+    /// The resurfacing nudge's destructive button: "Delete", as every task menu says (build 13, 1.5).
+    public static let deleteTitle = "Delete"
     static let taskCategory = "mira.task"
     static let resurfaceCategory = "mira.resurface"
     static let plainCategory = "mira.plain"
@@ -65,11 +69,11 @@ public final class LocalNudgeScheduler: NSObject, NudgeScheduler, UNUserNotifica
         let later = UNNotificationAction(identifier: NudgeAction.later.rawValue, title: "Later")
         let tomorrow = UNNotificationAction(identifier: NudgeAction.tomorrow.rawValue, title: "Tomorrow")
         let today = UNNotificationAction(identifier: NudgeAction.today.rawValue, title: "Today")
-        let letGo = UNNotificationAction(identifier: NudgeAction.letGo.rawValue, title: "Let go", options: .destructive)
+        let delete = UNNotificationAction(identifier: NudgeAction.delete.rawValue, title: Self.deleteTitle, options: .destructive)
         let moveOpen = UNNotificationAction(identifier: NudgeAction.moveOpen.rawValue, title: "Move open to tomorrow")
         center.setNotificationCategories([
             UNNotificationCategory(identifier: Self.taskCategory, actions: [done, later, tomorrow], intentIdentifiers: []),
-            UNNotificationCategory(identifier: Self.resurfaceCategory, actions: [today, letGo], intentIdentifiers: []),
+            UNNotificationCategory(identifier: Self.resurfaceCategory, actions: [today, delete], intentIdentifiers: []),
             UNNotificationCategory(identifier: Self.plainCategory, actions: [], intentIdentifiers: []),
             UNNotificationCategory(identifier: Self.closeOutCategory, actions: [moveOpen], intentIdentifiers: []),
         ])

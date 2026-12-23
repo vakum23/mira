@@ -92,7 +92,7 @@ struct PlanMyDayContent: View {
     let today: LocalDay
     /// Open tasks with a set time, to say how the day's count adds up (UX recheck P1).
     var timed = 0
-    /// Moves what she chose: each row to its day, kept, or let go. Every row is in it.
+    /// Moves what she chose: each row to its day, kept, or deleted. Every row is in it.
     let move: ([UUID: PlanChoice]) -> Void
     let notNow: () -> Void
     @Environment(MiraSession.self) private var session
@@ -119,8 +119,8 @@ struct PlanMyDayContent: View {
         // The title keeps the row; the choice goes under it when both don't fit whole.
         return TitleRow(spacing: 6) {
             Text(m.title).font(MiraTheme.Fonts.serif(15))
-                .foregroundStyle(c == .keep || c == .letGo ? MiraTheme.sub : MiraTheme.ink)
-                .strikethrough(c == .letGo, color: MiraTheme.sub)
+                .foregroundStyle(c == .keep || c == .delete ? MiraTheme.sub : MiraTheme.ink)
+                .strikethrough(c == .delete, color: MiraTheme.sub)
                 .lineLimit(3)
         } trailing: {
             Menu {
@@ -128,9 +128,9 @@ struct PlanMyDayContent: View {
                 Button("Move to \(Labels.day(planned(m), today: today))") { set(m, .move(planned(m))) }
                 Button("Pick a day…") { picking = PickDay(id: m.id, title: m.title, day: { if case .move(let d) = c { d } else { planned(m) } }()) }
                 // Said in the menu what it does (UX recheck W4).
-                Button(role: .destructive) { set(m, .letGo) } label: {
-                    Text("Let it go")
-                    Text("Off your lists, not deleted")
+                Button(role: .destructive) { set(m, .delete) } label: {
+                    Text("Delete")
+                    Text("It goes to Trash")
                 }
             } label: {
                 HStack(spacing: 4) {
@@ -145,7 +145,7 @@ struct PlanMyDayContent: View {
             }
             .menuStyle(.button).buttonStyle(.plain)
             .accessibilityLabel("\(m.title): \(label(c))")
-            .accessibilityHint("Choose to keep it today, move it, or let it go")
+            .accessibilityHint("Choose to keep it today, move it, or delete it")
         }
     }
 
@@ -153,7 +153,7 @@ struct PlanMyDayContent: View {
         switch c {
         case .keep: "stays today"
         case .move(let d): "→ \(Labels.day(d, today: today))"
-        case .letGo: "let go"
+        case .delete: "delete"
         }
     }
 
@@ -190,7 +190,7 @@ struct PlanMyDayContent: View {
                 }
             }
             HStack(spacing: 10) {
-                // Says what a tap does: "Move 30 · let go of 1" (UX recheck W4: "Do these 31").
+                // Says what a tap does: "Move 30 · delete 1" (UX recheck W4: "Do these 31").
                 let all = allChoices
                 Button { move(all) } label: { Text(PlanChoices.button(plan.moves, all)).hitArea() }
                     .buttonStyle(MiraButtonStyle(kind: .dark, small: true))

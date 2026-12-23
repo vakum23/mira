@@ -129,6 +129,22 @@ extension Queries {
     }
 }
 
+extension Queries {
+    /// Tasks let go before build 13, when "Let go" hid a task without deleting it. Trash lists them
+    /// under "Let go earlier" with Put back. They are not in Trash, so Empty Trash never takes them
+    /// (build 13, 1.5). Newest first.
+    public func letGoEarlier() -> [Entry] {
+        let letGo = EntryStatus.letGo.rawValue
+        let d = FetchDescriptor<Entry>(predicate: #Predicate { $0.deletedAt == nil && $0.statusRaw == letGo },
+                                       sortBy: [SortDescriptor(\.updatedAt, order: .reverse)])
+        return (try? context.fetch(d)) ?? []
+    }
+
+    /// What the Trash row on Settings counts: everything in Trash, and the tasks let go earlier
+    /// that it lists too.
+    public func trashRowCount() -> Int { trashAll().count + letGoEarlier().count }
+}
+
 extension Commands {
     /// Takes one thing out of Trash. A page deleted with its items brings them back too.
     public func restore(_ thing: Trashed) -> Undo {
