@@ -240,7 +240,7 @@ struct TrackerSmall: View {
             VStack(alignment: .leading, spacing: 6) {
                 Kicker(t.name)
                 Spacer(minLength: 0)
-                CheckMark(done: t.value > 0, size: 44)
+                CheckBox(t: t, size: 44)
                 Spacer(minLength: 0)
                 if t.value > 0 {
                     Pencil("done today", size: 17)
@@ -260,6 +260,22 @@ struct TrackerSmall: View {
 }
 
 /// "How are you?": eight faces to tap, when today's mood isn't logged yet.
+/// A yes-or-no tracker's circle (build 13): an open circle you can tap logs the yes, like the
+/// button under it; a done one, or one with nothing to log by hand, is just shown.
+struct CheckBox: View {
+    let t: TrackerSnap
+    let size: CGFloat
+    var body: some View {
+        if t.value <= 0, t.showsButton {
+            Button(intent: LogTrackerIntent(trackerID: t.id, value: 1)) { CheckMark(done: false, size: size) }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Mark \(t.name) done")
+        } else {
+            CheckMark(done: t.value > 0, size: size)
+        }
+    }
+}
+
 struct MoodPicker: View {
     let t: TrackerSnap
     static let faces = ["joyful", "loved", "content", "calm", "tired", "anxious", "sad", "angry"]
@@ -435,7 +451,7 @@ struct TrackerTile: View {
                 Text(TrackerWords.value(t)).font(W.serif(28)).foregroundStyle(MiraTheme.ink).lineLimit(1).minimumScaleFactor(0.5)
             }
         case .check:
-            CheckMark(done: t.value > 0, size: 36)
+            CheckBox(t: t, size: 36)
         case .words(let w):
             Text(w).font(W.italic(13)).foregroundStyle(MiraTheme.ink).lineLimit(3).minimumScaleFactor(0.7)
         case .thing:

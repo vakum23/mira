@@ -20,3 +20,4 @@
 - Editing a tracker uses the making flow's words in its order: What it counts (Days until, Days since, A total), then Where it comes from (I add it, Apple Health, Count in my calendar). "A total" with a goal shows progress to it, when made and when edited; before, a goal set while making was saved and never drawn.
 - Undoing "Added tracker" takes it away completely rather than leaving it in Trash.
 - Habits: the "New routine" link is gone (the page's + makes one), and the filter reads "Habits | Routines" instead of "All | Routines".
+- A yes-or-no tracker's open circle on a widget logs the yes when tapped, like the button under it. Before, the circle was only a picture.
