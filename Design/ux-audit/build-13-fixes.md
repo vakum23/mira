@@ -1,0 +1,126 @@
+# Build 13: fixes from the whole-app UX audit
+
+Written from the code at main 3de54ff (build 12). Rule for all of it: keep Mira's look (type, colours, cards, feel); where the prototype and plain logic disagree, logic wins.
+
+Status words: **In code** = read in the source, certain. **Check** = suspected, look at it running before changing it. Nothing here has been seen on a running app yet; the hands-on pass comes when the Mac is back, and may add a batch 4.
+
+Nothing in this file needs a schema change. (Tick-off lists do; see the separate note sent Dec 22.)
+Every fix gets an automated test. Anything marked **Mock** is drawn in the mock linked at the end.
+
+## House rules these fixes follow (put them in the release gate)
+1. Tapping a thing's circle or box ticks it. Tapping its name opens it. On every page and device.
+2. Squares are tasks. Circles are habits. Bars are progress over a week, month or goal. Nothing else borrows those shapes.
+3. If a thing exists, it can be found by search, moved, corrected, and brought back after deleting.
+4. The same action has the same word everywhere, and a word has one meaning.
+5. Nothing is left out silently. If a page can't show something, it says so in a line you can tap.
+6. A control for a day acts on the day on screen, not on today.
+
+---
+
+# Batch 1: things that go missing or can't be done
+
+**1.1 Unfinished tasks from earlier days vanish from Today. In code. Mock.**
+`Queries.items(on:)` only matches that day, and only Close out moves open tasks on. Skip Close out once and the task is gone from Today, widgets and Watch.
+- New query `earlierOpen(before:)`: kind task, filed, open, not deleted, not repeating, day before today, project not finished or deleted. Newest day first.
+- Repeating tasks that come round less than weekly (monthly, yearly, every N weeks) also show their one latest missed day until it's ticked, skipped, or the next one arrives. Daily and weekly ones don't: they come round again soon.
+- A group "From earlier" at the top of the to-do list, on iPhone, iPad and Mac. Each row: box, title, the day it was for ("Sat", "Dec 12"). Show 3, then "Show 9 more". Header control "Move all": To today / To Anytime, one Undo for the lot. Row menu and swipe as on any task.
+- Never change a task's day by itself. Ticking one records it done today.
+- Today's count and Mira's line say both: "4 to do · 3 from earlier". Today widget and Watch include them after today's own.
+- Replaces the iPad/Mac "carried" line, which only knew about tasks Close out had moved. Close out offers them too.
+- Tests: missed yesterday shows; 200 old ones show 3 and a count; a repeating daily one does not pile up; a missed monthly one shows once; Move all then Undo restores every original day.
+
+**1.2 A past day's task, opened from Calendar, can't be moved. In code.**
+`ItemDetailSheet` hides Tomorrow, Move to and Anytime when the day is before today (`late`). Show "Move to today" and "Move to…" there.
+
+**1.3 iPhone Today › To do leaves out tasks that have a time. In code. Mock.**
+The header counts them all, the list shows only untimed ones. List every task for the day; timed ones first, with the time. They still show on the schedule too. Test: the number in the header equals the rows.
+
+**1.4 Today's Schedule silently drops things. In code. Mock.**
+`entries()` uses `timeline.blocks`, so all-day, multi-day and untimed events, and any event of 4 hours or more, never appear, and it can say "Nothing planned" on a day with a wedding on it.
+- A strip above the hours for all-day, multi-day ("day 2 of 5") and untimed events, and deadlines due today. Two lines at most, then "+2 more". Each opens its thing.
+- Events of 4 hours or more are drawn at their real length as a quiet tinted band with the title pinned at the visible top, with other things drawn over it. Tappable.
+- "Nothing planned" only when all of these are empty. `miraLine` stops skipping long events.
+- Same on iPad, Mac, widgets. Tests for each kind, and for the empty wording.
+
+**1.5 "Let go" means two different things. In code. Mock. On astrid's card.**
+On Today, Anytime, notifications and Plan my day it hides the task where only a project page can bring it back; in Weekly reset it deletes.
+- Use "Delete" everywhere. It goes to Trash, with Undo. On one day of a repeating task, "Skip this time".
+- Finishing a project with open tasks: "Delete them too" / "Keep them". 
+- Tasks already let go: list them in Trash under "Let go earlier", with Put back. Don't auto-empty those. The project page's fold stays while it has any. Keep the stored status so files still import and export.
+
+**1.6 A habit can't be logged for a past day. In code. Mock.**
+`log(habit, on:)` and `tap(habit, on:)` already take any day. Let the week circles on the habit's page, and the habit circles on any past day or week in Calendar, tick or un-tick that day. Future days stay flat and don't look like circles you can press. Toast names the day: "Logged for Mon". Streaks recount. Amount habits open the amount sheet (1.9) on that day.
+
+**1.7 Search can't find lists, routines or trackers. In code.**
+`searchDocs` skips them. Index list titles and lines, routine names and steps, tracker names. Results open the thing itself; a list opens scrolled to the line.
+
+**1.8 A tracker taken off Today is gone for good. In code. Mock.**
+The ✕ sets `deletedAt`; Trash doesn't list trackers, and Put back makes a new empty one.
+- Trash lists trackers. Restoring brings back its history.
+- In the Trackers sheet, "Put back" lists the real removed ones first, by name with last-used date, before the new built-ins.
+- Row word is "Delete tracker", not an ✕.
+
+**1.9 Totals can’t be corrected. In code. Mock.** Once the toast is gone, a wrong number stays.
+`NumberField` strips "-", and `AmountSheet` only adds. Tapping the number on a tracker tile or amount habit opens one shared sheet: the day (themed date picker, defaults to the day on screen), the total for that day, typed. Quick + buttons keep adding. Add a command that sets a day's total, returning Undo. Health-filled ones say "From Apple Health" and aren't editable.
+
+**1.10 The habit circle (already queued). Three additions.**
+- Rule 1 applies on Today too: circle logs, name opens the habit. Today is the only page where the whole row logs.
+- One feedback everywhere: the circle fills, light tap felt, toast with Undo. Today is quiet and Calendar isn't.
+- A rest day has no empty circle. Show "rest day · next Fri" with a flat dash, and "Log anyway" in its menu. An empty circle that ignores a tap is the exact bug astrid reported.
+- Calendar's VoiceOver says "Log again" when a tap un-logs. Fix the label.
+
+---
+
+# Batch 2: the same thing should work the same everywhere
+
+**2.1 Task marks. In code.** Tasks are round on Today's list, project page, Anytime, Watch and widgets, but square on the schedule, Calendar and Search. Square (rounded corners) everywhere, through the shared `Check`. Habits stay round.
+**2.2 Weekly and monthly progress. In code.** Week › Habits and the Month tiles draw progress as a tick circle. Use a small bar ("3 of 5"). Month tiles open the habit.
+**2.3 Tapping a thing opens that thing. In code.** Fix: all-day bar in Week (opens the day), span chips, deadlines in the day strip, an area's Coming up rows, This week lines in Anytime (do nothing), Due and Ahead rows (open the day, not the project or person), Filed today rows in Inbox (do nothing), people on the item card (do nothing), place and words tracker tiles (do nothing).
+**2.4 Controls act on the day on screen. In code.** The held + menu adds to today even when Calendar shows another day. Pass the shown day to Task, Note and Add anything. The Event/Task switch appears on Calendar too.
+**2.5 Default time for a new event. In code.** Three answers now (next free half hour, 12 PM, 9 AM). Always the next free half hour on that day; on another day, the first free half hour after the day starts.
+**2.6 Events kept in Mira. In code.** Same form as calendar ones: add All day and Place. `EntryDraft` already allows no start. If Place has nowhere to be stored without a schema change, leave Place out and tell me.
+**2.7 Move to sheet. In code.** Offers "Anytime" for events, which have none. Hide it for events.
+**2.8 Anytime rows. In code.** Same button is a bare chevron on iPhone, "Plan it" on Mac, "Today" in Today's fold. One labelled button, "Pick a day", opening Move to. "Today" stays first in the menu and as a swipe.
+**2.9 "Edit" in a long-press menu. In code.** Opens the card, where you press Edit again. Go straight to the editor (`EditorTarget(direct: true)`).
+**2.10 Trackers: making and editing. In code.** The two screens list different options in a different order (Goal/Total/Since/Until; where Apple Health sits). Same words and order as the approved making flow.
+**2.11 Tracker tiles. In code.** No menu at all. Long press: Edit, Set amount, Move, Delete tracker.
+**2.12 Swipes. In code: none exist.** Task rows: swipe right ticks, swipe left shows Move and Delete. Calendar and Today's schedule header: swipe sideways for the next or previous day, week or month. Must not fight drag-to-reorder, the ink page, or the system back swipe: rows only at the row, pages only on the header strip and day grid.
+**2.13 Item card. In code.** Shows no steps and has no Delete. Add both. Row menus everywhere: Edit, Move to…, Tomorrow, Move up, Move down, Delete, in that order.
+**2.14 Project lists on iPhone. In code.** "Find a project" is hidden on iPhone, the device that needs it most. Pull down to show it once there are more than 8 projects.
+
+---
+
+# Batch 3: dead ends, hidden places and words
+
+**3.1 Inbox in one list. In code. Mock. On astrid's card.** After 14 days a line moves itself to a second tab, "Unsorted", and "File these" folds them into one note. One list instead, newest first, with an "Older than two weeks" heading and the same actions. The badge counts everything waiting.
+**3.2 Trash is buried in Settings › Data. In code.** Give it its own row on the main Settings page, with a count. Delete messages say "It goes to Trash". The item "Remove" already goes there but doesn't say so. Search with no result offers "Look in Trash".
+**3.3 The "Hands-on" choice does nothing. In code. On astrid's card.** Its own caption admits it. Hide it until it does. Anyone set to it reads as Helpful.
+**3.4 "Time zone & travel" has no controls. In code. On astrid's card.** Fold its one line into Settings › Planner.
+**3.5 "What Mira did" opens the wrong tab. In code.** It opens Ask. Open the list of what Mira did.
+**3.6 Two things are called Mira. In code. On astrid's card.** On Today the switch says Planner / Mira on iPhone and Notebook / Mira on iPad, and Mira is also the chat in the middle tab. The switch says "Page" / "Day" on every device: the page you write, the day laid out. Keep the pencil icon; drop the orb there, so the orb always means the chat.
+   The three tabs under it say Day, To do, Habits on iPhone: rename that first tab "Schedule", as its own card is titled.
+**3.7 Words. In code.** Hard/Soft deadline: "Must be done by" / "Aim for". Blocks/Spread/Glance in Calendar: keep the names, but show the existing one-line explanation under each in the menu on iPhone too (Check). "Free until 6 PM" stays.
+**3.8 The free-time band says in its code that it opens when tapped. It doesn't. In code.** Tap opens the hours; holding an empty hour adds there.
+**3.9 No way back a day from Today. In code.** "Wed ›" leaves for Calendar. Add "‹ Mon" beside it. Both open that day in Calendar with "Today" one tap away.
+**3.10 Project page. In code.** The iPhone tab "Activity" holds a card called "Linked". Call the tab "Linked". Tapping "Add a deadline" opens the whole project editor; open just the date picker.
+**3.11 Habits. In code.** "New routine" repeats the page's +. On the Routines filter the + makes a routine; remove the link. The filter reads All | Routines, but All hides none of them: "Habits | Routines" (Check).
+**3.12 Amount goals. In code.** The stepper takes about 60 taps to reach 10,000. Let the number be typed.
+**3.13 Closed card on Today. In code.** Has a tick that isn't a control. Use the plain mark, not `Check`.
+**3.14 Notes. In code.** Pinned notes show twice under By topic (`!$0.isPinned || true`). "Add a topic" makes an "Untitled note" and jumps into it: it should make the topic and stay. "Copy text" has a tick icon: use the copy one.
+**3.15 Marks menu on the page. In code.** "Not a task" and "Note" do the same thing in one menu. Keep Note.
+**3.16 System controls. In code.** Item editor uses a system confirmation dialog; notebook More uses a system switch. Use the shared ones.
+**3.17 Item editor. In code.** Project and People disappear when none exist, and a project can't be made from its dropdown. Always show them, with "New project…" and "New person…" at the end.
+**3.18 Watch. In code; Check calendar access.** Next up ignores calendar events, so "Nothing else today" can be wrong. Send today's calendar events across with the rest if possible. If not, it says "Nothing else in Mira today". Habit labels show only the first word: wrap to two lines.
+**3.19 Page slides under the top bar while scrolling. Check.** IMG_2875 shows "Projects Areas Habits" sliced in half under the search and inbox buttons. The bar needs a solid paper background or fade.
+
+---
+
+# Left alone on purpose
+The one adaptive +, the held + menu, the orb-only middle tab, the header, the Schedule's width on iPad, no date chips, tags on collection items, trackers' making flow. All approved by astrid and none are in the way.
+
+# Order
+Batch 1 first, then 2, then 3. Items on astrid's card (1.5, 3.1, 3.3, 3.4, 3.6) wait for the answer; everything else can start.
+
+# Mock
+https://claude.ai/artifact/9E2ofcrgr45NoX5ggZXFZt (source: /mnt/project-files/mocks/build-13-flows/index.html). It shows behaviour and layout; use the real shared pieces for exact sizes.
+Plain-language list for astrid: /mnt/project-files/ux-audit/changes-from-prototype.md. Copy its lines into the repo log "Logic over prototype" as each ships.
