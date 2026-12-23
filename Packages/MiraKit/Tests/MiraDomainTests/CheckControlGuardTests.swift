@@ -13,7 +13,8 @@ struct CheckControlGuardTests {
         return (e?.allObjects as? [URL] ?? []).filter { $0.pathExtension == "swift" }
     }
 
-    /// Lines holding `needle`, each with the few lines before it.
+    /// Lines holding `needle`, each with the 16 lines before it (a row button's label can open
+    /// that far above its mark).
     static func uses(_ needle: String, in dirs: [URL]) -> [(file: String, line: Int, before: String, text: String)] {
         dirs.flatMap(swiftFiles).flatMap { url -> [(String, Int, String, String)] in
             guard let src = try? String(contentsOf: url, encoding: .utf8) else { return [] }
@@ -21,7 +22,7 @@ struct CheckControlGuardTests {
             return lines.indices.compactMap { i in
                 guard lines[i].contains(needle), !lines[i].trimmingCharacters(in: .whitespaces).hasPrefix("//"),
                       !lines[i].contains("struct ") else { return nil }
-                let before = lines[max(0, i - 6)..<i].joined(separator: "\n")
+                let before = lines[max(0, i - 16)..<i].joined(separator: "\n")
                 return (url.lastPathComponent, i + 1, before, lines[i])
             }
         }

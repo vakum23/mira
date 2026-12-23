@@ -126,10 +126,11 @@ struct ListsInCollectionsTests {
     @Test func aLinesBoxIsTheSharedCheckAsARealButton() throws {
         let src = try Self.source("Library/ListsInCollections.swift")
         // The box ticks; the words are a field that changes the line.
-        #expect(src.contains("Check(isDone: done, size: 22, label: text, action: toggle)\n                .frame(width: 44, height: 44)"))
+        #expect(src.contains("Check(isDone: done, size: 22, label: text, action: toggle)\n                .frame(width: HitSize.full, height: HitSize.full)"))
         #expect(src.contains("toggleLine(at: index, of: list)"))
         #expect(src.contains(".focused($focus, equals: .line(index))"))
         #expect(Check.reach(22) * 2 + 22 >= 44)
+        #expect(HitSize.full == 44)
         // The list's menu.
         #expect(src.contains("Button(\"Clear ticked\")") && src.contains("Button(\"Untick all\")"))
         // Lists reorder like everything else.
