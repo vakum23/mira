@@ -682,7 +682,7 @@ struct TasksCard: View {
                              open: { open(item) },
                              move: { move(item) },
                              tomorrow: { session.perform { $0.move(item.entry, to: .day(today.adding(days: 1)), scope: item.isOccurrence ? .thisDayOnly : .everyTime, from: item.day) } },
-                             letGo: { session.perform { $0.letGo(item.entry, on: item.day) } },
+                             delete: { session.perform { $0.delete(item.entry, on: item.isOccurrence ? item.day : nil) } },
                              earlierDay: EarlierFold.dayLabel(item.day, today: today))
             }
             if earlier.count > shown.count {

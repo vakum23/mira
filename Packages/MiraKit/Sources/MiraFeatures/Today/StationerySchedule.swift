@@ -100,7 +100,8 @@ struct StationerySchedule: View {
         memo.visible = memo.sorted.filter { $0.start >= memo.firstHour * 60 - 1 }
         memo.scale = HourScale(first: memo.firstHour, last: to, hourHeight: Double(hourPx), bandHeight: 44,
                                busy: memo.visible.map { $0.start..<max($0.end, $0.start + 30) }
-                                   + bandEntries.map { max($0.start, memo.firstHour * 60)..<max($0.end, $0.start + 30) },
+                                   // A band that ends before the first hour shown is clamped, never a backwards range (it crashed).
+                                   + bandEntries.map { b in let lo = max(b.start, memo.firstHour * 60); return lo..<max(b.end, b.start + 30, lo) },
                                marks: (now.map { [$0] } ?? []) + notes.map(\.minute))
         return memo
     }
