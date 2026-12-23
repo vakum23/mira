@@ -1,0 +1,10 @@
+# Logic over prototype: habits and trackers (build 13)
+
+- A habit's circle logs it on every page (Habits, the iPad cards, the habit page, Calendar, Today). Before, Habits' circle opened the habit and only a "Log it" pill logged.
+- The "Log it" / "Log one" / "+10 pages" pill and "Undo today" are gone; the toast's Undo takes a tap back, and "done at 7:07 PM" sits quietly under the name, so long names get the row's width.
+- Every habit tap shows the same toast with Undo ("Read · done", "Read · not done", "Water · +4 glasses"); Today used to be silent and Calendar not.
+- A long press on an amount habit's circle opens "set the day's total", so a wrong number can be corrected.
+- A rest day shows a flat dash and "rest day · next Fri" instead of an empty circle; "Log anyway" is in the row's long-press menu. A day still to come is flat too.
+- A habit Apple Health fills keeps its ring, but tapping it opens the habit, since there's nothing to tick.
+- Week and month habit progress in Calendar is a bar, not a ring; a month tile opens the habit.
+- A routine's progress is a bar with "2 of 4", not a ring; "3 of 8 done today" on Habits has no ring beside it. Circles only ever mean a habit you can tick.

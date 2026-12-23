@@ -121,6 +121,31 @@ extension Commands {
         }
     }
 
+    /// Sets a day's total for a habit (spec 1.9): the day's logs are replaced by one log of
+    /// `total`, or none for 0, so a wrong number can be corrected after the toast has gone.
+    /// Undo brings the old logs back. Nil when the total is already that, or the habit is
+    /// filled by Apple Health. A negative total is refused.
+    public func setTotal(_ habit: Habit, on day: LocalDay, to total: Double) throws -> Undo? {
+        guard total >= 0, total.isFinite else { throw DomainError.invalidAmount }
+        guard habit.source == .manual else { return nil }
+        let old = (habit.logs ?? []).filter { $0.dayISO == day.iso && $0.deletedAt == nil }
+        guard old.reduce(0, { $0 + $1.value }) != total else { return nil }
+        let now = Date()
+        for l in old { l.deletedAt = now }
+        var made: HabitLog?
+        if total > 0 {
+            let log = HabitLog(day: day, value: total, habit: habit)
+            context.insert(log)
+            made = log
+        }
+        commitVision()
+        return Undo("Total set") { [self] in
+            if let made { self.context.delete(made) }
+            for l in old { l.deletedAt = nil }
+            commitVision()
+        }
+    }
+
     // MARK: Milestones
 
     public func update(_ milestone: Milestone, title: String, day: LocalDay?) throws -> Undo {

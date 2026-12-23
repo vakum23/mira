@@ -748,7 +748,8 @@ struct HabitsCard: View {
     let today: LocalDay
     @Environment(MiraSession.self) private var session
     @Environment(\.openPlace) private var openPlace
-    @State private var logged = 0
+    /// A light tap felt when the row (not the circle, which has its own) logs.
+    @State private var rowTaps = 0
     /// The rows in sight, so a ticked one stays where it is.
     @State private var holding: [UUID] = []
 
@@ -786,39 +787,38 @@ struct HabitsCard: View {
             }
         }
         .onChange(of: inSight, initial: true) { _, ids in holding = ids }
-        .sensoryFeedback(.success, trigger: logged)
+        .sensoryFeedback(.impact(weight: .light), trigger: rowTaps)
         .miraEntrance(delay: 0.1)
     }
 
+    /// One habit: the circle logs it and the name opens it, as on every page (build 13, spec
+    /// 1.10); Today is the one page where the rest of the row logs too, so a quick tap anywhere
+    /// beside the name still ticks it. The same toast with Undo as everywhere.
     private func row(_ h: Habit, _ st: HabitStats) -> some View {
-        Button {
-            // A habit Mira reads (Health) opens its page; an amount habit logs its
-            // quick step (as Vision and the Watch do); the rest tick.
-            guard h.source == .manual else { session.opening = .habit(h.id); openPlace(.vision); return }
-            if !st.isDoneToday { logged += 1 }
-            // A tick is quiet (the ring is the feedback); an amount adds up, so it offers Undo.
-            if let step = h.rhythm.quickStep { session.perform { $0.log(h, on: today, value: step) } }
-            else { session.performQuietly { $0.log(h, on: today) } }
-        } label: {
-            let title = EmojiTitle(h.title).font(MiraTheme.Fonts.serif(15.5)).foregroundStyle(MiraTheme.ink)
-            let note = Text(sub(h, st)).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub).lineLimit(1)
-            HStack(spacing: 10) {
-                ring(st, auto: h.source != .manual).frame(width: 32, height: 32)
-                // The name is never cut short by its count: the count goes under it instead.
-                Fits {
-                    HStack(alignment: .firstTextBaseline, spacing: 10) { title.lineLimit(1); Spacer(minLength: 0); note }
-                } narrow: {
-                    VStack(alignment: .leading, spacing: 1) { title.lineLimit(2).multilineTextAlignment(.leading); note }
-                }
+        let openIt = { session.opening = .habit(h.id); openPlace(.vision) }
+        let title = EmojiTitle(h.title).font(MiraTheme.Fonts.serif(15.5)).foregroundStyle(MiraTheme.ink)
+        let note = Text(sub(h, st)).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub).lineLimit(1)
+        let name = Button(action: openIt) { title.multilineTextAlignment(.leading).hitArea(minWidth: 0) }
+            .buttonStyle(.plain)
+            .accessibilityHint("Opens the habit")
+        return HStack(spacing: 10) {
+            HabitCheck(habit: h, day: today, size: 32, look: .today, open: openIt)
+            // The name is never cut short by its count: the count goes under it instead.
+            Fits {
+                HStack(alignment: .firstTextBaseline, spacing: 10) { name.lineLimit(1); Spacer(minLength: 0); note }
+            } narrow: {
+                VStack(alignment: .leading, spacing: 1) { name.lineLimit(2); note }
             }
-            .padding(.vertical, 6).padding(.horizontal, 6)
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
         }
-        .buttonStyle(PressScale())
-        .accessibilityLabel("\(h.title), \(sub(h, st))")
-        .accessibilityHint(h.source != .manual ? "Opens the habit" : h.rhythm.quickStep.map { "Logs \(Labels.number($0))\(h.unit.map { " \($0)" } ?? "")" } ?? "Logs it for today")
-        .accessibilityAddTraits(st.isDoneToday ? .isSelected : [])
+        .padding(.vertical, 6).padding(.horizontal, 6)
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            guard h.source == .manual else { openIt(); return }
+            rowTaps += 1
+            session.tapHabit(h, on: today)
+        }
+        .habitMenu(h, day: today)
     }
 
     private func sub(_ h: Habit, _ st: HabitStats) -> String {
@@ -834,26 +834,6 @@ struct HabitsCard: View {
             if st.streak > 1 { return "\(st.streak) \(st.streakUnit == .week ? "weeks" : "days")" }
             return h.rhythm.label(unit: h.unit)
         }
-    }
-
-    private func ring(_ st: HabitStats, auto: Bool) -> some View {
-        ZStack {
-            Circle().stroke(MiraTheme.Today.habitTrack, lineWidth: 3.4).padding(4 * 38 / 38)
-            Circle().trim(from: 0, to: st.progress)
-                .stroke(MiraTheme.Today.habitFill, style: StrokeStyle(lineWidth: 3.4, lineCap: .round))
-                .rotationEffect(.degrees(-90)).padding(4)
-                .opacity(st.progress > 0 ? 1 : 0)
-                .animation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.8), value: st.progress)
-            if st.isDoneToday {
-                Circle().fill(MiraTheme.Today.habitDisc).padding(7)
-                    .transition(.scale.combined(with: .opacity))
-                TickShape().trim(from: 0, to: 1).stroke(MiraTheme.Today.habitTick, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round)).padding(12)
-            } else if auto {
-                SVGPath("M15 24l2-4 3 2 3-6", viewBox: CGRect(x: 0, y: 0, width: 38, height: 38))
-                    .stroke(MiraTheme.faint, style: StrokeStyle(lineWidth: 1.6, lineCap: .round, lineJoin: .round))
-            }
-        }
-        .animation(MiraTheme.Motion.pop, value: st.isDoneToday)
     }
 }
 
