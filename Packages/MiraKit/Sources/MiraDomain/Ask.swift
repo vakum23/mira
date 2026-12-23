@@ -268,15 +268,16 @@ public struct AskEngine {
 
     func project(_ p: Project) -> AskAnswer {
         let progress = queries.progress(of: p)
-        // As the prototype: "Social club is 3 of 12 done, with a hard deadline of March 31.
-        // Next up: visit three venues."
+        // "Social club is 3 of 12 done, and must be done by March 31. Next up: visit three venues."
+        // (build 13, 3.7: the deadline words everywhere are "Must be done by" and "Aim for").
         let name = p.title.emojiSpaced
         var first = "\(name.prefix(1).uppercased() + name.dropFirst()) is \(progress.done) of \(progress.total) done"
         if let due = p.deadline {
             let f = DateFormatter()
             f.locale = Locale(identifier: "en_US")
             f.dateFormat = "MMMM d"
-            first += ", with a \(p.deadlineKind == .hard ? "hard" : "soft") deadline of \(f.string(from: due.date()))"
+            first += p.deadlineKind == .hard ? ", and must be done by \(f.string(from: due.date()))"
+                                              : ", aiming for \(f.string(from: due.date()))"
         }
         var lines = [first]
         var cites = [SearchDoc(id: "j:\(p.id.uuidString)", kind: .project, title: p.title)]

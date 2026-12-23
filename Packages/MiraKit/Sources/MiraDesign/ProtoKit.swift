@@ -167,7 +167,7 @@ public enum SectionTabsFit {
 
 // MARK: - Segmented switch
 
-/// The paper-2 capsule switch (`U.seg`): Planner | Mira, Agenda | Blocks | Journal.
+/// The paper-2 capsule switch (`U.seg`): Page | Day, Agenda | Blocks | Journal.
 public struct MiraSegment<Value: Hashable>: View {
     public struct Option {
         let value: Value

@@ -189,6 +189,42 @@ extension Commands {
         return (p, Undo.combined("Project added", parts))
     }
 
+    /// Makes the project and people named in the item editor's "New project…" and "New person…"
+    /// (build 13, 3.17), when the item is saved, so Cancel leaves nothing behind. Blank names and
+    /// people already there are skipped. One Undo takes them away again.
+    public func makeLinks(project name: String?, people names: [String]) throws -> (project: Project?, people: [Person], undo: Undo) {
+        var parts: [Undo] = []
+        var project: Project?
+        if let t = name?.trimmingCharacters(in: .whitespacesAndNewlines), !t.isEmpty {
+            let (p, u) = try addProject(title: t)
+            project = p; parts.append(u)
+        }
+        let have = (try? context.fetch(FetchDescriptor<Person>(predicate: #Predicate { $0.deletedAt == nil }))) ?? []
+        var people: [Person] = [], madeNames: [String] = project.map { [$0.title] } ?? []
+        for n in names {
+            let t = n.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !t.isEmpty else { continue }
+            if let p = (have + people).first(where: { $0.name.caseInsensitiveCompare(t) == .orderedSame }) {
+                if !people.contains(where: { $0 === p }) { people.append(p) }
+                continue
+            }
+            let (p, u) = try addPerson(name: t)
+            people.append(p); parts.append(u); madeNames.append(p.name)
+        }
+        return (project, people, Undo.combined("Added " + ListFormatter.localizedString(byJoining: madeNames), parts))
+    }
+
+    /// Sets or takes off just the deadline, from the project page's deadline pill (build 13, 3.10:
+    /// it opened the whole project editor). "Deadline Mar 31", "No deadline".
+    public func setDeadline(_ project: Project, to day: LocalDay?, kind: DeadlineKind) -> Undo {
+        let saved = update(project) { p in
+            p.deadline = day
+            p.deadlineKind = day == nil ? nil : kind
+        }
+        let words = day.map { "Deadline \(Labels.shortMonthName($0.month)) \($0.day)" } ?? "No deadline"
+        return Undo(words, revert: saved.revert)
+    }
+
     /// Saves the project sheet's fields. `newArea` as in `addProject`.
     public func update(_ project: Project, title: String, why: String, doneMeans: String, links: [String],
                        deadline: LocalDay?, deadlineKind: DeadlineKind?, area: Area?, newArea: String? = nil) throws -> Undo {

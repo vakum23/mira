@@ -109,6 +109,10 @@ public struct Preferences: Codable, Equatable, Sendable {
     public var resetOn: Bool?
     public var resetDoneWeek: String?
     public var resetDismissedWeek: String?
+    /// Note topics she made with "Add a topic" that no note has yet (build 13, 3.14). A topic is
+    /// otherwise only a word on its notes; this keeps an empty one until a note joins it. A
+    /// setting, not a stored model, so no schema change. Optional so older preferences decode.
+    public var madeTopics: [String]?
 
     /// Changes whenever a colour choice does, so the screen redraws in the new colours.
     public var themeKey: String { "\(lightTheme ?? "studio")-\(darkTheme ?? "ink")-\(accentHex.map(String.init) ?? "")-\(paperTone ?? 0)" }
@@ -172,5 +176,6 @@ extension Preferences {
         resetOn = (try? c.decodeIfPresent(Bool.self, forKey: .resetOn)) ?? nil
         resetDoneWeek = (try? c.decodeIfPresent(String.self, forKey: .resetDoneWeek)) ?? nil
         resetDismissedWeek = (try? c.decodeIfPresent(String.self, forKey: .resetDismissedWeek)) ?? nil
+        madeTopics = (try? c.decodeIfPresent([String].self, forKey: .madeTopics)) ?? nil
     }
 }

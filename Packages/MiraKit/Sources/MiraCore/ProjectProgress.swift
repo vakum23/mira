@@ -70,7 +70,7 @@ public enum DeadlinePace {
 }
 
 extension DeadlinePace {
-    /// The count after a hard deadline on Vision: "104 days", "1 day", or once it has passed,
+    /// The count after a must-be-done-by deadline on Vision: "104 days", "1 day", or once it has passed,
     /// "3 days late", the same words Ask and the nudges use.
     public static func count(due: LocalDay, today: LocalDay) -> String {
         let n = today.days(until: due)
@@ -79,26 +79,30 @@ extension DeadlinePace {
     }
 }
 
-/// The one rule for a deadline's words, as Calendar's Due and Year › Ahead have it: a hard one
-/// says "hard deadline"; a soft one says no kind at all (the dashed mark beside it says it), and
-/// VoiceOver still hears "soft deadline".
+/// The one rule for a deadline's words, as Calendar's Due and Year › Ahead have it. Build 13, 3.7:
+/// "hard" and "soft" were jargon; a hard one says "Must be done by", a soft one "Aim for". A soft
+/// one shows only its date (the dashed mark beside it says the rest), and VoiceOver says "Aim for".
 public enum DeadlineWords {
-    /// The words to show: "Mar 31 · hard deadline · 9 days", or "Jun 30" for a soft one.
+    /// The two kinds' words, as the deadline chips show them.
+    public static let hardWords = "Must be done by"
+    public static let softWords = "Aim for"
+
+    /// The words to show: "Must be done by Mar 31 · 9 days", or "Jun 30" for a soft one.
     public static func line(due: LocalDay, hard: Bool, today: LocalDay) -> String {
         let date = "\(Labels.shortMonthName(due.month)) \(due.day)"
-        return hard ? "\(date) · hard deadline · \(DeadlinePace.count(due: due, today: today))" : date
+        return hard ? "\(hardWords) \(date) · \(DeadlinePace.count(due: due, today: today))" : date
     }
 
-    /// The kind as shown under a row: "hard deadline", or nil for a soft one.
-    public static func kind(hard: Bool) -> String? { hard ? "hard deadline" : nil }
+    /// The kind as shown under a row: "must be done by then", or nil for a soft one.
+    public static func kind(hard: Bool) -> String? { hard ? "must be done by then" : nil }
 
     /// The kind as VoiceOver says it, both kinds named.
-    public static func spokenKind(hard: Bool) -> String { hard ? "hard deadline" : "soft deadline" }
+    public static func spokenKind(hard: Bool) -> String { hard ? "must be done by then" : "aim for then" }
 
-    /// What VoiceOver reads for the whole deadline: "Jun 30, soft deadline".
+    /// What VoiceOver reads for the whole deadline: "Aim for Jun 30", "Must be done by Mar 31, 9 days".
     public static func spoken(due: LocalDay, hard: Bool, today: LocalDay) -> String {
         hard ? line(due: due, hard: true, today: today).replacingOccurrences(of: " · ", with: ", ")
-             : "\(Labels.shortMonthName(due.month)) \(due.day), soft deadline"
+             : "\(softWords) \(Labels.shortMonthName(due.month)) \(due.day)"
     }
 }
 

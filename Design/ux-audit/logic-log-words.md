@@ -9,3 +9,15 @@
 - Settings › AI offers Quiet and Helpful. "Hands-on" did nothing more than Helpful, so it is hidden, and anyone who chose it gets Helpful (their saved choice is left alone).
 - "Time zone & travel" had no controls. Its one line is now a Time zone card at the end of Settings › Planner.
 - "What Mira did" in Settings › AI privacy opens the What Mira did list. It used to open the Ask tab.
+- The switch on Today says "Page" and "Day" on every device, with the pencil on Page and a calendar on Day. The prototype said Planner | Mira on iPhone and Notebook | Mira on iPad, with the orb, so "Mira" meant both the switch and the chat. The orb now only means the chat.
+- The iPhone Today tabs read Schedule, To do, Habits. The first was "Day", the same word as the switch above it. "Open in Planner" on Today's page card reads "Open your page".
+- Deadline kinds are "Must be done by" and "Aim for", in the chips, on the project page ("Must be done by Mar 31 · 9 days"), in Calendar's legend and in Ask. The prototype said hard and soft deadline.
+- The project page's iPhone tab "Activity" is called "Linked", the name of the card it holds. Tapping "Add a deadline" or the deadline opens just the date picker, not the whole project editor.
+- Notes › By topic shows a pinned note once, under Pinned. "Add a topic" makes the topic and stays on the list, with an empty card that the note editor's Topic list offers; it no longer makes an "Untitled note" and jumps into it. A made topic with no notes is kept as a setting on this device until a note joins it. "Copy text" has a copy icon instead of a tick.
+- The mark popover on the notebook page drops "Not a task", which did the same as its Note chip.
+- The item editor asks "This day only" or "Every time" in Mira's own confirm sheet, and the notebook's More uses Mira's own switch, not the system ones.
+- The item editor always shows Project and People, with "New project…" and "New person…" at the end of their lists. They are made when the item is saved, so Cancel leaves nothing behind.
+- Move to hides "Anytime" for an event, which can't be Anytime.
+- "Edit" in a long-press menu opens the editor straight away. It used to open the item card, where you had to press Edit again.
+- The item card shows the task's steps, each tickable, and has Delete ("Skip this time" on one day of a repeat).
+- Every task row's long-press menu reads Edit, Move to…, Tomorrow, Move up, Move down, Delete (Today's list, the Schedule, Anytime, the project page). Anytime puts "Today" first. On the project page, moving to another milestone is "Move to milestone…", since "Move to…" means a day.

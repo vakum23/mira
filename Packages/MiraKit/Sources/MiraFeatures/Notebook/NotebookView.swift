@@ -1177,16 +1177,7 @@ struct MarkPopover: View {
                     HStack(spacing: 5) { LineIcon(.undo, size: 13); Text("Undo") }
                 }
                 .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
-                if let entry, entry.kind != .note, entry.state != .inbox {
-                    Button("Not a task") {
-                        try? session.perform { c in
-                            let u = try c.refile(line, as: .note)
-                            return Undo("Kept as a note", revert: u.revert)
-                        }
-                        close()
-                    }
-                    .buttonStyle(MiraButtonStyle(kind: .link, small: true))
-                }
+                // No "Not a task": it did what the Note chip above does (build 13, 3.15).
             }
         }
         .padding(EdgeInsets(top: 14, leading: 16, bottom: 14, trailing: 16))
@@ -1817,7 +1808,8 @@ struct NotebookMoreSheet: View {
                 }
                 Button { dismiss(); newPage() } label: { menuLabel(.plus, "New page") }.buttonStyle(.plain)
                 menuRow(icon: .pencil, "Mira's marks") {
-                    Toggle("", isOn: $showMarks).labelsHidden().tint(MiraTheme.accent)
+                    // The shared switch, not the system one (build 13, 3.16).
+                    MiraSwitch("Mira's marks", isOn: $showMarks)
                 }
                 menuRow(icon: nil, "Pages") {
                     MiraSegment([.init("scroll", "Scroll"), .init("flip", "Flip")],

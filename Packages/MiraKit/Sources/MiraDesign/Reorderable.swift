@@ -8,6 +8,8 @@ public struct ReorderMoves {
     public var down: (() -> Void)?
     /// "Move to…" choices: a parent's name and the move.
     public var destinations: [(title: String, move: () -> Void)]
+    /// The submenu's words: "Move to…", or "Move to milestone…" where "Move to…" already means a day.
+    public var destinationsLabel = "Move to…"
 
     public init(up: (() -> Void)? = nil, down: (() -> Void)? = nil, destinations: [(title: String, move: () -> Void)] = []) {
         self.up = up
@@ -27,7 +29,7 @@ public struct ReorderMenuItems: View {
         if let down = moves.down { Button("Move down", action: down) }
         #if !os(watchOS)
         if !moves.destinations.isEmpty {
-            Menu("Move to…") {
+            Menu(moves.destinationsLabel) {
                 ForEach(Array(moves.destinations.enumerated()), id: \.offset) { _, d in Button(d.title, action: d.move) }
             }
         }

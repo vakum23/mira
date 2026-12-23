@@ -140,7 +140,8 @@ public struct TodayView: View {
         }
         .sheet(item: $moving) { m in
             MoveToSheet(title: m.item.title, today: today, current: m.item.day,
-                        startMinute: m.item.startMinute, durationMinutes: m.item.durationMinutes) { target in
+                        startMinute: m.item.startMinute, durationMinutes: m.item.durationMinutes,
+                        anytime: m.item.entry.kind != .event) { target in
                 session.perform { $0.move(m.item.entry, to: target, scope: m.item.isOccurrence ? .thisDayOnly : .everyTime, from: m.item.day) }
             }
         }
@@ -151,14 +152,15 @@ public struct TodayView: View {
     private func schedule(_ today: LocalDay, _ minute: Int, hourHeight: CGFloat, margin: CGFloat, fold: Int? = nil,
                           compact: Bool = false, gutter: CGFloat = 58) -> some View {
         ScheduleCard(today: today, minute: minute, sky: sky, hourHeight: hourHeight, marginWidth: margin,
-                     foldBefore: fold, compact: compact, gutter: gutter, open: open, move: { moving = MovingItem(item: $0) })
+                     foldBefore: fold, compact: compact, gutter: gutter, open: open, move: { moving = MovingItem(item: $0) },
+                     edit: editDirect)
     }
 
     private func tasks(_ today: LocalDay) -> some View {
         VStack(spacing: 18) {
             PlanMyDayCard(today: today)
             TasksCard(today: today, open: open, move: { moving = MovingItem(item: $0) },
-                      edit: { editing = EditorTarget(mode: .edit($0, day: nil)) })
+                      edit: { editing = EditorTarget(mode: .edit($0, day: nil)) }, editItem: editDirect)
         }
     }
 
@@ -247,7 +249,8 @@ public struct TodayView: View {
     private func phone(today: LocalDay, minute: Int) -> some View {
         let record = session.queries.dayRecord(on: today)
         let phase = DayPhase(minute: minute)
-        SectionTabs([(.day, "Day"), (.todo, "To do"), (.habits, "Habits")], selection: $section)
+        // "Schedule", not "Day": the switch above already says Day (build 13, 3.6).
+        SectionTabs([(.day, "Schedule"), (.todo, "To do"), (.habits, "Habits")], selection: $section)
             .padding(.bottom, 12)
         VStack(spacing: 14) {
             switch section {
@@ -325,6 +328,12 @@ public struct TodayView: View {
         editing = EditorTarget(mode: .edit(item.entry, day: item.day))
     }
 
+    /// A long-press menu's "Edit" goes straight to the editor (build 13, 2.9: it opened the card,
+    /// where Edit had to be pressed again).
+    private func editDirect(_ item: DayItem) {
+        editing = EditorTarget(mode: .edit(item.entry, day: item.day), direct: true)
+    }
+
     struct MovingItem: Identifiable {
         let item: DayItem
         var id: String { item.id }
@@ -391,10 +400,10 @@ struct TodayHeader: View {
                 left
                 Spacer(minLength: 0)
                 VStack(alignment: .trailing, spacing: 12) {
-                    // The Mac's Planner | Mira switch, above the sky chip (prototype today.js:12);
+                    // The Mac's Page | Day switch, above the sky chip (prototype today.js:12);
                     // iPhone and iPad carry theirs in the top bar.
                     if Device.isMac {
-                        MiraSegment([.init(true, "Planner", icon: .pencil), .init(false, "Mira", orb: true)],
+                        MiraSegment(TodaySwitch.options,
                                     selection: Binding(get: { false }, set: { if $0 { openPlace(.notebook) } }),
                                     small: true)
                     }
@@ -506,7 +515,8 @@ struct EditorSheet: View {
 }
 
 /// One item, as itself: the title (struck when done), Mira's pencil, when, where it came from and
-/// its project, then Mark done · Tomorrow · Move to… · Anytime · Edit.
+/// its project, its steps (build 13, 2.13), then Mark done · Tomorrow · Move to… · Anytime · Edit ·
+/// Delete.
 struct ItemDetailSheet: View {
     let entry: Entry
     let day: LocalDay?
@@ -549,6 +559,25 @@ struct ItemDetailSheet: View {
                     row("Written", Text(line).font(MiraTheme.Fonts.hand(19)).wholeLetters().foregroundStyle(MiraTheme.Today.pageInk))
                 }
             }
+            // Its steps, each ticked here as anywhere (build 13, 2.13: the card showed none).
+            if !entry.subtasks.isEmpty {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("STEPS · \(entry.subtasks.filter(\.isDone).count) OF \(entry.subtasks.count)")
+                        .font(MiraTheme.Fonts.inter(10).weight(.semibold)).tracking(1.2).foregroundStyle(MiraTheme.faint)
+                        .padding(.bottom, 4)
+                    ForEach(entry.subtasks) { sub in
+                        HStack(spacing: 10) {
+                            Check(isDone: sub.isDone, size: 18, label: sub.title) {
+                                session.perform { $0.toggleSubtask(sub.id, of: entry) }
+                            }
+                            Text(sub.title).font(MiraTheme.Fonts.inter(14)).foregroundStyle(sub.isDone ? MiraTheme.sub : MiraTheme.ink)
+                                .strikethrough(sub.isDone, color: MiraTheme.sub)
+                            Spacer(minLength: 0)
+                        }
+                        .frame(minHeight: 36)
+                    }
+                }
+            }
             FlowLayout(spacing: 8) {
                 if entry.kind == .task {
                     Button(done ? "Mark not done" : late ? "Check off late" : "Mark done") {
@@ -575,6 +604,12 @@ struct ItemDetailSheet: View {
                 }
                 Button(action: edit) { HStack(spacing: 5) { LineIcon(.pencil, size: 12); Text("Edit") } }
                     .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
+                // Delete goes to Trash with Undo; one day of a repeat is "Skip this time" (2.13, 1.5).
+                Button(MiraDomain.Commands.deleteWord(repeating: entry.isRepeating, onADay: true)) {
+                    session.perform { $0.delete(entry, on: entry.isRepeating ? on : nil) }
+                    dismiss()
+                }
+                .buttonStyle(MiraButtonStyle(kind: .danger, small: true))
             }
         }
         .overlay(alignment: .topTrailing) { SheetClose() }
@@ -582,7 +617,8 @@ struct ItemDetailSheet: View {
         .sensoryFeedback(.success, trigger: done)
         .sheet(isPresented: $moving) {
             MoveToSheet(title: entry.title, today: session.today, current: entry.day,
-                        startMinute: entry.startMinute, durationMinutes: entry.durationMinutes) { target in
+                        startMinute: entry.startMinute, durationMinutes: entry.durationMinutes,
+                        anytime: entry.kind != .event) { target in
                 session.perform { $0.move(entry, to: target, scope: entry.isRepeating ? .thisDayOnly : .everyTime, from: on) }
                 dismiss()
             }

@@ -72,7 +72,7 @@ struct FinalRecheckTests {
     @Test("R5: tab rows shrink toward their default size to show every word, and no further")
     func tabRows() {
         let rows: [[String]] = [["Day", "Week", "Month", "Year"], ["Projects", "Habits", "Anytime"],
-                                ["Projects", "Areas", "Habits", "Anytime"], ["Day", "To do", "Habits"]]
+                                ["Projects", "Areas", "Habits", "Anytime"], ["Schedule", "To do", "Habits"]]
         for w in Self.widths {
             for words in rows {
                 let tight = words.count > 3

@@ -101,16 +101,19 @@ struct IPadPassTests {
         #expect("garden shed".emojiHeld == "garden shed")
     }
 
+    /// Build 13, 3.7: "Must be done by" / "Aim for", not hard and soft.
     @Test func deadlinesReadOneWay() {
         let due = today.adding(days: 9)
-        #expect(DeadlineWords.line(due: due, hard: true, today: today).contains("hard deadline · 9 days"))
+        let date = "\(Labels.shortMonthName(due.month)) \(due.day)"
+        #expect(DeadlineWords.line(due: due, hard: true, today: today) == "Must be done by \(date) · 9 days")
         // A soft one shows no words, only its date and dashed mark; VoiceOver still names it.
-        #expect(!DeadlineWords.line(due: due, hard: false, today: today).contains("deadline"))
-        #expect(DeadlineWords.kind(hard: true) == "hard deadline")
+        #expect(DeadlineWords.line(due: due, hard: false, today: today) == date)
+        #expect(DeadlineWords.kind(hard: true) == "must be done by then")
         #expect(DeadlineWords.kind(hard: false) == nil)
-        #expect(DeadlineWords.spokenKind(hard: false) == "soft deadline")
-        #expect(DeadlineWords.spoken(due: due, hard: false, today: today).hasSuffix(", soft deadline"))
-        #expect(DeadlineWords.spoken(due: due, hard: true, today: today).contains("hard deadline, 9 days"))
+        #expect(DeadlineWords.spokenKind(hard: false) == "aim for then")
+        #expect(DeadlineWords.spoken(due: due, hard: false, today: today) == "Aim for \(date)")
+        #expect(DeadlineWords.spoken(due: due, hard: true, today: today) == "Must be done by \(date), 9 days")
+        #expect(DeadlineWords.hardWords == "Must be done by" && DeadlineWords.softWords == "Aim for")
     }
 
     @Test func linesAreReadOneAtATime() {

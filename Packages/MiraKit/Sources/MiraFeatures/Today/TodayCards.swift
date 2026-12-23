@@ -387,6 +387,8 @@ struct ScheduleCard: View {
     var gutter: CGFloat = 58
     let open: (DayItem) -> Void
     var move: (DayItem) -> Void = { _ in }
+    /// A menu's "Edit": straight to the editor, not the card (build 13, 2.9).
+    var edit: ((DayItem) -> Void)? = nil
     @Environment(MiraSession.self) private var session
     @Environment(Connections.self) private var connections: Connections?
     @Environment(TodayState.self) private var ui
@@ -439,7 +441,7 @@ struct ScheduleCard: View {
                                    menu: { e, action in
                                        guard let item = items.first(where: { $0.id == e.id }) else { return }
                                        switch action {
-                                       case .edit: open(item)
+                                       case .edit: (edit ?? open)(item)
                                        case .move: move(item)
                                        case .tomorrow:
                                            session.perform { $0.move(item.entry, to: .day(today.adding(days: 1)), scope: item.isOccurrence ? .thisDayOnly : .everyTime, from: item.day) }
@@ -512,6 +514,8 @@ struct TasksCard: View {
     let move: (DayItem) -> Void
     /// Opens an Anytime task in the editor (prototype components.js:367).
     var edit: (Entry) -> Void = { _ in }
+    /// A row menu's "Edit": straight to the editor, not the card (build 13, 2.9).
+    var editItem: ((DayItem) -> Void)? = nil
     @Environment(MiraSession.self) private var session
     @Environment(\.openPlace) private var openPlace
     @Environment(TodayState.self) private var ui
@@ -529,6 +533,7 @@ struct TasksCard: View {
                 TodayTaskRow(item: item, today: today, last: i == items.count - 1,
                              toggle: { toggleTask(item) },
                              open: { open(item) },
+                             edit: editItem.map { e in { e(item) } },
                              move: { move(item) },
                              tomorrow: { session.perform { $0.move(item.entry, to: .day(today.adding(days: 1)), scope: item.isOccurrence ? .thisDayOnly : .everyTime, from: item.day) } },
                              delete: { session.perform { $0.delete(item.entry, on: item.day) } },
@@ -681,6 +686,8 @@ struct TodayTaskRow: View {
     var last = false
     let toggle: () -> Void
     let open: () -> Void
+    /// The menu's "Edit": straight to the editor (build 13, 2.9); without it, the card.
+    var edit: (() -> Void)? = nil
     let move: () -> Void
     let tomorrow: () -> Void
     /// Delete (to Trash), or "Skip this time" on one day of a repeating task (build 13, 1.5).
@@ -734,11 +741,8 @@ struct TodayTaskRow: View {
         .overlay(alignment: .bottom) { if !last { Rectangle().fill(MiraTheme.line).frame(height: 1) } }
         .contextMenu {
             // One order for every row menu (build 13, 2.13).
-            Button("Edit", action: open)
-            Button("Move to…", action: move)
-            Button("Tomorrow", action: tomorrow)
-            ReorderMenuItems(moves)
-            Button(deleteWord, role: .destructive, action: delete)
+            TaskRowMenuItems(edit: edit ?? open, moveTo: move, tomorrow: item.isDone ? nil : tomorrow,
+                             moves: moves, deleteWord: deleteWord, delete: delete)
         }
         .animation(MiraTheme.Motion.ease, value: item.isDone)
     }
@@ -895,7 +899,7 @@ struct FromYourPage: View {
                 TitleRow {
                     Kicker("From your page")
                 } trailing: {
-                    Button("Open in Planner →") { openPlace(.notebook) }.buttonStyle(MiraButtonStyle(kind: .link, small: true))
+                    Button("Open your page →") { openPlace(.notebook) }.buttonStyle(MiraButtonStyle(kind: .link, small: true))
                 }
                 .frame(height: 24)
                 .padding(.bottom, 4)

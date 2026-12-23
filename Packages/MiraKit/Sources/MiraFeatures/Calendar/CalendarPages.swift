@@ -1760,7 +1760,8 @@ struct WeekTrayRows: View {
         .sheet(item: $moving) { e in
             MoveToSheet(title: e.title, today: session.today, current: e.day,
                         startMinute: e.startMinute, durationMinutes: e.durationMinutes,
-                        quickDays: TrayDays.quick(week: week, today: session.today), weekStart: session.weekStart) { target in
+                        quickDays: TrayDays.quick(week: week, today: session.today), weekStart: session.weekStart,
+                        anytime: e.kind != .event) { target in
                 session.perform { c in
                     e.state == .inbox ? Undo.combined("Moved", [c.move(e, to: target), c.file(e)]) : c.move(e, to: target)
                 }
@@ -2280,7 +2281,7 @@ struct DueList: View {
         }
         .buttonStyle(.plain)
         .miraHover(.wash, radius: 6)
-        .accessibilityLabel("\(d.title), \(late ? "overdue, " : "")\(d.kind == .hard ? "hard deadline" : "deadline"), \(Labels.day(d.day, today: today))")
+        .accessibilityLabel("\(d.title), \(late ? "overdue, " : "")deadline, \(DeadlineWords.spokenKind(hard: d.kind == .hard)), \(Labels.day(d.day, today: today))")
         .accessibilityHint("Opens the day")
         .edgeRule(.bottom, MiraTheme.rule)
         .miraEntrance(delay: 0.04 * Double(min(i, 12)))
@@ -2314,8 +2315,8 @@ struct YearPage: View {
             VStack(alignment: .leading, spacing: 14) {
                 FlowRow(spacing: 14) {
                     legend("event") { Dot(MiraTheme.ink, size: MiraTheme.Metrics.Calendar.legendPip) }
-                    legend("soft deadline") { Ring(MiraTheme.sub, dash: [2, 2], size: MiraTheme.Metrics.Calendar.legendRing) }
-                    legend("hard deadline") { Ring(MiraTheme.ink, lineWidth: 1.8, size: MiraTheme.Metrics.Calendar.legendRing) }
+                    legend(DeadlineWords.softWords.lowercased()) { Ring(MiraTheme.sub, dash: [2, 2], size: MiraTheme.Metrics.Calendar.legendRing) }
+                    legend(DeadlineWords.hardWords.lowercased()) { Ring(MiraTheme.ink, lineWidth: 1.8, size: MiraTheme.Metrics.Calendar.legendRing) }
                     legend("multi-day") { Capsule().fill(multiFill).frame(width: MiraTheme.Metrics.Calendar.legendSpan.width, height: MiraTheme.Metrics.Calendar.legendSpan.height) }
                 }
                 .font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
@@ -2440,15 +2441,15 @@ struct YearMonth: View {
                 }
         }
         .buttonStyle(.plain)
-        // What is marked, said aloud (UI 8): "December 17, today, hard deadline, event".
+        // What is marked, said aloud (UI 8): "December 17, today, deadline, must be done by then, event".
         .accessibilityLabel(label(d, k))
     }
 
     private func label(_ d: LocalDay, _ k: Set<String>) -> String {
         var parts: [String] = [Labels.monthName(d.month) + " \(d.day)"]
         if d == today { parts.append("today") }
-        if k.contains("hard") { parts.append("hard deadline") }
-        if k.contains("soft") { parts.append("soft deadline") }
+        if k.contains("hard") { parts.append("deadline, " + DeadlineWords.spokenKind(hard: true)) }
+        if k.contains("soft") { parts.append("deadline, " + DeadlineWords.spokenKind(hard: false)) }
         if k.contains("ev") { parts.append("event") }
         if k.contains("span") { parts.append("multi-day") }
         return parts.joined(separator: ", ")

@@ -36,6 +36,10 @@ public struct ItemEditor: View {
     @FocusState private var lowField: Int?
     /// The title as typed, read on save (a keystroke redraws only the title field).
     @State private var live: LiveText
+    /// "New project…" and "New person…" (build 13, 3.17): named here, made on Save.
+    @State private var newProject: String?
+    @State private var newPeople: [String] = []
+    static let newID = "new:"
 
     public init(_ mode: Mode, projects: [Project] = [], areas: [Area] = [], people: [Person] = []) {
         self.mode = mode
@@ -106,12 +110,14 @@ public struct ItemEditor: View {
         .scrollDismissesKeyboard(.interactively)
         .background(MiraTheme.paper)
         .onAppear { if isNew { titleFocused = true } }
-        .confirmationDialog("Change “\(entry?.title ?? draft.title)”", isPresented: $askScope, titleVisibility: .visible) {
-            Button("This day only") { commit(.thisDayOnly) }
-            Button("Every time") { commit(.everyTime) }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            if let day = openedDay { Text(Labels.day(day, today: session.today)) }
+        // The shared confirm sheet, not the system dialog (build 13, 3.16).
+        .sheet(isPresented: $askScope) {
+            ConfirmSheet(title: "Change “\(entry?.title ?? draft.title)”?",
+                         message: openedDay.map { "It repeats. Change \(Labels.dayInSentence($0, today: session.today)) only, or every time?" },
+                         confirmLabel: "This day only", danger: false,
+                         secondaryLabel: "Every time", secondary: { commit(.everyTime) }) {
+                commit(.thisDayOnly)
+            }
         }
         .sheet(isPresented: $confirmDelete) {
             if let entry, entry.isRepeating, let day = openedDay {
@@ -198,16 +204,31 @@ public struct ItemEditor: View {
 
     // Projects, milestones, areas and people are lists she grows, so each is a dropdown, not
     // a row of chips (astrid, Dec 19). The people already on it show as chips she can take off.
+    // Project and People always show, with "New project…" and "New person…" at the end, even
+    // when she has none yet (build 13, 3.17).
     @ViewBuilder private var linksSection: some View {
-        if !projects.isEmpty {
+        do {
             VStack(alignment: .leading, spacing: 6) {
                 FieldLabel("Project")
-                MiraDropdown("Pick a project", options: projects.map { .init(id: $0.id.uuidString, label: $0.title) },
-                             selection: Binding(get: { draft.project?.id.uuidString }, set: { id in
+                let made: [MiraDropdown.Option] = newProject.map { [.init(id: Self.newID + $0, label: $0, detail: "new")] } ?? []
+                MiraDropdown("Pick a project", options: projects.map { .init(id: $0.id.uuidString, label: $0.title) } + made,
+                             selection: Binding(get: { newProject.map { Self.newID + $0 } ?? draft.project?.id.uuidString }, set: { id in
+                                 if let id, id.hasPrefix(Self.newID) { return }
+                                 newProject = nil
                                  let p = projects.first { $0.id.uuidString == id }
                                  if p !== draft.project { draft.milestone = nil }
                                  draft.project = p
-                             }), noneLabel: "No project")
+                             }), noneLabel: "No project", newLabel: "New project…") { name in
+                    let t = name.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !t.isEmpty else { return nil }
+                    // A project she already has is picked, not made twice.
+                    if let have = projects.first(where: { $0.title.caseInsensitiveCompare(t) == .orderedSame }) {
+                        newProject = nil; draft.milestone = nil; draft.project = have
+                        return have.id.uuidString
+                    }
+                    newProject = t; draft.milestone = nil; draft.project = nil
+                    return Self.newID + t
+                }
             }
             if let project = draft.project, !project.orderedMilestones.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
@@ -228,23 +249,35 @@ public struct ItemEditor: View {
                              noneLabel: "No area")
             }
         }
-        if !people.isEmpty {
+        do {
             VStack(alignment: .leading, spacing: 6) {
                 FieldLabel("People")
-                if !draft.people.isEmpty {
+                if !draft.people.isEmpty || !newPeople.isEmpty {
                     FlowLayout {
                         ForEach(draft.people, id: \.id) { p in
                             ChipButton("@" + p.name + "  ×", isOn: true) { draft.people.removeAll { $0 === p } }
                                 .accessibilityLabel("Remove \(p.name)")
                         }
+                        ForEach(newPeople, id: \.self) { n in
+                            ChipButton("@" + n + "  ×", isOn: true) { newPeople.removeAll { $0 == n } }
+                                .accessibilityLabel("Remove \(n)")
+                        }
                     }
                 }
                 let left = people.filter { p in !draft.people.contains { $0 === p } }
-                if !left.isEmpty {
-                    MiraDropdown("Add a person", options: left.map { .init(id: $0.id.uuidString, label: $0.name) },
-                                 selection: Binding(get: { nil }, set: { id in
-                                     if let p = left.first(where: { $0.id.uuidString == id }) { draft.people.append(p) }
-                                 }))
+                MiraDropdown("Add a person", options: left.map { .init(id: $0.id.uuidString, label: $0.name) },
+                             selection: Binding(get: { nil }, set: { id in
+                                 if let p = left.first(where: { $0.id.uuidString == id }) { draft.people.append(p) }
+                             }), newLabel: "New person…") { name in
+                    let t = name.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !t.isEmpty else { return nil }
+                    if let have = people.first(where: { $0.name.caseInsensitiveCompare(t) == .orderedSame }) {
+                        if !draft.people.contains(where: { $0 === have }) { draft.people.append(have) }
+                    } else if !newPeople.contains(where: { $0.caseInsensitiveCompare(t) == .orderedSame }) {
+                        newPeople.append(t)
+                    }
+                    // Any id closes the list; there's nothing to pick, the chip shows her.
+                    return "added"
                 }
             }
         }
@@ -385,6 +418,17 @@ public struct ItemEditor: View {
 
     private func commit(_ scope: RepeatScope) {
         do {
+            // "New project…" and "New person…" are made now, on Save, so Cancel leaves nothing
+            // behind (build 13, 3.17). They get their own Undo ("Added garden").
+            if newProject != nil || !newPeople.isEmpty {
+                guard draft.validTitle != nil else { titleFlagged = true; return }
+                let made = try session.commands.makeLinks(project: newProject, people: newPeople)
+                if let p = made.project { draft.project = p; draft.milestone = nil }
+                draft.people += made.people.filter { p in !draft.people.contains { $0 === p } }
+                newProject = nil; newPeople = []
+                let undo = made.undo
+                session.perform { _ in undo }
+            }
             if let entry, let becomes, let title = draft.validTitle {
                 switch becomes {
                 case .habit: try session.perform { try $0.turnIntoHabit(entry, title: title) }

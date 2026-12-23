@@ -14,6 +14,8 @@ public struct MoveToSheet: View {
     /// (UX review W9). Empty elsewhere, where a date is "None" or a date (Dec 19).
     let quickDays: [LocalDay]
     let weekStart: Weekday
+    /// Whether "Anytime" is offered. An event has no Anytime, so it is hidden for one (build 13, 2.7).
+    let anytime: Bool
     @Environment(\.dismiss) private var dismiss
 
     @State private var day: LocalDay?
@@ -21,8 +23,10 @@ public struct MoveToSheet: View {
     @State private var duration: Int?
 
     public init(title: String, today: LocalDay, current: LocalDay?, startMinute: Int?, durationMinutes: Int?,
-                quickDays: [LocalDay] = [], weekStart: Weekday = .monday, move: @escaping (MoveTarget) -> Void) {
+                quickDays: [LocalDay] = [], weekStart: Weekday = .monday, anytime: Bool = true,
+                move: @escaping (MoveTarget) -> Void) {
         self.quickDays = quickDays
+        self.anytime = anytime
         self.weekStart = weekStart
         self.title = title
         self.today = today
@@ -30,7 +34,8 @@ public struct MoveToSheet: View {
         self.startMinute = startMinute
         self.durationMinutes = durationMinutes
         self.move = move
-        self._day = State(initialValue: current)
+        // Without Anytime there is always a day: the one it's on, or today.
+        self._day = State(initialValue: current ?? (anytime ? nil : today))
         self._minute = State(initialValue: startMinute)
         self._duration = State(initialValue: durationMinutes)
     }
@@ -57,7 +62,8 @@ public struct MoveToSheet: View {
                 }
                 VStack(alignment: .leading, spacing: 6) {
                     FieldLabel(quickDays.isEmpty ? "Day" : "Another day")
-                    DayPicker(day: $day, today: today, noneLabel: "Anytime")
+                    DayPicker(day: Binding(get: { day }, set: { if $0 != nil || anytime { day = $0 } }),
+                              today: today, noneLabel: Self.noneLabel(anytime: anytime))
                 }
                 if day != nil {
                     VStack(alignment: .leading, spacing: 6) {
@@ -96,6 +102,9 @@ public struct MoveToSheet: View {
         .background(MiraTheme.paper)
         .miraDetents([.medium, .large])
     }
+
+    /// The day picker's "no day" chip: "Anytime", or none for an event.
+    public static func noneLabel(anytime: Bool) -> String? { anytime ? "Anytime" : nil }
 
     private var cancelButton: some View {
         Button("Cancel") { dismiss() }
