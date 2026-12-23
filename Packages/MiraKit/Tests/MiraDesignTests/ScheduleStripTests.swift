@@ -69,6 +69,16 @@ struct ScheduleStripTests {
         #expect(line.contains("Long shift"), "\(line)")
     }
 
+    /// A long event that ended before the hours the schedule opens on (an overnight shift, seen in
+    /// the evening) must not crash: its range was built backwards.
+    @Test func aBandBeforeTheFirstHourDoesNotCrash() {
+        let entries = [SchedEntry(id: "night", title: "Night shift", start: 0, duration: 5 * 60 + 30, glyph: .event, band: true),
+                       SchedEntry(id: "tea", title: "Tea", start: 20 * 60, duration: 30, glyph: .event)]
+        let laid = Host.lay(StationerySchedule(entries: entries, now: 20 * 60 + 10, marginWidth: 0, compact: true),
+                            room: 375, size: .large, scheme: .light)
+        #expect(laid.size.height > 0)
+    }
+
     @Test("The strip and the bands fit at 320, 375 and 440 and four text sizes")
     func laidOut() {
         let items = (1...5).map { i in
