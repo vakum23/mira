@@ -125,6 +125,26 @@ public enum MiraSchemaV7: VersionedSchema {
             Habit.self, HabitLog.self, Routine.self,
             Tracker.self, TrackerLog.self,
             Person.self, LibraryCollection.self, CollectionItem.self,
+            MiraSchemaV7.MasterList.self, DayRecord.self, CalendarLink.self,
+            Page.self, CaptureLine.self,
+            FilingRule.self, MiraAction.self,
+        ]
+    }
+}
+
+/// Version 8 (Dec 23, build 13): a list's lines can be ticked. A list keeps a tick for each line
+/// beside its lines (`MasterList.lineDone`); one shorter than the lines reads as unticked, so every
+/// list comes across as it was, nothing ticked. The new field has a default; nothing to fill after.
+public enum MiraSchemaV8: VersionedSchema {
+    public static var versionIdentifier: Schema.Version { Schema.Version(8, 0, 0) }
+
+    public static var models: [any PersistentModel.Type] {
+        [
+            Entry.self, Occurrence.self,
+            Area.self, Project.self, Milestone.self,
+            Habit.self, HabitLog.self, Routine.self,
+            Tracker.self, TrackerLog.self,
+            Person.self, LibraryCollection.self, CollectionItem.self,
             MasterList.self, DayRecord.self, CalendarLink.self,
             Page.self, CaptureLine.self,
             FilingRule.self, MiraAction.self,
@@ -133,13 +153,15 @@ public enum MiraSchemaV7: VersionedSchema {
 }
 
 /// The schema the app runs on now.
-public typealias MiraSchemaCurrent = MiraSchemaV7
+public typealias MiraSchemaCurrent = MiraSchemaV8
 
 public enum MiraMigrationPlan: SchemaMigrationPlan {
     public static var schemas: [any VersionedSchema.Type] {
-        [MiraSchemaV1.self, MiraSchemaV2.self, MiraSchemaV3.self, MiraSchemaV4.self, MiraSchemaV5.self, MiraSchemaV6.self, MiraSchemaV7.self]
+        [MiraSchemaV1.self, MiraSchemaV2.self, MiraSchemaV3.self, MiraSchemaV4.self, MiraSchemaV5.self, MiraSchemaV6.self, MiraSchemaV7.self, MiraSchemaV8.self]
     }
-    public static var stages: [MigrationStage] { [v1toV2, v2toV3, v3toV4, v4toV5, v5toV6, v6toV7] }
+    public static var stages: [MigrationStage] { [v1toV2, v2toV3, v3toV4, v4toV5, v5toV6, v6toV7, v7toV8] }
+
+    static let v7toV8 = MigrationStage.lightweight(fromVersion: MiraSchemaV7.self, toVersion: MiraSchemaV8.self)
 
     static let v6toV7 = MigrationStage.lightweight(fromVersion: MiraSchemaV6.self, toVersion: MiraSchemaV7.self)
 

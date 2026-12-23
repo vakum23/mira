@@ -99,7 +99,14 @@ extension MiraFile {
         }
         lists = try ordered(live(MasterList.self, \.deletedAt), \.sortOrder, \.id).map { l in
             var o = List()
-            o.id = l.id.uuidString; o.title = l.title; o.items = l.lines.map { .words($0) }
+            o.id = l.id.uuidString; o.title = l.title
+            // A ticked line is written in full with `"done": true`; the rest as just their words.
+            o.items = zip(l.lines, l.ticks).map { line, done in
+                guard done else { return .words(line) }
+                var full = Line()
+                full.title = line; full.done = true
+                return .full(full)
+            }
             o.order = l.sortOrder; o.nebula = l.nebulaID
             return o
         }

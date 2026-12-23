@@ -93,6 +93,12 @@ struct HabitsList: View {
         }
         .sheet(item: $routineEdit) { RoutineEditSheet(routine: $0.routine) }
         .sheet(item: $running) { RoutineSheet(routine: $0, day: today) }
+        // A routine found in Search or Ask opens with its steps (build 13, spec 1.7).
+        .onChange(of: session.opening, initial: true) { _, o in
+            guard case .routine(let id)? = o else { return }
+            session.opening = nil
+            running = session.queries.routines().first { $0.id == id }
+        }
     }
 
     /// A dozen habits or fewer as one list; more fold by routine, then "Due today", then "Other

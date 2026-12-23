@@ -516,7 +516,9 @@ public struct RootView: View {
 
     /// The + held: everything there is to add, Add anything first.
     private var addMenuItems: [FloatingAdd.MenuItem] {
-        AddMenuItem.allCases.map { item in FloatingAdd.MenuItem(item.label) { addFromMenu(item) } }
+        // A page's own first (Collections: New list, New collection), then everything.
+        (floatingTarget?.heldFirst ?? []).map { t in FloatingAdd.MenuItem(t.label) { add(t) } }
+            + AddMenuItem.allCases.map { item in FloatingAdd.MenuItem(item.label) { addFromMenu(item) } }
     }
 
     private func addFromMenu(_ item: AddMenuItem) {

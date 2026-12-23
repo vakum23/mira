@@ -2340,8 +2340,6 @@ struct YearPage: View {
                 await reader.load(from: first, through: last)
                 loaded += 1
             }
-        case .lists:
-            MasterListsView()
         case .ahead:
             AheadTimeline(today: today, layout: layout, reader: reader, openDay: openDay)
         }

@@ -215,7 +215,7 @@ struct MiraFileImportTests {
         #expect(morning.steps.allSatisfy { $0.habitID != nil })
         #expect(Set((morning.habits ?? []).map(\.title)) == ["Stretch", "Drink water"])
 
-        #expect(try context.fetch(FetchDescriptor<MasterList>()).first?.lines == ["Charger", "Passport", "✓ Running shoes"])
+        #expect(try context.fetch(FetchDescriptor<MasterList>()).first.map { [$0.lines, $0.ticks.map(String.init)] } == [["Charger", "Passport", "Running shoes"], ["false", "false", "true"]])
         let books = try #require(try context.fetch(FetchDescriptor<LibraryCollection>()).first)
         #expect(books.title == "Books for 2027" && books.itemType == .book && books.tags == ["want", "reading"])
         #expect(books.items?.map(\.title) == ["Atomic Habits"] && books.items?.first?.creator == "James Clear" && books.items?.first?.tags == ["want"])
@@ -345,7 +345,7 @@ struct MiraFileImportTests {
         "DayRecord": ["id": "id", "dayISO": "date", "intention": "intention", "startedAt": "started", "closedAt": "closed",
                       "closeNote": "closeNote", "dismissedStart": "startDismissed", "doneStepIDs": "stepsDone",
                       "deletedAt": "left out: Trash", "hiddenCards": "hiddenCards"],
-        "MasterList": ["id": "id", "title": "title", "lines": "items", "sortOrder": "order", "deletedAt": "left out: Trash", "nebulaID": "nebula"],
+        "MasterList": ["id": "id", "title": "title", "lines": "items", "lineDone": "items.done", "sortOrder": "order", "deletedAt": "left out: Trash", "nebulaID": "nebula"],
         "CalendarLink": ["id": "id", "ekIdentifier": "calendar", "title": "name", "isHidden": "left out: the old opposite of shown",
                          "isShown": "shown", "account": "account"],
         "Tracker": ["id": "id", "kindRaw": "preset", "name": "name", "unit": "unit", "goal": "goal", "styleRaw": "style",

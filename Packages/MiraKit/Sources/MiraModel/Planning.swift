@@ -244,7 +244,7 @@ public final class DayRecord {
     }
 }
 
-/// A long-lived list on Year › Lists, such as "2027 big things".
+/// A tick-off list in Library › Collections, such as "2027 big things" or a shopping list.
 @Model
 public final class MasterList {
     public var id: UUID = UUID()
@@ -254,10 +254,26 @@ public final class MasterList {
     public var deletedAt: Date?
     /// The Nebula id it was imported from (V6), so a second import, on any device, makes no doubles.
     public var nebulaID: String?
+    /// Which lines are ticked (V8), by place, beside `lines`. Shorter than the lines (every list
+    /// from before V8 has none) reads as unticked; read it through `isDone(line:)`. Only the
+    /// list commands change it, always in step with the lines.
+    public var lineDone: [Bool] = []
 
-    public init(title: String, lines: [String] = []) {
+    public init(title: String, lines: [String] = [], lineDone: [Bool] = []) {
         self.title = title
         self.lines = lines
+        self.lineDone = lineDone
+    }
+
+    /// Whether the line at `index` is ticked. A line past the end of `lineDone` is not.
+    public func isDone(line index: Int) -> Bool {
+        lineDone.indices.contains(index) && lineDone[index]
+    }
+
+    /// A tick for every line, as many as there are lines: unticked where `lineDone` runs short,
+    /// and anything past the last line dropped.
+    public var ticks: [Bool] {
+        lines.indices.map { isDone(line: $0) }
     }
 }
 

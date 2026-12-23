@@ -15,6 +15,11 @@ public enum SearchTarget {
     case page(Page, line: String)
     /// A day, in Calendar.
     case day(LocalDay)
+    /// A list, opened at a line when the match was one of its lines.
+    case list(MasterList, line: Int?)
+    /// A routine, from its name or one of its steps.
+    case routine(Routine)
+    case tracker(Tracker)
 }
 
 extension Queries {
@@ -54,6 +59,28 @@ extension Queries {
             docs.append(SearchDoc(id: "j:\(p.id.uuidString)", kind: .project, title: p.title, body: p.why, day: p.deadline,
                                   sub: "project · \(pr.done) of \(pr.total) done\(due)"))
         }
+        // Lists, and every line on them, so a list opens at the line (build 13, spec 1.7).
+        for l in masterLists() {
+            docs.append(SearchDoc(id: "m:\(l.id.uuidString)", kind: .list, title: l.title,
+                                  sub: ["list", linesLeft(in: l).words].filter { !$0.isEmpty }.joined(separator: " · ")))
+            for (n, line) in l.lines.enumerated() where !line.trimmingCharacters(in: .whitespaces).isEmpty {
+                docs.append(SearchDoc(id: "m:\(l.id.uuidString)#\(n)", kind: .list, title: line, body: l.title,
+                                      sub: "in \(l.title)\(l.isDone(line: n) ? " · ticked" : "")"))
+            }
+        }
+        // Routines by name and by their steps; trackers by name.
+        for r in routines() {
+            let steps = r.steps
+            docs.append(SearchDoc(id: "r:\(r.id.uuidString)", kind: .routine, title: r.title,
+                                  sub: "routine · \(steps.count == 1 ? "1 step" : "\(steps.count) steps")"))
+            for (n, step) in steps.enumerated() where !step.title.trimmingCharacters(in: .whitespaces).isEmpty {
+                docs.append(SearchDoc(id: "r:\(r.id.uuidString)#\(n)", kind: .routine, title: step.title, body: r.title,
+                                      sub: "step in \(r.title)"))
+            }
+        }
+        for t in trackers() {
+            docs.append(SearchDoc(id: "t:\(t.id.uuidString)", kind: .tracker, title: t.name.capitalizedFirst, sub: "tracker"))
+        }
         // Handwriting: every line on her pages, matched by the same rule as everything else.
         for page in pages() {
             let day = LocalDay(iso: page.dayISO)
@@ -78,7 +105,8 @@ extension Queries {
         }
         // Dates: a day itself, or a project's deadline (the project's id, then the milestone's).
         if parts[0] == "d" { return LocalDay(iso: String(parts[1])).map(SearchTarget.day) }
-        let ref = parts[0] == "x" ? parts[1].prefix { $0 != "#" } : parts[1]
+        let ref = ["x", "m", "r"].contains(parts[0]) ? parts[1].prefix { $0 != "#" } : parts[1]
+        let line = parts[1].split(separator: "#").dropFirst().first.flatMap { Int($0) }
         guard let uuid = UUID(uuidString: String(ref)) else { return nil }
         switch parts[0] {
         case "e":
@@ -96,9 +124,29 @@ extension Queries {
             return (try? context.fetch(FetchDescriptor<Project>(predicate: #Predicate { $0.id == uuid && $0.deletedAt == nil })).first).map(SearchTarget.project)
         case "h":
             return (try? context.fetch(FetchDescriptor<Habit>(predicate: #Predicate { $0.id == uuid && $0.deletedAt == nil })).first).map(SearchTarget.habit)
+        case "m":
+            guard let l = masterList(id: uuid) else { return nil }
+            // The line by its place; if the list changed since, by its words.
+            guard let n = line else { return .list(l, line: nil) }
+            if l.lines.indices.contains(n), l.lines[n] == doc.title { return .list(l, line: n) }
+            return .list(l, line: l.lines.firstIndex(of: doc.title))
+        case "r":
+            return routines().first { $0.id == uuid }.map(SearchTarget.routine)
+        case "t":
+            return trackers().first { $0.id == uuid }.map(SearchTarget.tracker)
         default:
             return nil
         }
+    }
+
+    /// How many things in Trash a search's words match, by the same rule as search itself, so a
+    /// search with no result can say "Look in Trash" when that's where it is (spec 3.2). Nil when
+    /// Trash is empty: then there's nowhere to look.
+    public func trashMatches(_ text: String, today: LocalDay = .today()) -> Int? {
+        let trashed = trashAll()
+        guard !trashed.isEmpty else { return nil }
+        let docs = trashed.enumerated().map { SearchDoc(id: "trash:\($0.offset)", kind: .item, title: $0.element.title) }
+        return Search.run(text, in: docs, today: today).count
     }
 
     public func search(_ text: String, kinds: Set<SearchKind> = Set(SearchKind.allCases), today: LocalDay,
