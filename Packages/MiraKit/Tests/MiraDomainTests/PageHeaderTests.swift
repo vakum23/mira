@@ -28,7 +28,7 @@ struct PageHeaderTests {
         }
         // What the owner approved, page by page.
         #expect(HeaderPage.projects.control == .segment(["All", "Active", "Paused", "Someday", "Done"], counted: true))
-        #expect(HeaderPage.habits.control == .segment(["All", "Routines"], counted: false))
+        #expect(HeaderPage.habits.control == .segment(["Habits", "Routines"], counted: false))
         #expect(HeaderPage.anytime.control == .segment(["My order", "Newest", "By project"], counted: false))
         #expect(HeaderPage.notes.control == .segment(["By topic", "By date"], counted: false))
         #expect(HeaderPage.notebook.control == .search(button: "Open notebook"))

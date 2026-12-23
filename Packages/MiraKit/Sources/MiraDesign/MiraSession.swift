@@ -214,23 +214,29 @@ public final class MiraSession {
         "\(title.trimmingCharacters(in: .whitespacesAndNewlines)) · \(done ? "done" : "not done")"
     }
 
+    /// One rule for a habit's circle on every page and every day (build 13, spec 1.10 and 1.6):
+    /// a check ticks or unticks, an amount adds its quick step, and each shows the shared toast
+    /// with Undo, naming the day when it isn't today ("Read · logged for Mon"). A habit Apple
+    /// Health fills takes no tap. Streaks recount from the logs.
+    public func tapHabit(_ habit: Habit, on day: LocalDay) {
+        let wasMet = queries.isMet(habit, on: day)
+        guard let undo = commands.tap(habit, on: day) else { return }
+        changed()
+        let step = habit.rhythm.quickStep
+        let message = HabitTapWords.message(title: habit.title, done: step != nil || !wasMet,
+                                            added: step.map { HabitTapWords.added($0, unit: habit.unit) },
+                                            day: day, today: today)
+        showTracked(Undo(message, revert: undo.revert))
+    }
+
+    /// "Log anyway" on a rest day: one log, with the toast and Undo.
+    public func logHabitAnyway(_ habit: Habit, on day: LocalDay) {
+        let undo = commands.log(habit, on: day, value: habit.rhythm.quickStep)
+        changed()
+        showTracked(Undo(HabitTapWords.message(title: habit.title, done: true, day: day, today: today), revert: undo.revert))
+    }
+
     /// Shows a toast for an Undo made elsewhere (a parse, say), and keeps views in step.
-    /// One rule for logging a habit (review 05, UI 4 and architect 13), the same on every card and
-    /// page: a check (or "Log one") is quiet, the ring is the feedback and tapping again takes it
-    /// back; an amount ("+10 pages") shows its Undo, since a second tap adds more, it doesn't undo.
-    public func logHabit(_ habit: Habit, on day: LocalDay, amount: Double? = nil) {
-        if let amount {
-            perform { $0.log(habit, on: day, value: amount) }
-        } else {
-            performQuietly { $0.log(habit, on: day) }
-        }
-    }
-
-    /// Takes back the day's log of a check habit, quietly: "Undo today".
-    public func clearHabit(_ habit: Habit, on day: LocalDay) {
-        performQuietly { $0.clearLog(habit, on: day) }
-    }
-
     /// `open` adds "Open" beside Undo, to go to what was just added.
     public func show(_ undo: Undo, onExpire: (() -> Void)? = nil, open: (() -> Void)? = nil) {
         changed()

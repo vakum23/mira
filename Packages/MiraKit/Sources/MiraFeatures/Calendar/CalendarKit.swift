@@ -119,73 +119,6 @@ struct LineGlyph: View {
     }
 }
 
-/// A 38-unit habit ring as the calendar draws it (`ring`): track, fill, an ink disc with a tick when met.
-struct CalRing: View {
-    let progress: Double
-    let done: Bool
-    var expected = false
-    var size: CGFloat = 44
-    var body: some View {
-        let s = size / 38
-        ZStack {
-            Circle().stroke(expected ? MiraTheme.checkRing : MiraTheme.Today.habitTrack,
-                            style: StrokeStyle(lineWidth: 3 * s, dash: expected ? [3 * s, 4 * s] : []))
-                .padding(4 * s)
-            if progress > 0 && !done {
-                Circle().trim(from: 0, to: min(1, progress))
-                    .stroke(MiraTheme.Today.habitFill, style: StrokeStyle(lineWidth: 3 * s, lineCap: .round))
-                    .rotationEffect(.degrees(-90)).padding(4 * s)
-            }
-            if done {
-                Circle().fill(MiraTheme.Today.habitDisc).padding(7 * s)
-                TickShape().stroke(MiraTheme.Today.habitTick, style: StrokeStyle(lineWidth: 2.2 * s, lineCap: .round, lineJoin: .round))
-                    .padding(13 * s)
-            }
-        }
-        .frame(width: size, height: size)
-        .animation(MiraTheme.Motion.pop, value: done)
-    }
-}
-
-/// Week pips: M T W T F S S, filled ink where the habit was met, ringed amber on the day shown.
-struct WeekPips: View {
-    let values: [Double?]
-    let days: [LocalDay]
-    let marked: LocalDay
-    let today: LocalDay
-    var small = false
-    // Seven pips built right here in body, with no ForEach: inside a ViewThatFits, iPadOS sizes
-    // the options on its background renderer, which ran ForEach's main-actor row closure off the
-    // main thread and stopped Mira (Dec 18, turning the iPad on a calendar day).
-    var body: some View {
-        HStack(spacing: small ? 3 : 4) {
-            if days.count > 0 { pip(0) }
-            if days.count > 1 { pip(1) }
-            if days.count > 2 { pip(2) }
-            if days.count > 3 { pip(3) }
-            if days.count > 4 { pip(4) }
-            if days.count > 5 { pip(5) }
-            if days.count > 6 { pip(6) }
-        }
-    }
-
-    private func pip(_ i: Int) -> some View {
-        let d = days[i]
-        let v = i < values.count ? values[i] : nil
-        let met = (v ?? 0) > 0
-        let off = v == nil
-        let edge: Color? = d == marked ? MiraTheme.accent
-            : (!off && !met && d <= today) ? MiraTheme.faint.opacity(0.55)
-            : (!off && !met) ? MiraTheme.faint.opacity(0.35) : nil
-        return Text(d.weekday.initial)
-            .font(MiraTheme.Fonts.inter(9.5).weight(.semibold))
-            .foregroundStyle(met ? MiraTheme.paper : off ? MiraTheme.pencil2 : MiraTheme.sub)
-            .frame(width: small ? 14 : 18, height: small ? 18 : 22)
-            .background(met ? MiraTheme.ink : .clear, in: RoundedRectangle(cornerRadius: 5))
-            .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(edge ?? .clear, lineWidth: d == marked ? 1.5 : 1))
-    }
-}
-
 /// The Habits card on a calendar day (prototype `habitsDay` in rows): ring, italic title, how it's
 /// going, the rhythm in small caps, and the week's pips. The habits are those due that day, and
 /// "done" means met by its goal (architect 5, `Queries.habitsMet`), as Today and Close out count.
@@ -231,12 +164,11 @@ struct CalHabitsCard: View {
         let st = q.stats(for: h, today: min(day, today), weekStart: session.weekStart)
         let future = day > today
         let done = !future && q.isMet(h, on: day)
-        let value = h.valuesByDay[day] ?? 0
-        let progress: Double = future ? 0 : done ? 1 : day == today ? st.progress : h.rhythm.isAmount ? min(1, value / max(1, h.rhythm.dailyGoal)) : 0
-        // The ring is a button only when a tap logs something: today, a habit she ticks, not an
-        // amount (prototype calendar.js:252). Otherwise it is a plain ring (UI 2).
-        let logs = day == today && h.source == .manual && !h.rhythm.isAmount
-        let ring = CalRing(progress: progress, done: done, expected: future)
+        // The habit's circle, the same control as every page (build 13): on today or any past day
+        // a tap logs that day ("Read · logged for Mon") and Undo is in the toast; a day to come or a
+        // rest day has a flat dash, nothing to press.
+        let ringView = HabitCheck(habit: h, day: day, size: 44, look: .today,
+                                  open: { session.opening = .habit(h.id); openPlace(.vision) })
         // The habit's name opens the habit.
         let title = Button { session.opening = .habit(h.id); openPlace(.vision) } label: {
             EmojiTitle(h.title).font(MiraTheme.Fonts.serifItalic(17)).foregroundStyle(MiraTheme.ink).lineLimit(1)
@@ -250,22 +182,14 @@ struct CalHabitsCard: View {
             .font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub)
             // Wraps under the name in a narrow side panel rather than ending in "…" (real-data crawl, Dec 21).
             .fixedSize(horizontal: false, vertical: true)
-        let ringView = Group {
-            if logs {
-                Button { session.perform { $0.log(h, on: today) } } label: { ring }
-                    .buttonStyle(PressScale())
-                    .accessibilityLabel(done ? "Log \(h.title) again" : "Log \(h.title)")
-                    .sensoryFeedback(.success, trigger: done) { !$0 && $1 }
-            } else {
-                ring.accessibilityElement().accessibilityLabel("\(h.title), \(future ? "not yet" : done ? "done" : "not done")")
-            }
-        }
-        let pips = WeekPips(values: st.week, days: days, marked: day, today: today, small: true)
+        // The week's circles: each day up to today ticks or unticks that day (spec 1.6).
+        let pips = HabitWeekCircles(habit: h, days: days, marked: day, small: true)
         // One layout for every row: the week's letters straight under the name, then its line,
         // never beside one row and under the next (UI final recheck 3; astrid's dark-mode Day).
         return HStack(alignment: .top, spacing: 12) {
             ringView
             VStack(alignment: .leading, spacing: 3) { title; pips; meta }
+                .habitMenu(h, day: day)
             Spacer(minLength: 0)
         }
         .padding(.vertical, 9)

@@ -147,17 +147,19 @@ extension Commands {
         t.sortOrder = (Queries(context).trackers().map(\.sortOrder).max() ?? 0) + 1
         context.insert(t)
         commitLibrary()
+        // Undoing an add takes it away for good: a tracker that never was isn't kept in Trash.
         return (t, Undo("Added \(t.name)") { [self] in
-            t.deletedAt = Date()
+            self.context.delete(t)
             self.commitLibrary()
         })
     }
 
-    /// Takes a tracker off Today. Its history stays, so Undo brings it back whole.
+    /// Deletes a tracker: it goes to Trash with its history, and Put back or Trash brings it back
+    /// whole (build 13, spec 1.8). "Delete tracker" everywhere.
     public func remove(_ tracker: Tracker) -> Undo {
         tracker.deletedAt = Date()
         commitLibrary()
-        return Undo("Removed \(tracker.name)") { [self] in
+        return Undo("\(tracker.name.capitalizedFirst) deleted · in Trash") { [self] in
             tracker.deletedAt = nil
             self.commitLibrary()
         }

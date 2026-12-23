@@ -228,3 +228,104 @@ extension Commands {
         }
     }
 }
+
+// MARK: - The habit check (build 13, spec 1.10 and 1.6)
+
+/// What a habit's circle is on one day, the same on every page: one rule for when it is a circle
+/// you can press and what pressing it does. Derived each time from the logs, never stored.
+public enum HabitMark: Equatable, Sendable {
+    /// A circle to press: `progress` is how far the ring is filled (0 to 1).
+    case open(progress: Double)
+    /// Met that day. Pressing a check takes it back; pressing an amount adds one more step.
+    case done
+    /// Not due that day (a habit set for some weekdays): no circle, a flat dash, and "next Fri".
+    case rest(next: LocalDay?)
+    /// A day still to come: flat, nothing to press yet.
+    case future
+    /// Apple Health fills it: a ring that shows the day, never one she ticks. Pressing it opens the habit.
+    case health(progress: Double, met: Bool)
+
+    /// True when a tap logs something (the circle is a toggle).
+    public var logs: Bool {
+        switch self { case .open, .done: return true; default: return false }
+    }
+
+    /// True when it is drawn as a circle at all (rest days and days to come are flat).
+    public var isCircle: Bool {
+        switch self { case .rest, .future: return false; default: return true }
+    }
+}
+
+extension Queries {
+    /// The habit's circle on `day`. `today` decides what's still to come.
+    public func mark(of habit: Habit, on day: LocalDay, today: LocalDay, weekStart: Weekday = .monday) -> HabitMark {
+        if day > today { return .future }
+        let rhythm = habit.rhythm
+        if !rhythm.isScheduled(on: day) {
+            let next = (1...7).map { day.adding(days: $0) }.first { rhythm.isScheduled(on: $0) }
+            return .rest(next: next)
+        }
+        let met = isMet(habit, on: day)
+        let progress: Double = {
+            if met { return 1 }
+            if day == today { return stats(for: habit, today: today, weekStart: weekStart).progress }
+            if case .timesPerWeek = rhythm { return 0 }
+            return min(1, (habit.valuesByDay[day] ?? 0) / max(1, rhythm.dailyGoal))
+        }()
+        if habit.source == .health { return .health(progress: progress, met: met) }
+        return met ? .done : .open(progress: progress)
+    }
+
+    /// When the day's last log was made: "done at 7:07 PM" under a ticked habit. Nil when nothing
+    /// was logged that day.
+    public func doneAt(_ habit: Habit, on day: LocalDay) -> Date? {
+        (habit.logs ?? []).filter { $0.dayISO == day.iso && $0.deletedAt == nil }.map(\.createdAt).max()
+    }
+
+    /// The day's total for an amount habit (or 1 / 0 for a check).
+    public func total(of habit: Habit, on day: LocalDay) -> Double {
+        habit.valuesByDay[day] ?? 0
+    }
+}
+
+/// The words a habit tap shows in its toast, the same on every page: "Read · done", "Read · not
+/// done", "Water · +4 glasses", and for another day "Read · logged for Mon".
+public enum HabitTapWords {
+    /// "Mon" within the week before `today`, else "Dec 12"; "" for today.
+    public static func dayWord(_ day: LocalDay, today: LocalDay) -> String {
+        if day == today { return "" }
+        let back = day.days(until: today)
+        return back > 0 && back < 7 ? day.weekday.short : Labels.monthDay(day)
+    }
+
+    /// - Parameters:
+    ///   - done: the check is now met (ignored for an amount).
+    ///   - added: the amount just added, with its unit ("+4 glasses"); nil for a check.
+    public static func message(title: String, done: Bool, added: String? = nil, day: LocalDay, today: LocalDay) -> String {
+        let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let when = dayWord(day, today: today)
+        if let added {
+            return "\(name) · \(added)\(when.isEmpty ? "" : " for \(when)")"
+        }
+        if when.isEmpty { return "\(name) · \(done ? "done" : "not done")" }
+        return "\(name) · \(done ? "logged" : "not done") for \(when)"
+    }
+
+    /// "+4 glasses" for a step of 4 with the unit "glasses".
+    public static func added(_ amount: Double, unit: String?) -> String {
+        "+\(number(amount)) \(unit ?? "")".trimmingCharacters(in: .whitespaces)
+    }
+
+    /// 10,000 or 2.5: whole numbers grouped as everywhere else in Mira.
+    public static func number(_ v: Double) -> String {
+        v.rounded() == v && abs(v) < 1e12 ? Int(v).formatted() : Labels.number(v)
+    }
+
+    /// "Water · 6 glasses for Mon", after the day's total was set.
+    public static func total(title: String, total: Double, unit: String?, day: LocalDay, today: LocalDay) -> String {
+        let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let when = dayWord(day, today: today)
+        let amount = "\(number(total)) \(unit ?? "")".trimmingCharacters(in: .whitespaces)
+        return "\(name) · \(amount) \(when.isEmpty ? "today" : "for \(when)")"
+    }
+}

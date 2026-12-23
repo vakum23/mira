@@ -452,6 +452,9 @@ struct TrackerFlowSheet: View {
                 }
             case .number:
                 var c = TrackerConfig(mode: .number, number: numberKind, from: from)
+                // A total with a goal shows progress to it, as the editor decides (spec 2.10);
+                // before, its goal was saved and never drawn.
+                if numberKind == .total, from == .typed { c.number = TrackerBuilderSheet.totalKind(goal: number(goal)) }
                 c.tile = tile == .widget ? nil : tile
                 if from == .health { c.healthMetric = metric?.rawValue }
                 if from == .calendar { c.phrase = phrase.trimmingCharacters(in: .whitespaces); c.period = period }

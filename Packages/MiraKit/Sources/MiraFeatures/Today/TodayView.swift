@@ -107,14 +107,17 @@ public struct TodayView: View {
         .offersNewEvent()
         .sheet(item: $ui.mood) { t in MoodSheet(tracker: t, today: today) }
         .sheet(item: $ui.amount) { t in
-            AmountSheet(tracker: t) { v in
-                if t.mode == .thing { session.perform { $0.logThing(t, amount: v, on: today).undo } }
-                else if t.kind == .sleep { session.perform { $0.log(t, on: today, value: v) } }
-                // Adds, and the toast says what and the new total (UX review W6).
-                else { session.perform { $0.add(v, to: t, on: today) } }
+            if t.mode == .thing {
+                // Pages or episodes of a book or show add on, and may ask "finished?".
+                AmountSheet(tracker: t) { v in session.perform { $0.logThing(t, amount: v, on: today).undo } }
+            } else {
+                // A number's day is set, not only added to, so a wrong one can be put right
+                // (build 13, spec 1.9); its + buttons still add.
+                DayTotalSheet(tracker: t, day: today)
             }
         }
         .sheet(item: $ui.redating) { t in NewDateSheet(tracker: t, today: today) }
+        .sheet(item: $ui.editingTracker) { t in TrackerBuilderSheet(tracker: t) }
         .sheet(item: $ui.stopping) { t in WhereDidYouStopSheet(tracker: t, today: today) }
         .sheet(item: $ui.findingNext) { t in
             let type = session.queries.thing(of: t)?.type ?? t.config.itemType ?? .book
