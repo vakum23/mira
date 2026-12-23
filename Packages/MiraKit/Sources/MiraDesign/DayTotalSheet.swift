@@ -100,7 +100,11 @@ public struct DayTotalSheet: View {
                 Text(name).font(MiraTheme.Fonts.serifItalic(19)).foregroundStyle(MiraTheme.ink).lineLimit(1)
                 Spacer()
                 if !fromHealth {
+                    #if os(watchOS)
+                    Button("Save", action: save).buttonStyle(MiraButtonStyle(kind: .dark, small: true))
+                    #else
                     Button("Save", action: save).buttonStyle(MiraButtonStyle(kind: .dark, small: true)).keyboardShortcut(.defaultAction)
+                    #endif
                 }
             }
             FieldLabel("Day")
