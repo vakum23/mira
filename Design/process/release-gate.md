@@ -18,6 +18,20 @@ Real data and pictures of it stay in a private folder outside this repo. Finding
    - Can everything be tapped comfortably (at least 44 points)?
    What can be automated is: the guard tests fail on a shared pill, switch or tab under 44 points, and the floating + is the one add button on a page. Anything flagged by eye is fixed in the build or named in the hand-off.
 
+6. **Anything that looks like a checkbox, circle or ring responds when tapped, on every screen and device (from build 13).** A task box, a habit ring, a routine step, a tracker tick or a list line's box is a real button, at least 44 points, whose tap changes its state. A guard test finds every check-style control and fails on one that only looks tappable.
+
+## Logic over prototype (from build 13)
+
+The prototype sets Mira's look and style: colours, type, cards, feel. Where its behaviour and plain logic disagree, logic wins. Every such change is written in `Design/process/logic-over-prototype.md` in plain words, so astrid can read what changed and why.
+
+House rules every screen follows:
+1. Tapping a thing's circle or box ticks it. Tapping its name opens it. On every page and device.
+2. Squares are tasks. Circles are habits. Bars are progress over a week, month or goal. Nothing else borrows those shapes.
+3. If a thing exists, it can be found by search, moved, corrected, and brought back after deleting.
+4. The same action has the same word everywhere, and a word has one meaning.
+5. Nothing is left out silently. If a page can't show something, it says so in a line you can tap.
+6. A control for a day acts on the day on screen, not on today.
+
 ## Component tests
 
 Part of the package tests: `MiraDesignTests` lays out every shared MiraDesign piece (task row, reorderable row, card and card header, fold section, page header and section tabs, segment switch, toast, back link, chips in a flow, tracker tile, button pills, the word bar) on its own at 320, 375, 430, 768 and 1024 points wide, every text size from xSmall to AX5, light and dark, with long words, an emoji first, 12,345 and empty titles. Each case fails if the piece runs wider than its room, a trailing count or button is cut or hidden, a title is squeezed to make room for what is beside it, or a tap target loses its height. Breaks not fixed yet are listed in `Known` in `ComponentFitTests.swift` and show as known issues; one that stops happening fails until it is taken off the list.

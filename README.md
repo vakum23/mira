@@ -5,8 +5,9 @@ files each line into tasks, events, habits, notes, projects and people. Every pa
 drawn from that structure.
 
 Built from the engineering hand-off doc and the clickable prototype (both in the Mira
-project). When they disagree, the doc wins on architecture and the prototype wins on look
-and behaviour.
+project). When they disagree, the doc wins on architecture. The prototype sets the look and style;
+where it disagrees with logical, usable behaviour, logic wins, and the change is listed for
+astrid in `Design/process/logic-over-prototype.md`.
 
 ## Getting started on a Mac
 
