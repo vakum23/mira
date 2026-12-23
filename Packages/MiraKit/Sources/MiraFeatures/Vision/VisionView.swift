@@ -698,7 +698,7 @@ struct ProjectPage: View {
                     session.perform { $0.delete(project, tasks: .delete) }
                 }
             } else {
-                ConfirmSheet(title: "Delete \(project.title)?", message: "It goes to Trash until you empty it.", confirmLabel: "Delete") {
+                ConfirmSheet(title: "Delete \(project.title)?", message: DeleteWords.goesToTrash, confirmLabel: "Delete") {
                     session.perform { $0.delete(project, tasks: .keep) }
                 }
             }

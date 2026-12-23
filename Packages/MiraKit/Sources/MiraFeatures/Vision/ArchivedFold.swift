@@ -115,8 +115,7 @@ private struct AreaSheets: ViewModifier {
                 if let group = acting?.group {
                     let n = group.projects.count
                     ConfirmSheet(title: "Delete \(group.name)?",
-                                 message: n == 0 ? "Anything filed under it stays, with no area."
-                                     : "Its \(n == 1 ? "project stays" : "\(n) projects stay"), with everything in \(n == 1 ? "it" : "them"). They just won’t have an area.",
+                                 message: DeleteWords.area(projects: n),
                                  confirmLabel: "Delete") {
                         session.perform { $0.delete(group.areas) }
                         gone()

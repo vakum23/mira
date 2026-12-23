@@ -705,7 +705,7 @@ struct RoutineEditSheet: View {
         }
         // The shared confirm sheet, as for a project or a habit (review 05, UI 13).
         .sheet(isPresented: $confirmDelete) {
-            ConfirmSheet(title: "Delete \(routine?.title ?? "this routine")?", message: "It goes to Trash until you empty it.", confirmLabel: "Delete") {
+            ConfirmSheet(title: "Delete \(routine?.title ?? "this routine")?", message: DeleteWords.goesToTrash, confirmLabel: "Delete") {
                 if let routine { session.perform { $0.delete(routine) } }
                 dismiss()
             }
@@ -813,7 +813,7 @@ struct HabitPage: View {
             }
         }
         .sheet(isPresented: $confirmDelete) {
-            ConfirmSheet(title: "Delete \(habit.title)?", message: "It goes to Trash with its history, until you empty it.", confirmLabel: "Delete") {
+            ConfirmSheet(title: "Delete \(habit.title)?", message: "\(DeleteWords.goesToTrash) Its history goes with it.", confirmLabel: "Delete") {
                 session.perform { $0.delete(habit) }
                 gone()
             }

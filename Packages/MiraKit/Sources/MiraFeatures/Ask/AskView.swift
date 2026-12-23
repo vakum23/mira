@@ -116,6 +116,7 @@ public struct AskView: View {
             takePending()
         }
         .onChange(of: session.pendingQuestion) { takePending() }
+        .onChange(of: session.pendingAskLog) { takePending() }
     }
 
     /// What Mira did's tab count: the rows it shows that can still be undone.
@@ -210,6 +211,11 @@ public struct AskView: View {
     }
 
     private func takePending() {
+        // Settings' "What Mira did" opens the list itself (build 13, 3.5).
+        if session.pendingAskLog {
+            session.pendingAskLog = false
+            tab = .log
+        }
         guard let q = session.pendingQuestion else { return }
         session.pendingQuestion = nil
         tab = .ask

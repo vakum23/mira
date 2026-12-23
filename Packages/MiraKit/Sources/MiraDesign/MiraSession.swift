@@ -106,6 +106,8 @@ public final class MiraSession {
     public var settingsPage = ""
     /// A question to put to Ask Mira when it opens, from Search's "Ask Mira" button.
     public var pendingQuestion: String?
+    /// Ask Mira opens on its What Mira did list, from Settings › AI privacy (build 13, 3.5).
+    public var pendingAskLog = false
     /// Words to search for when Search opens, from Ask's "Search instead".
     public var pendingSearch: String?
     /// Minutes after midnight now. Injected so previews can sit at 2:20 PM on Dec 17.

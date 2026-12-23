@@ -241,7 +241,8 @@ final class PhoneWordSweepTests: XCTestCase {
             if tap("What Mira did", scroll: 0) { look("ask-log", pages: 2) }
             open(size, ["-MiraOpen", "search"]); look("search", pages: 2)
             open(size, ["-MiraOpen", "inbox"]); look("inbox", pages: 3)
-            for s in ["Filed", "Unsorted"] {
+            // One list since build 13 (3.1): no Unsorted tab.
+            for s in ["Filed"] {
                 open(size, ["-MiraOpen", "inbox"])
                 if tap(s, scroll: 0) { look("inbox-\(s.lowercased())", pages: 2) }
             }
@@ -251,7 +252,7 @@ final class PhoneWordSweepTests: XCTestCase {
     func testSettings() {
         everySize { size in
             open(size, ["-MiraOpen", "settings"]); look("settings", pages: 2)
-            for p in ["account", "themes", "ai", "privacy", "planner", "notebook", "notifications", "connections", "time", "data"] {
+            for p in ["account", "themes", "ai", "privacy", "planner", "notebook", "notifications", "connections", "data", "trash"] {
                 open(size, ["-MiraOpen", "settings", "-MiraSettings", p]); look("settings-\(p)", pages: 4)
             }
         }

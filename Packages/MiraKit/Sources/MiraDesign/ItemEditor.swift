@@ -125,7 +125,7 @@ public struct ItemEditor: View {
                     dismiss()
                 }
             } else {
-                ConfirmSheet(title: "Delete “\(draft.title)”?", message: "It goes to Trash. You can restore it from Settings.",
+                ConfirmSheet(title: "Delete “\(draft.title)”?", message: "\(DeleteWords.goesToTrash) \(DeleteWords.restoreFrom)",
                              confirmLabel: "Delete") {
                     if let entry { session.perform { $0.delete(entry) } }
                     dismiss()

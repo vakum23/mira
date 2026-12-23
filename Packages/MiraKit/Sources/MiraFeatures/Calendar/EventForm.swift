@@ -341,7 +341,7 @@ struct EventForm: View {
                              secondary: { delete(.allFuture) }) { delete(.thisEvent) }
             } else {
                 ConfirmSheet(title: "Delete “\(original.title)”?",
-                             message: mira ? "It goes to Trash. You can restore it from Settings."
+                             message: mira ? "\(DeleteWords.goesToTrash) \(DeleteWords.restoreFrom)"
                                  : details?.canBringBack == false ? "Other people are invited, so this can't be undone."
                                  : "It's deleted from your calendar. You can undo this right after.",
                              confirmLabel: "Delete") { delete(.thisEvent) }

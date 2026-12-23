@@ -27,26 +27,33 @@ public enum CaptureDefaults {
 }
 
 extension Queries {
-    /// Lines newer than this many days are "waiting"; older ones move to Unsorted (prototype `age < 14`).
+    /// Lines older than this many days sit under "Older than two weeks" in the one Inbox list.
+    /// Build 13, 3.1: they no longer move to a second tab ("Unsorted").
     public static let waitingDays = 14
 
-    /// Inbox lines from the last two weeks, oldest first.
+    /// Every Inbox line, newest first: one list, whatever its age (build 13, 3.1).
     public func waitingInbox(today: LocalDay) -> [Entry] {
-        let cutoff = today.adding(days: -Self.waitingDays)
-        return inbox().filter { LocalDay($0.createdAt) > cutoff }
+        inbox().reversed()
     }
 
-    /// Inbox lines older than two weeks: Unsorted.
-    public func olderInbox(today: LocalDay) -> [Entry] {
+    /// The same list split where its "Older than two weeks" heading goes, each part newest first.
+    public func inboxByAge(today: LocalDay) -> (recent: [Entry], older: [Entry]) {
         let cutoff = today.adding(days: -Self.waitingDays)
-        return inbox().filter { LocalDay($0.createdAt) <= cutoff }
+        let all = waitingInbox(today: today)
+        return (all.filter { LocalDay($0.createdAt) > cutoff }, all.filter { LocalDay($0.createdAt) <= cutoff })
     }
 
-    /// What's waiting for her: lines from the last two weeks plus erased lines still to settle.
-    /// The badge, the Inbox header and the iPhone tab all show this one number.
+    /// Inbox lines older than two weeks, newest first: the part under the heading.
+    public func olderInbox(today: LocalDay) -> [Entry] { inboxByAge(today: today).older }
+
+    /// Everything waiting for her: every Inbox line, however old, plus erased lines still to
+    /// settle. The badge, the Inbox header and the iPhone tab all show this one number.
     public func waitingCount(today: LocalDay) -> Int {
-        waitingInbox(today: today).count + erasedButOpen().count
+        inbox().count + erasedButOpen().count
     }
+
+    /// The heading over the older part of the list.
+    public static let olderHeading = "Older than two weeks"
 
     /// An open item this Inbox line starts with the same words as ("venue shortlist, 3 max" ≈
     /// "venue shortlist"), or nil. The card and Accept every guess both use this.

@@ -20,7 +20,8 @@ public struct SettingsView: View {
     @State private var width: CGFloat = 1000
 
     enum SettingsPage: String, CaseIterable, Identifiable {
-        case account, themes, ai, privacy, planner, notebook, notifications, connections, time, data
+        // Build 13: "Time zone & travel" folded into Planner (3.4); Trash has its own row (3.2).
+        case account, themes, ai, privacy, planner, notebook, notifications, connections, data, trash
         var id: String { rawValue }
         var title: String {
             switch self {
@@ -32,8 +33,8 @@ public struct SettingsView: View {
             case .notebook: return "Notebook"
             case .notifications: return "Notifications"
             case .connections: return "Connections"
-            case .time: return "Time zone & travel"
             case .data: return "Data"
+            case .trash: return "Trash"
             }
         }
         var blurb: String {
@@ -42,12 +43,12 @@ public struct SettingsView: View {
             case .themes: return "Paper, ink and accent, light and dark."
             case .ai: return "Where Mira thinks, and how much she speaks up."
             case .privacy: return "What Mira may read when you ask her something."
-            case .planner: return "When your day starts and ends, and when your week begins."
+            case .planner: return "When your day starts and ends, when your week begins, and your time zone."
             case .notebook: return "Paper, pages and Mira's pencil marks."
             case .notifications: return "When Mira may nudge you, and how often."
             case .connections: return "Calendars, Health and book covers."
-            case .time: return "Where you are, and how times travel with you."
-            case .data: return "Trash, import, export and starting over."
+            case .data: return "Import, export and starting over."
+            case .trash: return "What you deleted, until you empty it. Restore brings a thing back."
             }
         }
         var icon: MiraIcon {
@@ -60,11 +61,11 @@ public struct SettingsView: View {
             case .notebook: return .notebook
             case .notifications: return .bell
             case .connections: return .link
-            case .time: return .globe
             case .data: return .data
+            case .trash: return .trash
             }
         }
-        static let groups: [[SettingsPage]] = [[.themes, .ai, .privacy], [.planner, .notebook, .notifications], [.connections, .time], [.data]]
+        static let groups: [[SettingsPage]] = [[.themes, .ai, .privacy], [.planner, .notebook, .notifications], [.connections], [.data, .trash]]
         var next: SettingsPage {
             let all = SettingsPage.allCases
             return all[(all.firstIndex(of: self)! + 1) % all.count]
@@ -177,6 +178,11 @@ public struct SettingsView: View {
         }
     }
 
+    /// The Trash row's line: "Empty", "1 thing", "12 things".
+    static func trashSummary(_ n: Int) -> String {
+        n == 0 ? "Empty" : n == 1 ? "1 thing" : "\(n) things"
+    }
+
     static var buildLine: String {
         let info = Bundle.main.infoDictionary
         let version = info?["CFBundleShortVersionString"] as? String ?? "?"
@@ -205,8 +211,8 @@ public struct SettingsView: View {
             case .notebook: NotebookSettings()
             case .notifications: NudgeSettingsPage()
             case .connections: ConnectionSettings()
-            case .time: TimeSettings()
             case .data: DataSettings()
+            case .trash: TrashSettings()
             }
             // The last page has no "Next" (it wrapped round to Account).
             if back, page != SettingsPage.allCases.last {
@@ -238,7 +244,7 @@ public struct SettingsView: View {
             return "\(MiraPalette.theme(p.lightTheme ?? "studio")?.name ?? "Studio") and \(MiraPalette.theme(p.darkTheme ?? "ink")?.name ?? "Ink")"
         case .ai:
             let ownKey = p.claudeKeyOn && connections?.claude.hasKey == true
-            return "\(ownKey ? "Your own key" : "On device") · \(p.proactivity.word)"
+            return "\(ownKey ? "Your own key" : "On device") · \(p.proactivityLevel.word)"
         case .privacy:
             let reads = ["tasks"] + (p.askReadsNotes ? ["notes"] : []) + (p.askReadsPeople ? ["people"] : [])
             return "Ask reads " + ListFormatter.localizedString(byJoining: reads)
@@ -258,12 +264,11 @@ public struct SettingsView: View {
             }
             guard connections.health.isAvailable else { return cals }
             return cals + (connections.healthConnected && connections.healthReading ? " · Health on" : " · Health off")
-        case .time:
-            return "\(TimeZone.current.localizedName(for: .generic, locale: .current) ?? TimeZone.current.identifier), automatic"
         case .data:
-            let n = session.queries.trashAll().count
-            let nebula = session.queries.hasNebulaImport() ? "Nebula imported · " : ""
-            return nebula + (n == 0 ? "Export, import and Trash" : "\(n) in Trash")
+            return session.queries.hasNebulaImport() ? "Nebula imported · export and import" : "Export and import"
+        case .trash:
+            // Counted by a query each time (CLAUDE.md: no cached counts).
+            return Self.trashSummary(session.queries.trashRowCount())
         }
     }
 }
@@ -272,8 +277,8 @@ extension Preferences.Proactivity {
     var word: String {
         switch self {
         case .quiet: return "Quiet"
-        case .gentle: return "Helpful"
-        case .chatty: return "Hands-on"
+        // Hidden since build 13 (3.3): it reads as Helpful.
+        case .gentle, .chatty: return "Helpful"
         }
     }
 }
@@ -642,29 +647,8 @@ struct PrivacySettings: View {
                     Text(t).font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.ink)
                 }
             }
-            Button("What Mira did") { openPlace(.ask) }.buttonStyle(MiraButtonStyle(kind: .soft, small: true))
-        }
-    }
-}
-
-/// Time zone: where you are now. Times you write stay at the hour you wrote them.
-struct TimeSettings: View {
-    var body: some View {
-        let tz = TimeZone.current
-        SettingsCard(title: "Time zone", meta: tz.abbreviation() ?? "") {
-            TimelineView(.everyMinute) { ctx in
-                HStack(spacing: 14) {
-                    Text(ctx.date.formatted(date: .omitted, time: .shortened)).font(MiraTheme.Fonts.serif(34)).foregroundStyle(MiraTheme.ink)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(tz.localizedName(for: .generic, locale: .current) ?? tz.identifier).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
-                        Text("Set by your device").font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub)
-                    }
-                }
-            }
-        }
-        SettingsCard(title: "Travel") {
-            Text("Times stay as you wrote them, wherever you are. Yoga at 6:15 is at 6:15 in Lisbon too.")
-                .font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub)
+            // Opens the list of what Mira did, not the Ask tab (build 13, 3.5).
+            Button("What Mira did") { session.pendingAskLog = true; openPlace(.ask) }.buttonStyle(MiraButtonStyle(kind: .soft, small: true))
         }
     }
 }
@@ -790,6 +774,16 @@ struct RitualSettings: View {
                 .padding(.vertical, 4)
             }
         }
+        // Build 13, 3.4: the old "Time zone & travel" page had no controls; its one line lives here.
+        let tz = TimeZone.current
+        SettingsCard(title: "Time zone", meta: tz.abbreviation() ?? "") {
+            Text(Self.timeZoneLine(tz.localizedName(for: .generic, locale: .current) ?? tz.identifier)).settingsHelp()
+        }
+    }
+
+    /// "Pacific Time, set by your device. Times stay as you wrote them, wherever you are."
+    static func timeZoneLine(_ zone: String) -> String {
+        "\(zone), set by your device. Times stay as you wrote them, wherever you are."
     }
 }
 
@@ -1104,8 +1098,9 @@ struct AskSettings: View {
             .background(MiraTheme.accentSoft.opacity(0.6), in: RoundedRectangle(cornerRadius: 14))
         }
         SettingsCard(title: "Proactivity") {
-            MiraSegment([.init(Preferences.Proactivity.quiet, "Quiet"), .init(.gentle, "Helpful"), .init(.chatty, "Hands-on")],
-                        selection: Binding(get: { session.preferences.proactivity }, set: { level in
+            // Two choices: "Hands-on" did what Helpful does, so it is hidden (build 13, 3.3).
+            MiraSegment(Preferences.proactivityChoices.map { MiraSegment<Preferences.Proactivity>.Option($0, $0.word) },
+                        selection: Binding(get: { session.preferences.proactivityLevel }, set: { level in
                             session.preferences.proactivity = level
                             // Quiet really is reminders only: the nudge planner reads it.
                             if let coordinator = connections?.nudges {
@@ -1122,18 +1117,16 @@ struct AskSettings: View {
                 Text(example.0).font(MiraTheme.Fonts.inter(12.5).weight(.semibold)).foregroundStyle(MiraTheme.sub)
                 PencilNote(example.1, size: 18)
             }
-            .id(p.proactivity)
+            .id(p.proactivityLevel)
             .transition(.opacity)
         }
         if let claude = connections?.claude { ClaudeKeyCard(account: claude) }
     }
 
     private var example: (String, String) {
-        switch session.preferences.proactivity {
+        switch session.preferences.proactivityLevel {
         case .quiet: return ("Reminders only", "Yoga at 6:15.")
-        case .gentle: return ("Reminders, pacing, and Plan my day when today's too full", "Walk at 5:30 closes your steps. The garden shop is on the way.")
-        // Honest: Hands-on does what Helpful does for now.
-        case .chatty: return ("Like Helpful for now", "Today has 9 things and room for about 5. Move 4 to Saturday?")
+        case .gentle, .chatty: return ("Reminders, pacing, and Plan my day when today's too full", "Walk at 5:30 closes your steps. The garden shop is on the way.")
         }
     }
 }
@@ -1294,7 +1287,6 @@ struct DataSettings: View {
                     .buttonStyle(MiraButtonStyle(kind: .soft, small: true))
             }
         }
-        TrashSettings()
         #if DEBUG
         SampleDayCard()
         #endif

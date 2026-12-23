@@ -7,9 +7,10 @@ import MiraDesign
 
 /// Inbox (prototype `/inbox`): lines Mira wasn't sure about, each as its own card: not sure how to
 /// file (with Mira's guess), a possible duplicate (Merge or Keep both), couldn't read this (type
-/// it), couldn't file, an erased line. Beside them, what Mira filed today and the older unsorted
-/// lines. On iPhone the top card shows in full with the rest as "next up" rows. Every action has
-/// an Undo.
+/// it), couldn't file, an erased line. One list, newest first, with lines older than two weeks
+/// under their own heading and the same actions (build 13, 3.1: no "Unsorted" tab). Beside it,
+/// what Mira filed today. On iPhone the top card shows in full with the rest as "next up" rows.
+/// Every action has an Undo.
 public struct InboxView: View {
     @Environment(MiraSession.self) private var session
     @Environment(\.miraLayout) private var miraLayout
@@ -23,7 +24,7 @@ public struct InboxView: View {
     @State private var top: UUID?
     @State private var showAllNext = false
 
-    enum Tab: Hashable { case waiting, filed, unsorted }
+    enum Tab: Hashable { case waiting, filed }
     enum Layout { case wide, portrait, phone }
 
     public init() {}
@@ -41,7 +42,7 @@ public struct InboxView: View {
         let _ = session.revision
         let today = session.today
         let waiting = session.queries.waitingInbox(today: today)
-        let older = session.queries.olderInbox(today: today)
+        let older = Set(session.queries.olderInbox(today: today).map(\.id))
         let count = session.queries.waitingCount(today: today)
         let accept = session.queries.acceptableGuesses(today: today)
         let layout = self.layout
@@ -60,32 +61,30 @@ public struct InboxView: View {
                 }
                 switch layout {
                 case .wide:
-                    // Mac and iPad landscape: the list beside Filed today and Unsorted.
+                    // Mac and iPad landscape: the list beside Filed today.
                     HStack(alignment: .top, spacing: 22) {
-                        waitingList(waiting).frame(maxWidth: .infinity)
+                        VStack(spacing: 14) { waitingList(waiting, older: older) }.frame(maxWidth: .infinity)
                         VStack(spacing: 18) {
-                            FiledTodayCard(hidesWhenEmpty: true); InboxMiraDidCard(); UnsortedCard(entries: older, hidesWhenEmpty: true)
+                            FiledTodayCard(hidesWhenEmpty: true); InboxMiraDidCard()
                         }
                         .frame(width: Device.isMac ? 380 : 320)
                     }
                 case .portrait:
-                    // iPad portrait (padP): Filed today in two columns, then what's waiting, then Unsorted.
+                    // iPad portrait (padP): Filed today in two columns, then what's waiting.
                     FiledTodayCard(columns: 2, hidesWhenEmpty: true)
                     InboxMiraDidCard(stacked: false)
-                    waitingList(waiting)
-                    UnsortedCard(entries: older, hidesWhenEmpty: true)
+                    waitingList(waiting, older: older)
                 case .phone:
-                    SectionTabs([(Tab.waiting, count == 0 ? "Waiting" : "Waiting · \(count)"), (.filed, "Filed"), (.unsorted, "Unsorted")], selection: $tab)
+                    SectionTabs([(Tab.waiting, count == 0 ? "Waiting" : "Waiting · \(count)"), (.filed, "Filed")], selection: $tab)
                     switch tab {
                     // One at a time: two tabs never fade over each other.
                     case .waiting:
                         VStack(alignment: .leading, spacing: 16) {
-                            waitingStack(waiting)
+                            waitingStack(waiting, older: older)
                             if accept.count > 1 { acceptAll(accept) }
                         }
                         .transition(.identity)
                     case .filed: VStack(spacing: 16) { FiledTodayCard(); InboxMiraDidCard() }.transition(.identity)
-                    case .unsorted: UnsortedCard(entries: older).transition(.identity)
                     }
                 }
             }
@@ -121,14 +120,29 @@ public struct InboxView: View {
         }
     }
 
+    /// The "Older than two weeks" heading, above the first line that old (build 13, 3.1).
+    static func olderHeading() -> some View {
+        Text(Queries.olderHeading.uppercased()).font(MiraTheme.Fonts.inter(10.5).weight(.semibold)).tracking(1.4).foregroundStyle(MiraTheme.faint)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, 6)
+            .accessibilityLabel(Queries.olderHeading)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    /// Whether the heading goes above `items[i]`: the first line older than two weeks.
+    static func headingAbove(_ i: Int, in items: [Entry], older: Set<UUID>) -> Bool {
+        older.contains(items[i].id) && (i == 0 || !older.contains(items[i - 1].id))
+    }
+
     @ViewBuilder
-    private func waitingList(_ items: [Entry]) -> some View {
+    private func waitingList(_ items: [Entry], older: Set<UUID>) -> some View {
         erasedCards()
         if items.isEmpty && session.queries.erasedButOpen().isEmpty {
             InboxClear()
         } else {
             VStack(spacing: 14) {
                 ForEach(Array(items.enumerated()), id: \.element.id) { i, entry in
+                    if Self.headingAbove(i, in: items, older: older) { Self.olderHeading() }
                     card(entry)
                         .miraEntrance(delay: 0.05 + Double(min(i, 6)) * 0.06)
                         .transition(InboxCard.leaving)
@@ -141,7 +155,7 @@ public struct InboxView: View {
     /// iPhone: one card on top with a stacked edge under it, the rest as short "next up" rows that
     /// bring a card to the top, three at first, then "+N more" (prototype `inboxStack`).
     @ViewBuilder
-    private func waitingStack(_ items: [Entry]) -> some View {
+    private func waitingStack(_ items: [Entry], older: Set<UUID>) -> some View {
         erasedCards()
         if items.isEmpty && session.queries.erasedButOpen().isEmpty {
             InboxClear()
@@ -162,7 +176,10 @@ public struct InboxView: View {
                     VStack(spacing: 0) {
                         Text("NEXT UP").font(MiraTheme.Fonts.inter(10.5).weight(.semibold)).tracking(1.4).foregroundStyle(MiraTheme.faint)
                             .frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 4)
-                        ForEach(shown) { e in NextUpRow(entry: e) { top = e.id } }
+                        ForEach(Array(shown.enumerated()), id: \.element.id) { i, e in
+                            if Self.headingAbove(i, in: shown, older: older) { Self.olderHeading() }
+                            NextUpRow(entry: e) { top = e.id }
+                        }
                         if rest.count > shown.count {
                             Button("+\(rest.count - shown.count) more") { withAnimation(MiraTheme.Motion.ease) { showAllNext = true } }
                                 .font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.sub).buttonStyle(.plain)
@@ -823,83 +840,6 @@ struct MiraDidRow: View {
                 .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
                 .accessibilityLabel("Take back: \(action.what)")
         }
-    }
-}
-
-/// Older lines still waiting, with how long, "File these" (folds them into the Unsorted note),
-/// and the note's last lines on ruled paper.
-struct UnsortedCard: View {
-    let entries: [Entry]
-    /// Under or beside the list: nothing when nothing older waits and there's no Unsorted note.
-    var hidesWhenEmpty = false
-    @Environment(MiraSession.self) private var session
-    @State private var opening: EditorTarget?
-    @State private var showAll = false
-    var body: some View {
-        let note = session.queries.unsortedNote()
-        if !(hidesWhenEmpty && entries.isEmpty && note == nil) { card(note) }
-    }
-
-    private func card(_ note: Entry?) -> some View {
-        Card {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text("Unsorted").font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink)
-                if !entries.isEmpty { Text("\(entries.count) older").font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.faint) }
-            }
-            if entries.isEmpty && note == nil {
-                Text("Nothing older is waiting.").font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
-            }
-            VStack(spacing: 0) {
-                ForEach(showAll ? entries : Array(entries.prefix(6))) { e in
-                    let days = LocalDay(e.createdAt).days(until: session.today)
-                    TitleRow {
-                        if e.sourceLine != nil {
-                            Text(e.sourceLine?.shownText ?? e.title).font(MiraTheme.Fonts.hand(19)).wholeLetters().foregroundStyle(MiraTheme.handInk).lineLimit(2)
-                        } else {
-                            EmojiTitle(e.title).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink).lineLimit(2)
-                        }
-                    } trailing: {
-                        Text(days == 1 ? "1 day" : "\(days) days").font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub)
-                            .lineLimit(1).fixedSize()
-                    }
-                    .padding(.vertical, 3)
-                    .transition(.asymmetric(insertion: .opacity, removal: .offset(y: 12).combined(with: .opacity)))
-                }
-            }
-            .animation(MiraTheme.Motion.ease, value: entries.map(\.id))
-            if entries.count > 6 {
-                Button(showAll ? "Show fewer" : "+\(entries.count - 6) more") { showAll.toggle() }
-                    .buttonStyle(MiraButtonStyle(kind: .link, small: true))
-            }
-            if !entries.isEmpty {
-                Button("File these") { withAnimation(MiraTheme.Motion.ease) { session.perform { $0.foldIntoUnsorted(entries) } } }
-                    .buttonStyle(MiraButtonStyle(kind: .soft, small: true))
-                    .accessibilityLabel("Fold \(entries.count) older lines into the Unsorted note")
-            }
-            if let note {
-                let lines = note.body.split(separator: "\n").map(String.init).suffix(4)
-                Button { opening = EditorTarget(mode: .edit(note, day: nil)) } label: {
-                    VStack(alignment: .leading, spacing: 0) {
-                        HStack(spacing: 5) { LineIcon(.book, size: 11); Text("UNSORTED NOTE").font(MiraTheme.Fonts.inter(9.5).weight(.semibold)).tracking(1.2) }
-                            .foregroundStyle(MiraTheme.faint).padding(.bottom, 4)
-                        ForEach(Array(lines.enumerated()), id: \.offset) { _, l in
-                            Text(l).font(MiraTheme.Fonts.hand(18)).wholeLetters().foregroundStyle(MiraTheme.handInk).lineLimit(1)
-                                .frame(maxWidth: .infinity, minHeight: 26, alignment: .bottomLeading)
-                                .overlay(alignment: .bottom) { Rectangle().fill(MiraTheme.rule).frame(height: 1) }
-                        }
-                    }
-                    .padding(EdgeInsets(top: 12, leading: 22, bottom: 12, trailing: 12))
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(MiraTheme.cardWarm, in: RoundedRectangle(cornerRadius: 12))
-                    .overlay(alignment: .leading) { Rectangle().fill(MiraTheme.margin.opacity(0.6)).frame(width: 1).padding(.leading, 12) }
-                    .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(MiraTheme.line))
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Unsorted note, \(note.body.split(separator: "\n").count) lines")
-            }
-        }
-        .sheet(item: $opening) { EditorSheet(target: $0) }
     }
 }
 
