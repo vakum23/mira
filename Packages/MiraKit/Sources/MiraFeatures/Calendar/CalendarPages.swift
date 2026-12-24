@@ -173,13 +173,13 @@ struct DayPage: View {
         if day > today { FreeTimeCard(day: day, lines: lines) }
     }
 
-    /// - Parameter alone: the iPhone's To do (or Done) view, where this card is the whole page.
-    @ViewBuilder
     /// "No set time" when the side holds only what the hours don't draw, else "To do".
     static func todaySideTitle(_ lines: [CalLine]) -> String {
         lines.allSatisfy { $0.start == nil || $0.isBand } ? TimeWords.noSetTime : "To do"
     }
 
+    /// - Parameter alone: the iPhone's To do (or Done) view, where this card is the whole page.
+    @ViewBuilder
     private func sideFirst(_ lines: [CalLine], alone: Bool = false) -> some View {
         if day < today { PlannedDoneCard(day: day, lines: lines, alone: alone, open: open) }
         else if day > today { DueOnDayCard(day: day, lines: lines, alone: alone, open: open) }
