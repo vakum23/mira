@@ -7,6 +7,7 @@ import MiraCore
 @testable import MiraDomain
 @testable import MiraFeatures
 import MiraPreviewData
+import MiraDesign
 
 /// Build 14, 5.19: done tasks come in by default, so a project shows what's finished, and a
 /// second import of the same file adds what's missing without doubles (matched by Nebula id).

@@ -63,7 +63,7 @@ public struct MiraTaskRow<Box: View, Beside: View, Under: View>: View {
             .onTapGesture(perform: open)
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isButton)
-            .accessibilityAction(action: open)
+            .accessibilityAction { open() }
             .accessibilityHint("Opens it")
             .accessibilityAction(.default, open)
             .accessibilityActions { ForEach(actions) { a in Button(a.name, action: a.run) } }

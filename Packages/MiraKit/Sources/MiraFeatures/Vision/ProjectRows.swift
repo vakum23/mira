@@ -109,7 +109,7 @@ struct ProjectRow: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(ProjectWords.spoken(project, prog, today: session.today))
         .accessibilityAddTraits(.isButton)
-        .accessibilityAction(action: open)
+        .accessibilityAction { open() }
         // Drag it onto an area to file it there.
         .draggable(VisionDrag.payload(project))
     }
@@ -158,7 +158,7 @@ struct FocusProjectCard: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(ProjectWords.spoken(project, prog, today: session.today))
         .accessibilityAddTraits(.isButton)
-        .accessibilityAction(action: open)
+        .accessibilityAction { open() }
         .draggable(VisionDrag.payload(project))
     }
 }

@@ -96,7 +96,7 @@ extension Queries {
         let all = (try? context.fetch(FetchDescriptor<Entry>(predicate: #Predicate {
             $0.deletedAt == nil && $0.dayISO != nil
         }))) ?? []
-        return all.compactMap { e in
+        return all.compactMap { (e: Entry) -> AheadItem? in
             guard let iso = e.dayISO, iso > from, iso <= to, let day = e.day,
                   e.kind == .task, e.state == .filed, !e.isDone, !e.isRepeating, e.status != .letGo,
                   e.project?.deletedAt == nil, e.project?.status != .done else { return nil }
