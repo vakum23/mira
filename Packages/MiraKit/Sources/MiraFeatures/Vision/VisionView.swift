@@ -1135,6 +1135,13 @@ struct ProjectPage: View {
 
     // MARK: Side
 
+    /// Under the next step, the milestone it's in: "In find a venue", or nothing (build 14, 5.79:
+    /// it said "· find a venue", a dot with nothing before it).
+    static func milestoneLine(_ title: String?) -> String? {
+        guard let t = title?.trimmingCharacters(in: .whitespaces), !t.isEmpty else { return nil }
+        return "In \(t.emojiSpaced)"
+    }
+
     @ViewBuilder
     private var nextCard: some View {
         if let next = session.queries.nextTask(of: project, today: session.today) {
@@ -1152,8 +1159,8 @@ struct ProjectPage: View {
                     Text(when).font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
                 }
                 setDateSuggestion(next)
-                if let m = next.liveMilestone {
-                    Text("· \(m.title)").font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.faint)
+                if let m = Self.milestoneLine(next.liveMilestone?.title) {
+                    Text(m).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.faint)
                 }
             }
             .padding(20)

@@ -37,6 +37,9 @@ public struct FloatingAdd: View {
     public static let menuGap: CGFloat = 12
     /// Extra room at the foot of a scrolling page, so its last row is never under the button.
     public static let pageRoom: CGFloat = 88
+    /// iPad: a page's trailing inset while the + shows, so the words at a row's right edge end
+    /// clear of it (its inset and size, and a gap; build 14, 5.81).
+    public static let padRowClear: CGFloat = padInset + size + 8
 
     /// A long press opened the menu, so the release that follows isn't a tap.
     @State private var held = false

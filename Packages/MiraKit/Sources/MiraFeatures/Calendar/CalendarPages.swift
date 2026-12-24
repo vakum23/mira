@@ -102,11 +102,13 @@ struct DayPage: View {
             HStack(alignment: .top, spacing: 22) {
                 main.frame(maxWidth: 540)
                 VStack(spacing: 16) {
-                    if let rest = beside(lines), day != today { sideFirst(rest) } else { CalHabitsCard(day: day, today: today) }
+                    // Today too lists what the hours don't draw (build 14, 5.73), links under it.
+                    if let rest = beside(lines) { sideFirst(rest) } else { CalHabitsCard(day: day, today: today) }
+                    if day == today { TodayLinks(today: today, openDay: openDay) }
                 }
                 .frame(maxWidth: .infinity)
                 VStack(spacing: 16) {
-                    if day == today { TodayLinks(today: today, openDay: openDay) } else if beside(lines) != nil { CalHabitsCard(day: day, today: today) }
+                    if beside(lines) != nil { CalHabitsCard(day: day, today: today) }
                     WrittenCard(day: day, showJournal: showJournal)
                 }
                 .frame(maxWidth: 380)
@@ -116,7 +118,9 @@ struct DayPage: View {
 
     /// A task shows once on the page (UX recheck N7): beside Agenda, which lists every task, there's
     /// no second list; beside Blocks, which draws the timed ones, the side lists only the rest.
-    private func beside(_ lines: [CalLine]) -> [CalLine]? {
+    private func beside(_ lines: [CalLine]) -> [CalLine]? { Self.beside(style: style, lines) }
+
+    static func beside(style: CalendarView.DayStyle, _ lines: [CalLine]) -> [CalLine]? {
         switch style {
         case .agenda: return nil
         case .blocks: return lines.filter { $0.start == nil || $0.isBand }
@@ -124,10 +128,27 @@ struct DayPage: View {
         }
     }
 
+    /// The tasks the main card shows: all of them in the Agenda, the timed ones in Blocks.
+    static func mainTasks(style: CalendarView.DayStyle, _ lines: [CalLine]) -> [CalLine] {
+        let tasks = lines.filter { $0.glyph == .task || $0.glyph == .loop }
+        switch style {
+        case .agenda: return tasks
+        case .blocks: return tasks.filter { $0.start != nil && !$0.isBand }
+        default: return []
+        }
+    }
+
+    /// The tasks the side column lists, on any day, today included (build 14, 5.73: today's
+    /// card said "6 to do" and showed two). The past and today's open ones in full; ahead, all.
+    static func sideTasks(style: CalendarView.DayStyle, _ lines: [CalLine]) -> [CalLine] {
+        (beside(style: style, lines) ?? []).filter { $0.glyph == .task || $0.glyph == .loop }
+    }
+
     @ViewBuilder
     private func side(_ lines: [CalLine]) -> some View {
-        if day == today { TodayLinks(today: today, openDay: openDay) }
         if let rest = beside(lines) { sideFirst(rest) }
+        // One line of links under what's left to do (build 14, 5.73).
+        if day == today { TodayLinks(today: today, openDay: openDay) }
         CalHabitsCard(day: day, today: today)
         WrittenCard(day: day, showJournal: showJournal)
         if day > today { FreeTimeCard(day: day, lines: lines) }
@@ -135,9 +156,18 @@ struct DayPage: View {
 
     /// - Parameter alone: the iPhone's To do (or Done) view, where this card is the whole page.
     @ViewBuilder
+    /// "No set time" when the side holds only what the hours don't draw, else "To do".
+    static func todaySideTitle(_ lines: [CalLine]) -> String {
+        lines.allSatisfy { $0.start == nil || $0.isBand } ? "No set time" : "To do"
+    }
+
     private func sideFirst(_ lines: [CalLine], alone: Bool = false) -> some View {
         if day < today { PlannedDoneCard(day: day, lines: lines, alone: alone, open: open) }
         else if day > today { DueOnDayCard(day: day, lines: lines, alone: alone, open: open) }
+        else if !alone, lines.contains(where: { $0.glyph == .task || $0.glyph == .loop }) {
+            // Today: what has no set time, with boxes, above Habits (build 14, 5.73).
+            DueOnDayCard(day: day, lines: lines, open: open, title: Self.todaySideTitle(lines))
+        }
     }
 }
 
@@ -549,48 +579,32 @@ struct JournalPage: View {
     }
 }
 
-/// Open Today and Plan tomorrow (prototype `cal-links`).
+/// Open Today and Plan tomorrow: one line of links under today's list (build 14, 5.73; it was a
+/// card of two rows, prototype `cal-links`).
 struct TodayLinks: View {
     let today: LocalDay
     let openDay: (LocalDay) -> Void
     @Environment(\.openPlace) private var openPlace
+    /// The two links, in order.
+    static let words = ["Open Today", "Plan tomorrow"]
     var body: some View {
-        Card {
-            VStack(spacing: 0) {
-                row("Open Today", meta: "tasks, rituals, trackers") { openPlace(.today) }
-                Rule()
-                row("Plan tomorrow", meta: today.adding(days: 1).shortLabel) { openDay(today.adding(days: 1)) }
-            }
+        HStack(spacing: 18) {
+            Button(Self.words[0]) { openPlace(.today) }
+            Button(Self.words[1]) { openDay(today.adding(days: 1)) }
+                .accessibilityHint(today.adding(days: 1).shortLabel)
+            Spacer(minLength: 0)
         }
-    }
-    private func row(_ title: String, meta: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            // The words under the title when both don't fit whole; the chevron stays at the end.
-            HStack(spacing: 10) {
-                Fits {
-                    HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        Text(title).font(MiraTheme.Fonts.serifItalic(18)).foregroundStyle(MiraTheme.ink)
-                        Text(meta).font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.sub)
-                    }
-                } narrow: {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(title).font(MiraTheme.Fonts.serifItalic(18)).foregroundStyle(MiraTheme.ink)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Text(meta).font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.sub).lineLimit(2)
-                    }
-                }
-                LineIcon(.chevR, size: 14).foregroundStyle(MiraTheme.faint)
-            }
-            .padding(.vertical, 12).contentShape(Rectangle())
-        }
-        .buttonStyle(PressScale())
-        .miraHover(.wash, radius: 8)
+        .buttonStyle(MiraButtonStyle(kind: .link, small: true))
+        .padding(.horizontal, 4)
     }
 }
 
-/// What she wrote that day (prototype `writtenCard`): "Written · {heading}", three lines, and
-/// "Journal →" or "+N more" to this day's Journal view (designer 14).
+/// What she wrote that day (prototype `writtenCard`): "Pages · {heading}", three lines, and
+/// "Pages →" or "+N more" to this day's Pages view (designer 14; build 14, 5.78).
 struct WrittenCard: View {
+    /// The card and its link say "Pages", the name of the view they open (build 14, 5.78).
+    static let title = CalStyleNames.label("Journal")
+    static let link = "\(title) →"
     let day: LocalDay
     let showJournal: () -> Void
     @Environment(MiraSession.self) private var session
@@ -601,8 +615,9 @@ struct WrittenCard: View {
             .map { $0.drop { $0 == "#" }.trimmingCharacters(in: .whitespaces) } ?? ""
         if !lines.isEmpty {
             Card(warm: true) {
-                CalCardHead("Written", meta: heading) {
-                    Button("Journal →", action: showJournal)
+                // One name for the notebook in Calendar, as its view is named (build 14, 5.78).
+                CalCardHead(Self.title, meta: heading) {
+                    Button(Self.link, action: showJournal)
                         .buttonStyle(MiraButtonStyle(kind: .link, small: true))
                 }
                 ForEach(Array(lines.prefix(3).enumerated()), id: \.offset) { _, l in
@@ -739,6 +754,8 @@ struct DueOnDayCard: View {
     /// The iPhone's To do view: the whole page, so nothing is held back.
     var alone = false
     let open: (CalendarThing) -> Void
+    /// "Due" on a day ahead; today's says "No set time" or "To do" (build 14, 5.73).
+    var title = "Due"
     @Environment(MiraSession.self) private var session
     @State private var expanded = false
     @State private var text = ""
@@ -748,7 +765,7 @@ struct DueOnDayCard: View {
         let card = summary.card(tasks: alone || expanded ? nil : DaySummary<CalLine>.cardTasks)
         let done = lines.filter { ($0.glyph == .task || $0.glyph == .loop) && $0.done }
         Card {
-            CalCardHead("Due", meta: summary.tasksLine ?? "")
+            CalCardHead(title, meta: summary.tasksLine ?? "")
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(card.timed + card.tasks) { row($0) }
                 if alone && !done.isEmpty {
@@ -1058,9 +1075,9 @@ struct WeekGrid: View {
                     .frame(height: max(34, CGFloat((lanes.max() ?? 0) + 1) * 27 + 10))
                 }
                 .edgeRule(.top, MiraTheme.rule)
-                // no time
+                // No set time (build 14, 5.76; 5.38: "No time" was one of three names)
                 HStack(alignment: .top, spacing: 0) {
-                    rowLabel("NO TIME")
+                    rowLabel(Self.noSetTime.uppercased())
                     let due = Dictionary(grouping: session.queries.deadlines(in: days[0]...days[last]), by: \.day)
                     ForEach(days, id: \.self) { d in
                         untimed(d, lines: byDay[d] ?? [], due: due[d] ?? [])
@@ -1103,6 +1120,15 @@ struct WeekGrid: View {
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
     }
 
+    /// The row of a week's things with no set time (5.38's one name for them).
+    static let noSetTime = "No set time"
+
+    /// Ticks a Mira task on its day; a ticked one leaves the row, so it gets its Undo.
+    private func tick(_ l: CalLine) {
+        guard case .item(let i)? = l.thing else { return }
+        session.tick(i.entry, on: i.day, leaves: true)
+    }
+
     private func rowLabel(_ s: String) -> some View {
         Text(s).font(MiraTheme.Fonts.inter(9).weight(.semibold)).tracking(1.1).foregroundStyle(MiraTheme.faint)
             .frame(width: gutter - 4, alignment: .trailing).padding(.top, 8).padding(.trailing, 4)
@@ -1124,13 +1150,19 @@ struct WeekGrid: View {
                 .accessibilityLabel("\(x.title), due\(x.kind == .hard ? ", hard" : "")")
             }
             ForEach(loose.prefix(3)) { t in
-                Button { if let th = t.thing { self.open(th) } } label: {
-                    WholeWordsTitle(title: t.title.emojiSpaced, size: 12.5)
-                        .padding(.horizontal, 7).padding(.vertical, 3).frame(maxWidth: .infinity, alignment: .leading)
-                        .background(MiraTheme.cardWarm, in: RoundedRectangle(cornerRadius: 6))
-                        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(MiraTheme.line))
+                // A task's box ticks it, its name opens it, as in the hours below (build 14, 5.76).
+                HStack(alignment: .top, spacing: 4) {
+                    WeekTaskBox(line: t, size: 8) { tick(t) }
+                    Button { if let th = t.thing { self.open(th) } } label: {
+                        WholeWordsTitle(title: t.title.emojiSpaced, size: 12.5)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
+                .padding(.horizontal, 7).padding(.vertical, 3).frame(maxWidth: .infinity, alignment: .leading)
+                .background(MiraTheme.cardWarm, in: RoundedRectangle(cornerRadius: 6))
+                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(MiraTheme.line))
                 .miraHover(.lift, radius: 6)
                 .modifier(CalDraggable(line: t, on: drags))
             }
@@ -1198,7 +1230,7 @@ struct WeekGrid: View {
                         // Sized here, inside the button, so what she taps and what VoiceOver
                         // outlines is the block, never the whole day's column (UX review P13).
                         WeekBlock(line: l, width: w - 6, height: ht, fill: fill, isNow: isNow, more: place.more,
-                                  showTime: (g.size.width >= 130 && ht >= 36) || ht >= 50)
+                                  showTime: (g.size.width >= 130 && ht >= 36) || ht >= 50, tick: { tick(l) })
                             .frame(width: max(0, w - 6), height: ht)
                             .contentShape(.interaction, Rectangle())
                             .contentShape(.accessibility, Rectangle())
@@ -1267,6 +1299,26 @@ struct CalDrop: ViewModifier {
     }
 }
 
+/// A line's glyph on the week: a task's box is a button that ticks it, timed or not (build 14,
+/// 5.76: untimed tasks had no box, timed ones had one that did nothing); the rest are marks.
+struct WeekTaskBox: View {
+    let line: CalLine
+    var size: CGFloat = 8
+    let tick: () -> Void
+    static func ticks(_ line: CalLine) -> Bool { line.glyph == .task || line.glyph == .loop }
+    var body: some View {
+        if Self.ticks(line), case .item? = line.thing {
+            Button(action: tick) {
+                TaskSquare(done: line.done, size: size + 4).contentShape(Rectangle().inset(by: -8))
+            }
+            .buttonStyle(PressScale())
+            .accessibilityLabel(line.done ? "Mark \(line.title) not done" : "Mark \(line.title) done")
+        } else {
+            LineGlyph(glyph: line.glyph, done: line.done, size: size).accessibilityHidden(true)
+        }
+    }
+}
+
 /// A block on the week grid: a bracket that fills as the block passes, the title with its glyph,
 /// and the times when there's room. Under half an hour it is a slim line, still tappable.
 struct WeekBlock: View {
@@ -1278,6 +1330,8 @@ struct WeekBlock: View {
     /// Things at the same time with no room beside it: "+2".
     var more = 0
     let showTime: Bool
+    /// Ticks the task: its box is a button, as on the untimed row (build 14, 5.76).
+    let tick: () -> Void
     @ScaledMetric(relativeTo: .body) private var titleSize: CGFloat = 13
 
     /// How the block lays out: the title's lines, whether the time shows, and where the kind's
@@ -1317,7 +1371,7 @@ struct WeekBlock: View {
         VStack(alignment: .leading, spacing: 1) {
             HStack(alignment: .top, spacing: 4) {
                 // One glyph per kind everywhere: the Day's LineGlyph (designer 10).
-                if fit.glyph == .beside { LineGlyph(glyph: line.glyph, done: line.done, size: 8) }
+                if fit.glyph == .beside { WeekTaskBox(line: line, size: 8, tick: tick) }
                 Text(line.title.emojiSpaced).font(MiraTheme.Fonts.serif(height < 22 ? 11.5 : 13)).foregroundStyle(MiraTheme.ink).lineLimit(fit.lines)
                     .fixedSize(horizontal: false, vertical: fit.lines > 1)
                     .strikethrough(line.done, color: MiraTheme.sub)
@@ -1326,7 +1380,7 @@ struct WeekBlock: View {
             }
             if fit.time || fit.glyph == .under {
                 HStack(spacing: 4) {
-                    if fit.glyph == .under { LineGlyph(glyph: line.glyph, done: line.done, size: 8) }
+                    if fit.glyph == .under { WeekTaskBox(line: line, size: 8, tick: tick) }
                     if fit.time, let s = line.start {
                         let start = hourLabel(s, period: false)
                         // The whole time, else just the start, else none: never "9:3…".
@@ -2154,9 +2208,8 @@ struct MonthHabitsCard: View {
         let weekly: Int? = { if case .timesPerWeek(let n) = h.rhythm { return n } else { return nil } }()
         let weeks = weekly == nil ? [] : HabitPeriod.weeks(in: month, today: today, weekStart: session.weekStart)
         let weekMet = weeks.filter { w in (0..<7).filter { q.isMet(h, on: w.adding(days: $0)) }.count >= (weekly ?? 1) }
-        let pct = weekly != nil ? (weeks.isEmpty ? 0 : Double(weekMet.count) / Double(weeks.count))
-                                : (due.isEmpty ? 0 : Double(met) / Double(due.count))
-        // The tile opens the habit (spec 2.2); its progress is the bar of days, not a ring.
+        // The tile opens the habit (spec 2.2); its progress is the row of days, not a ring, and
+        // no thin bar over it saying the same again (build 14, 5.77).
         Button { session.opening = .habit(h.id); openPlace(.vision) } label: {
         VStack(alignment: .leading, spacing: 8) {
             VStack(alignment: .leading, spacing: 1) {
@@ -2165,7 +2218,6 @@ struct MonthHabitsCard: View {
                      + (weekly != nil ? HabitPeriod.monthOfWeeks(met: weekMet.count, weeks: weeks.count) : "\(met) of \(due.count) days"))
                     .font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub).fixedSize(horizontal: false, vertical: true)
             }
-            ProgressLine(pct)
             if weekly != nil {
                 HStack(spacing: 4) {
                     ForEach(weeks, id: \.self) { w in
