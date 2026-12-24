@@ -677,6 +677,11 @@ private struct MiraSheetModifier: ViewModifier {
     /// it is measured, and stays there when the keyboard comes up (UI 37, QA N4); a drag to the
     /// top is kept.
     @State private var detent: PresentationDetent = .medium
+    /// The keyboard is up. A form at its own height then gets only the room above the keys: held at
+    /// its own height it ran under them, and on a small iPhone at the largest text the number pad
+    /// covered Set the total's Save (build 14). Unheld, it scrolls under its bar, which sits on
+    /// the keys. It isn't measured meanwhile, or it would read short.
+    @State private var keyboardUp = false
     /// Whether a form of this height shows at its own height. Taller than the tallest sheet the
     /// screen holds (the largest text sizes), it opens full height instead and its form scrolls
     /// under the bar (`formButtonBar`), not running off the foot with no Save (build 14, 5.10).
@@ -706,13 +711,17 @@ private struct MiraSheetModifier: ViewModifier {
             // in a full-height page; taller content gets the large detent and scrolls.
             content
                 .padding(EdgeInsets(top: 26, leading: 22, bottom: 40, trailing: 22))
-                .fixedSize(horizontal: false, vertical: fits(fitted))
+                .fixedSize(horizontal: false, vertical: fits(fitted) && !keyboardUp)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { h in
                     // Measured only at its own height: held to the screen, it would read short.
-                    guard fits(fitted) else { return }
+                    guard fits(fitted), !keyboardUp else { return }
                     fitted = h
                     detent = fits(h) ? SheetFit.detent(content: h) : .large
                 }
+                #if os(iOS)
+                .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardUp = true }
+                .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardUp = false }
+                #endif
                 .frame(maxHeight: .infinity, alignment: .top)
                 .environment(\.inCardSheet, true)
                 // Its own height only, no .large beside it: with a larger detent on offer, the

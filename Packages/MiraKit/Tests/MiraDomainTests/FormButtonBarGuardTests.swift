@@ -103,5 +103,11 @@ struct FormButtonBarGuardTests {
         // The iPad's centred sheet too: a form taller than the screen scrolls at the tallest height.
         #expect(sheet.contains(".environment(\\.inCardSheet, !fits(fitted))"))
         #expect(sheet.contains("idealHeight: fits(fitted) ? nil : Self.tallest"))
+        // With the keys up an iPhone form gets the room above them and scrolls under its bar; held
+        // at its own height, a small iPhone's number pad covered Set the total's Save.
+        #expect(sheet.contains(".fixedSize(horizontal: false, vertical: fits(fitted) && !keyboardUp)"))
+        #expect(sheet.contains("guard fits(fitted), !keyboardUp else { return }"))
+        #expect(sheet.contains("keyboardWillShowNotification)) { _ in keyboardUp = true }"))
+        #expect(sheet.contains("keyboardWillHideNotification)) { _ in keyboardUp = false }"))
     }
 }

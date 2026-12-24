@@ -143,7 +143,12 @@ final class FormFooterKeyboardTests: XCTestCase {
     func testNewTask() {
         check("new-task", args: ["-MiraOpen", "today"], main: "capture.add", text: "buy stamps") {
             // The iPad's Today + adds an event (it has no To do tab); its held + offers a task.
-            if isPad { held(["New task", "Task"]) } else { tab("To do"); plus() }
+            if isPad { held(["New task", "Task"]) } else {
+                tab("To do"); plus()
+                // At the largest text the To do tap can miss and the + offers every kind: take Task.
+                let task = app.buttons.matching(NSPredicate(format: "label ==[c] 'Task'")).firstMatch
+                if task.waitForExistence(timeout: 2) { task.tap() }
+            }
         }
     }
 
