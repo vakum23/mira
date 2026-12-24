@@ -26,3 +26,18 @@ struct TaskRowMenuItems: View {
         Button(deleteWord, role: .destructive, action: delete)
     }
 }
+
+/// An Anytime row's one button (build 14, 2.8): "Pick a day", opening Move to, the same words
+/// on every device and in Today's fold. "Today" stays first in the row's menu and its swipe.
+struct PickADayButton: View {
+    let title: String
+    let action: () -> Void
+    static let words = "Pick a day"
+
+    var body: some View {
+        Button(Self.words, action: action)
+            .buttonStyle(MiraButtonStyle(kind: .soft, small: true))
+            .fixedSize()
+            .accessibilityLabel("Pick a day for \(title)")
+    }
+}

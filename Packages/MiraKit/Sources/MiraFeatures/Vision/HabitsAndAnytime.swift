@@ -1170,18 +1170,8 @@ struct AnytimeList: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            // The Mac: a soft "Plan it" pill; touch devices: a chevron (prototype vision.js:989).
-            if Device.isMac {
-                Button("Plan it") { moving = e }
-                    .buttonStyle(MiraButtonStyle(kind: .soft, small: true))
-                    .accessibilityLabel("Plan \(e.title)")
-            } else {
-                Button { moving = e } label: {
-                    IconTap(.chevR, size: 14)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Plan \(e.title)")
-            }
+            // One labelled button on every device (build 14, 2.8).
+            PickADayButton(title: e.title) { moving = e }
         }
         .padding(.vertical, size.vertical)
         // Drag onto a day in This week to plan it there (vision.js:987, :1025-1029).
