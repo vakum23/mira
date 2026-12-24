@@ -237,15 +237,42 @@ final class SpeechListener {
         stop()
         text = ""
         problem = nil
-        SFSpeechRecognizer.requestAuthorization { status in
-            Task { @MainActor in
-                guard status == .authorized else {
-                    self.denied = status == .denied || status == .restricted
-                    self.problem = "Mira needs Speech Recognition on in Settings to hear you."
-                    return
-                }
-                self.begin()
+        SFSpeechRecognizer.requestAuthorization(Self.onAuthorization { [weak self] status in
+            guard let self else { return }
+            guard status == .authorized else {
+                self.denied = status == .denied || status == .restricted
+                self.problem = "Mira needs Speech Recognition on in Settings to hear you."
+                return
             }
+            self.begin()
+        })
+    }
+
+    // Speech and the audio engine call these back off the main thread. Written inside this
+    // @MainActor class, a closure is main-actor isolated and Swift 6 stops the app when one
+    // runs anywhere else: tapping the mic crashed on a phone (build 13). So each is made here,
+    // outside the actor, and hops to the main actor itself.
+
+    /// The answer to the Speech Recognition ask, handed to `then` on the main actor.
+    nonisolated static func onAuthorization(
+        _ then: @escaping @MainActor @Sendable (SFSpeechRecognizerAuthorizationStatus) -> Void
+    ) -> @Sendable (SFSpeechRecognizerAuthorizationStatus) -> Void {
+        { status in Task { @MainActor in then(status) } }
+    }
+
+    /// The microphone's sound, fed to the request on the audio thread.
+    nonisolated static func feeding(_ request: SFSpeechAudioBufferRecognitionRequest) -> AVAudioNodeTapBlock {
+        { buffer, _ in request.append(buffer) }
+    }
+
+    /// What was heard so far and whether it's done, handed to `then` on the main actor.
+    nonisolated static func onHeard(
+        _ then: @escaping @MainActor @Sendable (_ said: String?, _ done: Bool) -> Void
+    ) -> @Sendable (SFSpeechRecognitionResult?, (any Error)?) -> Void {
+        { result, error in
+            let said = result?.bestTranscription.formattedString
+            let done = (result?.isFinal ?? false) || error != nil
+            Task { @MainActor in then(said, done) }
         }
     }
 
@@ -270,9 +297,7 @@ final class SpeechListener {
             problem = "Mira can't hear a microphone here."
             return
         }
-        input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
-            request.append(buffer)
-        }
+        input.installTap(onBus: 0, bufferSize: 1024, format: format, block: Self.feeding(request))
         engine.prepare()
         do { try engine.start() } catch {
             problem = "Mira can't hear a microphone here."
@@ -280,14 +305,11 @@ final class SpeechListener {
             return
         }
         isListening = true
-        task = recognizer.recognitionTask(with: request) { result, error in
-            let said = result?.bestTranscription.formattedString
-            let final = result?.isFinal ?? false
-            Task { @MainActor in
-                if let said { self.text = said }
-                if final || error != nil { self.stop() }
-            }
-        }
+        task = recognizer.recognitionTask(with: request, resultHandler: Self.onHeard { [weak self] said, done in
+            guard let self else { return }
+            if let said { self.text = said }
+            if done { self.stop() }
+        })
     }
 
     func stop() {
