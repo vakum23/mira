@@ -740,7 +740,7 @@ struct PersonEditSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(person.map { "Edit \($0.name.withoutLeadingEmoji)" } ?? "Add a person").font(MiraTheme.Fonts.sheetTitle).foregroundStyle(MiraTheme.ink)
+            FormSheetBar(person.map { "Edit \($0.name.withoutLeadingEmoji)" } ?? "Add a person", save: save)
             FieldLabel("Name")
             PlainField(placeholder: "Name", text: $name, failed: failed, submit: save)
                 .focused($naming)
@@ -749,14 +749,7 @@ struct PersonEditSheet: View {
             PlainField(placeholder: "How you know them", text: $about)
             FieldLabel("Birthday")
             BirthdayPicker(birthday: $birthday, today: session.today)
-            HStack(spacing: 10) {
-                Button("Cancel") { dismiss() }.buttonStyle(MiraButtonStyle(kind: .ghost)).keyboardShortcut(.cancelAction)
-                Spacer()
-                Button("Save", action: save).buttonStyle(MiraButtonStyle(kind: .dark)).keyboardShortcut(.defaultAction)
-            }
-            .padding(.top, 6)
         }
-        .overlay(alignment: .topTrailing) { SheetClose() }
         .miraSheet(.small)
         .onAppear {
             guard let person else { naming = true; return }

@@ -1626,7 +1626,7 @@ struct WeekHabitsCard: View {
             if case .timesPerWeek(let n) = h.rhythm { return min(1, Double(st.countThisWeek) / Double(max(1, n))) }
             return due.isEmpty ? 0 : Double(met) / Double(due.count)
         }()
-        let openIt = { session.opening = .habit(h.id); openPlace(.vision) }
+        let openIt = { session.openedFrom = Place.calendar.rawValue; session.opening = .habit(h.id); openPlace(.vision) }
         return VStack(alignment: .leading, spacing: 8) {
             // The rhythm once, in sentence case, with how it's going: no caps line (UI review 3).
             // Progress over the week is a bar, never a circle: circles are habits to tick
@@ -2159,7 +2159,7 @@ struct MonthHabitsCard: View {
         let pct = weekly != nil ? (weeks.isEmpty ? 0 : Double(weekMet.count) / Double(weeks.count))
                                 : (due.isEmpty ? 0 : Double(met) / Double(due.count))
         // The tile opens the habit (spec 2.2); its progress is the bar of days, not a ring.
-        Button { session.opening = .habit(h.id); openPlace(.vision) } label: {
+        Button { session.openedFrom = Place.calendar.rawValue; session.opening = .habit(h.id); openPlace(.vision) } label: {
         VStack(alignment: .leading, spacing: 8) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(h.title.emojiSpaced).font(MiraTheme.Fonts.serifItalic(17)).foregroundStyle(MiraTheme.ink).lineLimit(1)

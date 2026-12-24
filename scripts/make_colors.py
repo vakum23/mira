@@ -29,6 +29,10 @@ TOKENS = {
     "dark": ("#2B2320", "#F2ECE3"),
     "onDark": ("#FFFFFF", "#1E1B19"),
     "danger": ("#B9503A", "#D9735C"),
+    # The soft button (build 14, 5.16): paper2 in light; a step lighter than the card in dark,
+    # where paper2 sat darker than the card. Palette.swift works it out per theme; these are Ink's.
+    "softButton": ("#EEEAE3", "#3F3C39"),
+    "softButtonHover": ("#E6DED0", "#504D4B"),
     # The one approved exception to "colour means time or state": tracker colours.
     "trackerWater": ("#5E97E0", "#7DB0EA"),
     "trackerWaterSoft": ("#B9D7F7", "#2A3A4F"),

@@ -62,13 +62,13 @@ struct TimeSpanLabelTests {
     }
 }
 
-/// Spans of days give a sensible day, never Anytime. Read on Thursday Dec 17.
+/// Spans of days give a sensible day, never Anytime, except "this week", which names no day and
+/// waits in Anytime under This week (build 14, 5.8). Read on Thursday Dec 17.
 @Suite("Span words give a day")
 struct SpanWordsTests {
     let context = ParseContext(pageDay: LocalDay(iso: "2026-12-17")!, people: [], projects: [], habits: [])
 
     @Test(arguments: [
-        ("book a dentist visit this week", "book a dentist visit", "2026-12-17"),
         ("plan the party next week", "plan the party", "2026-12-21"),
         ("sort the closet this month", "sort the closet", "2026-12-17"),
         ("send the invoice by friday", "send the invoice", "2026-12-18"),
@@ -85,6 +85,14 @@ struct SpanWordsTests {
         #expect(p.title == title)
         #expect(p.day == LocalDay(iso: day))
         #expect(!p.isAnytime)
+    }
+
+    /// Build 14, 5.8: "this week" leaves the title and gives no day.
+    @Test func thisWeekIsAnytime() {
+        let p = RuleParser.parse("book a dentist visit this week", context: context)
+        #expect(p.title == "book a dentist visit")
+        #expect(p.day == nil)
+        #expect(p.isAnytime)
     }
 
     @Test func weekendOnASundayIsToday() {

@@ -21,6 +21,8 @@ public struct DayTotalSheet: View {
     @State private var text = ""
     @State private var failed = false
     @State private var loadedFor: LocalDay?
+    /// She typed the number (or added to it), so a new day keeps it.
+    @State private var typed = false
     @FocusState private var focused: Bool
     /// False in the component tests, which measure what's inside the sheet at each width.
     var chrome = true
@@ -93,20 +95,9 @@ public struct DayTotalSheet: View {
         let today = session.today
         let shownDay = day ?? today
         VStack(alignment: .leading, spacing: 14) {
-            // The tracker sheets' one bar: Cancel | name | Save.
-            HStack {
-                Button(fromHealth ? "Close" : "Cancel") { dismiss() }.buttonStyle(MiraButtonStyle(kind: .link, small: true))
-                Spacer()
-                Text(name).font(MiraTheme.Fonts.serifItalic(19)).foregroundStyle(MiraTheme.ink).lineLimit(1)
-                Spacer()
-                if !fromHealth {
-                    #if os(watchOS)
-                    Button("Save", action: save).buttonStyle(MiraButtonStyle(kind: .dark, small: true))
-                    #else
-                    Button("Save", action: save).buttonStyle(MiraButtonStyle(kind: .dark, small: true)).keyboardShortcut(.defaultAction)
-                    #endif
-                }
-            }
+            // Every form sheet's one bar: Cancel | name | Save (build 14, 5.10).
+            FormSheetBar(name, cancelWord: fromHealth ? "Close" : FormSheetBar.cancelDefault,
+                         saveWord: fromHealth ? nil : FormSheetBar.saveDefault, save: save)
             FieldLabel("Day")
             DayPicker(day: $day, today: today, noneLabel: nil, weekStart: session.weekStart, latest: today)
             FieldLabel("Total")
@@ -120,6 +111,7 @@ public struct DayTotalSheet: View {
                 HStack(spacing: 10) {
                     TextField("0", text: Binding(get: { text }, set: { new in
                         text = String(new.filter { $0.isNumber || $0 == "." || $0 == "," })
+                        typed = true
                         failed = false
                     }))
                     .font(MiraTheme.Fonts.body).foregroundStyle(MiraTheme.ink)
@@ -140,7 +132,7 @@ public struct DayTotalSheet: View {
                 }
                 FlowLayout(spacing: 8) {
                     ForEach(steps, id: \.self) { step in
-                        Button { text = HabitTapWords.number((value ?? 0) + step) } label: {
+                        Button { text = HabitTapWords.number((value ?? 0) + step); typed = true } label: {
                             Text(HabitTapWords.added(step, unit: nil)).hitArea(minHeight: HitSize.chip)
                         }
                         .buttonStyle(MiraButtonStyle(kind: .soft, small: true))
@@ -157,14 +149,22 @@ public struct DayTotalSheet: View {
             let d = d ?? today
             guard loadedFor != d else { return }
             loadedFor = d
-            let v = total(on: d)
-            text = v == 0 ? "" : Labels.number(v)
+            // A number she typed stays when she changes the day; only a loaded one is replaced
+            // (build 14, 5.3: it was dropped without a word).
+            text = Self.shownText(current: text, typed: typed, loaded: total(on: d))
         }
         .task {
             guard !fromHealth else { return }
             try? await Task.sleep(for: .milliseconds(350))
             focused = true
         }
+    }
+
+    /// The field's text after the day changes: what she typed stays; otherwise the new day's total,
+    /// or nothing for none.
+    static func shownText(current: String, typed: Bool, loaded: Double) -> String {
+        if typed { return current }
+        return loaded == 0 ? "" : Labels.number(loaded)
     }
 
     /// What saving does, in words: a running total says it's that day's share.

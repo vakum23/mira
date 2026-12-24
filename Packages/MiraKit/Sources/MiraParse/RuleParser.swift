@@ -235,7 +235,9 @@ public enum RuleParser {
             return (d, lo..<hi)
         } ?? spanDay(in: lower, today: today) ?? day(in: lower, today: today, weekdayBeforeTime: weekdayBeforeTime)
         if let (d, range) = dayHit {
-            out.day = d
+            // "this week" names a span, not a day: no day, so it waits in Anytime under This week
+            // instead of landing on today (build 14, 5.8). The words still leave the title.
+            if !Self.saysThisWeek(String(lower[range])) { out.day = d }
             text.removeSubrange(convert(range, in: lower, to: text))
             lower = text.lowercased()
         }

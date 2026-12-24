@@ -325,6 +325,8 @@ public struct RootView: View {
             .frame(height: 58)
             // One row of fixed height, as on the iPhone: its words stop growing where they'd collide.
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            // Solid paper: nothing scrolled under the bar shows through (3.19, 5.17).
+            .topBarFill()
             if place == .notebook {
                 NotebookView()
                     .toastHost(session.toasts)
@@ -377,6 +379,8 @@ public struct RootView: View {
             .frame(height: 50)
             // One row of fixed height: its words stop growing where they would run together.
             .dynamicTypeSize(...DynamicTypeSize.xLarge)
+            // Solid paper: nothing scrolled under the bar shows through (3.19, 5.17).
+            .topBarFill()
             // Above the page, so the pill's shadow falls on it instead of stopping in a hard line.
             .zIndex(1)
             content
@@ -483,6 +487,9 @@ public struct RootView: View {
                 .accessibilityIdentifier("back.search")
             }
             screen.frame(maxWidth: .infinity, maxHeight: .infinity)
+                // The page fades into the top bar as it scrolls, never cut across (3.19, 5.17).
+                // The notebook is its own sheet of paper, with its own top.
+                .fadesUnderTopBar(place != .notebook && !Device.isMac)
                 .environment(\.backOverride, fromSearch && place != .search
                              ? BackOverride("Search") { backToSearch() } : nil)
                 .onPreferenceChange(HasOwnBackLink.self) { innerBack = $0 }
@@ -490,7 +497,8 @@ public struct RootView: View {
                 .onPreferenceChange(AddOfferKey.self) { addOffer = $0 }
                 .onPreferenceChange(AddLiftKey.self) { addLift = $0 }
                 // Room at the foot of a scrolling page, so its last row is clear of the +.
-                .environment(\.floatingAddRoom, showsFloatingAdd ? FloatingAdd.pageRoom : 0)
+                // Lifted over Calendar's tray, it needs that much more (build 14, 5.23).
+                .environment(\.floatingAddRoom, showsFloatingAdd ? FloatingAdd.room(lift: addLift) : 0)
         }
         // The page's own size, so the iPad's rail and bars are left out of the rule.
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size in

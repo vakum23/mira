@@ -7,10 +7,11 @@ import MiraCore
 struct WelcomeSpanTests {
     static let thursday = LocalDay(iso: "2026-12-17")!
 
-    @Test func thisWeekIsThisWeekThoughFiledFromToday() {
+    /// Build 14, 5.8: it files with no day (Anytime, under This week) and the welcome says This week.
+    @Test func thisWeekIsThisWeekThoughFiledWithNoDay() {
         let line = "book a dentist visit this week"
         let day = RuleParser.parse(line, context: ParseContext(pageDay: Self.thursday, people: [], projects: [], habits: [])).day
-        #expect(day == Self.thursday)
+        #expect(day == nil)
         let span = RuleParser.span(in: line, today: Self.thursday)
         #expect(span == .week)
         #expect(WelcomeGroup.of(day, today: Self.thursday, span: span) == .week)

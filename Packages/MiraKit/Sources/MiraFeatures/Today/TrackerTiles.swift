@@ -206,14 +206,8 @@ struct AmountSheet: View {
     var body: some View {
         let unit = tracker.unit ?? ThingUnit.of(tracker.config.itemType ?? .other).unit
         VStack(alignment: .leading, spacing: 14) {
-            // The tracker sheets' one bar: Cancel | title | Save (tracker flow step 7).
-            HStack {
-                Button("Cancel") { dismiss() }.buttonStyle(MiraButtonStyle(kind: .link, small: true))
-                Spacer()
-                Text(tracker.name.capitalizedFirst).font(MiraTheme.Fonts.serifItalic(19)).foregroundStyle(MiraTheme.ink).lineLimit(1)
-                Spacer()
-                Button("Save", action: save).buttonStyle(MiraButtonStyle(kind: .dark, small: true)).keyboardShortcut(.defaultAction)
-            }
+            // Every form sheet's one bar: Cancel | title | Save (tracker flow step 7, build 14 5.10).
+            FormSheetBar(tracker.name.capitalizedFirst, save: save)
             HStack(spacing: 10) {
                 NumberField(placeholder: tracker.kind == .sleep ? "Hours slept" : "How much to add", text: $text, failed: failed)
                     .focused($focused)
