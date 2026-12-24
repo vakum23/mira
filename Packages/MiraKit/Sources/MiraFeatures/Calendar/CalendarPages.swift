@@ -1308,8 +1308,13 @@ struct WeekTaskBox: View {
     var size: CGFloat = 8
     let tick: () -> Void
     static func ticks(_ line: CalLine) -> Bool { line.glyph == .task || line.glyph == .loop }
+    /// A Mira task: a device calendar's line has nothing to tick.
+    private var tickable: Bool {
+        guard Self.ticks(line), case .item? = line.thing else { return false }
+        return true
+    }
     var body: some View {
-        if Self.ticks(line), case .item? = line.thing {
+        if tickable {
             Button(action: tick) {
                 TaskSquare(done: line.done, size: size + 4).contentShape(Rectangle().inset(by: -8))
             }
