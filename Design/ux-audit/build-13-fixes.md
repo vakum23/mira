@@ -145,9 +145,9 @@ Seen on the iPhone 17 Pro Max simulator, build 202612231146, light mode, fresh i
 **5.5 A finished amount habit doesn't look finished.** At 10 of 10 and 15 of 10 the circle is a dark empty ring. Fill it with the tick, like every other habit.
 **5.6 Opening a habit from Today moves you to Vision, and its back link says "Habits".** Back should return to Today, where you came from.
 **5.7 Today's first tab says "Nothing planned" when there are things to do.** With 2 tasks for today and none timed, the first thing a new person sees is an empty page. Say "Nothing at a set time" with a tappable "2 things to do", and open on To do when the schedule is empty.
-**5.8 "This week" becomes "today".** The sample line "book a dentist visit this week" is filed on today. It should sit in Anytime under This week, as the welcome's own "I found 6 things" page groups it.
+**5.8 "This week" becomes "today".** The sample line "book a dentist visit this week" is filed on today. It should sit in Anytime under This week, as the welcome's own "I found 6 things" page groups it. From every way of adding.
 **5.9 New habit opens as a tall, nearly empty page with the keyboard down.** Fit the sheet to the form, put the cursor in Name, and turn autocorrect off for the unit.
-**5.10 Sheets put their buttons in different places.** New habit: Cancel and Save under the form. Set the total: Cancel and Save at the top. The task card: an x. One pattern: title, Cancel left and Save right at the top for forms; x for cards that only show something.
+**5.10 Sheets put their buttons in different places.** New habit: Cancel and Save under the form. Set the total: Cancel and Save at the top. The task card: an x. One pattern (changed Dec 23, 9:20 PM PT): every form has Cancel and its main button in one shared footer bar, pinned above the keyboard, on every device; x at the top for cards that only show something. Exception: the tracker steps keep Cancel and Next or Save at the top (Question 3, accepted by astrid).
 **5.11 The notifications question appears the moment Today first opens**, with no reason given. Ask when the person first sets a reminder or turns nudges on, or after one line saying what they'd get.
 **5.12 "No habits yet." is a dead end.** Add "Add a habit" there, as Trackers already does. Hide "Edit" on Trackers when there are none.
 
@@ -216,7 +216,7 @@ Tests: return in the middle of a ticked list keeps every tick on its own line; e
 
 ## Calendar, Vision, Search
 **5.48 "See your calendar events here too" fills the top of all four views. Seen.** One slim line with its two buttons beside it.
-**5.49 Calendar words. Seen.** Day's heading "Blocks" becomes "Schedule", as on Today. The Week pill hides "Inbox 0". Year opens on "Nothing coming up yet" while dated tasks exist: include them, and next year's.
+**5.49 Calendar words. Seen.** Day's heading "Blocks" becomes "Schedule", as on Today. The Week pill leaves out a part that is zero: "Anytime 5", not "Anytime 5 · Inbox 0". Both zero: "Anytime". Year opens on "Nothing coming up yet" while dated tasks exist: include them, and next year's.
 **5.50 Projects. Seen.** The heading "Projects" repeats the tab: drop it. "Finish project" is as loud as the status on a new project: put it in ••• until every step is done. "add a task" is tiny and faint: use the normal add row.
 **5.51 Anytime. Seen.** "My order" is already grouped by project, so it equals "By project": make it one flat list. Show one count, and the search field only past 8 things. Line the tick and arrow up with the title.
 **5.52 Search. Seen.** Hide "0 people" and the like. A list returns only its matching lines. Call its section "Lists". Before typing, show what was opened last.
@@ -241,7 +241,7 @@ From Ask, dark mode and large text on the iPhone simulator, and an empty planner
 **5.62 It never says where. Seen.** "Done. Added" and a toast "Added"; What Mira did lists it as just "Added". Say what and where: "Added milk to today". Commands' "Added" gets the name and place too, so every screen that shows it improves.
 **5.63 Two answers for one add, and the toast lies over the Ask box. Seen.** In Ask, the reply with its Undo is enough: no toast.
 **5.64 "Undo" and "Take back" sit in one list and do the same. Seen, in code.** "Undo" everywhere. What Mira did also repeats its own title under the tab: drop the inner one. Put Undo on the line of the time, as it is, but keep each entry to two lines so more than six fit.
-**5.65 No day means no day.** "add milk" went on today though no day was said; Parse would file it in Anytime. One rule for things said to Mira: no day said, Anytime. The + form keeps the day on screen. (So 5.61 and 5.62 then read "Added milk to Anytime".)
+**5.65 WITHDRAWN (Dec 23): astrid already accepted Question 6.** Add, Siri and asking Mira put something with no day on today, unless it says "someday" or "anytime". The notebook puts it in Anytime. 5.61 and 5.62 then read "Added milk to Today".
 
 ## Areas and Settings
 **5.66 Areas with none made shows one card, "No area". Seen.** That explains nothing. With no areas: one line on what an area is ("Parts of life, like home or money. Projects and tasks can belong to one.") and "Add an area". "No area" shows only once a real area exists.
@@ -260,7 +260,7 @@ Tests: a tick in Close out moves the task to done and changes the count; "add mi
 From the full demo planner on the iPad simulator, in portrait. On its side: not tried by hand, the simulator doesn't turn.
 
 **5.73 Calendar › Day on today hides the tasks with no set time. Seen, in code (`DayPage.side`).** The card says "6 to do" and shows two. `beside(lines)` is only used for past and coming days. On today too, the side column lists what has no set time, with boxes, above Habits. "Open Today" and "Plan tomorrow" become one line of links under it. Same on Mac and iPad on its side. Test: every task counted in the heading is somewhere on the page.
-**5.74 Inbox in portrait puts what's done above what's waiting. Seen, in code ("padP: Filed today in two columns, then what's waiting").** The seven things that need an answer start below two cards of finished ones. Waiting comes first, always. Under it, one "Filed" list that joins "Filed today" and "Mira did": what, where, Undo. Now the same line is in both. No ring (5.37).
+**5.74 Inbox in portrait puts what's done above what's waiting. Seen, in code ("padP: Filed today in two columns, then what's waiting").** The seven things that need an answer start below two cards of finished ones. Waiting comes first, always. Under it, one "Filed" list that joins "Filed today" and "Mira did": what, where, Undo. Now the same line is in both. No ring (5.37). In 14: the order, and no line in both lists. In 15: the joined list with Undo on every row.
 **5.75 "Earlier" has a tick, but not everything in it is done. Seen.** "✓ Earlier · morning routine · team standup · lunch", while lunch is still open on the list below. No tick on that line. An unfinished task in it is named first, with its box: "Earlier · ☐ lunch · 2 more". Same on Today.
 **5.76 Week: untimed tasks have no box, timed ones do. Seen.** Box on both, and it ticks. "No time" becomes "No set time" (5.38).
 **5.77 Month habits show the same thing twice, a thin bar and a row of days. Seen.** Keep the days, drop the bar. The words already give the count.
@@ -278,7 +278,7 @@ From the full demo planner on the iPad simulator, in portrait. On its side: not 
 **5.87 The Notebook's keyboard button does nothing useful on a Mac. Seen.** The page already says "Type a line onto the page…". Remove it on Mac.
 **5.88 A search field above eight fixed alert times. Seen.** Dropdowns show search only when the list can grow past 8. All devices.
 **5.89 Plan my day's "Do these first" has no boxes. Seen.** They're tasks: give them the square box, and let the name open the task. It also lists lunch, whose time has passed, second: past times go last or not at all.
-**5.90 Forms on Mac keep Cancel and the main button at the bottom right,** as Mac windows do. 5.10's "top" is for iPhone and iPad.
+**5.90 Forms on Mac keep Cancel and the main button at the bottom right,** as Mac windows do. Same footer bar as 5.10.
 
 ## Mac app, last look (Dec 23, night). Part 3 is final with these
 **5.91 Cards that open nothing for VoiceOver and Voice Control on a Mac. Seen, in code. Do this one first.** Project cards and rows, area cards, habit cards and search results are Buttons with `.accessibilityElement(children: .ignore)` and `.accessibilityAddTraits(.isButton)` but no action, so an accessibility press does nothing. A real press works on projects and areas (tried both). Drop `children: .ignore` and keep the label (a Button is already one element), or add `.accessibilityAction { open() }`. Fix every place the pair is used on something that opens. Test: a press through accessibility opens a project, an area, a habit and a search result; a check fails the build on that pair with no action.
@@ -291,3 +291,13 @@ From the full demo planner on the iPad simulator, in portrait. On its side: not 
 **5.98 Small ones. Seen.** "sleep score" runs past its ring on Today: put it under the number or drop it. "0 of 3 done" on a milestone is too pale to read. Your name in Settings › Account has a box inside a box on the Mac. Card shadows in Settings are cut off in a straight line at both sides.
 
 Before 14 goes up: 5.82 and 5.92 pass with real clicks, then I retry the changed pages on the candidate build by hand.
+
+## Added Dec 23, 11:30 PM PT, after astrid asked about cut-off words
+**5.99 Words you wrote are never cut off where they could wrap. In code.** 5.30 covers names at the top of a page. The same rule for rows: in any list, card or sheet, a title, a line or a name wraps, up to three lines, and the quiet line under it up to two. One line with "…" is allowed only where the space is a fixed slot on a time grid: a block in Day or Week, a cell in Month or Year, a chip in the all-day strip. There, pressing it shows the whole thing.
+Where one line is set now (line numbers from 594f5ac; leave the one-line half of a `ViewThatFits`):
+- Today: TodayCards 171, 802, 969; tracker names and titles in TrackerQuickActions 36, TrackerTiles 213, TrackerFlow 781 and 958; picking a book or show, TrackerBuilder 532 and 577.
+- Calendar: CalendarPages 482, 528, 609, 1561, 1635, 1675, 1787, 2157; CalendarKit 174; WeeklyReset 239.
+- Inbox: InboxView 787. Move to: MoveToSheet 43. Dropdown's chosen value, Dropdown 161: two lines.
+- Library: LibraryView 674, CollectionsAndPeople 302 and 1040, CollectionSheets 452 and 471.
+- Search and Ask: SearchView 270, 272, 274, 450; AskView 612 and 614. Welcome: OnboardingView 909.
+Test: a planner with one long title of each sort (about 80 characters), on the smallest iPhone at default and largest text; no title outside a time grid is cut. Add it to the release checks, so a new `lineLimit(1)` on someone's own words fails.

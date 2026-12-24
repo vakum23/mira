@@ -44,3 +44,4 @@ The look stays the same. These are the places where the prototype’s behaviour 
 - Calendar's Day page lists the tasks with no set time too, so its count matches what you see.
 - Pressing a tracker opens that tracker. Before, Steps and Sleep opened the list of all of them.
 - On the Mac, every page uses the same width, and Settings is in the menu named after the app.
+- Saying "this week" puts a task in Anytime, under This week. Before, Mira picked a day for you.
