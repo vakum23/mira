@@ -255,3 +255,27 @@ From Ask, dark mode and large text on the iPhone simulator, and an empty planner
 **5.72 "Nothing planned. Write it on your page and I'll put it here." Seen.** Make it a button that opens the page, or drop the instruction. Pick the button.
 
 Tests: a tick in Close out moves the task to done and changes the count; "add milk" makes one Anytime task with one Undo and no toast; an empty day shows no "0 of 0"; Settings opens on its list; portrait Day leaves no gap wider than the spacing.
+
+# Last batch, part 3 (Dec 23, late evening). For build 14. iPad first; the Mac app follows
+From the full demo planner on the iPad simulator, in portrait. On its side: not tried by hand, the simulator doesn't turn.
+
+**5.73 Calendar › Day on today hides the tasks with no set time. Seen, in code (`DayPage.side`).** The card says "6 to do" and shows two. `beside(lines)` is only used for past and coming days. On today too, the side column lists what has no set time, with boxes, above Habits. "Open Today" and "Plan tomorrow" become one line of links under it. Same on Mac and iPad on its side. Test: every task counted in the heading is somewhere on the page.
+**5.74 Inbox in portrait puts what's done above what's waiting. Seen, in code ("padP: Filed today in two columns, then what's waiting").** The seven things that need an answer start below two cards of finished ones. Waiting comes first, always. Under it, one "Filed" list that joins "Filed today" and "Mira did": what, where, Undo. Now the same line is in both. No ring (5.37).
+**5.75 "Earlier" has a tick, but not everything in it is done. Seen.** "✓ Earlier · morning routine · team standup · lunch", while lunch is still open on the list below. No tick on that line. An unfinished task in it is named first, with its box: "Earlier · ☐ lunch · 2 more". Same on Today.
+**5.76 Week: untimed tasks have no box, timed ones do. Seen.** Box on both, and it ticks. "No time" becomes "No set time" (5.38).
+**5.77 Month habits show the same thing twice, a thin bar and a row of days. Seen.** Keep the days, drop the bar. The words already give the count.
+**5.78 Calendar calls the notebook three things. Seen.** The view is "Pages", the card is "Written", its link is "Journal". Use "Pages" for all three.
+**5.79 Next step on a project ends in "· find a venue", a dot with nothing before it. Seen.** "In find a venue", or nothing when there's no milestone.
+**5.80 Lists sit under every collection card. Seen.** On iPhone that's a long way down for the thing used most. Lists first, as compact rows, five and then "N more"; collections under them.
+**5.81 The + covers the end of rows on Today too. Seen: "1 of 3 this week" is under it.** 5.23 gives room at the bottom; also keep the words at the right edge of a row clear of the + on iPad, where there is width to spare.
+
+## Mac app (1440 by 900, demo planner)
+**5.82 CHECK FIRST: Cancel in the new event form may not respond.** I pressed Cancel four times by background control: twice the "No alert" dropdown underneath it opened instead, twice nothing happened. Escape couldn't be sent. It may only be the way background control finds its target, but the buttons sit over a scrolling form (`EventForm`, `.safeAreaInset`), and no Mac test presses them. Add a Mac UI test with a real click: Cancel closes, Add adds, Escape closes, also after scrolling. If it fails, put the buttons under the scrolling part instead of over it, in every form built that way.
+**5.83 Vision, Library and Inbox stop at 1,180 points and leave an empty strip on the right. Seen, in code (`maxWidth: 1180`).** Today and Calendar use the whole width. All pages use the same width and the same edges.
+**5.84 Search, Inbox and the + move sideways from page to page. Seen.** The + changes width with its words ("New page", "New project", "Add anything"). Give it one fixed width, so nothing beside it moves.
+**5.85 The + on the Notebook says "Add anything". Seen.** "New page". Inbox keeps "Add anything".
+**5.86 Settings is only in the Go menu. Seen.** Mac apps have it in the menu named after the app, "Settings…" with Command-comma. Move it there.
+**5.87 The Notebook's keyboard button does nothing useful on a Mac. Seen.** The page already says "Type a line onto the page…". Remove it on Mac.
+**5.88 A search field above eight fixed alert times. Seen.** Dropdowns show search only when the list can grow past 8. All devices.
+**5.89 Plan my day's "Do these first" has no boxes. Seen.** They're tasks: give them the square box, and let the name open the task. It also lists lunch, whose time has passed, second: past times go last or not at all.
+**5.90 Forms on Mac keep Cancel and the main button at the bottom right,** as Mac windows do. 5.10's "top" is for iPhone and iPad.
