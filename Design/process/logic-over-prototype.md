@@ -71,7 +71,8 @@ added when the change ships. Planned changes are in `Design/ux-audit/changes-fro
 - When nothing is at a set time but there are things to do, the schedule says "Nothing at a set time" with a link to them, and the iPhone opens on To do. Before, it said "Nothing planned".
 - "…this week" waits in Anytime, under This week, as the welcome promised. Before, it was filed on today.
 - New habit opens as tall as its form with the cursor in Name, and the unit isn't autocorrected.
-- Every form sheet has Cancel on the left, its title, and Save on the right, at the top. Before, some had them under the form and some had both a ✕ and Cancel.
+- Every form has its title at the top and Cancel and its main button at the bottom right, pinned above the keyboard so they never scroll away. Before, some had them under the form, some at the top, and some had both a ✕ and Cancel.
+- Only cards that just show something keep the ✕ at the top; anything you fill in has Cancel in the footer instead, on every device.
 - Mira asks to send notifications only after a line on Today says what you'd get, and only when you tap Allow nudges. Before, iOS asked the moment Today first opened.
 - An empty Habits card offers "Add a habit"; an empty Trackers card has no Edit.
 - In dark themes the soft button is a step lighter than its card. Before, it was darker and barely looked like a button.

@@ -206,8 +206,8 @@ struct AmountSheet: View {
     var body: some View {
         let unit = tracker.unit ?? ThingUnit.of(tracker.config.itemType ?? .other).unit
         VStack(alignment: .leading, spacing: 14) {
-            // Every form sheet's one bar: Cancel | title | Save (tracker flow step 7, build 14 5.10).
-            FormSheetBar(tracker.name.capitalizedFirst, save: save)
+            // The title on top; Cancel and Save pinned in the footer (build 14, 5.10).
+            FormSheetTitle(tracker.name.capitalizedFirst)
             HStack(spacing: 10) {
                 NumberField(placeholder: tracker.kind == .sleep ? "Hours slept" : "How much to add", text: $text, failed: failed)
                     .focused($focused)
@@ -222,6 +222,7 @@ struct AmountSheet: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .formButtonBar { FormFooter(onCard: true, save: save) }
         .miraSheet(.small)
         // Focused once the sheet is up: set while it's still coming in, the keyboard never showed.
         .task {

@@ -111,6 +111,7 @@ public struct MoveToSheet: View {
         Button("Cancel") { dismiss() }
             .buttonStyle(MiraButtonStyle(kind: .ghost))
             .fixedSize()
+            .accessibilityIdentifier(FormFooter.cancelID)
             .miraShortcut(.cancelAction)
     }
 
@@ -127,6 +128,7 @@ public struct MoveToSheet: View {
         }
         .buttonStyle(MiraButtonStyle(kind: .dark))
         .fixedSize()
+        .accessibilityIdentifier(FormFooter.saveID)
         .miraShortcut(.defaultAction)
     }
 }
