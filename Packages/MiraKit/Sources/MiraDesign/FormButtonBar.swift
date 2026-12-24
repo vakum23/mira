@@ -11,8 +11,14 @@ extension View {
     }
 }
 
+extension EnvironmentValues {
+    /// Set by an iPhone card sheet (`miraSheet`), which shows a form at the form's own height.
+    @Entry var inCardSheet = false
+}
+
 struct FormButtonBar<Bar: View>: ViewModifier {
     let bar: Bar
+    @Environment(\.inCardSheet) private var inCardSheet
     func body(content: Content) -> some View {
         #if os(macOS)
         VStack(spacing: 0) {
@@ -20,7 +26,19 @@ struct FormButtonBar<Bar: View>: ViewModifier {
             bar
         }
         #else
-        content.safeAreaInset(edge: .bottom) { bar }
+        // A small card form that is just a stack of fields scrolls once it is taller than the
+        // room it has (the largest text sizes, or the keyboard up), so the bar stays on screen:
+        // at the largest size New collection ran off the foot with no Create (build 14, 5.10).
+        // At its own height the scroll view is as tall as the form and never moves; a full-height
+        // form (New event) scrolls by itself. One copy of the form only: a second, swapped in as
+        // it grew, lost what was typed into the first.
+        if inCardSheet {
+            ScrollView { content }
+                .scrollBounceBehavior(.basedOnSize)
+                .safeAreaInset(edge: .bottom) { bar }
+        } else {
+            content.safeAreaInset(edge: .bottom) { bar }
+        }
         #endif
     }
 }

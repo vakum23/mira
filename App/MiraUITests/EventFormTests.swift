@@ -40,7 +40,7 @@ final class EventFormTests: XCTestCase {
         openNew(app)
         shot(app, "event-1-new")
         app.buttons["event.save"].tap()
-        XCTAssertTrue(app.staticTexts["Add a title"].waitForExistence(timeout: 3), "An event was added with no title")
+        XCTAssertTrue(app.staticTexts["Give it a name."].waitForExistence(timeout: 3), "An event was added with no title")
         app.textFields["event.title"].tap()
         app.textFields["event.title"].typeText("Pottery class")
         app.buttons["event.starts.time"].firstMatch.tap()

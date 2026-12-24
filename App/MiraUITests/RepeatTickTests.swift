@@ -15,8 +15,11 @@ final class RepeatTickTests: XCTestCase {
         app.launch()
         let title = "♟️ solve a chess puzzle"
         let box = app.buttons["Mark \(title) done"].firstMatch
-        for _ in 0..<12 where !(box.exists && box.isHittable) { app.swipeUp(velocity: .slow) }
+        // Clear of the tab bar too: a box sliding under the bar is still "hittable", but the tap lands on the bar.
+        let bar = app.buttons["Today"].firstMatch.frame.minY
+        for _ in 0..<12 where !(box.exists && box.isHittable && box.frame.maxY < bar - 12) { app.swipeUp(velocity: .slow) }
         XCTAssertTrue(box.waitForExistence(timeout: 10), "The repeating task has no box to tick")
+        Thread.sleep(forTimeInterval: 1.0)   // a tap on a page still gliding only stops it
         box.tap()
         XCTAssertTrue(app.buttons["Undo"].firstMatch.waitForExistence(timeout: 5), "No Undo after ticking a repeating task")
         // A ticked row goes to the Done fold: open it if it's closed.

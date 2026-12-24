@@ -1,5 +1,8 @@
 import SwiftUI
 import MiraCore
+#if canImport(UIKit)
+import UIKit
+#endif
 
 // The prototype's shared pieces (Design/prototype/css/components.css, js/components.js):
 // highlighter words, section tabs, the segmented switch, the monogram, kind glyphs, the
@@ -623,6 +626,22 @@ private struct MiraSheetModifier: ViewModifier {
     /// it is measured, and stays there when the keyboard comes up (UI 37, QA N4); a drag to the
     /// top is kept.
     @State private var detent: PresentationDetent = .medium
+    /// Whether a form of this height shows at its own height. Taller than the tallest sheet the
+    /// screen holds (the largest text sizes), it opens full height instead and its form scrolls
+    /// under the bar (`formButtonBar`), not running off the foot with no Save (build 14, 5.10).
+    private func fits(_ height: CGFloat) -> Bool { height <= Self.tallest }
+
+    /// The tallest a sheet can be: the window less the status bar and the gap above a full sheet.
+    @MainActor private static var tallest: CGFloat {
+        #if os(iOS)
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let scene = scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
+        guard let window = scene?.keyWindow ?? scene?.windows.first else { return .infinity }
+        return window.bounds.height - window.safeAreaInsets.top - 10
+        #else
+        return .infinity
+        #endif
+    }
 
     func body(content: Content) -> some View {
         #if os(macOS)
@@ -636,18 +655,21 @@ private struct MiraSheetModifier: ViewModifier {
             // in a full-height page; taller content gets the large detent and scrolls.
             content
                 .padding(EdgeInsets(top: 26, leading: 22, bottom: 40, trailing: 22))
-                .fixedSize(horizontal: false, vertical: true)
+                .fixedSize(horizontal: false, vertical: fits(fitted))
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { h in
+                    // Measured only at its own height: held to the screen, it would read short.
+                    guard fits(fitted) else { return }
                     fitted = h
-                    detent = SheetFit.detent(content: h)
+                    detent = fits(h) ? SheetFit.detent(content: h) : .large
                 }
                 .frame(maxHeight: .infinity, alignment: .top)
+                .environment(\.inCardSheet, true)
                 // Its own height only, no .large beside it: with a larger detent on offer, the
                 // sheet went to it whenever the keyboard came up, leaving ~430 pt of blank paper
                 // over the keys (UI 37, QA N4, iPad narrow window #9). The system lifts a sheet of
                 // one height above the keyboard instead, and a height taller than the screen is
                 // held to full height, where the content scrolls.
-                .presentationDetents(SheetFit.detents(content: fitted), selection: $detent)
+                .presentationDetents(fits(fitted) ? SheetFit.detents(content: fitted) : [.large], selection: $detent)
                 .presentationBackground(MiraTheme.cardWarm)
                 .presentationCornerRadius(28)
                 .presentationDragIndicator(.visible)

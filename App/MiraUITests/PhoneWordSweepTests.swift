@@ -184,12 +184,12 @@ final class PhoneWordSweepTests: XCTestCase {
     func testToastFits() {
         everySize { size in
             open(size, ["-MiraOpen", "calendar", "-MiraCalPeriod", "day", "-MiraCalStyle", "Agenda", "-MiraFullDay", "YES", "-MiraToastSeconds", "30"])
-            // A full day folds its untimed tasks under "Any time": open it (it remembers being opened).
-            let anyTime = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Any time'")).firstMatch
+            // A full day folds its untimed tasks under "No set time" (build 14, 5.38): open it (it remembers being opened).
+            let anyTime = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'No set time'")).firstMatch
             if anyTime.waitForExistence(timeout: 4), anyTime.value as? String == "Closed" {
-                guard tap("Any time", scroll: 10) else { return }
+                guard tap("No set time", scroll: 10) else { return }
             }
-            XCTAssertEqual(anyTime.value as? String, "Open", "\(tag): Any time didn't open")
+            XCTAssertEqual(anyTime.value as? String, "Open", "\(tag): No set time didn't open")
             guard tap("Mark 🏡 clean the whole apartment", scroll: 10) else { return }
             let undo = app.buttons["Undo"].firstMatch
             guard undo.waitForExistence(timeout: 5) else { XCTFail("\(tag): no Undo after ticking"); return }
@@ -230,8 +230,9 @@ final class PhoneWordSweepTests: XCTestCase {
             for t in ["notebook", "notes", "collections", "people"] {
                 open(size, ["-MiraOpen", "library", "-MiraLibraryTab", t]); look("library-\(t)", pages: 3)
             }
-            open(size, ["-MiraOpen", "library"])
-            if tap("Open notebook") { look("notebook") }
+            // Build 14, 5.47: the notebook's pencil is gone; a page opens from its row, which leads with its heading.
+            open(size, ["-MiraOpen", "library", "-MiraLibraryTab", "notebook"])
+            if tap("the club, ") { look("notebook") }
         }
     }
 

@@ -36,10 +36,11 @@ final class NebulaImportUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["1 thing goes to Inbox for you: Listening: Blue. Mira has no home for those yet."].exists,
                       "Inbox leftovers not shown by name")
         add(shot(app, "nebula-1-review"))
-        // Areas, project, open task, habit, person + the Spotify card in Inbox = 6. Done tasks and chats stay off.
-        let button = app.buttons["Import 6 things"]
+        // Areas, project, open task, the done chore, habit, person + the Spotify card in Inbox = 7.
+        // Done tasks come in by default, already done (build 14, 5.19); chats stay off.
+        let button = app.buttons["Import 7 things"]
         if !button.isHittable { app.swipeUp() }
-        XCTAssertTrue(button.waitForExistence(timeout: 3), "Import button doesn't count 6: \(app.buttons.allElementsBoundByIndex.map(\.label))")
+        XCTAssertTrue(button.waitForExistence(timeout: 3), "Import button doesn't count 7: \(app.buttons.allElementsBoundByIndex.map(\.label))")
         button.tap()
         XCTAssertTrue(app.staticTexts["All in."].waitForExistence(timeout: 10), "No summary")
         XCTAssertTrue(app.buttons["Sort the 1 in Inbox"].exists)

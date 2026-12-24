@@ -87,4 +87,18 @@ struct FormButtonBarGuardTests {
         let macBranch = text[mac.upperBound..<other.lowerBound]
         #expect(macBranch.contains("VStack") && !macBranch.contains("safeAreaInset"))
     }
+
+    /// Build 14, 5.10 at the largest text size: New collection ran off the foot of its card sheet
+    /// with no Create. On iPhone a card sheet (`miraSheet`) taller than the screen opens full
+    /// height, and its form scrolls under the bar: one copy of the form in one scroll view (a
+    /// second copy, swapped in as it grew, lost what was typed).
+    @Test func aTallCardFormScrollsUnderItsBar() throws {
+        let bar = try String(contentsOf: Self.sources.appendingPathComponent("MiraDesign/FormButtonBar.swift"), encoding: .utf8)
+        #expect(bar.contains("if inCardSheet {\n            ScrollView { content }"))
+        #expect(!bar.contains("ViewThatFits"), "two copies of the form lose what was typed")
+        let sheet = try String(contentsOf: Self.sources.appendingPathComponent("MiraDesign/ProtoKit.swift"), encoding: .utf8)
+        #expect(sheet.contains(".environment(\\.inCardSheet, true)"))
+        #expect(sheet.contains(".fixedSize(horizontal: false, vertical: fits(fitted))"))
+        #expect(sheet.contains("fits(fitted) ? SheetFit.detents(content: fitted) : [.large]"))
+    }
 }

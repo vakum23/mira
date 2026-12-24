@@ -78,8 +78,19 @@ final class FormFooterKeyboardTests: XCTestCase {
     private func typeIntoForm(_ text: String?) {
         let keyboard = app.keyboards.firstMatch
         if !keyboard.waitForExistence(timeout: 2) {
-            let field = app.textFields.firstMatch.exists ? app.textFields.firstMatch : app.textViews.firstMatch
-            XCTAssertTrue(field.waitForExistence(timeout: 5), "\(size): the form has no field")
+            // The form's own field: either kind, and one that can be tapped. Choosing a kind before
+            // the sheet had risen waited for something that never came, and the first field found
+            // could be the page's own "Add a task" behind the sheet (Edit milestone).
+            let fields = app.descendants(matching: .any).matching(NSPredicate(format: "elementType == %d OR elementType == %d",
+                XCUIElement.ElementType.textField.rawValue, XCUIElement.ElementType.textView.rawValue))
+            Thread.sleep(forTimeInterval: 1.0)   // the sheet rises over the page first
+            var field: XCUIElement?
+            let deadline = Date().addingTimeInterval(10)
+            while field == nil, Date() < deadline {
+                field = fields.allElementsBoundByIndex.first { $0.exists && $0.isHittable }
+                if field == nil { Thread.sleep(forTimeInterval: 0.5) }
+            }
+            guard let field else { XCTFail("\(size): the form has no field"); return }
             field.tap()
         }
         XCTAssertTrue(keyboard.waitForExistence(timeout: 5), "\(size): the keyboard didn't come up")
@@ -189,8 +200,14 @@ final class FormFooterKeyboardTests: XCTestCase {
     func testMoveTo() {
         check("move-to", args: ["-MiraOpen", "today"], keyboard: false, text: nil) {
             tab("To do")
-            let task = app.staticTexts["cat food for nebula"].firstMatch
+            // The task's own row in To do, not its name in Plan my day's "Could move" above it,
+            // whose hold menu belongs to the card (it offers "Move down").
+            let task = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "cat food for nebula, ")).firstMatch
             XCTAssertTrue(task.waitForExistence(timeout: 10), "\(size): no 'cat food for nebula' in To do")
+            let h = app.windows.firstMatch.frame.height
+            for _ in 0..<10 where !(task.isHittable && task.frame.midY > h * 0.12 && task.frame.midY < h - 120) {
+                app.swipeUp(velocity: .slow)
+            }
             task.press(forDuration: 1.2)
             tap(button("Move to…"), "Move to…")
         }
