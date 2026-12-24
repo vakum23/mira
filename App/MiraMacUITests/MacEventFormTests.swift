@@ -1,0 +1,106 @@
+import XCTest
+
+/// Build 14, 5.82: the new event form's buttons on a Mac, pressed with real clicks. The buttons
+/// sit under a scrolling form; a click on Cancel opened the alert dropdown beneath it instead.
+///   xcodebuild test -scheme MiraMac -only-testing:MiraMacUITests/MacEventFormTests -destination 'platform=macOS'
+@MainActor
+final class MacEventFormTests: XCTestCase {
+    var app: XCUIApplication!
+
+    override func setUp() async throws {
+        continueAfterFailure = false
+        app = XCUIApplication()
+        app.launchArguments += ["-MiraPreviewWorld", "YES", "-MiraStillMotion", "YES", "-MiraOpen", "calendar",
+                                "-ApplePersistenceIgnoreState", "YES"]
+        app.launch()
+        XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 10))
+    }
+
+    override func tearDown() async throws {
+        app.terminate()
+    }
+
+    private func shot(_ name: String) {
+        let a = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
+        a.name = name
+        a.lifetime = .keepAlways
+        add(a)
+    }
+
+    /// Opens New event from the title bar's + on Calendar, and returns its title field.
+    @discardableResult
+    private func openNewEvent() -> XCUIElement {
+        let add = app.buttons["mac.add"].firstMatch
+        XCTAssertTrue(add.waitForExistence(timeout: 10), "No + in the title bar")
+        add.click()
+        let title = app.textFields["event.title"].firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 5), "New event didn't open")
+        Thread.sleep(forTimeInterval: 0.8)
+        return title
+    }
+
+    private func assertClosed(_ title: XCUIElement, _ why: String) {
+        let gone = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: title)
+        if XCTWaiter.wait(for: [gone], timeout: 5) != .completed {
+            shot("still-open")
+            XCTFail("\(why): the form is still open")
+        }
+        // Nothing else opened in its place: the alert list says "No alert" as its first row.
+        XCTAssertFalse(app.popovers.firstMatch.exists, "\(why) opened a list instead")
+    }
+
+    func testCancelClosesWithAClick() {
+        let title = openNewEvent()
+        let cancel = app.buttons["event.cancel"].firstMatch
+        XCTAssertTrue(cancel.waitForExistence(timeout: 3))
+        cancel.click()
+        assertClosed(title, "Clicking Cancel")
+    }
+
+    func testAddAddsWithAClick() {
+        let title = openNewEvent()
+        title.click()
+        title.typeText("mac click check")
+        app.buttons["event.save"].firstMatch.click()
+        assertClosed(title, "Clicking Add")
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'mac click check'")).firstMatch.waitForExistence(timeout: 5),
+                      "The event isn't on the calendar")
+    }
+
+    func testEscapeCloses() {
+        let title = openNewEvent()
+        app.typeKey(.escape, modifierFlags: [])
+        assertClosed(title, "Escape")
+    }
+
+    /// The task form (ItemEditor) had the same bar over its scroll view: its Cancel and Add too.
+    func testTaskFormCancelAndAddWithClicks() {
+        app.buttons["mac.place.today"].firstMatch.click()
+        let add = app.buttons["mac.add"].firstMatch
+        XCTAssertTrue(add.waitForExistence(timeout: 10))
+        add.click()
+        let save = app.buttons["editor.save"].firstMatch
+        guard save.waitForExistence(timeout: 5) else { shot("no-task-form"); XCTFail("The task form didn't open"); return }
+        Thread.sleep(forTimeInterval: 0.8)
+        app.buttons["editor.cancel"].firstMatch.click()
+        let gone = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: save)
+        XCTAssertEqual(XCTWaiter.wait(for: [gone], timeout: 5), .completed, "Clicking Cancel on the task form didn't close it")
+        add.click()
+        XCTAssertTrue(save.waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 0.8)
+        app.typeText("task click check")
+        save.click()
+        let closed = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: save)
+        XCTAssertEqual(XCTWaiter.wait(for: [closed], timeout: 5), .completed, "Clicking Add on the task form didn't close it")
+    }
+
+    func testCancelClosesAfterScrolling() {
+        let title = openNewEvent()
+        let notes = app.textViews.firstMatch
+        let form = app.scrollViews.containing(.textField, identifier: "event.title").firstMatch
+        if form.exists { form.scroll(byDeltaX: 0, deltaY: -400) } else if notes.exists { notes.scroll(byDeltaX: 0, deltaY: -400) }
+        Thread.sleep(forTimeInterval: 0.8)
+        app.buttons["event.cancel"].firstMatch.click()
+        assertClosed(title, "Clicking Cancel after scrolling")
+    }
+}

@@ -112,8 +112,9 @@ struct EventForm: View {
             .padding(24)
         }
         .scrollDismissesKeyboard(.interactively)
-        // The buttons stay above the keyboard, so saving never needs a scroll.
-        .safeAreaInset(edge: .bottom) { buttons }
+        // The buttons stay above the keyboard, so saving never needs a scroll; on a Mac they sit
+        // below the form, where a click reaches them (5.82).
+        .formButtonBar { buttons }
         .background(MiraTheme.paper)
         #if os(macOS)
         .frame(width: formSheetWidth)
@@ -295,6 +296,7 @@ struct EventForm: View {
 
     private var cancelButton: some View {
         Button("Cancel") { dismiss() }.buttonStyle(MiraButtonStyle(kind: .ghost)).fixedSize().miraShortcut(.cancelAction)
+            .accessibilityIdentifier("event.cancel")
     }
 
     private var saveButton: some View {

@@ -98,7 +98,8 @@ public struct ItemEditor: View {
         // Add and Cancel stay above the keyboard while the title is typed, so Return or Save
         // never needs a scroll. While steps or notes are typed the bar steps aside, so it never
         // covers the lines being written (QA N2); it is back as soon as the keyboard goes.
-        .safeAreaInset(edge: .bottom) {
+        // On a Mac the bar sits below the form, where a click reaches it (5.82).
+        .formButtonBar {
             if lowField == nil {
                 buttons
                     .padding(.horizontal, 24)
@@ -389,6 +390,7 @@ public struct ItemEditor: View {
         Button("Cancel") { dismiss() }
             .buttonStyle(MiraButtonStyle(kind: .ghost))
             .fixedSize()
+            .accessibilityIdentifier("editor.cancel")
             .miraShortcut(.cancelAction)
     }
 
