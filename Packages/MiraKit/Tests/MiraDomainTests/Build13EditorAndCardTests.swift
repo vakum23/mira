@@ -76,7 +76,8 @@ struct EditorAndCardBuild13Tests {
         let nb = try build13Source("Sources/MiraFeatures/Notebook/NotebookView.swift")
         #expect(!nb.contains("Button(\"Not a task\")"))
         #expect(!nb.contains("Toggle(\"\""))
-        #expect(nb.contains("MiraSwitch(\"Mira's marks\", isOn: $showMarks)"))
+        // Build 14, 5.69 named the switch "Show Mira's notes"; still the shared switch.
+        #expect(nb.contains("MiraSwitch(NotebookMoreSheet.marksLabel, isOn: $showMarks)"))
         let editor = try build13Source("Sources/MiraDesign/ItemEditor.swift")
         #expect(!editor.contains(".confirmationDialog("))
         #expect(editor.contains("confirmLabel: \"This day only\"") && editor.contains("secondaryLabel: \"Every time\""))

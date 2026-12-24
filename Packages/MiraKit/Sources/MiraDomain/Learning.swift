@@ -120,7 +120,8 @@ extension Commands {
     /// Something made outside the app (Siri, Shortcuts) goes in "Mira did", so it can be taken
     /// back there like a filing.
     public func recordAdded(_ entry: Entry, why: String) {
-        _ = record(.filed, what: "Added “\(entry.title)”", why: why, target: entry.id)
+        // What and where, as the toast says it (build 14, 5.62).
+        _ = record(.filed, what: AddedWords.message(for: entry, today: today()), why: why, target: entry.id)
         try? context.save()
     }
 

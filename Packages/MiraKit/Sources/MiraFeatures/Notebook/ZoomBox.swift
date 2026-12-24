@@ -86,7 +86,8 @@ private struct BoxCanvas: UIViewRepresentable {
         canvas.backgroundColor = .clear
         canvas.isOpaque = false
         canvas.isScrollEnabled = false
-        canvas.drawingPolicy = InkCanvas.fingerInk ? .anyInput : .default
+        // As the page: Pencil only unless finger writing is on (build 14, 5.68).
+        canvas.drawingPolicy = InkCanvas.pkPolicy(FingerWriting.policy(isPad: true, on: FingerWriting.isOn(), debugFinger: InkCanvas.fingerInk))
         canvas.delegate = context.coordinator
         return canvas
     }

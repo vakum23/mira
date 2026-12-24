@@ -50,6 +50,8 @@ public struct AskView: View {
         var logID: UUID?
         /// What happened after the answer: "left it", "That's gone now."
         var note: String?
+        /// The change was made as soon as she asked: the reply is its own words, with Undo.
+        var actedNow = false
     }
 
     public init() {}
@@ -67,10 +69,11 @@ public struct AskView: View {
                     switch askLayout {
                     case .phone, .tabs:
                         SectionTabs([(Tab.ask, "Ask"), (.log, logCount > 0 && !phone ? "What Mira did · \(logCount)" : "What Mira did")], selection: $tab)
-                        // One at a time: the two never fade over each other.
+                        // One at a time: the two never fade over each other. The tab is its title,
+                        // so the card doesn't say it again (build 14, 5.64).
                         switch tab {
                         case .ask: conversation(card: !phone).id("conv").transition(.identity)
-                        case .log: MiraDidCard(max: nil, stacked: phone).transition(.identity)
+                        case .log: MiraDidCard(max: nil, stacked: phone, titled: false).transition(.identity)
                         }
                     case .stacked:
                         conversation(card: true).id("conv")
@@ -235,9 +238,13 @@ public struct AskView: View {
         }
         engine.planToday = { [session] in PlanMyDay.plan(session, connections) }
         let answer = engine.answer(text)
-        let turn = Turn(question: text, answer: answer, text: answer.text)
+        var turn = Turn(question: text, answer: answer, text: answer.text)
+        // A plain request is done at once, and the reply says what and where, with Undo; no toast
+        // over the Ask box (build 14, 5.61–5.63). "Already done today" is the reply's own words.
+        if answer.actsNow, let action = answer.action {
+            AskView.actNow(action, engine: engine, session: session, turn: &turn)
+        }
         withAnimation(MiraTheme.Motion.ease) { turns.append(turn) }
-        if answer.alreadyDone { session.toasts.show(message: "Already done today") }
         // Her Claude key words the answer when it's on; else the on-device model; else the rules.
         // The wording happens while the dots show, never after the answer is on screen. Quiet
         // is about reminders only, so it doesn't change how answers are worded (question 16).
@@ -254,6 +261,31 @@ public struct AskView: View {
                 turns[i].thinking = false
             }
         }
+    }
+
+    /// Makes a change she asked for straight away. The reply becomes the change's own words
+    /// ("Added “milk” to Anytime."), with its Undo beside it; nothing is left to confirm.
+    static func actNow(_ action: ProposedAction, engine: AskEngine, session: MiraSession, turn: inout Turn) {
+        do {
+            let id = try session.performFromAsk(toast: false) { try engine.apply(action, with: $0) }
+            turn.logID = id
+            turn.actedNow = true
+            turn.text = AskView.reply(session.actionLog.first { $0.id == id }?.message ?? "")
+            turn.answer.text = turn.text
+        } catch DomainError.alreadyDone {
+            turn.answer.action = nil
+            turn.text = "That’s already done today."
+            turn.answer.text = turn.text
+        } catch {
+            turn.answer.action = nil
+            turn.text = "That's gone now."
+            turn.answer.text = turn.text
+        }
+    }
+
+    /// A change's words as Mira's reply: "Added “milk” to Anytime."
+    static func reply(_ message: String) -> String {
+        message.isEmpty || message.hasSuffix(".") ? message : message + "."
     }
 
     /// Opens Search with the question filled in.
@@ -474,11 +506,15 @@ struct TurnView: View {
     @ViewBuilder
     private var actionRow: some View {
         if let id = turn.logID {
-            // Done, with its Undo right here; the toast's Undo is the same one.
+            // The change, with its Undo right here (Ask shows no toast for it, build 14).
             let undone = session.isUndone(id)
             HStack(spacing: 10) {
-                Text(undone ? "Undone." : "Done. \(session.actionLog.first { $0.id == id }?.message ?? "")")
-                    .font(MiraTheme.Fonts.serif(15.5)).foregroundStyle(MiraTheme.ink)
+                // What and where ("Moved “x” to Friday"), not "Done." (build 14, 5.62). A change
+                // made at once already says it in the reply, so only its Undo is here.
+                if undone || !turn.actedNow {
+                    Text(undone ? "Undone." : AskView.reply(session.actionLog.first { $0.id == id }?.message ?? ""))
+                        .font(MiraTheme.Fonts.serif(15.5)).foregroundStyle(MiraTheme.ink)
+                }
                 if undone {
                     Text("undone").font(MiraTheme.Fonts.hand(17)).wholeLetters().foregroundStyle(MiraTheme.pencil)
                 } else {
@@ -524,10 +560,10 @@ struct TurnView: View {
     private func apply(_ action: ProposedAction, scope: RepeatScope) {
         let engine = AskEngine(queries: session.queries, today: session.today, minute: session.minuteNow())
         do {
-            let id = try session.performFromAsk { try engine.apply(action, scope: scope, with: $0) }
+            // The turn shows the change and its Undo: no toast over the Ask box (build 14, 5.63).
+            let id = try session.performFromAsk(toast: false) { try engine.apply(action, scope: scope, with: $0) }
             withAnimation(MiraTheme.Motion.ease) { turn.logID = id }
         } catch DomainError.alreadyDone {
-            session.toasts.show(message: "Already done today")
             turn.answer.action = nil
             turn.note = "already done today"
         } catch {
@@ -625,12 +661,14 @@ struct SourceCard: View {
 }
 
 /// What Mira did: her changes from Ask (each with Undo) and what she filed from your pages
-/// (with why, and Take back), as one list, newest first, under a day heading. The same query and
+/// (with why, and Undo), as one list, newest first, under a day heading. The same query and
 /// the same row fields as Inbox's Mira did.
 struct MiraDidCard: View {
     let max: Int?
     /// A narrow card: the words across it, with the time and the button under them.
     var stacked = false
+    /// False under the What Mira did tab, which already names it.
+    var titled = true
     var seeAll: (() -> Void)? = nil
     @Environment(MiraSession.self) private var session
     /// The full list shows this many at a time.
@@ -658,7 +696,7 @@ struct MiraDidCard: View {
         let rows = (session.actionLog.map(Row.asked) + session.queries.miraDid().map(Row.filed)).sorted { $0.at > $1.at }
         let shown = Array(rows.prefix(max ?? showing))
         Card {
-            CalCardHead("What Mira did")
+            if titled { CalCardHead("What Mira did") }
             if rows.isEmpty {
                 Text("Nothing yet. When Mira files a page or makes a change you ask for, it shows here with Undo.")
                     .font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub)
@@ -681,10 +719,11 @@ struct MiraDidCard: View {
                         }
                     }
                 case .filed(let a):
+                    // "Undo", as on every other row: one word for one action (build 14, 5.64).
                     row(at: a.at, text: a.what, why: a.why, undone: false) {
-                        Button { session.perform { $0.takeBack(a) } } label: { HStack(spacing: 4) { LineIcon(.undo, size: 11); Text("Take back") } }
+                        Button { session.perform { $0.takeBack(a) } } label: { HStack(spacing: 4) { LineIcon(.undo, size: 11); Text("Undo") } }
                             .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
-                            .accessibilityLabel("Take back: \(a.what)")
+                            .accessibilityLabel("Undo: \(a.what)")
                     }
                 }
             }
@@ -708,8 +747,9 @@ struct MiraDidCard: View {
     }
 }
 
-/// One thing Mira did, here and in Inbox: what, why, when, and its Undo or Take back. In a narrow
-/// card the words get the whole width and the time and button sit under them.
+/// One thing Mira did, here and in Inbox: what, why, when, and its Undo, in two lines so more
+/// than six fit (build 14, 5.64). In a narrow card the words take the first line and the time,
+/// why and Undo the second.
 struct MiraDidLine<T: View>: View {
     let at: Date
     let text: String
@@ -721,9 +761,16 @@ struct MiraDidLine<T: View>: View {
     var body: some View {
         Group {
             if stacked {
-                VStack(alignment: .leading, spacing: 5) {
-                    words
-                    HStack(spacing: 8) { time; Spacer(minLength: 8); trailing() }
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(text).font(MiraTheme.Fonts.inter(13.5)).foregroundStyle(undone ? MiraTheme.faint : MiraTheme.ink).strikethrough(undone)
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    HStack(spacing: 8) {
+                        time
+                        if !why.isEmpty { Text(why).font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub).lineLimit(1) }
+                        Spacer(minLength: 8)
+                        trailing()
+                    }
                 }
             } else {
                 HStack(spacing: 12) { time.frame(minWidth: 64, alignment: .leading); words; Spacer(minLength: 8); trailing() }
@@ -740,11 +787,20 @@ struct MiraDidLine<T: View>: View {
 
     private var words: some View {
         VStack(alignment: .leading, spacing: 1) {
-            Text(text).font(MiraTheme.Fonts.inter(13.5)).foregroundStyle(undone ? MiraTheme.faint : MiraTheme.ink).strikethrough(undone).lineLimit(3)
-            if !why.isEmpty { Text(why).font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub).lineLimit(2) }
+            Text(text).font(MiraTheme.Fonts.inter(13.5)).foregroundStyle(undone ? MiraTheme.faint : MiraTheme.ink).strikethrough(undone)
+                .lineLimit(MiraDidRules.lines(hasWhy: !why.isEmpty))
+            if !why.isEmpty { Text(why).font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub).lineLimit(1) }
         }
         .frame(maxWidth: stacked ? .infinity : nil, alignment: .leading)
     }
+}
+
+/// What Mira did's line rules a test can read.
+enum MiraDidRules {
+    /// Every entry is two lines at most: what, then why (or what alone over two).
+    static let most = 2
+    /// The lines the words "what" may take beside the time.
+    static func lines(hasWhy: Bool) -> Int { hasWhy ? most - 1 : most }
 }
 
 /// Rewords a rules answer with the on-device model, when there is one. It is given only the

@@ -35,6 +35,21 @@ public enum WordBarFit {
         return floor
     }
 
+    /// The largest size up to `wanted` at which every word fits its own equal share of the bar,
+    /// so the longest ("Calendar") never shrinks alone while the rest stay (build 14, 5.60).
+    /// - Parameters:
+    ///   - share: one place's width (the bar's inner width over the number of places).
+    ///   - extra: room every word takes besides its letters, in points.
+    public static func shareSize(words: [String], share: CGFloat, wanted: CGFloat, extra: CGFloat = 6) -> CGFloat {
+        guard share > 0, !words.isEmpty else { return wanted }
+        var size = (wanted * 2).rounded(.down) / 2
+        while size > floor {
+            if words.allSatisfy({ width(of: $0, size: size) + extra <= share }) { return size }
+            size -= 0.5
+        }
+        return floor
+    }
+
     /// The width the words take at `size`, set as the selected word is (the widest weight).
     public static func needed(words: [String], size: CGFloat, extra: CGFloat = 6, fixed: CGFloat = 20,
                               gap: CGFloat = minimumGap) -> CGFloat {

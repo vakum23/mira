@@ -185,7 +185,7 @@ public struct TodayView: View {
             schedule(today, minute, hourHeight: fitted(min: 46, cap: 64), margin: 120, fold: eveningFold(minute))
                 .frame(maxWidth: 548)
             VStack(spacing: 18) {
-                RitualCard(today: today, minute: minute)
+                RitualCard(today: today, minute: minute, open: open)
                 NoticedLine(today: today)
                 NudgeAskLine()
                 cards([.tasks, .habits], today: today, trackerColumns: 2, pageMax: 4)
@@ -223,7 +223,7 @@ public struct TodayView: View {
             schedule(today, minute, hourHeight: padHour(size.height), margin: 120, fold: eveningFold(minute))
                 .frame(width: Self.padScheduleWidth(size.width))
             VStack(spacing: 18) {
-                RitualCard(today: today, minute: minute)
+                RitualCard(today: today, minute: minute, open: open)
                 NoticedLine(today: today)
                 NudgeAskLine()
                 cards([.tasks, .habits, .fromPage], today: today, trackerColumns: 3, pageMax: 14, fills: true)
@@ -237,7 +237,7 @@ public struct TodayView: View {
     @ViewBuilder
     private func padP(today: LocalDay, minute: Int, size: CGSize) -> some View {
         VStack(spacing: 16) {
-            RitualCard(today: today, minute: minute)
+            RitualCard(today: today, minute: minute, open: open)
             NoticedLine(today: today)
             NudgeAskLine()
             schedule(today, minute, hourHeight: padHour(size.height), margin: 150, fold: eveningFold(minute))
@@ -275,7 +275,7 @@ public struct TodayView: View {
             switch section {
             case .day:
                 if (phase == .morning && record?.startedAt == nil && record?.dismissedStart != true) || phase == .evening {
-                    RitualCard(today: today, minute: minute)
+                    RitualCard(today: today, minute: minute, open: open)
                 }
                 NoticedLine(today: today)
                 NudgeAskLine()
@@ -372,6 +372,11 @@ struct TodayHeader: View {
     @Environment(MiraSession.self) private var session
     @Environment(\.openPlace) private var openPlace
 
+    /// "THURSDAY · DECEMBER 17": the day, with no time.
+    static func dateLine(_ day: LocalDay) -> String {
+        "\(Weekday.name(day.weekday)) · \(Labels.monthName(day.month)) \(day.day)".uppercased()
+    }
+
     private var greeting: String {
         let h = minute / 60
         let hello = h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"
@@ -383,14 +388,16 @@ struct TodayHeader: View {
         let tomorrow = today.adding(days: 1)
         let line = session.queries.miraLine(on: today, minute: minute)
         let left = VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 10) {
-                Text("\(Weekday.name(today.weekday)) · \(Labels.monthName(today.month)) \(today.day) · \(Labels.time(minute: minute))".uppercased())
+            // No time: the status bar shows it, and it made the line wrap at large text. "Thu ›"
+            // sits level with the date, in the same size (build 14, 5.60).
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text(Self.dateLine(today))
                     .font(MiraTheme.Fonts.kicker).tracking(1.5).foregroundStyle(MiraTheme.sub)
                     // Wraps whole at the largest sizes, never "MONDAY · DECEMBER 21…": three lines
                     // there (UI recheck R5, final recheck).
                     .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
                 Button { session.opening = .day(tomorrow); openPlace(.calendar) } label: {
-                    Text("\(Weekday.name(tomorrow.weekday).prefix(3)) ›").font(MiraTheme.Fonts.inter(11).weight(.semibold)).tracking(1.1)
+                    Text("\(Weekday.name(tomorrow.weekday).prefix(3)) ›").font(MiraTheme.Fonts.kicker).tracking(1.5)
                         .foregroundStyle(MiraTheme.accent)
                         .padding(.horizontal, 6).padding(.vertical, 2)
                         .frame(minHeight: 44).contentShape(Rectangle())

@@ -4,7 +4,9 @@ import MiraCore
 import MiraModel
 import MiraParse
 
-/// A change Ask Mira offers to make. Nothing happens until the user confirms.
+/// A change Ask Mira makes. A plain request for one thing is done at once (`AskAnswer.actsNow`);
+/// she asks first only when she isn't sure what was meant, or which days a repeat means
+/// (build 14, 5.61).
 public enum ProposedAction: Equatable {
     /// `from` is the occurrence day when the entry repeats: the confirm then asks "Just this one"
     /// or "All future", as the editor does.
@@ -49,6 +51,9 @@ public struct AskAnswer {
     public var rows: [AskRow] = []
     /// What the answer left out, and where all of it is.
     public var more: AskMore?
+    /// The change is done as soon as it's asked for, and the reply is its own words with Undo
+    /// ("Added “milk” to Anytime"): no "Want me to add this?" (build 14, 5.61).
+    public var actsNow = false
 
     public init(text: String, citations: [SearchDoc], action: ProposedAction?, facts: [String], alreadyDone: Bool = false) {
         self.text = text
@@ -313,7 +318,11 @@ public struct AskEngine {
         for prefix in ["remind me to ", "add "] where q.hasPrefix(prefix) {
             let text = String(original.dropFirst(prefix.count)).trimmingCharacters(in: .whitespaces)
             guard !text.isEmpty else { return nil }
-            return AskAnswer(text: "Want me to add this?", citations: [], action: .add(text: text), facts: [])
+            // She asked for it: done at once (build 14, 5.61).
+            var a = AskAnswer(text: ProposedAction.add(text: text).label(queries: queries, today: today), citations: [],
+                              action: .add(text: text), facts: [])
+            a.actsNow = true
+            return a
         }
         for prefix in ["mark ", "i finished ", "i did ", "done with "] where q.hasPrefix(prefix) {
             let rest = q.dropFirst(prefix.count).replacingOccurrences(of: " done", with: "")
@@ -325,7 +334,10 @@ public struct AskEngine {
                 return AskAnswer(text: "“\(e.title)” is already done today.", citations: [doc(entry: e)], action: nil,
                                  facts: [], alreadyDone: true)
             case .open(let e, let day):
-                return AskAnswer(text: "Mark this done?", citations: [doc(entry: e)], action: .markDone(entryID: e.id, on: day), facts: [])
+                // Done at once when the words name it; asked first when it was a guess.
+                var a = AskAnswer(text: "Mark this done?", citations: [doc(entry: e)], action: .markDone(entryID: e.id, on: day), facts: [])
+                a.actsNow = Self.names(e, rest)
+                return a
             }
         }
         for verb in ["move ", "push ", "reschedule "] where q.hasPrefix(verb) {
@@ -334,11 +346,24 @@ public struct AskEngine {
             let what = String(rest[..<toRange.lowerBound])
             let when = String(rest[toRange.upperBound...])
             guard let day = WhenParser.day(when, today: today), let (e, from) = findToMove(what) else { return nil }
-            // A repeating item asks "Just this one" or "All future", as the editor does.
-            return AskAnswer(text: e.isRepeating ? "Move just this one, or every time from now on?" : "Move it?",
-                             citations: [doc(entry: e)], action: .move(entryID: e.id, to: day, from: from), facts: [])
+            // A repeating item asks "Just this one" or "All future", as the editor does. One
+            // the words name is moved at once; a guess is asked first.
+            var a = AskAnswer(text: e.isRepeating ? "Move just this one, or every time from now on?" : "Move it?",
+                              citations: [doc(entry: e)], action: .move(entryID: e.id, to: day, from: from), facts: [])
+            a.actsNow = !e.isRepeating && Self.names(e, what)
+            return a
         }
         return nil
+    }
+
+    /// True when the words are the thing's own name (case and spaces aside): Mira is sure what
+    /// was meant, so she does it without asking.
+    static func names(_ e: Entry, _ words: String) -> Bool {
+        func plain(_ s: String) -> String {
+            s.withoutLeadingEmoji.lowercased().split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        }
+        let said = plain(words)
+        return !said.isEmpty && plain(e.title) == said
     }
 
     enum MarkMatch { case none, open(Entry, LocalDay?), alreadyDone(Entry) }
@@ -406,21 +431,29 @@ public struct AskEngine {
     }
 
     /// Adds what the words say, read by the notebook's rules. Siri's "Add to Mira" uses this too.
-    /// As in Add anything, a task or event with no day goes on today, unless the words say
-    /// "someday" or "anytime" (question 6).
+    /// One rule for things said to Mira, as Parse files a line (build 14, 5.65): no day said,
+    /// Anytime. A time with no day, or an event, still goes on today, since it needs a day.
     public func add(_ text: String, with commands: Commands) throws -> (Entry, Undo) {
         let people = (try? queries.context.fetch(FetchDescriptor<Person>(predicate: #Predicate { $0.deletedAt == nil }))) ?? []
         let p = RuleParser.parse(text, context: ParseContext(pageDay: today, people: people.map(\.name),
                                                              projects: queries.projects().map(\.title),
                                                              habits: queries.habits().map(\.title)))
         let kind: EntryKind = p.kind == .event ? .event : p.kind == .note ? .note : .task
-        let day = kind == .note ? p.day : CaptureDefaults.day(for: p, capturedOn: today)
+        let day = kind == .note ? p.day : Self.saidDay(p, kind: kind, today: today)
         var d = EntryDraft(kind: kind, title: p.title.isEmpty ? text : p.title, body: p.detail ?? "", day: day,
                            startMinute: p.startMinute, durationMinutes: p.durationMinutes ?? (p.startMinute == nil ? nil : 60),
                            isAnytime: kind != .note && day == nil, repeatRule: p.repeatRule)
         d.project = queries.projects().first { $0.title == p.project }
         d.people = people.named(p.people)
         return try commands.add(d)
+    }
+
+    /// The day a thing said to Mira goes on: the day said; else today for an event or a time;
+    /// else none (Anytime).
+    static func saidDay(_ p: ParsedLine, kind: EntryKind, today: LocalDay) -> LocalDay? {
+        if let d = p.day { return d }
+        if kind == .event || p.startMinute != nil { return CaptureDefaults.day(for: p, capturedOn: today) }
+        return nil
     }
 
     // MARK: Citations

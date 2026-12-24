@@ -810,7 +810,7 @@ struct FiledTodayCard: View {
     }
 }
 
-/// What Mira did on her own this week: what changed, why, and a "Take back" on each.
+/// What Mira did on her own this week: what changed, why, and an "Undo" on each (build 14, 5.64).
 /// Shows nothing until she has done something.
 struct InboxMiraDidCard: View {
     /// Only iPad portrait has the width for one row each.
@@ -838,16 +838,16 @@ struct InboxMiraDidCard: View {
     }
 }
 
-/// One thing Mira did: when, what, why, and a ghost "Take back" with the undo icon, as Ask draws it.
+/// One thing Mira did: when, what, why, and a ghost "Undo" with the undo icon, as Ask draws it.
 struct MiraDidRow: View {
     let action: MiraAction
     let stacked: Bool
     @Environment(MiraSession.self) private var session
     var body: some View {
         MiraDidLine(at: action.at, text: action.what, why: action.why, stacked: stacked) {
-            Button { session.perform { $0.takeBack(action) } } label: { HStack(spacing: 4) { LineIcon(.undo, size: 11); Text("Take back") } }
+            Button { session.perform { $0.takeBack(action) } } label: { HStack(spacing: 4) { LineIcon(.undo, size: 11); Text("Undo") } }
                 .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
-                .accessibilityLabel("Take back: \(action.what)")
+                .accessibilityLabel("Undo: \(action.what)")
         }
     }
 }

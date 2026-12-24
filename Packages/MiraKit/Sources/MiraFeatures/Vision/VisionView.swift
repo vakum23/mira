@@ -212,8 +212,9 @@ struct ProjectsList: View {
         let shown = matching.filter { filter == nil || $0.status == filter }
         let compact = sizeClass == .compact
         VStack(alignment: .leading, spacing: 18) {
-            if !compact {
-                // Find a project is a 44-point button until it's wanted, then the field.
+            if !compact && ProjectsList.showsFind(projects: all.count, finding: finding) {
+                // Find a project is a 44-point button until it's wanted, then the field; only past
+                // eight projects, as Anytime's search (build 14, 5.71).
                 HStack(spacing: 10) {
                     if finding { findField } else { Spacer(minLength: 0); findButton }
                 }
@@ -257,6 +258,10 @@ struct ProjectsList: View {
             }
         }
     }
+
+    /// Find a project shows past this many projects (or while a search is open).
+    static let findPast = 8
+    static func showsFind(projects: Int, finding: Bool) -> Bool { finding || projects > findPast }
 
     private var findButton: some View {
         Button { finding = true; findFocused = true } label: {
@@ -304,40 +309,59 @@ struct AreaCards: View {
     @ScaledMetric(relativeTo: .body) private var narrow: CGFloat = 140
     @ScaledMetric(relativeTo: .body) private var roomy: CGFloat = 220
     @State private var acting: (group: AreaGroup, action: AreaAction)?
+    @State private var addingArea = false
+
+    /// What an area is, said when there are none yet (build 14, 5.66).
+    static let explainer = "Parts of life, like home or money. Projects and tasks can belong to one."
 
     var body: some View {
         let groups = session.queries.areaGroups(projects, includeEmpty: true)
         let open = session.queries.openTasks(in: groups)
         let tones = session.queries.areaTones()
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: min(300, sizeClass == .compact ? narrow : roomy)), spacing: 12, alignment: .top)], spacing: 12) {
-            ForEach(groups) { g in
-                AreaDropTarget(group: g) {
-                    // Drag an area onto another to put it first (prototype vision.js:577-581).
-                    card(g, open: open[g.id] ?? 0, dot: AreaTone.color(g.area, tones)).modifier(DraggableArea(area: g.area))
-                        // Press and hold for the same as the area's ⋯ (UX review P18).
-                        .contextMenu {
-                            if g.area != nil {
-                                Button("Rename…") { acting = (g, .rename) }
-                                Button("Archive…") { acting = (g, .archive) }
-                                ReorderMenuItems(areaMoves(g))
-                                Button("Delete…", role: .destructive) { acting = (g, .delete) }
+        // With no areas made, a lone "No area" card explained nothing: say what an area is, and
+        // offer one. "No area" shows only once a real area exists (build 14, 5.66).
+        if !AreaCards.hasAreas(groups) {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(AreaCards.explainer).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button("Add an area") { addingArea = true }.buttonStyle(MiraButtonStyle(kind: .soft, small: true))
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .sheet(isPresented: $addingArea) { NewAreaSheet() }
+        } else {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: min(300, sizeClass == .compact ? narrow : roomy)), spacing: 12, alignment: .top)], spacing: 12) {
+                ForEach(groups) { g in
+                    AreaDropTarget(group: g) {
+                        // Drag an area onto another to put it first (prototype vision.js:577-581).
+                        card(g, open: open[g.id] ?? 0, dot: AreaTone.color(g.area, tones)).modifier(DraggableArea(area: g.area))
+                            // Press and hold for the same as the area's ⋯ (UX review P18).
+                            .contextMenu {
+                                if g.area != nil {
+                                    Button("Rename…") { acting = (g, .rename) }
+                                    Button("Archive…") { acting = (g, .archive) }
+                                    ReorderMenuItems(areaMoves(g))
+                                    Button("Delete…", role: .destructive) { acting = (g, .delete) }
+                                }
                             }
-                        }
-                        // Dragging an area onto another already reorders (AreaDropTarget); these
-                        // are the same moves for VoiceOver.
-                        .accessibilityActions {
-                            let mv = areaMoves(g)
-                            if let up = mv.up { Button("Move up", action: up) }
-                            if let down = mv.down { Button("Move down", action: down) }
-                        }
+                            // Dragging an area onto another already reorders (AreaDropTarget); these
+                            // are the same moves for VoiceOver.
+                            .accessibilityActions {
+                                let mv = areaMoves(g)
+                                if let up = mv.up { Button("Move up", action: up) }
+                                if let down = mv.down { Button("Move down", action: down) }
+                            }
+                    }
                 }
             }
+            .areaActions(Binding(get: { acting }, set: { acting = $0 }))
         }
-        .areaActions(Binding(get: { acting }, set: { acting = $0 }))
         ArchivedFold(rows: session.queries.archivedAreas().map { g in
             .init(id: g.areas[0].id, title: g.name) { session.perform { $0.unarchive(g.areas) } }
         })
     }
+
+    /// True once a real area exists; the "No area" group alone doesn't count.
+    static func hasAreas(_ groups: [AreaGroup]) -> Bool { groups.contains { $0.area != nil } }
 
     private func areaMoves(_ g: AreaGroup) -> ReorderMoves {
         guard let a = g.area else { return ReorderMoves() }
