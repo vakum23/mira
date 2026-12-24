@@ -211,10 +211,10 @@ struct DayMainCard: View {
     private func untimedTail(_ s: DaySummary<CalLine>) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             if s.foldsAnyTime {
-                FoldSection("Any time", id: "calendar.anytime", count: s.anyTime.count) { looseRows(s.anyTime, ordered: true) }
+                FoldSection(TimeWords.noSetTime, id: "calendar.anytime", count: s.anyTime.count) { looseRows(s.anyTime, ordered: true) }
                     .padding(.top, 6)
             } else if !s.anyTime.isEmpty {
-                Text("Any time").font(MiraTheme.Fonts.serifItalic(19)).foregroundStyle(MiraTheme.ink)
+                Text(TimeWords.noSetTime).font(MiraTheme.Fonts.serifItalic(19)).foregroundStyle(MiraTheme.ink)
                     .padding(.top, 14).padding(.bottom, 2)
                     .accessibilityAddTraits(.isHeader)
                 looseRows(s.anyTime, ordered: true)
@@ -1060,7 +1060,7 @@ struct WeekGrid: View {
                 .edgeRule(.top, MiraTheme.rule)
                 // no time
                 HStack(alignment: .top, spacing: 0) {
-                    rowLabel("NO TIME")
+                    rowLabel(TimeWords.noSetTime.uppercased())
                     let due = Dictionary(grouping: session.queries.deadlines(in: days[0]...days[last]), by: \.day)
                     ForEach(days, id: \.self) { d in
                         untimed(d, lines: byDay[d] ?? [], due: due[d] ?? [])
@@ -1104,7 +1104,9 @@ struct WeekGrid: View {
     }
 
     private func rowLabel(_ s: String) -> some View {
+        // Wraps in the narrow gutter ("NO SET / TIME") rather than being cut.
         Text(s).font(MiraTheme.Fonts.inter(9).weight(.semibold)).tracking(1.1).foregroundStyle(MiraTheme.faint)
+            .multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true)
             .frame(width: gutter - 4, alignment: .trailing).padding(.top, 8).padding(.trailing, 4)
             .accessibilityHidden(true)
     }
@@ -1624,7 +1626,7 @@ struct WeekHabitsCard: View {
             if case .timesPerWeek(let n) = h.rhythm { return min(1, Double(st.countThisWeek) / Double(max(1, n))) }
             return due.isEmpty ? 0 : Double(met) / Double(due.count)
         }()
-        let openIt = { session.opening = .habit(h.id); openPlace(.vision) }
+        let openIt = { session.openedFrom = Place.calendar.rawValue; session.opening = .habit(h.id); openPlace(.vision) }
         return VStack(alignment: .leading, spacing: 8) {
             // The rhythm once, in sentence case, with how it's going: no caps line (UI review 3).
             // Progress over the week is a bar, never a circle: circles are habits to tick
@@ -1674,9 +1676,14 @@ struct FocusCard: View {
                             TitleRow {
                                 Text(p.title.emojiSpaced).font(MiraTheme.Fonts.serifItalic(17)).foregroundStyle(MiraTheme.ink).lineLimit(1)
                             } trailing: {
-                                Text("\(Int((prog.fraction * 100).rounded()))%").font(MiraTheme.Fonts.inter(12).weight(.semibold)).foregroundStyle(MiraTheme.sub)
+                                // The one measure, named, the same one the bar shows (5.18).
+                                if let words = prog.words {
+                                    Text(words).font(MiraTheme.Fonts.inter(12).weight(.semibold)).foregroundStyle(MiraTheme.sub)
+                                }
                             }
-                            ProgressLine(prog.fraction, fill: MiraTheme.ink, track: MiraTheme.line, weight: MiraTheme.Metrics.Calendar.projectBar)
+                            if prog.showsBar {
+                                ProgressLine(prog.fraction, fill: MiraTheme.ink, track: MiraTheme.line, weight: MiraTheme.Metrics.Calendar.projectBar)
+                            }
                         }
                         .padding(.vertical, 6).contentShape(Rectangle())
                     }
@@ -2152,7 +2159,7 @@ struct MonthHabitsCard: View {
         let pct = weekly != nil ? (weeks.isEmpty ? 0 : Double(weekMet.count) / Double(weeks.count))
                                 : (due.isEmpty ? 0 : Double(met) / Double(due.count))
         // The tile opens the habit (spec 2.2); its progress is the bar of days, not a ring.
-        Button { session.opening = .habit(h.id); openPlace(.vision) } label: {
+        Button { session.openedFrom = Place.calendar.rawValue; session.opening = .habit(h.id); openPlace(.vision) } label: {
         VStack(alignment: .leading, spacing: 8) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(h.title.emojiSpaced).font(MiraTheme.Fonts.serifItalic(17)).foregroundStyle(MiraTheme.ink).lineLimit(1)

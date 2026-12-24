@@ -234,6 +234,7 @@ struct TrackerFlowSheet: View {
         .accessibilityIdentifier(title)
         .accessibilityValue(on ? "Picked" : "")
         .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction { pickedByHand = true; tap() }
     }
 
     // MARK: Step 3: look it up from

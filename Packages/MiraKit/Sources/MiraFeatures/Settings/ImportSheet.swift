@@ -137,9 +137,9 @@ struct ImportSheet: View {
                         .padding(12).frame(maxWidth: .infinity, alignment: .leading)
                         .background(MiraTheme.accentSoft, in: RoundedRectangle(cornerRadius: 12))
                 }
-                if repairs > 0 && job?.alreadyIn == nil {
-                    // Tasks from the last import, back in the order Nebula had them (F: jumbled milestones).
-                    Text("It also puts \(ImportJob.plural(repairs, "task", "tasks")) from your last import back in Nebula’s order.")
+                if repairs > 0 && job?.alreadyIn == nil, let fix = job?.fixWords {
+                    // What it fixes from the last import, routines named as routines (5.13).
+                    Text("From your last import, it also \(fix).")
                         .font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.accentInk)
                         .padding(12).frame(maxWidth: .infinity, alignment: .leading)
                         .background(MiraTheme.accentSoft, in: RoundedRectangle(cornerRadius: 12))
@@ -202,9 +202,7 @@ struct ImportSheet: View {
 
     private var importButtons: some View {
         VStack(spacing: 8) {
-            Button(chosen == 0 ? "Turn something on to import"
-                   : chosen == repairs ? (job?.repairWords ?? "")
-                   : chosen == 1 ? "Import 1 thing" : "Import \(chosen) things") {
+            Button(job?.buttonWords(chosen: chosen) ?? "Turn something on to import") {
                 Task { await runImport() }
             }
             .buttonStyle(MiraButtonStyle(kind: .dark))

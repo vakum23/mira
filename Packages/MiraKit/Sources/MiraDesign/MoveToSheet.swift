@@ -80,8 +80,9 @@ public struct MoveToSheet: View {
             }
             .padding(24)
         }
-        // Move and Cancel stay in sight when the month opens (UX review W9).
-        .safeAreaInset(edge: .bottom, spacing: 0) {
+        // Move and Cancel stay in sight when the month opens (UX review W9); on a Mac below the
+        // form, where a click reaches them (5.82).
+        .formButtonBar {
             // Side by side where they fit; with large text on a small phone, Move above Cancel
             // so neither runs past the edge (component tests, build 11).
             ViewThatFits(in: .horizontal) {

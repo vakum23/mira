@@ -69,13 +69,13 @@ struct ScheduleStripView: View {
                 .accessibilityLabel("\(s.title), \(s.detail)")
             }
             if !rest.isEmpty {
-                Menu {
+                MiraMenu {
                     ForEach(rest) { s in Button("\(s.title) · \(s.detail)") { open(s) } }
                 } label: {
                     Text("+\(rest.count) more").font(MiraTheme.Fonts.inter(12).weight(.semibold)).foregroundStyle(MiraTheme.accentInk)
                         .hitArea()
                 }
-                .menuStyle(.button).buttonStyle(.plain).fixedSize()
+                .fixedSize()
                 .accessibilityLabel("\(rest.count) more today: \(rest.map(\.title).joined(separator: ", "))")
             }
         }

@@ -53,6 +53,9 @@ public final class ToastCenter {
     public private(set) var justClosed = false
     /// The toast's own size, so the catcher covers the toast and nothing beside it.
     public var shownSize: CGSize = .zero
+    /// How far above its usual place the toast sits, so it clears the page's + (5.39: the + never
+    /// moves for a toast; the toast sits above it).
+    public var lift: CGFloat = 0
 
     public init() {}
 
@@ -256,7 +259,7 @@ extension View {
                         .contentShape(Rectangle())
                         .onTapGesture {}
                         .accessibilityHidden(true)
-                        .padding(.bottom, 28)
+                        .padding(.bottom, 28 + center.lift)
                 }
                 if let toast = center.current {
                     ToastView(toast: toast, undo: center.performUndo, open: center.performOpen)
@@ -270,7 +273,7 @@ extension View {
                         .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
                             if center.shownSize != size { center.shownSize = size }
                         }
-                        .padding(.bottom, 28).padding(.horizontal, 14)
+                        .padding(.bottom, 28 + center.lift).padding(.horizontal, 14)
                         .transition(.offset(y: 16).combined(with: .opacity))
                         .id(toast.id)
                 }
@@ -420,7 +423,7 @@ public struct MiraButtonStyle: ButtonStyle {
         guard over else { return background }
         switch kind {
         case .ghost: return MiraTheme.paper2
-        case .soft: return MiraTheme.line
+        case .soft: return MiraTheme.softButtonHover
         default: return background
         }
     }
@@ -438,7 +441,7 @@ public struct MiraButtonStyle: ButtonStyle {
         switch kind {
         case .dark: return MiraTheme.dark
         case .ghost, .link: return .clear
-        case .soft: return MiraTheme.paper2
+        case .soft: return MiraTheme.softButton
         case .accent: return MiraTheme.accent
         case .danger: return MiraTheme.danger
         }

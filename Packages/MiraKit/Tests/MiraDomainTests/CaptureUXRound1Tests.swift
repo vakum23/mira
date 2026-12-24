@@ -50,7 +50,8 @@ struct CaptureUXRound1Tests {
         #expect(try commands.fileAs(note, kind: .note, day: nil, project: nil).message == "Filed as a note")
         let event = try inboxLine("dinner")
         let msg = try commands.fileAs(event, kind: .event, day: today.adding(days: 1), project: nil).message
-        #expect(msg == "Filed for tomorrow at 12 PM")
+        // No time said: all day, so no invented 12 PM in the words (build 14, 5.34).
+        #expect(msg == "Filed for tomorrow")
         #expect(!msg.contains("·"))
     }
 
@@ -60,7 +61,6 @@ struct CaptureUXRound1Tests {
         ("send photos tomorrow", "send photos", "2026-12-18", nil as Int?),
         ("call the vet friday at 10am", "call the vet", "2026-12-18", 600),
         ("dentist wednesday 3pm to 4pm", "dentist", "2026-12-23", 900),
-        ("book a dentist visit this week", "book a dentist visit", "2026-12-17", nil),
     ])
     func theEditorsAddReadsDayAndTime(_ typed: String, _ title: String, _ day: String, _ start: Int?) {
         // A person's "+ Task": no day yet, Anytime.
@@ -69,6 +69,14 @@ struct CaptureUXRound1Tests {
         #expect(d.day == LocalDay(iso: day))
         #expect(!d.isAnytime)
         #expect(d.startMinute == start)
+    }
+
+    /// Build 14, 5.8: "this week" names no day, so a person's "+ Task" stays in Anytime with her
+    /// words, where Anytime's This week group finds it.
+    @Test func thisWeekStaysAnytime() {
+        let d = queries.readWhen(EntryDraft(title: "book a dentist visit this week", isAnytime: true), today: today)
+        #expect(d.title == "book a dentist visit this week")
+        #expect(d.day == nil && d.isAnytime)
     }
 
     @Test func aRangeKeepsItsLength() {

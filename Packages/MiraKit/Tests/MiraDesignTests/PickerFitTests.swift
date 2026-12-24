@@ -71,7 +71,7 @@ struct PickerFitTests {
     func time(_ style: MiraTimePicker.Style) {
         var f = Findings(component: "MiraTimePicker (\(style))")
         Host.grid(chrome: 0) { w, size, scheme, room in
-            for (minute, none) in [(Int?.none, "No time"), (0, "No time"), (23 * 60 + 55, "No time"), (9 * 60 + 30, String?.none)] {
+            for (minute, none) in [(Int?.none, TimeWords.noSetTime), (0, TimeWords.noSetTime), (23 * 60 + 55, TimeWords.noSetTime), (Int?.none, "All day"), (9 * 60 + 30, String?.none)] {
                 let laid = Host.lay(MiraTimePicker(minute: .constant(minute), noneLabel: none, style: style),
                                     room: room, size: size, scheme: scheme)
                 f.fits(laid, room: room, w: w, size: size)

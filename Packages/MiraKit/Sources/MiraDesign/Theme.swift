@@ -44,6 +44,10 @@ public enum MiraTheme {
     public static let dark = color("dark")
     public static let onDark = color("onDark")
     public static let danger = color("danger")
+    /// The soft button's fill, and under the pointer: a step lighter than the card in dark themes
+    /// (build 14, 5.16), the recessed paper in light ones.
+    public static let softButton = color("softButton")
+    public static let softButtonHover = color("softButtonHover")
     /// A raised thing's shadow: warm brown on paper, black in dark mode. Use with an opacity.
     public static let shadow = color("shadow")
     public static let checkRing = color("checkRing")

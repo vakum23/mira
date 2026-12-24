@@ -252,7 +252,8 @@ struct CaptureBuild8Tests {
         #expect(try entry("the light in the hallway").kind == .note)
         let e = try entry("fern swap")
         #expect(e.kind == .event)
-        #expect(e.day == today && e.startMinute == CaptureDefaults.eventStartMinute)
+        // No time said: all day, not an invented 12 PM (build 14, 5.34).
+        #expect(e.day == today && e.startMinute == nil && e.durationMinutes == nil)
         #expect(try entry("sort the shed").state == .inbox)
     }
 

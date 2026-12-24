@@ -12,4 +12,10 @@ extension RuleParser {
         if words.contains("next") || words.contains("month") || words.contains("year") { return nil }
         return words.contains("week") ? .week : nil
     }
+
+    /// "this week" on its own, not "this weekend" or "the end of the week" (which name a day). A
+    /// line that says it has no day: it goes to Anytime, under This week (build 14, 5.8).
+    public static func saysThisWeek(_ text: String) -> Bool {
+        text.lowercased().range(of: #"\bthis\s+week\b"#, options: .regularExpression) != nil
+    }
 }

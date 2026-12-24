@@ -327,7 +327,8 @@ struct InboxCard: View {
                 guessRow
                 if let why = entry.sourceLine?.marginNote { Text(why).font(MiraTheme.Fonts.hand(17)).wholeLetters().foregroundStyle(MiraTheme.accentInk) }
                 if drawer != nil { drawerView }
-                FlowLayout(spacing: 8) { acceptButton; changeButton; editLink }
+                // Accept (File it) and Change; Edit… is inside Change (build 14, 5.37).
+                FlowLayout(spacing: 8) { acceptButton; changeButton }
             case .duplicate(let twin):
                 Fits {
                     HStack(spacing: 12) { newBox; Text("≈").font(MiraTheme.Fonts.serif(18)).foregroundStyle(MiraTheme.faint); haveBox(twin) }
@@ -377,7 +378,7 @@ struct InboxCard: View {
                 if drawer != nil {
                     guessRow
                     drawerView
-                    FlowLayout(spacing: 8) { acceptButton; changeButton; editLink }
+                    FlowLayout(spacing: 8) { acceptButton; changeButton }
                 } else {
                     // Mira asks, and the answers are right under the question: one tap files it
                     // (UX review, Dec 21: "File it" used to open choices first, then file).
@@ -389,10 +390,7 @@ struct InboxCard: View {
                         answerButton("Task", .task)
                         answerButton("Event", .event)
                         answerButton("Note", .note)
-                        Button(action: openDrawer) { HStack(spacing: 5) { LineIcon(.pencil, size: 11); Text("More") }.hitArea(minHeight: HitSize.chip) }
-                            .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
-                            .accessibilityLabel("More ways to file \(entry.title)")
-                        editLink
+                        changeButton
                     }
                 }
             }
@@ -466,7 +464,7 @@ struct InboxCard: View {
         }
         var parts = [d.label]
         if d.kind != .note && d.kind != .habit {
-            parts.append(d.day.map { Labels.day($0, today: session.today) } ?? (d.kind == .event ? "Today" : "Anytime"))
+            parts.append(d.day.map { Labels.day($0, today: session.today) } ?? (d.kind == .event ? Labels.day(eventDay, today: session.today) : TimeWords.anytime))
         }
         if let p = d.project { parts.append(p.title) }
         return parts.joined(separator: " · ")
@@ -503,8 +501,11 @@ struct InboxCard: View {
         let kind: InboxDrawer.As = g.hasPrefix("event") ? .event : g.hasPrefix("note") ? .note : g.hasPrefix("habit") ? .habit
             : entry.kind == .event ? .event : entry.kind == .note ? .note : .task
         let day: LocalDay? = entry.isAnytime || g.contains("anytime") ? nil : entry.day
-        return InboxDrawer(kind: kind, day: day, project: entry.project)
+        return InboxDrawer(kind: kind, day: day, project: entry.project, eventDay: eventDay)
     }
+
+    /// The day an event from this line goes on when it says none: its page's, else today.
+    private var eventDay: LocalDay { entry.sourceLine?.page?.day ?? session.today }
 
     private var acceptButton: some View {
         Button {
@@ -549,7 +550,7 @@ struct InboxCard: View {
         let kind: InboxDrawer.As = g.hasPrefix("event") ? .event : g.hasPrefix("note") ? .note : g.hasPrefix("habit") ? .habit
             : entry.kind == .event ? .event : entry.kind == .note ? .note : .task
         let day: LocalDay? = entry.isAnytime || g.contains("anytime") ? nil : entry.day
-        withAnimation(MiraTheme.Motion.ease) { drawer = InboxDrawer(kind: kind, day: day, project: entry.project) }
+        withAnimation(MiraTheme.Motion.ease) { drawer = InboxDrawer(kind: kind, day: day, project: entry.project, eventDay: eventDay) }
     }
 
     /// As is a small fixed set, so chips; When is Anytime or the shared day picker; Project is the
@@ -567,8 +568,7 @@ struct InboxCard: View {
                 FlowLayout(spacing: 6) {
                     ForEach(kinds, id: \.self) { k in
                         ChipButton(InboxDrawer(kind: k).label.capitalized, isOn: drawer?.kind == k) {
-                            if drawer?.kind != k { drawer?.targetID = nil; drawer?.newCollection = nil }
-                            drawer?.kind = k
+                            drawer?.choose(k, eventDay: eventDay)
                         }
                     }
                 }
@@ -613,6 +613,8 @@ struct InboxCard: View {
                                  noneLabel: "None")
                 }
             }
+            // The full editor, for everything else (build 14, 5.37: it sat beside Accept and Change).
+            editLink
         }
         .padding(12)
         .background(MiraTheme.paper2, in: RoundedRectangle(cornerRadius: 12))
@@ -646,6 +648,19 @@ struct InboxCard: View {
 
 extension InboxDrawer {
     init(kind: As) { self.init(kind: kind, day: nil, project: nil) }
+
+    /// The drawer set to a kind and day. An event can't be Anytime, so one with no day shows the
+    /// day it will be filed on, never "Pick a date" under a summary saying "Today" (build 14, 5.37).
+    init(kind: As, day: LocalDay?, project: Project?, eventDay: LocalDay) {
+        self.init(kind: kind, day: kind == .event ? day ?? eventDay : day, project: project)
+    }
+
+    /// She picks what it is: an event gets a day if it had none.
+    mutating func choose(_ k: As, eventDay: LocalDay) {
+        if kind != k { targetID = nil; newCollection = nil }
+        kind = k
+        if k == .event && day == nil { day = eventDay }
+    }
 }
 
 /// Where a line came from, for the card's source row: her page (with the pencil). Captures from
@@ -743,8 +758,8 @@ struct InboxScribble: Shape {
     }
 }
 
-/// "Filed today": a ring of how much of today's sorting is done (filed ÷ filed and waiting, from
-/// Queries) with the count, and each line Mira filed, with where it went.
+/// "Filed today": how many things were filed today, and each one, with where it went. Each thing
+/// once, and only once filed (build 14, 5.37: no ring, which meant nothing).
 struct FiledTodayCard: View {
     /// iPad portrait: the lines in two columns (`.dev-padP .sy-flist`).
     var columns = 1
@@ -757,25 +772,19 @@ struct FiledTodayCard: View {
         let _ = session.revision
         // Lines Parse filed and Inbox lines she filed herself, from one query.
         let filed = session.queries.filedToday(today: session.today)
-        let fraction = session.queries.filedTodayFraction(today: session.today)
-        if !(hidesWhenEmpty && filed.isEmpty && session.queries.waitingCount(today: session.today) == 0) { card(filed, fraction) }
+        if !(hidesWhenEmpty && filed.isEmpty && session.queries.waitingCount(today: session.today) == 0) { card(filed) }
     }
 
-    private func card(_ filed: [(at: Date, text: String, filedTo: String)], _ fraction: Double) -> some View {
+    private func card(_ filed: [(at: Date, text: String, filedTo: String)]) -> some View {
         Card {
-            Text("Filed today").font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink)
-            ZStack {
-                Circle().stroke(MiraTheme.line, lineWidth: 5)
-                Circle().trim(from: 0, to: fraction).stroke(MiraTheme.ink, style: StrokeStyle(lineWidth: 5, lineCap: .round)).rotationEffect(.degrees(-90))
-                    .animation(MiraTheme.Motion.ease, value: fraction)
-                VStack(spacing: 0) {
-                    Text("\(filed.count)").font(MiraTheme.Fonts.serif(28)).foregroundStyle(MiraTheme.ink)
-                    Text("filed").font(MiraTheme.Fonts.inter(10.5)).foregroundStyle(MiraTheme.sub)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text("Filed today").font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink)
+                if !filed.isEmpty {
+                    Text("· \(filed.count)").font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.faint)
                 }
             }
-            .frame(width: 84, height: 84).padding(.vertical, 6)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(filed.count) filed today")
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
             if filed.isEmpty {
                 Text("Nothing filed yet today.").font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
             }

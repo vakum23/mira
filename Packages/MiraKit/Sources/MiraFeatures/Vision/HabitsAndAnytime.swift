@@ -352,6 +352,7 @@ struct HabitRow: View {
             .accessibilityLabel("\(h.title), \(sub)")
             .accessibilityHint("Opens the habit")
             .accessibilityAddTraits(.isButton)
+            .accessibilityAction(action: open)
             .habitMenu(h, day: today) { ReorderMenuItems(moves) }
         }
         .padding(.vertical, 12)
@@ -409,6 +410,7 @@ struct HabitCard: View {
                 .accessibilityLabel("\(h.title), \(sub)\(stats.streak > 0 ? ", \(stats.streak) \(HabitWords.streak(stats))" : "")")
                 .accessibilityHint("Opens the habit")
                 .accessibilityAddTraits(.isButton)
+                .accessibilityAction(action: open)
                 .habitMenu(h, day: today) { ReorderMenuItems(moves) }
             }
             footer(h, restDay: restDay, today: today)
@@ -544,9 +546,12 @@ struct RoutineEditSheet: View {
     @State private var confirmDelete = false
 
     var body: some View {
+        // Cancel | title | Save at the top, held while the steps scroll (build 14, 5.10).
+        VStack(spacing: 0) {
+        FormSheetBar(routine == nil ? "New routine" : "Edit routine", save: save)
+            .padding(.horizontal, 24).padding(.top, 18).padding(.bottom, 8)
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Text(routine == nil ? "New routine" : "Edit routine").font(MiraTheme.Fonts.title).foregroundStyle(MiraTheme.ink)
                 FieldLabel("Name")
                 PlainField(placeholder: "Morning, night, Sunday reset", text: $title, failed: failed, submit: save)
                 if failed { Text("Give it a name.").font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.danger) }
@@ -565,17 +570,13 @@ struct RoutineEditSheet: View {
                 }
                 Button { steps.append("") } label: { HStack(spacing: 5) { LineIcon(.plus, size: 12); Text("Add a step") } }
                     .buttonStyle(MiraButtonStyle(kind: .link, small: true))
-                HStack {
-                    Button("Cancel") { dismiss() }.buttonStyle(MiraButtonStyle(kind: .ghost)).keyboardShortcut(.cancelAction)
-                    if routine != nil {
-                        Button("Delete") { confirmDelete = true }.buttonStyle(MiraButtonStyle(kind: .danger))
-                    }
-                    Spacer()
-                    Button("Save", action: save).buttonStyle(MiraButtonStyle(kind: .dark)).keyboardShortcut(.defaultAction)
+                if routine != nil {
+                    Button("Delete routine") { confirmDelete = true }.buttonStyle(MiraButtonStyle(kind: .danger))
+                        .padding(.top, 6)
                 }
-                .padding(.top, 6)
             }
             .padding(24)
+        }
         }
         .background(MiraTheme.paper)
         .onAppear {
@@ -722,7 +723,7 @@ struct HabitPage: View {
                     Button(habit.isPaused ? "Resume" : "Pause") { session.perform { $0.setPaused(habit, !habit.isPaused) } }
                         .font(MiraTheme.Fonts.inter(13).weight(.semibold)).foregroundStyle(MiraTheme.accentInk).buttonStyle(.plain)
                 }
-                Menu {
+                MiraMenu {
                     if sizeClass == .compact {
                         Button(habit.isPaused ? "Resume" : "Pause") { session.perform { $0.setPaused(habit, !habit.isPaused) } }
                     }
@@ -901,65 +902,65 @@ struct HabitEditSheet: View {
     @State private var amountFailed = false
     @State private var unit = ""
     @State private var failed = false
+    @FocusState private var naming: Bool
 
     enum Mode: Hashable { case daily, onDays, perWeek, amount }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                Text(habit == nil ? "New habit" : "Edit habit").font(MiraTheme.Fonts.title).foregroundStyle(MiraTheme.ink)
-                FieldLabel("Name")
-                PlainField(placeholder: "Read, walk, stretch", text: $title, failed: failed, submit: save)
-                if failed { Text("Give it a name.").font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.danger) }
-                FieldLabel("Rhythm")
+        // As tall as the form, with the cursor in Name, and Cancel | title | Save at the top like
+        // every form sheet (build 14, 5.9 and 5.10: it opened as a tall, nearly empty page with
+        // the keyboard down and its buttons under the form).
+        VStack(alignment: .leading, spacing: 14) {
+            FormSheetBar(habit == nil ? "New habit" : "Edit habit", canSave: !(mode == .onDays && days.isEmpty), save: save)
+            FieldLabel("Name")
+            PlainField(placeholder: "Read, walk, stretch", text: $title, failed: failed, submit: save)
+                .focused($naming)
+            if failed { Text("Give it a name.").font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.danger) }
+            FieldLabel("Rhythm")
+            FlowLayout(spacing: 6) {
+                ChipButton("Every day", isOn: mode == .daily) { mode = .daily }
+                ChipButton("On days", isOn: mode == .onDays) { mode = .onDays }
+                ChipButton("Times a week", isOn: mode == .perWeek) { mode = .perWeek }
+                ChipButton("An amount", isOn: mode == .amount) { mode = .amount }
+            }
+            switch mode {
+            case .daily:
+                EmptyView()
+            case .onDays:
                 FlowLayout(spacing: 6) {
-                    ChipButton("Every day", isOn: mode == .daily) { mode = .daily }
-                    ChipButton("On days", isOn: mode == .onDays) { mode = .onDays }
-                    ChipButton("Times a week", isOn: mode == .perWeek) { mode = .perWeek }
-                    ChipButton("An amount", isOn: mode == .amount) { mode = .amount }
-                }
-                switch mode {
-                case .daily:
-                    EmptyView()
-                case .onDays:
-                    FlowLayout(spacing: 6) {
-                        ForEach(Weekday.ordered(from: session.weekStart), id: \.self) { w in
-                            ChipButton(w.short, isOn: days.contains(w)) {
-                                if days.contains(w) { days.remove(w) } else { days.insert(w) }
-                            }
+                    ForEach(Weekday.ordered(from: session.weekStart), id: \.self) { w in
+                        ChipButton(w.short, isOn: days.contains(w)) {
+                            if days.contains(w) { days.remove(w) } else { days.insert(w) }
                         }
                     }
-                case .perWeek:
-                    Stepper3(value: $perWeek, range: 1...7, label: { $0 == 1 ? "once a week" : "\($0) times a week" })
-                case .amount:
-                    // Typed, not stepped: 10,000 steps took about 60 taps of a stepper (spec 3.12).
-                    HStack(spacing: 8) {
-                        NumberField(placeholder: "10,000", text: $amountText, failed: amountFailed)
-                            .onChange(of: amountText) { amountFailed = false }
-                        Text("a day").font(MiraTheme.Fonts.inter(14)).foregroundStyle(MiraTheme.sub)
-                    }
-                    if amountFailed { Text("Type how much a day, more than 0.").font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.danger) }
-                    PlainField(placeholder: "Unit, such as pages or steps", text: $unit)
                 }
-                HStack {
-                    Button("Cancel") { dismiss() }
-                        .buttonStyle(MiraButtonStyle(kind: .ghost))
-                        .keyboardShortcut(.cancelAction)
-                    Spacer()
-                    // "On days" with none ticked would quietly save as every day (QA, Dec 19).
-                    if mode == .onDays && days.isEmpty {
-                        Text("Pick at least one day").font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
-                    }
-                    Button("Save", action: save)
-                        .buttonStyle(MiraButtonStyle(kind: .dark))
-                        .keyboardShortcut(.defaultAction)
-                        .disabled(mode == .onDays && days.isEmpty)
+                // "On days" with none ticked would quietly save as every day (QA, Dec 19).
+                if days.isEmpty {
+                    Text("Pick at least one day").font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
                 }
+            case .perWeek:
+                Stepper3(value: $perWeek, range: 1...7, label: { $0 == 1 ? "once a week" : "\($0) times a week" })
+            case .amount:
+                // Typed, not stepped: 10,000 steps took about 60 taps of a stepper (spec 3.12).
+                HStack(spacing: 8) {
+                    NumberField(placeholder: "10,000", text: $amountText, failed: amountFailed)
+                        .onChange(of: amountText) { amountFailed = false }
+                    Text("a day").font(MiraTheme.Fonts.inter(14)).foregroundStyle(MiraTheme.sub)
+                }
+                if amountFailed { Text("Type how much a day, more than 0.").font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.danger) }
+                // A unit is a word like "pages": autocorrect only gets in the way (5.9).
+                PlainField(placeholder: "Unit, such as pages or steps", text: $unit)
+                    .autocorrectionDisabled()
+                    #if os(iOS)
+                    .textInputAutocapitalization(.never)
+                    #endif
             }
-            .padding(24)
         }
-        .background(MiraTheme.paper)
-        .onAppear(perform: load)
+        .miraSheet(.small)
+        .onAppear {
+            load()
+            naming = true
+        }
     }
 
     private var rhythm: HabitRhythm {
@@ -1070,7 +1071,8 @@ struct AnytimeList: View {
         let searching = !query.trimmingCharacters(in: .whitespaces).isEmpty
         let wide = sizeClass != .compact && width >= 1000
         VStack(alignment: .leading, spacing: 16) {
-            if !all.isEmpty { findField.frame(maxWidth: 420) }
+            // Search only once there's enough to search: past 8 things (5.51).
+            if CountRules.showsFind(all.count) { findField.frame(maxWidth: 420) }
             HStack(alignment: .top, spacing: 20) {
                 Group {
                     if items.isEmpty {
@@ -1116,14 +1118,25 @@ struct AnytimeList: View {
         Group {
             if sort == .newest {
                 rows(items.sorted { $0.createdAt > $1.createdAt }, showsProject: true)
+            } else if sort == .yours {
+                // Her order is one flat list; grouping by project is what By project is for (5.51).
+                rows(items, showsProject: true)
             } else {
-                let groups = session.queries.anytimeGroups(items, byName: sort == .project)
+                // What she wrote "this week" about comes first, as the welcome grouped it (5.8).
+                let week = session.queries.anytimeThisWeek(items, today: session.today, weekStart: session.weekStart)
+                let inWeek = Set(week.map(\.id))
+                let groups = session.queries.anytimeGroups(items.filter { !inWeek.contains($0.id) }, byName: sort == .project)
                 VStack(alignment: .leading, spacing: 0) {
+                    if !week.isEmpty {
+                        FoldSection("This week", id: "anytime.thisweek", count: week.count, startsOpen: true, forceOpen: searching) {
+                            rows(week, showsProject: true).padding(.bottom, 8)
+                        }
+                    }
                     ForEach(groups) { g in
                         FoldSection(g.title, id: "anytime.\(g.id)", count: g.entries.count, startsOpen: few, forceOpen: searching) {
                             rows(g.entries, showsProject: false).padding(.bottom, 8)
                         }
-                        .edgeRule(.top, when: g.id != groups.first?.id)
+                        .edgeRule(.top, when: !week.isEmpty || g.id != groups.first?.id)
                     }
                 }
             }
@@ -1150,12 +1163,14 @@ struct AnytimeList: View {
         let size = RowDensity.compact
         let project = showsProject ? e.project.flatMap { $0.deletedAt == nil ? $0.title.emojiSpaced : nil } : nil
         let hint = e.sourceLine?.marginNote.flatMap { $0.isEmpty ? nil : $0 }
+        // The tick and the arrow sit level with the title's first line (5.51).
+        let firstLine = size.title * 0.62
         return HStack(alignment: .top, spacing: size.gap) {
             // The same check as an Anytime task on Today (review 05, designer 2).
             Check(isDone: session.queries.isDone(e, on: session.today), size: size.box, label: e.title) {
                 session.tick(e, on: e.isRepeating ? session.today : nil, leaves: true)
             }
-                .padding(.top, 3)
+                .alignmentGuide(.top) { $0[VerticalAlignment.center] - firstLine }
             Button { editing = EditorTarget(mode: .edit(e, day: nil)) } label: {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -1170,8 +1185,9 @@ struct AnytimeList: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            // One labelled button on every device (build 14, 2.8).
+            // One labelled button on every device (build 14, 2.8), centred on the title's first line.
             PickADayButton(title: e.title) { moving = e }
+                .alignmentGuide(.top) { $0[VerticalAlignment.center] - firstLine }
         }
         .padding(.vertical, size.vertical)
         // Drag onto a day in This week to plan it there (vision.js:987, :1025-1029).

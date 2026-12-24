@@ -24,9 +24,7 @@ struct ListsShelf: View {
         let lists = session.queries.masterLists()
         VStack(alignment: .leading, spacing: 10) {
             ListsHeading(title: "Lists", count: lists.count)
-            if lists.isEmpty && !naming {
-                Text("No lists yet.").font(MiraTheme.Fonts.hand(20)).wholeLetters().foregroundStyle(MiraTheme.pencil)
-            }
+            if lists.isEmpty && !naming { EmptyShelf(.lists) { naming = true } }
             if naming || !lists.isEmpty {
                 VStack(spacing: 0) {
                     if naming { nameRow.edgeRule(.bottom, when: !lists.isEmpty) }
@@ -68,6 +66,7 @@ struct ListsShelf: View {
         .accessibilityValue(left)
         .accessibilityHint("Opens the list")
         .accessibilityAddTraits(.isButton)
+        .accessibilityAction { open(l) }
         .reorderable("mira.list:", id: l.id.uuidString, moves: moves, menu: false) { id in
             listDrop(session, all, id: id, idOf: { $0.id }, before: l) { $0.moveList($1, in: $2, before: $3) }
         }
@@ -175,14 +174,13 @@ struct ListPage: View {
                         .submitLabel(.done)
                         .onSubmit(rename)
                         .accessibilityLabel("List name")
-                    Menu {
+                    MiraMenu {
                         Button("Clear ticked") { session.perform { $0.clearTicked(of: list) } }.disabled(ticked == 0)
                         Button("Untick all") { session.perform { $0.untickAll(of: list) } }.disabled(ticked == 0)
                         Button("Delete list", role: .destructive) { session.perform { $0.delete(list) } }
                     } label: {
                         IconTap(.dots, size: 16, color: MiraTheme.sub, side: HitSize.chip)
                     }
-                    .menuStyle(.borderlessButton)
                     .menuIndicator(.hidden)
                     .fixedSize()
                     .accessibilityLabel("List actions")
@@ -225,6 +223,8 @@ struct ListPage: View {
             }
         }
         .onAppear { title = list.title }
+        // A new, empty list opens with the cursor in its first line (build 14, 5.43).
+        .task { if list.lines.isEmpty { try? await Task.sleep(for: .milliseconds(300)); focus = .add } }
         .onChange(of: list.title) { _, t in if focus != .title { title = t } }
         .onChange(of: focus) { old, _ in
             // Leaving a field saves it.

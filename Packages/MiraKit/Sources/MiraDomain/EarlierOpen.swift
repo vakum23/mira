@@ -4,6 +4,13 @@ import MiraCore
 import MiraModel
 
 extension Queries {
+    /// Everything still to do on `day`: its own open tasks, and on today those from earlier days
+    /// too. Today's empty schedule says it ("2 things to do", build 14 5.7).
+    public func openToDo(on day: LocalDay, today: LocalDay) -> Int {
+        let own = taskCount(on: day)
+        return own.total - own.done + (day == today ? earlierOpen(before: day).count : 0)
+    }
+
     /// Tasks from earlier days still open (build 13, "From earlier"): before, a task left open
     /// past midnight vanished from Today unless the day was closed out. Newest day first.
     /// - A dated task: filed, open, not deleted, its project not finished or deleted.

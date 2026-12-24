@@ -200,6 +200,8 @@ struct CollectionEditSheet: View {
     @State private var tagsTouched = false
     @State private var smartTouched = false
     @State private var failed = false
+    /// The name field: where the cursor starts on a new one, and goes back to when it's empty (5.40).
+    @FocusState private var naming: Bool
     private let catalogues = Catalogues()
 
     private var match: SourceMatch {
@@ -209,14 +211,15 @@ struct CollectionEditSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(collection == nil ? "New collection" : "Edit collection").font(MiraTheme.Fonts.sheetTitle).foregroundStyle(MiraTheme.ink)
+            FormSheetBar(collection == nil ? "New collection" : "Edit collection", saveWord: collection == nil ? "Create" : "Save", save: save)
             PlainField(placeholder: "Books, films, plants, rocks…", text: $title, failed: failed, submit: save)
+                .focused($naming)
                 .onChange(of: title) { _, _ in
                     if !styleTouched { style = match.source.style }
                     if collection == nil, !tagsTouched { tags = CollectionTags.starter(for: match.type) }
                     guessSmart()
                 }
-            if failed { Text("Give it a name").font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.danger) }
+            if failed { Text(FormWords.needsName).font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.danger) }
             if !title.trimmingCharacters(in: .whitespaces).isEmpty { sourceLine }
             FieldLabel("Look")
             FlowLayout(spacing: 6) {
@@ -237,18 +240,10 @@ struct CollectionEditSheet: View {
                 SmartTagRow(label: "When you finish one, tag it", tags: tags,
                             pick: Binding(get: { finishTag }, set: { finishTag = $0; smartTouched = true }))
             }
-            HStack(spacing: 10) {
-                Button("Cancel") { dismiss() }.buttonStyle(MiraButtonStyle(kind: .ghost)).keyboardShortcut(.cancelAction)
-                Spacer()
-                Button(collection == nil ? "Create" : "Save", action: save).buttonStyle(MiraButtonStyle(kind: .dark))
-                    .keyboardShortcut(.defaultAction)
-            }
-            .padding(.top, 4)
         }
-        .overlay(alignment: .topTrailing) { SheetClose() }
         .miraSheet(.medium)
         .onAppear {
-            guard let collection else { return }
+            guard let collection else { naming = true; return }
             title = collection.title
             style = collection.style
             styleTouched = true
@@ -318,6 +313,7 @@ struct CollectionEditSheet: View {
             dismiss()
         } catch {
             failed = true
+            naming = true
         }
     }
 }
@@ -570,6 +566,8 @@ struct OwnItemForm: View {
     @State private var reading = false
     @Environment(\.dismiss) private var cancel
     @State private var failed = false
+    /// The link (0) or the name (1): the cursor starts in the first empty one (build 14, 5.40).
+    @FocusState private var focus: Int?
     private let catalogues = Catalogues()
 
     var body: some View {
@@ -578,6 +576,7 @@ struct OwnItemForm: View {
                 FieldLabel("Paste a link")
                 HStack(spacing: 8) {
                     PlainField(placeholder: "https://…", text: $link, submit: { Task { await readLink() } })
+                        .focused($focus, equals: 0)
                     Button(reading ? "Reading…" : "Fill in") { Task { await readLink() } }
                         .buttonStyle(MiraButtonStyle(kind: .soft, small: true)).disabled(reading || link.isEmpty)
                 }
@@ -586,6 +585,9 @@ struct OwnItemForm: View {
                 PhotoWell(photo: photo)
                 VStack(alignment: .leading, spacing: 8) {
                     PlainField(placeholder: "Its name", text: $name, failed: failed, submit: save)
+                        .focused($focus, equals: 1)
+                        .onChange(of: name) { failed = false }
+                    if failed { Text(FormWords.needsName).font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.danger) }
                     HStack(spacing: 8) {
                         #if os(iOS)
                         if UIImagePickerController.isSourceTypeAvailable(.camera) {
@@ -609,6 +611,7 @@ struct OwnItemForm: View {
         .onChange(of: pick) { _, new in
             Task { if let d = try? await new?.loadTransferable(type: Data.self) { photo = PhotoData.shrink(d) } }
         }
+        .onAppear { focus = byLink && link.isEmpty ? 0 : name.isEmpty ? 1 : nil }
         #if os(iOS)
         .fullScreenCover(isPresented: $camera) { CameraPicker { photo = PhotoData.shrink($0) }.ignoresSafeArea() }
         #endif
@@ -628,7 +631,7 @@ struct OwnItemForm: View {
 
     private func save() {
         let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !n.isEmpty else { failed = true; return }
+        guard !n.isEmpty else { failed = true; focus = 1; return }
         let l = link.trimmingCharacters(in: .whitespacesAndNewlines)
         var made: CollectionItem?
         do {

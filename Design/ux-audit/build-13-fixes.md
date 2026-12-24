@@ -171,9 +171,123 @@ Works well: tapping a habit's name opens it, its circle logs with Undo, past day
 - The project's own page may show both, because it names both ("1 of 3 milestones · 4 of 9 tasks"); its bar and percent follow the first.
 - Use the same words everywhere a project shows progress: Focus card, Calendar's projects, Weekly reset ("0 of 3" with no word), Ask ("is 0 of 3 done"), Search, nudges and the project widget. The last five use task counts today.
 - Tests: milestones 2 of 4 with tasks 0 of 3 gives "2 of 4 milestones" and a half bar; no milestones gives tasks; zero shows an empty track; every caller's words and fraction agree.
-**5.19 Why so many say "0 of". In code.** The Nebula import leaves "Done tasks" off ("Left out unless you want them"), but brings milestones with their done marks. So a project arrives with only its unfinished tasks, and can only say 0. Done tasks that belong to a project come in by default, with the line "So your projects show what you've finished." Done tasks with no project stay off by default. On a second import, offer the missing ones, on. Agree the details with the thread "Bring Nebula data into Mira".
+**5.19 Why so many say "0 of". In code.** The Nebula import leaves "Done tasks" off ("Left out unless you want them"), but brings milestones with their done marks. So a project arrives with only its unfinished tasks, and can only say 0. The import has one "Done tasks" group, so switch that group on by default, all of it: its count on the review page then stays true. Replace "Left out unless you want them" for this group with "So your projects show what you've finished." A second import of the same file offers whatever isn't in Mira yet, on. Confirmed by the Nebula thread against the real backup: from the code it adds the missing ones to the right projects without doubles (that path has not been run). Needs a test that imports twice, the first time with the group off. The build thread lands this; nobody else edits it.
 **5.20 Deadlines have no year. In code.** `DeadlineWords.line` and `spoken`, and Ask's project answer, never show it. Add the year whenever it isn't this year: "Aug 31, 2027".
 **5.21 The coloured dots explain nothing. In code: they are area colours.** Put the area's name after its dot, on the line under the title: "● Money · Aug 31, 2027 · 2 of 4 milestones". No area, no dot. The line wraps; the title keeps the full width.
 **5.22 The dashed ring before a date means "soft deadline" and nobody could know.** Drop the mark for soft ones. A must-do date already says so in words (3.7).
 **5.23 The + hides the end of a row.** Every scrolling page gets enough room at the bottom to scroll its last row clear of the +. Check on the smallest iPhone.
 The sliced "Projects" title is 5.17.
+
+# Last batch, part 1 (Dec 23, late evening). For build 14
+From astrid's list screenshot (build 13) and from using build 202612232157 on the iPhone simulator. "In code" = also read in 594f5ac. "Seen" = seen in the running app.
+
+## Lists. Do these first: astrid hit them
+**5.24 Tapping a line brings up "→ Anytime" and a bare ×. In code.** Take both off the line. Tapping a line only puts the cursor in its words. Press and hold: Tick, Move up, Move down, "Make it a task", Delete line. Swipe left: Delete, with Undo.
+**5.25 "Send to Anytime" copies and doesn't say so. In code.** The line stays and a second thing appears elsewhere. "Make it a task" keeps the line and says "Task made, in Anytime", with Undo and Open.
+**5.26 Return closes the keyboard. In code.** Return saves the line and opens an empty one right under it, with the cursor there. On the last line that is "Add a line". Return on an empty line finishes. This needs an insert-after-line command with Undo; ticks must stay with their own lines. No schema change.
+**5.27 Emptying a line silently brings the old words back. In code.** Leaving a line empty deletes it, with Undo. Backspace in an empty line deletes it and moves to the end of the line above.
+**5.28 No visible way to finish.** While the keyboard is up, a slim bar above it with "Done" on the right, in Mira's style (iPhone and iPad with the on-screen keyboard; not Mac). Dragging the page down also closes the keyboard. The line being written always stays clear of both.
+**5.29 The bright blue tick key.** That is iOS's own key for "done" and its colour can't be themed. Use the plain return key in lists, and everywhere else return moves on or adds a line. Check the 10 places that use `.submitLabel(.done)`.
+**5.30 The name is cut off. In code.** It wraps, up to three lines, while reading and while editing. Return in the name saves it and never adds a line break. The same for the title of any project, page, collection, note or person.
+**5.31 "11 of 12 left". In code (`ListLeft.words`).** Count what's done, as projects do: "1 of 12 done". Nothing ticked: "12 lines". All ticked: "All done". The Collections row and VoiceOver say the same.
+**5.32 The ••• is faint and its tap area is 30 points. In code.** 44 by 44, in the same ink as the search icon. Do it wherever ••• stands alone.
+Tests: return in the middle of a ticked list keeps every tick on its own line; empty line deletes and Undo restores it with its tick; a 60-letter name shows whole at the smallest iPhone and at large text; no button appears on a line when it is tapped.
+
+## Events and days
+**5.33 An event with no day is thrown away. Seen. First of this group.** On "Here's what I found", choose Event: the row says "Anytime" and "12 PM to 1 PM". "Add to Mira" then files a task in Anytime. An event always has a day: no "Anytime" for events, and the day starts as the page's day.
+**5.34 Invented 12 PM. Seen, in code (`refile`).** At 10:20 PM "File it" as an event filed "today at 12 PM". An event with no time said is All day, from Parse, Inbox and the line card. The + form keeps "next free half hour". The Add toast has 12 PM written into it; it must state the real time.
+**5.35 Two "Time" rows** on one event in the review. Show one.
+**5.36 + on a project. Seen.** It adds the task to today, while "add a task" on the same page gives no day. From a project: no day unless one is said, and the sheet shows "In <project>".
+**5.37 Inbox. Seen.** The drawer's summary says "event · Today" while its date button says "Pick a date": show the real day. Keep "File it" and "Change"; put "Edit…" inside Change. On Filed, a line appears twice ("in Inbox", then filed) and both count: each thing once, only when filed. Drop the full ring, which means nothing.
+**5.38 Untimed things have three names. Seen.** A day's untimed things: "No set time". "Anytime" only for things with no day.
+
+## Adding things
+**5.39 The + jumps up when a toast shows. Seen: I opened a task by mistake.** The + never moves. The toast sits above it.
+**5.40 New event with no title: Add does nothing. Seen.** Every form: "Give it a name." and the cursor in the name. Every form opens with the cursor in its first empty field.
+**5.41 New project. Seen.** Return in the name creates it at once, skipping First steps. Return moves to the next field; only Create creates. Put Links last.
+**5.42 Adding steps to a project. Seen.** The keyboard closes after each. Keep the cursor there, as lists do. Once, on an empty project, the next words became a milestone (seen once, not repeated): check where the cursor goes when the first task turns the empty state into a list.
+**5.43 Collections' + makes a list; a collection needs press and hold. Seen.** Tap offers "New collection" and "New list". A new list opens with the cursor in its first line.
+**5.44 Empty pages** (Collections, People, Notes, Lists, Projects) say "No people yet." and stop. One line on what goes there, and its add button. Extends 5.12.
+
+## Notebook
+**5.45 The line card. Seen, in code (`MarkPopover`).** The date button shows "…" with plenty of room: give it its own row. "When" floats at mid height: top. "Undo" really means take it off your lists: "Leave as writing". "Not a task" goes (3.15).
+**5.46 The page's ••• sheet. Seen.** "New pages use this paper" contradicts "Paper for this page": make it a switch, "Use for new pages too". "Pages" reads "Turn pages by: Scroll / Flip". Export as PDF needs a share icon, not a T. Remove "All pages and search", which repeats the back link. Deleting the only page is a dead end: delete it and leave a blank one, with Undo.
+**5.47 Library › Notebook has two black buttons (pencil and +). Seen.** Keep the +. A page's row leads with its heading or first line, with the date under it. One search on the page.
+
+## Calendar, Vision, Search
+**5.48 "See your calendar events here too" fills the top of all four views. Seen.** One slim line with its two buttons beside it.
+**5.49 Calendar words. Seen.** Day's heading "Blocks" becomes "Schedule", as on Today. The Week pill hides "Inbox 0". Year opens on "Nothing coming up yet" while dated tasks exist: include them, and next year's.
+**5.50 Projects. Seen.** The heading "Projects" repeats the tab: drop it. "Finish project" is as loud as the status on a new project: put it in ••• until every step is done. "add a task" is tiny and faint: use the normal add row.
+**5.51 Anytime. Seen.** "My order" is already grouped by project, so it equals "By project": make it one flat list. Show one count, and the search field only past 8 things. Line the tick and arrow up with the title.
+**5.52 Search. Seen.** Hide "0 people" and the like. A list returns only its matching lines. Call its section "Lists". Before typing, show what was opened last.
+
+## Settings
+**5.53 Notifications off. Seen.** The three switches look on but greyed, and the reason is at the bottom behind the tab bar. Put "Notifications are off for Mira" with "Turn on" at the top.
+**5.54 Planner and Notifications times. Seen.** Each time button drops below its label, leaving a gap. Label and time share one line, at every size it fits.
+**5.55 AI. Seen.** "Where Mira thinks" is one radio button, so there is nothing to choose: show it as a sentence. The handwritten line under Proactivity isn't marked as an example and mentions a place the person never wrote: put "For example" before it.
+**5.56 Trash's card is titled "Trash" under a page titled "Trash". Seen.** Drop the inner one.
+
+# Last batch, part 2 (Dec 23, late evening). For build 14
+From Ask, dark mode and large text on the iPhone simulator, and an empty planner on the iPad simulator in portrait.
+
+## Close out and Today
+**5.57 Close out can't tick a task. Seen, in code (`CloseCard.openRow`).** At the end of the day the likeliest answer is "I did that, I forgot to tick it", and the card offers only Tomorrow and Delete. Put the square box before each name, and let the name open the task. "Still open from earlier" lists names in one cut-off sentence: show them as the same rows, three then "N more". The ticked names at the top can be tapped to untick.
+**5.58 An empty day is told off. Seen.** With nothing planned it says "Everything's done. Rest well.", "0 of 0 done" and "Moves to tomorrow: Nothing left open". With no tasks and no habits for the day: no count, no "Moves to tomorrow", and the line under the name says "Nothing on your list today."
+**5.59 iPad Today has a card called "Today" on a page called Today. Seen.** "To do", as on iPhone.
+**5.60 Large text. Seen.** "Calendar" in the bottom bar shrinks while the other words don't: one size for all of them. The date line wraps because it ends in the time, which the status bar already shows: drop the time. "Thu ›" then sits level with the date, in the same size.
+
+## Ask
+**5.61 "add milk" is met with "Want me to add this?" Seen.** The person just asked for it. A plain request is done at once and answers "Added milk to today", with Undo. Ask first only for deletes, for changes to more than one thing, or when Mira isn't sure what was meant.
+**5.62 It never says where. Seen.** "Done. Added" and a toast "Added"; What Mira did lists it as just "Added". Say what and where: "Added milk to today". Commands' "Added" gets the name and place too, so every screen that shows it improves.
+**5.63 Two answers for one add, and the toast lies over the Ask box. Seen.** In Ask, the reply with its Undo is enough: no toast.
+**5.64 "Undo" and "Take back" sit in one list and do the same. Seen, in code.** "Undo" everywhere. What Mira did also repeats its own title under the tab: drop the inner one. Put Undo on the line of the time, as it is, but keep each entry to two lines so more than six fit.
+**5.65 No day means no day.** "add milk" went on today though no day was said; Parse would file it in Anytime. One rule for things said to Mira: no day said, Anytime. The + form keeps the day on screen. (So 5.61 and 5.62 then read "Added milk to Anytime".)
+
+## Areas and Settings
+**5.66 Areas with none made shows one card, "No area". Seen.** That explains nothing. With no areas: one line on what an area is ("Parts of life, like home or money. Projects and tasks can belong to one.") and "Add an area". "No area" shows only once a real area exists.
+**5.67 The round initial opens the last Settings page you were on. Seen: it opened Trash.** Always open the main Settings list.
+
+## iPad
+**5.68 The pen does nothing with a finger, and says nothing. Seen.** Without a Pencil the page looks broken. When a finger drags on the page with a pen tool, say once: "Write with Apple Pencil, or turn on finger writing", with the switch right there, and keep that switch in the page's ••• and Settings › Notebook. Off by default, so palms don't draw. Store it on the device, not in the synced planner.
+**5.69 Two pencil icons in one toolbar. Seen.** The right one shows or hides Mira's notes and has no words. Take it out of the toolbar; "Show Mira's notes" is a switch in the page's ••• sheet.
+**5.70 Calendar › Day in portrait has gaps beside both cards. Seen, in code (`DayPage`, `.padP`).** The side column is 300 wide inside an equal half. The schedule takes all the width the side column leaves; no gap in the middle or on the right.
+**5.71 Vision › Projects shows a lone search button with no projects. Seen.** Show it past 8 projects, as 5.51.
+**5.72 "Nothing planned. Write it on your page and I'll put it here." Seen.** Make it a button that opens the page, or drop the instruction. Pick the button.
+
+Tests: a tick in Close out moves the task to done and changes the count; "add milk" makes one Anytime task with one Undo and no toast; an empty day shows no "0 of 0"; Settings opens on its list; portrait Day leaves no gap wider than the spacing.
+
+# Last batch, part 3 (Dec 23, late evening). For build 14. iPad first; the Mac app follows
+From the full demo planner on the iPad simulator, in portrait. On its side: not tried by hand, the simulator doesn't turn.
+
+**5.73 Calendar › Day on today hides the tasks with no set time. Seen, in code (`DayPage.side`).** The card says "6 to do" and shows two. `beside(lines)` is only used for past and coming days. On today too, the side column lists what has no set time, with boxes, above Habits. "Open Today" and "Plan tomorrow" become one line of links under it. Same on Mac and iPad on its side. Test: every task counted in the heading is somewhere on the page.
+**5.74 Inbox in portrait puts what's done above what's waiting. Seen, in code ("padP: Filed today in two columns, then what's waiting").** The seven things that need an answer start below two cards of finished ones. Waiting comes first, always. Under it, one "Filed" list that joins "Filed today" and "Mira did": what, where, Undo. Now the same line is in both. No ring (5.37).
+**5.75 "Earlier" has a tick, but not everything in it is done. Seen.** "✓ Earlier · morning routine · team standup · lunch", while lunch is still open on the list below. No tick on that line. An unfinished task in it is named first, with its box: "Earlier · ☐ lunch · 2 more". Same on Today.
+**5.76 Week: untimed tasks have no box, timed ones do. Seen.** Box on both, and it ticks. "No time" becomes "No set time" (5.38).
+**5.77 Month habits show the same thing twice, a thin bar and a row of days. Seen.** Keep the days, drop the bar. The words already give the count.
+**5.78 Calendar calls the notebook three things. Seen.** The view is "Pages", the card is "Written", its link is "Journal". Use "Pages" for all three.
+**5.79 Next step on a project ends in "· find a venue", a dot with nothing before it. Seen.** "In find a venue", or nothing when there's no milestone.
+**5.80 Lists sit under every collection card. Seen.** On iPhone that's a long way down for the thing used most. Lists first, as compact rows, five and then "N more"; collections under them.
+**5.81 The + covers the end of rows on Today too. Seen: "1 of 3 this week" is under it.** 5.23 gives room at the bottom; also keep the words at the right edge of a row clear of the + on iPad, where there is width to spare.
+
+## Mac app (1440 by 900, demo planner)
+**5.82 CHECK FIRST: Cancel in the new event form may not respond.** I pressed Cancel four times by background control: twice the "No alert" dropdown underneath it opened instead, twice nothing happened. Escape couldn't be sent. It may only be the way background control finds its target, but the buttons sit over a scrolling form (`EventForm`, `.safeAreaInset`), and no Mac test presses them. Add a Mac UI test with a real click: Cancel closes, Add adds, Escape closes, also after scrolling. If it fails, put the buttons under the scrolling part instead of over it, in every form built that way.
+**5.83 Vision, Library and Inbox stop at 1,180 points and leave an empty strip on the right. Seen, in code (`maxWidth: 1180`).** Today and Calendar use the whole width. All pages use the same width and the same edges.
+**5.84 Search, Inbox and the + move sideways from page to page. Seen.** The + changes width with its words ("New page", "New project", "Add anything"). Give it one fixed width, so nothing beside it moves.
+**5.85 The + on the Notebook says "Add anything". Seen.** "New page". Inbox keeps "Add anything".
+**5.86 Settings is only in the Go menu. Seen.** Mac apps have it in the menu named after the app, "Settings…" with Command-comma. Move it there.
+**5.87 The Notebook's keyboard button does nothing useful on a Mac. Seen.** The page already says "Type a line onto the page…". Remove it on Mac.
+**5.88 A search field above eight fixed alert times. Seen.** Dropdowns show search only when the list can grow past 8. All devices.
+**5.89 Plan my day's "Do these first" has no boxes. Seen.** They're tasks: give them the square box, and let the name open the task. It also lists lunch, whose time has passed, second: past times go last or not at all.
+**5.90 Forms on Mac keep Cancel and the main button at the bottom right,** as Mac windows do. 5.10's "top" is for iPhone and iPad.
+
+## Mac app, last look (Dec 23, night). Part 3 is final with these
+**5.91 Cards that open nothing for VoiceOver and Voice Control on a Mac. Seen, in code. Do this one first.** Project cards and rows, area cards, habit cards and search results are Buttons with `.accessibilityElement(children: .ignore)` and `.accessibilityAddTraits(.isButton)` but no action, so an accessibility press does nothing. A real press works on projects and areas (tried both). Drop `children: .ignore` and keep the label (a Button is already one element), or add `.accessibilityAction { open() }`. Fix every place the pair is used on something that opens. Test: a press through accessibility opens a project, an area, a habit and a search result; a check fails the build on that pair with no action.
+**5.92 CHECK with a real click: a task in quick search (Command-K) may not open.** Presses inside sheets don't get through by background control, so I couldn't prove it. In code the task opens as a sheet over the search sheet (`SearchView.editing`). Wanted: search closes, then the task opens over the page. Every kind of result opens, once each, in the Mac test.
+**5.93 The ••• on a project is an empty grey box on the Mac. Seen.** "Active" beside it is a grey system button too. These `Menu`s have no style: VisionView (status and •••), ArchivedFold, HabitsAndAnytime (habit •••), CollectionsAndPeople (two). Use `.menuStyle(.button).buttonStyle(.plain)` as the others do, through one shared Mira menu, so none can be missed. Check that the picture shows.
+**5.94 Pressing Steps, Sleep or Mindful opens the list of all trackers. Seen, in code (`ui.library = true`).** Pressing a thing opens that thing (2.3): a tracker you log opens its amount for the day, one filled by Health opens its own settings, a book or show opens its page in Collections. The body of the Reading card did nothing. Same on every device.
+**5.95 Eight orange "Delete tracker" links in a row in the Trackers list. Seen.** Move Delete into each tracker's own edit sheet and its long-press menu. The list keeps order and edit.
+**5.96 Times in Settings on a Mac sit in wide grey bars, each starting at a different place. Seen.** `MiraTimePicker` ignores `.compact` on the Mac. Compact there is a small field at the right edge, as the switches are.
+**5.97 Search results show a square that isn't a tick box. Seen.** It must tick, or not look like a box. Pick: it ticks, with Undo, and the name opens. Same on every device.
+**5.98 Small ones. Seen.** "sleep score" runs past its ring on Today: put it under the number or drop it. "0 of 3 done" on a milestone is too pale to read. Your name in Settings › Account has a box inside a box on the Mac. Card shadows in Settings are cut off in a straight line at both sides.
+
+Before 14 goes up: 5.82 and 5.92 pass with real clicks, then I retry the changed pages on the candidate build by hand.

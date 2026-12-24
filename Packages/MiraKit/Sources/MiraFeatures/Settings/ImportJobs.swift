@@ -38,6 +38,11 @@ final class ImportJob {
     /// the words for them. They count as something to import, so the same backup can run again.
     var repairs = 0
     var repairWords = ""
+    /// What importing again fixes, as a sentence's middle: "gives 15 routines their steps and
+    /// days back". The review always says it when there's a repair (5.13).
+    var fixWords = ""
+    /// The repair as the end of the import button: "fix 15 routines".
+    var repairTail = ""
     var heads: [Heads] = []
     var steps: (Set<String>) -> [ImportStep] = { _ in [] }
     var filed: () -> Int = { 0 }
@@ -49,6 +54,16 @@ final class ImportJob {
     var keep: (MiraSession) -> Void = { _ in }
 
     init(_ kind: Kind) { self.kind = kind }
+
+    /// The import button's words. New things and a repair both: "Import 5 and fix 15 routines".
+    /// Never calls a routine a task (5.13).
+    func buttonWords(chosen: Int) -> String {
+        if chosen == 0 { return "Turn something on to import" }
+        let fresh = chosen - repairs
+        if fresh <= 0 { return repairWords }
+        if repairs == 0 { return fresh == 1 ? "Import 1 thing" : "Import \(fresh) things" }
+        return "Import \(fresh) and \(repairTail)"
+    }
 
     var allOn: Set<String> { Set(rows.filter(\.onByDefault).map(\.id)) }
 
@@ -100,6 +115,9 @@ extension ImportJob {
         let fixRoutines = routines == 1 ? "1 routine" : "\(routines) routines"
         job.repairWords = routines == 0 ? NebulaImporter.reorderedWords(tasks)
             : tasks == 0 ? "Fix \(fixRoutines)" : "Fix \(fixRoutines) and put \(plural(tasks, "task", "tasks")) back in order"
+        job.fixWords = fixes
+        job.repairTail = routines == 0 ? "put \(plural(tasks, "task", "tasks")) back in order"
+            : tasks == 0 ? "fix \(fixRoutines)" : "fix \(fixRoutines) and put \(plural(tasks, "task", "tasks")) back in order"
         if importer.everythingAlreadyIn {
             job.alreadyIn = job.repairs > 0
                 ? "Everything in this backup is already in Mira. Importing it again only \(fixes)."
@@ -114,9 +132,14 @@ extension ImportJob {
             // Kept so "Remove what came from Nebula" can tell these from her own (Q22).
             session.preferences.nebulaMade = (session.preferences.nebulaMade ?? []) + importer.madeIDs
         }
+        // From a second import on, what came in is "new", and what was already there says so.
+        let earlier = importer.alreadyInCount
         job.landed = {
             let s = importer.summary
             func n(_ g: NebulaGroup) -> Int { s.filed[g] ?? 0 }
+            func plural(_ n: Int, _ one: String, _ many: String) -> String {
+                ImportJob.plural(n, earlier > 0 ? "new " + one : one, earlier > 0 ? "new " + many : many)
+            }
             var out: [Landed] = []
             if n(.areas) > 0 { out.append(Landed(icon: .spark, place: "Vision", what: plural(n(.areas), "area", "areas"))) }
             if n(.projects) > 0 {
@@ -143,9 +166,15 @@ extension ImportJob {
             if n(.chats) > 0 { out.append(Landed(icon: .globe, place: "Library notes", what: plural(n(.chats), "old chat", "old chats"))) }
             if s.reordered > 0 { out.append(Landed(icon: .check, place: "Order", what: NebulaImporter.reorderedWords(s.reordered))) }
             if s.routinesFixed > 0 { out.append(Landed(icon: .loop, place: "Routines", what: NebulaImporter.routinesFixedWords(s.routinesFixed))) }
+            if earlier > 0 { out.append(Landed(icon: .check, place: "Already in Mira", what: Self.alreadyThereWords(earlier))) }
             return out
         }
         return job
+    }
+
+    /// The summary's line for what an earlier import already brought in.
+    static func alreadyThereWords(_ n: Int) -> String {
+        (n == 1 ? "1 thing" : "\(n) things") + " from your last import, left as they were"
     }
 
     static func icon(_ g: NebulaGroup) -> MiraIcon {
@@ -180,7 +209,7 @@ extension ImportJob {
             let n = b.noteList.filter { !($0.drawingData ?? Data()).isEmpty }.count
             return n == 0 ? "Library notes" : "\(n) handwritten go to Notebook"
         case .people: return "With how often to check in"
-        case .doneTasks: return "History, for your stats"
+        case .doneTasks: return "So your projects show what you’ve finished"
         case .chats: return "Mira starts fresh"
         default: return g.destination
         }

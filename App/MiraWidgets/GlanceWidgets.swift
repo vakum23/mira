@@ -268,9 +268,10 @@ struct ProjectContent: View {
                     if let a = p.area { Kicker(a) } else { Kicker("Project") }
                     Text(p.title.emojiSpaced).font(W.italic(17)).foregroundStyle(MiraTheme.ink).lineLimit(3).minimumScaleFactor(0.85)
                     Spacer(minLength: 0)
-                    if p.total > 0 {
-                        Bar(fraction: Double(p.done) / Double(p.total))
-                        Text("\(p.done) of \(p.total) steps").font(W.inter(12)).foregroundStyle(MiraTheme.sub).lineLimit(1)
+                    // The app's one measure: "2 of 4 milestones" over its own bar (5.18).
+                    if let words = p.words {
+                        Bar(fraction: p.fraction)
+                        Text(words).font(W.inter(12)).foregroundStyle(MiraTheme.sub).lineLimit(1)
                     }
                     if let n = p.next { Text("next: \(n)").font(W.serif(13.5)).foregroundStyle(MiraTheme.ink).lineLimit(2) }
                 }

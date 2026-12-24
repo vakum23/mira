@@ -448,6 +448,58 @@ public struct SheetHeader<Sub: View>: View {
     }
 }
 
+/// The top of every form sheet (build 14, spec 5.10): Cancel on the left, the title in the middle,
+/// Save on the right, so a sheet that changes something always puts its buttons in the same place.
+/// A card that only shows something keeps `SheetHeader`'s ✕ instead.
+public struct FormSheetBar: View {
+    let title: String
+    let cancelWord: String
+    let saveWord: String?
+    let canSave: Bool
+    let cancel: (() -> Void)?
+    let save: () -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    /// The words every form sheet uses, kept here so no sheet drifts from them.
+    public static let cancelDefault = "Cancel"
+    public static let saveDefault = "Save"
+
+    /// - Parameters:
+    ///   - saveWord: "Save", "Add", "Create"; nil for a sheet that only reads (its Cancel says "Close").
+    ///   - cancel: what Cancel does besides closing; nil closes the sheet.
+    public init(_ title: String, cancelWord: String = FormSheetBar.cancelDefault, saveWord: String? = FormSheetBar.saveDefault,
+                canSave: Bool = true, cancel: (() -> Void)? = nil, save: @escaping () -> Void = {}) {
+        self.title = title
+        self.cancelWord = cancelWord
+        self.saveWord = saveWord
+        self.canSave = canSave
+        self.cancel = cancel
+        self.save = save
+    }
+
+    public var body: some View {
+        HStack(alignment: .center, spacing: 8) {
+            Button(cancelWord) { if let cancel { cancel() } else { dismiss() } }
+                .buttonStyle(MiraButtonStyle(kind: .link, small: true))
+                .fixedSize()
+                .miraShortcut(.cancelAction)
+            Spacer(minLength: 4)
+            Text(title).font(MiraTheme.Fonts.serifItalic(19)).foregroundStyle(MiraTheme.ink)
+                .lineLimit(2).multilineTextAlignment(.center)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 4)
+            if let saveWord {
+                Button(saveWord, action: save)
+                    .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
+                    .fixedSize()
+                    .disabled(!canSave)
+                    .miraShortcut(.defaultAction)
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
 /// The ✕ that closes a sheet.
 public struct SheetClose: View {
     @Environment(\.dismiss) private var dismiss

@@ -94,7 +94,8 @@ enum Sample {
                          pencil: "mostly calm this month, tired on Mondays", hasMoodTracker: true)
     }()
 
-    static let project = ProjectSnap(id: nil, area: "Home", title: "garden plan", done: 4, total: 10, next: "pick the raised beds")
+    static let project = ProjectSnap(id: nil, area: "Home", title: "garden plan", done: 4, total: 10, next: "pick the raised beds",
+                                     words: "4 of 10 tasks", fraction: 0.4)
     static let notebook = NotebookSnap(day: day, lines: ["water the plants!!", "walk at 5:30 → 15k", "bread dough after dinner"])
     static let inbox = InboxSnap(count: 4, fromPage: 2, other: 2)
 }

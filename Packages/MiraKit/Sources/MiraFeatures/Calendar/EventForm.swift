@@ -89,6 +89,7 @@ struct EventForm: View {
     private var changed: Bool { draft != original }
 
     var body: some View {
+        ScrollViewReader { proxy in
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 if let toTask {
@@ -112,8 +113,12 @@ struct EventForm: View {
             .padding(24)
         }
         .scrollDismissesKeyboard(.interactively)
-        // The buttons stay above the keyboard, so saving never needs a scroll.
-        .safeAreaInset(edge: .bottom) { buttons }
+        // Add with no name: back up to the name, where it says so (build 14, 5.40).
+        .onChange(of: titleFlagged) { if titleFlagged { withAnimation(MiraTheme.Motion.ease) { proxy.scrollTo(Self.titleID, anchor: .top) } } }
+        }
+        // The buttons stay above the keyboard, so saving never needs a scroll; on a Mac they sit
+        // below the form, where a click reaches them (5.82).
+        .formButtonBar { buttons }
         .background(MiraTheme.paper)
         #if os(macOS)
         .frame(width: formSheetWidth)
@@ -146,9 +151,12 @@ struct EventForm: View {
                 .shake(when: titleFlagged)
                 .accessibilityIdentifier("event.title")
             Rectangle().fill(titleFlagged ? MiraTheme.danger : MiraTheme.line).frame(height: MiraTheme.Metrics.hairline)
-            if titleFlagged { Text("Add a title").font(MiraTheme.Fonts.caption).foregroundStyle(MiraTheme.danger) }
+            if titleFlagged { Text(FormWords.needsName).font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.danger) }
         }
+        .id(Self.titleID)
     }
+
+    static let titleID = "event.form.title"
 
     private var when: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -295,6 +303,7 @@ struct EventForm: View {
 
     private var cancelButton: some View {
         Button("Cancel") { dismiss() }.buttonStyle(MiraButtonStyle(kind: .ghost)).fixedSize().miraShortcut(.cancelAction)
+            .accessibilityIdentifier("event.cancel")
     }
 
     private var saveButton: some View {
@@ -351,7 +360,8 @@ struct EventForm: View {
     // MARK: Saving
 
     private func save() {
-        guard draft.validTitle != nil else { titleFlagged = true; titleFocused = true; return }
+        // No name: the open picker closes, it says "Give it a name." and the cursor goes there (5.40).
+        guard draft.validTitle != nil else { open = nil; titleFlagged = true; titleFocused = true; return }
         if case .calendar = mode, !changed { dismiss(); return }
         if case .mira = mode, !changed { dismiss(); return }
         guard repeats else { commit(.thisEvent); return }

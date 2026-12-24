@@ -218,7 +218,8 @@ struct WeeklyResetSheet: View {
             TitleRow {
                 EmojiTitle(p.title).font(MiraTheme.Fonts.serifItalic(17)).foregroundStyle(MiraTheme.ink)
             } meta: {
-                Text("\(prog.done) of \(prog.total)").font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub)
+                // The one measure, named (5.18).
+                if let words = prog.words { Text(words).font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub) }
             } trailing: {
                 ChipButton(p.isFocus ? "In focus" : "Not in focus", isOn: p.isFocus) {
                     session.perform { $0.setFocus(p, !p.isFocus) }

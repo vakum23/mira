@@ -89,7 +89,7 @@ struct AskFullPlannerTests {
         }
         for q in ["what's left for fight night?", "what's due for the fight night?", "how is fight night going with 🥊 compete in the december fight night"] {
             let a = engine().answer(q)
-            #expect(a.text.contains("fight night is 0 of 4 done"), "\(q): \(a.text)")
+            #expect(a.text.contains("fight night is at 0 of 4 tasks"), "\(q): \(a.text)")
             #expect(a.more == AskMore(3, .project(p.id), label: "+3 more to do"))
         }
     }

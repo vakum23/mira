@@ -196,6 +196,41 @@ public struct PageHeader<Section: Hashable, Control: View>: View {
     }
 }
 
+// MARK: - Under the top bar (build 14, 3.19 and 5.17)
+
+/// The edge where a page meets the app's top bar. Pages scrolled up under it were cut straight
+/// across ("Projects Areas Habits" and "Data" sliced in half under Search and Inbox): the bar is
+/// solid paper, and the page fades into it over the first few points instead.
+public enum TopBarEdge {
+    /// How tall the fade is: less than any page's own top padding, so nothing at rest is dimmed.
+    public static let fade: CGFloat = 8
+    /// The bar's fill.
+    public static var fill: Color { MiraTheme.paper }
+}
+
+/// The fade at the top of a scrolling page, from the bar's paper to clear. Never takes a tap.
+public struct TopBarFade: View {
+    public init() {}
+    public var body: some View {
+        LinearGradient(colors: [TopBarEdge.fill, TopBarEdge.fill.opacity(0)], startPoint: .top, endPoint: .bottom)
+            .frame(height: TopBarEdge.fade)
+            .frame(maxWidth: .infinity)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
+extension View {
+    /// The app's top bar: solid paper, so nothing scrolled under it shows through.
+    public func topBarFill() -> some View { background(TopBarEdge.fill) }
+
+    /// A page under the top bar: its content fades out as it scrolls up to the bar.
+    @ViewBuilder
+    public func fadesUnderTopBar(_ on: Bool = true) -> some View {
+        if on { overlay(alignment: .top) { TopBarFade() } } else { self }
+    }
+}
+
 /// The search control for a header's second row: a field and one icon button beside it.
 public struct HeaderSearch: View {
     let prompt: String

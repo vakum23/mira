@@ -315,7 +315,7 @@ struct WidgetReader {
         else { return nil }
         let prog = q.progress(of: p)
         return ProjectSnap(id: p.id.uuidString, area: p.area?.name, title: p.title, done: prog.done, total: prog.total,
-                           next: q.nextTask(of: p)?.title ?? prog.nextStep)
+                           next: q.nextTask(of: p)?.title ?? prog.nextStep, words: prog.words, fraction: prog.fraction)
     }
 
     func notebookSnap() -> NotebookSnap {

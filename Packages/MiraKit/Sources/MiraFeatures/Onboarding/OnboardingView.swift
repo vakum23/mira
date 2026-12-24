@@ -718,7 +718,8 @@ public struct OnboardingView: View {
     }
 
     private func done() {
-        Task { _ = await connections?.nudges?.scheduler.requestAccess() }
+        // No notifications question here: Today asks once there's something to nudge about, and
+        // says why (build 14, 5.11).
         session.preferences.finishedOnboarding = true
         session.preferences.askName = nil
         finish()

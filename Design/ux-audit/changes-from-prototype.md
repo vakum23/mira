@@ -27,3 +27,20 @@ The look stays the same. These are the places where the prototype’s behaviour 
 - The Inbox is one list, without the Unsorted tab.
 - The switch on Today says Page / Day, so "Mira" only ever means the chat.
 - The "Hands-on" setting and the empty "Time zone & travel" page go away, because neither does anything.
+
+**Added after using the app by hand (build 14)**
+- Lists: tapping a line only edits it, return starts a new line, long names wrap, and the count says "1 of 12 done".
+- An event always has a day. One with no time is all day, instead of a made-up 12 PM.
+- Close out lets you tick a task you forgot to tick. Before, it only offered Tomorrow or Delete.
+- When you tell Mira to add something, Mira adds it, instead of asking if you want it added.
+- "Take back" becomes "Undo", so there is one word for it.
+- The + stays still when a message pops up.
+- Every project shows one measure of progress, in words, and the bar matches it.
+- Empty pages say what goes there and have the button to add it.
+- The + on Collections asks whether you want a collection or a list.
+- On iPad, you can turn on writing with a finger. Before, the page ignored it without saying why.
+- The Inbox shows what's waiting for you first, with what's filed under it.
+- Lists sit above the collection cards, because you open them more often.
+- Calendar's Day page lists the tasks with no set time too, so its count matches what you see.
+- Pressing a tracker opens that tracker. Before, Steps and Sleep opened the list of all of them.
+- On the Mac, every page uses the same width, and Settings is in the menu named after the app.

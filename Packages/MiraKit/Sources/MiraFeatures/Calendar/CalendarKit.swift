@@ -168,9 +168,9 @@ struct CalHabitsCard: View {
         // a tap logs that day ("Read · logged for Mon") and Undo is in the toast; a day to come or a
         // rest day has a flat dash, nothing to press.
         let ringView = HabitCheck(habit: h, day: day, size: 44, look: .today,
-                                  open: { session.opening = .habit(h.id); openPlace(.vision) })
+                                  open: { session.openedFrom = Place.calendar.rawValue; session.opening = .habit(h.id); openPlace(.vision) })
         // The habit's name opens the habit.
-        let title = Button { session.opening = .habit(h.id); openPlace(.vision) } label: {
+        let title = Button { session.openedFrom = Place.calendar.rawValue; session.opening = .habit(h.id); openPlace(.vision) } label: {
             EmojiTitle(h.title).font(MiraTheme.Fonts.serifItalic(17)).foregroundStyle(MiraTheme.ink).lineLimit(1)
         }
         .buttonStyle(.plain)
