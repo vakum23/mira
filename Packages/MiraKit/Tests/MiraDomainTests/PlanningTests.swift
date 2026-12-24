@@ -88,11 +88,11 @@ struct PlanningTests {
         #expect(throws: DomainError.emptyTitle) { try commands.addLine("  ", to: list) }
     }
 
-    @Test func sendingALineToAnytimeKeepsTheLine() throws {
+    @Test func makingALineATaskKeepsTheLine() throws {
         let (list, _) = try commands.addList("Someday")
         _ = try commands.addLine("Learn to sail", to: list)
         let before = queries.anytime().count
-        let undo = try commands.sendToAnytime(lineAt: 0, of: list)
+        let (_, undo) = try commands.makeTask(fromLineAt: 0, of: list)
         #expect(queries.anytime().count == before + 1)
         #expect(list.lines == ["Learn to sail"])
         try undo.revert()
