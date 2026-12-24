@@ -94,6 +94,19 @@ final class MacEventFormTests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [closed], timeout: 5), .completed, "Clicking Add on the task form didn't close it")
     }
 
+    /// Ask's field takes a click, typing and send (5.82: the same AppKit-over-SwiftUI risk).
+    func testAskTakesAClickTypingAndSend() {
+        app.buttons["mac.place.ask"].firstMatch.click()
+        let field = app.textFields["Ask Mira…"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "No Ask field")
+        field.click()
+        field.typeText("what's due soon?")
+        app.buttons["Ask"].firstMatch.click()
+        let asked = app.staticTexts.containing(NSPredicate(format: "label CONTAINS[c] 'due soon'")).firstMatch
+        if !asked.waitForExistence(timeout: 8) { shot("ask-not-sent"); XCTFail("The question wasn't sent") }
+        XCTAssertEqual(field.value as? String ?? "", "", "The field kept the question after sending")
+    }
+
     func testCancelClosesAfterScrolling() {
         let title = openNewEvent()
         let notes = app.textViews.firstMatch
