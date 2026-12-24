@@ -400,10 +400,14 @@ extension Queries {
     /// What Mira filed from your pages lately, newest first: when, the line, and where it went.
     /// Only what was filed: a line left in Inbox isn't, nor a heading, nor one whose thing still
     /// waits there. When she files it from the Inbox it counts once, as hers (build 14, 5.37).
-    public func recentFilings(since day: LocalDay) -> [(at: Date, text: String, filedTo: String)] {
+    ///
+    /// Each carries the thing's id, so its row opens it (build 14, 2.3), and whether it has since
+    /// gone to Trash.
+    public func recentFilings(since day: LocalDay) -> [FiledLine] {
         pages().filter { p in p.parsedAt != nil && (LocalDay(iso: p.dayISO) ?? day) >= day }
             .flatMap { p in p.shownLines.filter(\.countsAsFiled).sorted { $0.order < $1.order }
-                .map { (at: p.parsedAt!, text: $0.entry?.title ?? $0.text, filedTo: $0.filedTo) } }
+                .map { FiledLine(at: p.parsedAt!, text: $0.entry?.title ?? $0.text, filedTo: $0.filedTo,
+                                 id: $0.entry?.id, inTrash: $0.entry?.deletedAt != nil) } }
             .sorted { $0.at > $1.at }
     }
 
@@ -759,6 +763,16 @@ extension Page {
     /// The lines Mira read that are still on the page, top to bottom: erased writing is left out
     /// everywhere. Sorted here because a relationship has no order of its own.
     public var shownLines: [CaptureLine] { (lines ?? []).filter { !$0.isErased }.sorted { $0.order < $1.order } }
+}
+
+/// One line in Filed today: when, the words, where it went, the thing's id (nil when nothing was
+/// made, such as a habit tick), and whether that thing is in Trash now.
+public struct FiledLine: Sendable {
+    public let at: Date
+    public let text: String
+    public let filedTo: String
+    public let id: UUID?
+    public let inTrash: Bool
 }
 
 extension CaptureLine {

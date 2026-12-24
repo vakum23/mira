@@ -10,9 +10,14 @@ public struct AheadItem: Identifiable, Equatable, Sendable {
     public var kind: Kind
     /// "must be done by then · social club", "Birthdays", "multi-day · Jan 8 – Jan 15".
     public var detail: String
+    /// What pressing the row opens (2.3): a deadline its project, a birthday its person, a task
+    /// itself. Nil for a calendar's plan, which opens its day.
+    public var opens: Opens?
 
-    public init(id: String, day: LocalDay, title: String, kind: Kind, detail: String) {
-        self.id = id; self.day = day; self.title = title; self.kind = kind; self.detail = detail
+    public enum Opens: Equatable, Sendable { case project(UUID), person(UUID), entry(UUID) }
+
+    public init(id: String, day: LocalDay, title: String, kind: Kind, detail: String, opens: Opens? = nil) {
+        self.id = id; self.day = day; self.title = title; self.kind = kind; self.detail = detail; self.opens = opens
     }
 }
 

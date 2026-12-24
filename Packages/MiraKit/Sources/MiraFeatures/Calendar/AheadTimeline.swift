@@ -5,7 +5,9 @@ import MiraDesign
 import MiraServices
 
 /// Year › Ahead (prototype `timeline`): from today for about a year, deadlines, birthdays,
-/// dated tasks and plans that run several days, by month, with how far off each is. Tap a row for its day.
+/// dated tasks and plans that run several days, by month, with how far off each is. A row opens
+/// what it names (2.3): a deadline its project, a birthday its person, a task itself; a
+/// calendar's plan opens its day.
 /// On a phone the first eight show until "+N more".
 struct AheadTimeline: View {
     let today: LocalDay
@@ -13,6 +15,7 @@ struct AheadTimeline: View {
     let reader: CalendarReader
     let openDay: (LocalDay) -> Void
     @Environment(MiraSession.self) private var session
+    @Environment(\.openPlace) private var openPlace
     @State private var all = false
     /// Bumped when the year ahead's events arrive from the background read (architect 4).
     @State private var loaded = 0
@@ -60,13 +63,22 @@ struct AheadTimeline: View {
         }
     }
 
+    private func open(_ item: AheadItem) {
+        switch item.opens {
+        case .project(let id)?: session.opening = .project(id); openPlace(.vision)
+        case .person(let id)?: session.opening = .person(id); openPlace(.library)
+        case .entry(let id)?: session.opening = .entry(id)
+        case nil: openDay(item.day)
+        }
+    }
+
     private func row(_ item: AheadItem) -> some View {
         let soon = today.days(until: item.day) <= 30
         let rel = Ahead.relative(item.day, today: today)
         // At accessibility sizes the "in 7 days" column took half the row (UI final recheck F1):
         // it goes under the title, as Due has it, and the date keeps its letters whole.
         let stacked = typeSize.isAccessibilitySize
-        return Button { openDay(item.day) } label: {
+        return Button { open(item) } label: {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 // The date in serif over its weekday in small caps (`.tl-d`).
                 VStack(alignment: .leading, spacing: 0) {

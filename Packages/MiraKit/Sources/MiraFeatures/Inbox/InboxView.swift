@@ -782,7 +782,7 @@ struct FiledTodayCard: View {
         if !(hidesWhenEmpty && filed.isEmpty && session.queries.waitingCount(today: session.today) == 0) { card(filed) }
     }
 
-    private func card(_ filed: [(at: Date, text: String, filedTo: String)]) -> some View {
+    private func card(_ filed: [FiledLine]) -> some View {
         Card {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text("Filed today").font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink)
@@ -797,16 +797,8 @@ struct FiledTodayCard: View {
             }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 20, alignment: .top), count: columns), spacing: 0) {
                 ForEach(Array(filed.prefix(showAll ? filed.count : 6).enumerated()), id: \.offset) { _, f in
-                    HStack(alignment: .top, spacing: 10) {
-                        LineIcon(.check, size: 11).foregroundStyle(MiraTheme.faint).padding(.top, 3)
-                        VStack(alignment: .leading, spacing: 1) {
-                            EmojiTitle(f.text).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink).ownWords()
-                            Text(f.filedTo).font(MiraTheme.Fonts.inter(11)).foregroundStyle(MiraTheme.faint).quietWords()
-                        }
-                    }
-                    .padding(.vertical, 6)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .overlay(alignment: .top) { Rectangle().fill(MiraTheme.line).frame(height: 1) }
+                    filedRow(f)
+                        .overlay(alignment: .top) { Rectangle().fill(MiraTheme.line).frame(height: MiraTheme.Metrics.hairline) }
                 }
             }
             if filed.count > 6 {
@@ -815,6 +807,36 @@ struct FiledTodayCard: View {
             }
         }
     }
+
+    /// A row opens what was filed (2.3). Deleted since, it says "In Trash" and opens nothing; with
+    /// nothing made (a habit's tick), it's plain.
+    @ViewBuilder
+    private func filedRow(_ f: FiledLine) -> some View {
+        let words = HStack(alignment: .top, spacing: 10) {
+            LineIcon(.check, size: 11).foregroundStyle(MiraTheme.faint).padding(.top, 3)
+            VStack(alignment: .leading, spacing: 1) {
+                EmojiTitle(f.text).font(MiraTheme.Fonts.serif(15)).foregroundStyle(f.inTrash ? MiraTheme.sub : MiraTheme.ink).ownWords()
+                Text(Self.under(f)).font(MiraTheme.Fonts.inter(11)).foregroundStyle(MiraTheme.faint).quietWords()
+            }
+            Spacer(minLength: 0)
+            if Self.opens(f) { LineIcon(.chevR, size: 11).foregroundStyle(MiraTheme.faint).padding(.top, 4) }
+        }
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        if Self.opens(f), let id = f.id {
+            Button { session.opening = .entry(id) } label: { words.contentShape(Rectangle()) }
+                .buttonStyle(.plain)
+                .miraHover(.wash, radius: 6)
+                .accessibilityHint("Opens it")
+        } else {
+            words.accessibilityElement(children: .combine)
+        }
+    }
+
+    /// Only a row whose thing still exists opens.
+    static func opens(_ f: FiledLine) -> Bool { f.id != nil && !f.inTrash }
+    /// Where it went, or "In Trash" once it was deleted.
+    static func under(_ f: FiledLine) -> String { f.inTrash ? "In Trash" : f.filedTo }
 }
 
 /// What Mira did on her own this week: what changed, why, and an "Undo" on each (build 14, 5.64).

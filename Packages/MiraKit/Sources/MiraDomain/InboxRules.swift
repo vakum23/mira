@@ -80,19 +80,28 @@ extension Queries {
     /// How much of today's sorting is done: filed ÷ (filed + waiting), for the Filed today ring.
     /// Everything filed today, newest first: lines Parse filed from today's pages and Inbox lines
     /// she filed herself, each with where it went. "Filed today" lists and counts this.
-    public func filedToday(today: LocalDay) -> [(at: Date, text: String, filedTo: String)] {
+    /// True when the thing with this id was deleted (in Trash, or gone for good).
+    func isInTrash(_ id: UUID) -> Bool {
+        let any = try? context.fetch(FetchDescriptor<Entry>(predicate: #Predicate { $0.id == id })).first
+        return any.map { $0.deletedAt != nil } ?? true
+    }
+
+    public func filedToday(today: LocalDay) -> [FiledLine] {
         let start = today.date()
         let sorted = MiraAction.Kind.sorted.rawValue
         let d = FetchDescriptor<MiraAction>(predicate: #Predicate { $0.kindRaw == sorted && $0.undoneAt == nil && $0.at >= start })
-        let mine = ((try? context.fetch(d)) ?? []).map { (at: $0.at, text: $0.what, filedTo: $0.why) }
+        let mine = ((try? context.fetch(d)) ?? []).map { a in
+            FiledLine(at: a.at, text: a.what, filedTo: a.why, id: a.targetID,
+                      inTrash: a.targetID.map(isInTrash) ?? false)
+        }
         return (recentFilings(since: today) + mine).sorted { $0.at > $1.at }
     }
 
     /// Mira did, less what Filed today already lists beside it, so no line shows twice (build 14,
     /// 5.74): a filing from today's pages is in Filed today; Mira did keeps the rest.
     public func miraDidBesideFiledToday(today: LocalDay) -> [MiraAction] {
-        let filed = Set(pages().filter { p in p.parsedAt != nil && (LocalDay(iso: p.dayISO) ?? today) >= today }
-            .flatMap { $0.shownLines.filter(\.countsAsFiled).compactMap { $0.entry?.id } })
+        // The same ids Filed today's rows open (2.3).
+        let filed = Set(filedToday(today: today).compactMap(\.id))
         return miraDid().filter { a in !(a.targetID.map(filed.contains) ?? false) }
     }
 

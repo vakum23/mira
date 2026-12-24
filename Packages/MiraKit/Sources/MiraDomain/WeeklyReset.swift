@@ -74,13 +74,13 @@ extension Queries {
             // "Must be done by" is said where it is; "Aim for" is the dashed ring, as in Due (UI review 16).
             let kind: String? = DeadlineWords.kind(hard: d.kind == .hard)
             let sub = [kind, d.milestone == nil ? nil : d.project.title].compactMap { $0 }.joined(separator: " · ")
-            return AheadItem(id: "dl-\(d.id)", day: d.day, title: d.title, kind: d.kind == .hard ? .hard : .soft, detail: sub)
+            return AheadItem(id: "dl-\(d.id)", day: d.day, title: d.title, kind: d.kind == .hard ? .hard : .soft, detail: sub, opens: .project(d.project.id))
         }
         for p in people(today: today) {
             guard let b = p.birthday else { continue }
             var day = b.next(onOrAfter: today)
             while day <= end {
-                out.append(AheadItem(id: "bd-\(p.id)-\(day.iso)", day: day, title: "\(p.name.withoutLeadingEmoji)’s birthday", kind: .birthday, detail: "Birthdays"))
+                out.append(AheadItem(id: "bd-\(p.id)-\(day.iso)", day: day, title: "\(p.name.withoutLeadingEmoji)’s birthday", kind: .birthday, detail: "Birthdays", opens: .person(p.id)))
                 day = b.next(onOrAfter: day.adding(days: 1))
             }
         }
@@ -100,7 +100,7 @@ extension Queries {
             guard let iso = e.dayISO, iso > from, iso <= to, let day = e.day,
                   e.kind == .task, e.state == .filed, !e.isDone, !e.isRepeating, e.status != .letGo,
                   e.project?.deletedAt == nil, e.project?.status != .done else { return nil }
-            return AheadItem(id: "task-\(e.id)", day: day, title: e.title, kind: .task, detail: e.project?.title ?? "")
+            return AheadItem(id: "task-\(e.id)", day: day, title: e.title, kind: .task, detail: e.project?.title ?? "", opens: .entry(e.id))
         }
     }
 }

@@ -2356,6 +2356,7 @@ struct DueList: View {
     let today: LocalDay
     let openDay: (LocalDay) -> Void
     @Environment(MiraSession.self) private var session
+    @Environment(\.openPlace) private var openPlace
 
     var body: some View {
         let due = session.queries.deadlines(in: range)
@@ -2384,7 +2385,8 @@ struct DueList: View {
     /// text size (UI review 50). "hard" is said where it is; soft is the dashed ring, not a word
     /// on every row (UI review 16).
     private func row(_ d: Deadline, i: Int, late: Bool) -> some View {
-        Button { openDay(d.day) } label: {
+        // A deadline opens its project, not the day (2.3).
+        Button { session.opening = .project(d.project.id); openPlace(.vision) } label: {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 // The date as Year › Ahead draws one: the day large, the weekday under it; the month
                 // joins the weekday, as this list runs past the month (UI review 17).
@@ -2412,7 +2414,7 @@ struct DueList: View {
         .buttonStyle(.plain)
         .miraHover(.wash, radius: 6)
         .accessibilityLabel("\(d.title), \(late ? "overdue, " : "")deadline, \(DeadlineWords.spokenKind(hard: d.kind == .hard)), \(Labels.day(d.day, today: today))")
-        .accessibilityHint("Opens the day")
+        .accessibilityHint("Opens \(d.project.title)")
         .edgeRule(.bottom, MiraTheme.rule)
         .miraEntrance(delay: 0.04 * Double(min(i, 12)))
     }

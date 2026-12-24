@@ -548,6 +548,8 @@ struct AreaPage: View {
                 Text("Nothing dated yet.").font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub)
             }
             ForEach(ahead.prefix(8)) { d in
+                // A row opens the project it names, a milestone's own project (2.3).
+                Button { open(d.project) } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Text("\(Labels.shortMonthName(d.day.month)) \(d.day.day)").font(MiraTheme.Fonts.inter(11.5).weight(.semibold)).foregroundStyle(MiraTheme.sub)
                         .frame(minWidth: 48, alignment: .leading)
@@ -563,9 +565,16 @@ struct AreaPage: View {
                     }
                     Spacer(minLength: 0)
                     RelativeDate(DeadlinePace.label(due: d.day, today: session.today), soon: session.today.days(until: d.day) <= 7)
+                    LineIcon(.chevR, size: 11).foregroundStyle(MiraTheme.faint)
                 }
                 .padding(.vertical, 4)
+                .contentShape(Rectangle())
+                .frame(minHeight: HitSize.full)
+                }
+                .buttonStyle(PressScale())
                 .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isButton)
+                .accessibilityHint("Opens \(d.project.title)")
                 .accessibilityLabel("\(d.title), \(d.milestone != nil ? d.project.title + ", " : "")\(DeadlineWords.spokenKind(hard: d.kind == .hard)), \(DeadlinePace.label(due: d.day, today: session.today))")
             }
         }

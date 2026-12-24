@@ -591,7 +591,17 @@ struct ItemDetailSheet: View {
                     }.buttonStyle(.plain))
                 }
                 if !entry.livePeople.isEmpty {
-                    row("With", Text(entry.livePeople.map(\.name).joined(separator: ", ")).font(MiraTheme.Fonts.inter(14)).foregroundStyle(MiraTheme.ink))
+                    // Each person opens their page in Library, as the project opens in Vision (2.3).
+                    row("With", FlowLayout(spacing: 10, rowSpacing: 4) {
+                        ForEach(entry.livePeople) { person in
+                            Button { dismiss(); session.opening = .person(person.id); openPlace(.library) } label: {
+                                Text("\(person.name) →").font(MiraTheme.Fonts.inter(14).weight(.semibold)).foregroundStyle(MiraTheme.accentInk)
+                                    .hitArea(minHeight: HitSize.chip)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityHint("Opens \(person.name)")
+                        }
+                    })
                 }
                 if !entry.body.isEmpty {
                     row("Notes", Text(entry.body).font(MiraTheme.Fonts.inter(14)).foregroundStyle(MiraTheme.ink).lineLimit(4))
