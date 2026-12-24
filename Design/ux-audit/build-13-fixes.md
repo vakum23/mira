@@ -171,9 +171,58 @@ Works well: tapping a habit's name opens it, its circle logs with Undo, past day
 - The project's own page may show both, because it names both ("1 of 3 milestones · 4 of 9 tasks"); its bar and percent follow the first.
 - Use the same words everywhere a project shows progress: Focus card, Calendar's projects, Weekly reset ("0 of 3" with no word), Ask ("is 0 of 3 done"), Search, nudges and the project widget. The last five use task counts today.
 - Tests: milestones 2 of 4 with tasks 0 of 3 gives "2 of 4 milestones" and a half bar; no milestones gives tasks; zero shows an empty track; every caller's words and fraction agree.
-**5.19 Why so many say "0 of". In code.** The Nebula import leaves "Done tasks" off ("Left out unless you want them"), but brings milestones with their done marks. So a project arrives with only its unfinished tasks, and can only say 0. Done tasks that belong to a project come in by default, with the line "So your projects show what you've finished." Done tasks with no project stay off by default. On a second import, offer the missing ones, on. Agree the details with the thread "Bring Nebula data into Mira".
+**5.19 Why so many say "0 of". In code.** The Nebula import leaves "Done tasks" off ("Left out unless you want them"), but brings milestones with their done marks. So a project arrives with only its unfinished tasks, and can only say 0. The import has one "Done tasks" group, so switch that group on by default, all of it: its count on the review page then stays true. Replace "Left out unless you want them" for this group with "So your projects show what you've finished." A second import of the same file offers whatever isn't in Mira yet, on. Confirmed by the Nebula thread against the real backup: from the code it adds the missing ones to the right projects without doubles (that path has not been run). Needs a test that imports twice, the first time with the group off. The build thread lands this; nobody else edits it.
 **5.20 Deadlines have no year. In code.** `DeadlineWords.line` and `spoken`, and Ask's project answer, never show it. Add the year whenever it isn't this year: "Aug 31, 2027".
 **5.21 The coloured dots explain nothing. In code: they are area colours.** Put the area's name after its dot, on the line under the title: "● Money · Aug 31, 2027 · 2 of 4 milestones". No area, no dot. The line wraps; the title keeps the full width.
 **5.22 The dashed ring before a date means "soft deadline" and nobody could know.** Drop the mark for soft ones. A must-do date already says so in words (3.7).
 **5.23 The + hides the end of a row.** Every scrolling page gets enough room at the bottom to scroll its last row clear of the +. Check on the smallest iPhone.
 The sliced "Projects" title is 5.17.
+
+# Last batch, part 1 (Dec 23, late evening). For build 14
+From astrid's list screenshot (build 13) and from using build 202612232157 on the iPhone simulator. "In code" = also read in 594f5ac. "Seen" = seen in the running app.
+
+## Lists. Do these first: astrid hit them
+**5.24 Tapping a line brings up "→ Anytime" and a bare ×. In code.** Take both off the line. Tapping a line only puts the cursor in its words. Press and hold: Tick, Move up, Move down, "Make it a task", Delete line. Swipe left: Delete, with Undo.
+**5.25 "Send to Anytime" copies and doesn't say so. In code.** The line stays and a second thing appears elsewhere. "Make it a task" keeps the line and says "Task made, in Anytime", with Undo and Open.
+**5.26 Return closes the keyboard. In code.** Return saves the line and opens an empty one right under it, with the cursor there. On the last line that is "Add a line". Return on an empty line finishes. This needs an insert-after-line command with Undo; ticks must stay with their own lines. No schema change.
+**5.27 Emptying a line silently brings the old words back. In code.** Leaving a line empty deletes it, with Undo. Backspace in an empty line deletes it and moves to the end of the line above.
+**5.28 No visible way to finish.** While the keyboard is up, a slim bar above it with "Done" on the right, in Mira's style (iPhone and iPad with the on-screen keyboard; not Mac). Dragging the page down also closes the keyboard. The line being written always stays clear of both.
+**5.29 The bright blue tick key.** That is iOS's own key for "done" and its colour can't be themed. Use the plain return key in lists, and everywhere else return moves on or adds a line. Check the 10 places that use `.submitLabel(.done)`.
+**5.30 The name is cut off. In code.** It wraps, up to three lines, while reading and while editing. Return in the name saves it and never adds a line break. The same for the title of any project, page, collection, note or person.
+**5.31 "11 of 12 left". In code (`ListLeft.words`).** Count what's done, as projects do: "1 of 12 done". Nothing ticked: "12 lines". All ticked: "All done". The Collections row and VoiceOver say the same.
+**5.32 The ••• is faint and its tap area is 30 points. In code.** 44 by 44, in the same ink as the search icon. Do it wherever ••• stands alone.
+Tests: return in the middle of a ticked list keeps every tick on its own line; empty line deletes and Undo restores it with its tick; a 60-letter name shows whole at the smallest iPhone and at large text; no button appears on a line when it is tapped.
+
+## Events and days
+**5.33 An event with no day is thrown away. Seen. First of this group.** On "Here's what I found", choose Event: the row says "Anytime" and "12 PM to 1 PM". "Add to Mira" then files a task in Anytime. An event always has a day: no "Anytime" for events, and the day starts as the page's day.
+**5.34 Invented 12 PM. Seen, in code (`refile`).** At 10:20 PM "File it" as an event filed "today at 12 PM". An event with no time said is All day, from Parse, Inbox and the line card. The + form keeps "next free half hour". The Add toast has 12 PM written into it; it must state the real time.
+**5.35 Two "Time" rows** on one event in the review. Show one.
+**5.36 + on a project. Seen.** It adds the task to today, while "add a task" on the same page gives no day. From a project: no day unless one is said, and the sheet shows "In <project>".
+**5.37 Inbox. Seen.** The drawer's summary says "event · Today" while its date button says "Pick a date": show the real day. Keep "File it" and "Change"; put "Edit…" inside Change. On Filed, a line appears twice ("in Inbox", then filed) and both count: each thing once, only when filed. Drop the full ring, which means nothing.
+**5.38 Untimed things have three names. Seen.** A day's untimed things: "No set time". "Anytime" only for things with no day.
+
+## Adding things
+**5.39 The + jumps up when a toast shows. Seen: I opened a task by mistake.** The + never moves. The toast sits above it.
+**5.40 New event with no title: Add does nothing. Seen.** Every form: "Give it a name." and the cursor in the name. Every form opens with the cursor in its first empty field.
+**5.41 New project. Seen.** Return in the name creates it at once, skipping First steps. Return moves to the next field; only Create creates. Put Links last.
+**5.42 Adding steps to a project. Seen.** The keyboard closes after each. Keep the cursor there, as lists do. Once, on an empty project, the next words became a milestone (seen once, not repeated): check where the cursor goes when the first task turns the empty state into a list.
+**5.43 Collections' + makes a list; a collection needs press and hold. Seen.** Tap offers "New collection" and "New list". A new list opens with the cursor in its first line.
+**5.44 Empty pages** (Collections, People, Notes, Lists, Projects) say "No people yet." and stop. One line on what goes there, and its add button. Extends 5.12.
+
+## Notebook
+**5.45 The line card. Seen, in code (`MarkPopover`).** The date button shows "…" with plenty of room: give it its own row. "When" floats at mid height: top. "Undo" really means take it off your lists: "Leave as writing". "Not a task" goes (3.15).
+**5.46 The page's ••• sheet. Seen.** "New pages use this paper" contradicts "Paper for this page": make it a switch, "Use for new pages too". "Pages" reads "Turn pages by: Scroll / Flip". Export as PDF needs a share icon, not a T. Remove "All pages and search", which repeats the back link. Deleting the only page is a dead end: delete it and leave a blank one, with Undo.
+**5.47 Library › Notebook has two black buttons (pencil and +). Seen.** Keep the +. A page's row leads with its heading or first line, with the date under it. One search on the page.
+
+## Calendar, Vision, Search
+**5.48 "See your calendar events here too" fills the top of all four views. Seen.** One slim line with its two buttons beside it.
+**5.49 Calendar words. Seen.** Day's heading "Blocks" becomes "Schedule", as on Today. The Week pill hides "Inbox 0". Year opens on "Nothing coming up yet" while dated tasks exist: include them, and next year's.
+**5.50 Projects. Seen.** The heading "Projects" repeats the tab: drop it. "Finish project" is as loud as the status on a new project: put it in ••• until every step is done. "add a task" is tiny and faint: use the normal add row.
+**5.51 Anytime. Seen.** "My order" is already grouped by project, so it equals "By project": make it one flat list. Show one count, and the search field only past 8 things. Line the tick and arrow up with the title.
+**5.52 Search. Seen.** Hide "0 people" and the like. A list returns only its matching lines. Call its section "Lists". Before typing, show what was opened last.
+
+## Settings
+**5.53 Notifications off. Seen.** The three switches look on but greyed, and the reason is at the bottom behind the tab bar. Put "Notifications are off for Mira" with "Turn on" at the top.
+**5.54 Planner and Notifications times. Seen.** Each time button drops below its label, leaving a gap. Label and time share one line, at every size it fits.
+**5.55 AI. Seen.** "Where Mira thinks" is one radio button, so there is nothing to choose: show it as a sentence. The handwritten line under Proactivity isn't marked as an example and mentions a place the person never wrote: put "For example" before it.
+**5.56 Trash's card is titled "Trash" under a page titled "Trash". Seen.** Drop the inner one.
