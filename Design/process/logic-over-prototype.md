@@ -140,3 +140,14 @@ added when the change ships. Planned changes are in `Design/ux-audit/changes-fro
 - A dropdown shows a search field only when its list can grow past 8. The eight alert times have none (all devices).
 - Plan my day's "Do these first" gives each task its square box to tick, and its name opens the task. A time that has already passed goes last, not second.
 - Form sheets on the Mac put Cancel and the main button at the bottom right, under the fields, with the title alone at the top. iPhone and iPad keep them in the bar at the top.
+**Lists**
+- Tapping a line only puts the cursor in its words. Before, "→ Anytime" and a × came up on it.
+- A line's other actions are on press and hold: Tick, Move up, Move down, Make it a task, Delete line. Swipe left deletes it, with Undo.
+- "Make it a task" keeps the line and says "Task made, in Anytime", with Undo and Open. Before, "Send to Anytime" made a copy without saying so.
+- Return saves the line and opens an empty one right under it; on the last line it goes to "Add a line". Return on an empty line finishes. Before, Return closed the keyboard.
+- A line you leave empty is deleted, with Undo, and Backspace in an empty line deletes it and goes to the line above. Before, the old words came back.
+- While you write a list, a slim bar above the keyboard has Done, and dragging the page down closes the keyboard.
+- Return keys are plain: no bright blue tick key anywhere. In an event's title, Return moves on to the place.
+- A list's name, and the name of a project, page, collection, note or person, wraps instead of being cut off. Return in a name saves it and never adds a line break.
+- A list counts what's done, as projects do: "1 of 12 done", "12 lines" with nothing ticked, "All done". Before, it said "11 of 12 left".
+- The ••• on a list is a full 44-point tap in the same ink as the search icon. Before, it was faint and 30 points.

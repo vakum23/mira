@@ -744,7 +744,7 @@ struct PersonEditSheet: View {
         VStack(alignment: .leading, spacing: 14) {
             FormSheetTitle(person.map { "Edit \($0.name.withoutLeadingEmoji)" } ?? "Add a person")
             FieldLabel("Name")
-            PlainField(placeholder: "Name", text: $name, failed: failed, submit: save)
+            PlainField(placeholder: "Name", text: $name, failed: failed, wraps: true, submit: save)
                 .focused($naming)
             if failed { Text(FormWords.needsName).font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.danger) }
             FieldLabel("About")

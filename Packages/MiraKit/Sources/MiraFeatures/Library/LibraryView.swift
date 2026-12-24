@@ -176,6 +176,8 @@ public struct LibraryView: View {
             }
             // A new tab or page starts at its top.
             .scrollPosition($scroll)
+            // Writing a list: Done above the keyboard, and dragging the page down closes it (5.28).
+            .keyboardDoneBar(writingList)
             .onChange(of: section) { scroll.scrollTo(edge: .top) }
             .onChange(of: detail) { scroll.scrollTo(edge: .top) }
             .background(MiraTheme.paper)
@@ -205,6 +207,11 @@ public struct LibraryView: View {
                 if session.commands.shrinkOldPhotos() > 0 { session.changed() }
             }
         }
+    }
+
+    private var writingList: Bool {
+        if case .list? = detail { return true }
+        return false
     }
 
     private var headerPage: HeaderPage {
@@ -852,8 +859,8 @@ struct NotePage: View {
         let wide = width >= 860
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 2) {
-                TextField("Title", text: $title)
-                    .font(MiraTheme.Fonts.serifItalic(34)).foregroundStyle(MiraTheme.ink).textFieldStyle(.plain).onSubmit(save)
+                TitleField("Title", text: $title, submit: save)
+                    .font(MiraTheme.Fonts.serifItalic(34)).foregroundStyle(MiraTheme.ink).textFieldStyle(.plain)
                     // An emptied title goes back to what it was.
                     .onChange(of: title) { _, t in if t.isEmpty && !note.title.isEmpty { title = note.title } }
                 Text([note.topic, note.createdAt.formatted(.dateTime.month(.abbreviated).day())].compactMap { $0 }.joined(separator: " · "))

@@ -678,7 +678,7 @@ struct ProjectTitleField: View {
     let submit: () -> Void
     var body: some View {
         FieldLabel("Title")
-        PlainField(placeholder: "What is it?", text: $title, failed: failed, submit: submit)
+        PlainField(placeholder: "What is it?", text: $title, failed: failed, wraps: true, submit: submit)
         if failed { Text(FormWords.needsName).font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.danger) }
     }
 }
@@ -1457,7 +1457,7 @@ struct InlineAdd: View {
             .textFieldStyle(.plain)
             .focused($focused)
             .onSubmit(commit)
-            .submitLabel(.done)
+            .submitLabel(.return)
             .edgeRule(.bottom, MiraTheme.danger, when: failed)
     }
     private func commit() {
