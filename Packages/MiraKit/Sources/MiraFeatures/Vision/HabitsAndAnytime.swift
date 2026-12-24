@@ -724,7 +724,7 @@ struct HabitPage: View {
                     Button(habit.isPaused ? "Resume" : "Pause") { session.perform { $0.setPaused(habit, !habit.isPaused) } }
                         .font(MiraTheme.Fonts.inter(13).weight(.semibold)).foregroundStyle(MiraTheme.accentInk).buttonStyle(.plain)
                 }
-                Menu {
+                MiraMenu {
                     if sizeClass == .compact {
                         Button(habit.isPaused ? "Resume" : "Pause") { session.perform { $0.setPaused(habit, !habit.isPaused) } }
                     }

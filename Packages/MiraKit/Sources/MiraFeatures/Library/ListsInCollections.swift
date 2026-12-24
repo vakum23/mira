@@ -176,14 +176,13 @@ struct ListPage: View {
                         .submitLabel(.done)
                         .onSubmit(rename)
                         .accessibilityLabel("List name")
-                    Menu {
+                    MiraMenu {
                         Button("Clear ticked") { session.perform { $0.clearTicked(of: list) } }.disabled(ticked == 0)
                         Button("Untick all") { session.perform { $0.untickAll(of: list) } }.disabled(ticked == 0)
                         Button("Delete list", role: .destructive) { session.perform { $0.delete(list) } }
                     } label: {
                         IconTap(.dots, size: 16, color: MiraTheme.sub, side: HitSize.chip)
                     }
-                    .menuStyle(.borderlessButton)
                     .menuIndicator(.hidden)
                     .fixedSize()
                     .accessibilityLabel("List actions")

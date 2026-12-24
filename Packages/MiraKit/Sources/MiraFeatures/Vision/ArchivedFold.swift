@@ -67,7 +67,7 @@ struct AreaMenu: View {
     @State private var acting: (group: AreaGroup, action: AreaAction)?
 
     var body: some View {
-        Menu {
+        MiraMenu {
             Button("Rename…") { acting = (group, .rename) }
             Button("Archive…") { acting = (group, .archive) }
             Button("Delete…", role: .destructive) { acting = (group, .delete) }

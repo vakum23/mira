@@ -566,7 +566,7 @@ struct StationerySchedule: View {
 
     /// "+2": the things at this time with no room beside it, listed to open.
     private func moreMenu(_ more: [SchedEntry]) -> some View {
-        Menu {
+        MiraMenu {
             ForEach(more) { m in
                 Button("\(Labels.time(minute: m.start, withPeriod: true))  \(m.title)") { open(m) }
             }
@@ -580,7 +580,6 @@ struct StationerySchedule: View {
                 // the "+1" was 30 tall).
                 .hitArea()
         }
-        .menuStyle(.button).buttonStyle(.plain)
         .accessibilityLabel("\(more.count) more at this time: \(more.map(\.title).joined(separator: ", "))")
     }
 

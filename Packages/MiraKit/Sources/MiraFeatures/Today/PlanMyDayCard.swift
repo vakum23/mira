@@ -123,7 +123,7 @@ struct PlanMyDayContent: View {
                 .strikethrough(c == .delete, color: MiraTheme.sub)
                 .lineLimit(3)
         } trailing: {
-            Menu {
+            MiraMenu {
                 Button("Keep it today") { set(m, .keep) }
                 Button("Move to \(Labels.day(planned(m), today: today))") { set(m, .move(planned(m))) }
                 Button("Pick a day…") { picking = PickDay(id: m.id, title: m.title, day: { if case .move(let d) = c { d } else { planned(m) } }()) }
@@ -143,7 +143,6 @@ struct PlanMyDayContent: View {
                 .fixedSize()
                 .contentShape(Rectangle())
             }
-            .menuStyle(.button).buttonStyle(.plain)
             .accessibilityLabel("\(m.title): \(label(c))")
             .accessibilityHint("Choose to keep it today, move it, or delete it")
         }

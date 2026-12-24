@@ -194,7 +194,7 @@ struct CollectionPage: View {
                     // Header actions at one height, as on every page (UI review 38).
                     Button { editing = true } label: { HStack(spacing: 5) { LineIcon(.pencil, size: 12); Text("Edit") } }
                         .buttonStyle(MiraButtonStyle(kind: .ghost))
-                    Menu {
+                    MiraMenu {
                         Button("Delete collection…", role: .destructive) { confirmDelete = true }
                     } label: {
                         HeaderMore()
@@ -929,7 +929,7 @@ struct PersonPage: View {
     private var moreMenu: some View {
         HStack(spacing: 8) {
             if width >= 760 { editButton }
-            Menu {
+            MiraMenu {
                 Button("Delete \(name)…", role: .destructive) { confirmDelete = true }
             } label: {
                 HeaderMore()

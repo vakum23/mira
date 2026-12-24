@@ -739,7 +739,7 @@ struct ProjectPage: View {
                 // One row of actions, all one height (UI 26, 38): status, deadline, Finish, and ···
                 // for Edit, focus and Delete. Focus shows in the kicker, not as a status-like chip.
                 FlowRow(spacing: 8) {
-                    Menu {
+                    MiraMenu {
                         ForEach(ProjectStatus.allCases, id: \.self) { s in
                             Button(s.label) {
                                 if s == .done { askFinish() } else { session.perform { $0.update(project) { $0.status = s } } }
@@ -772,7 +772,7 @@ struct ProjectPage: View {
                         }
                         .buttonStyle(MiraButtonStyle(kind: .dark))
                     }
-                    Menu {
+                    MiraMenu {
                         Button("Edit project…") { editingProject = true }
                         if project.status != .done && !ProjectFinish.isAllDone(prog) {
                             Button("Finish project…", action: askFinish)

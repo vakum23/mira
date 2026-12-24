@@ -666,14 +666,14 @@ struct TasksCard: View {
                 Text("From earlier").font(MiraTheme.Fonts.serifItalic(17)).foregroundStyle(MiraTheme.ink)
                 Text("\(earlier.count)").font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.faint)
                 Spacer(minLength: 8)
-                Menu {
+                MiraMenu {
                     Button("To today") { session.perform { $0.moveAll(earlier, to: .day(today)) } }
                     Button("To Anytime") { session.perform { $0.moveAll(earlier, to: .anytime) } }
                 } label: {
                     Text("Move all").font(MiraTheme.Fonts.inter(12.5).weight(.semibold)).foregroundStyle(MiraTheme.accentInk)
                         .hitArea()
                 }
-                .menuStyle(.button).buttonStyle(.plain).fixedSize()
+                .fixedSize()
                 .accessibilityIdentifier("today.earlier.moveAll")
             }
             ForEach(Array(shown.enumerated()), id: \.element.id) { i, item in
