@@ -1,8 +1,9 @@
 import Foundation
 
-/// One thing on the Ahead timeline: a deadline, a birthday, a plan that runs several days.
+/// One thing on the Ahead timeline: a deadline, a birthday, a plan that runs several days, a
+/// task with a day.
 public struct AheadItem: Identifiable, Equatable, Sendable {
-    public enum Kind: String, Sendable { case hard, soft, birthday, span, event }
+    public enum Kind: String, Sendable { case hard, soft, birthday, span, event, task }
     public var id: String
     public var day: LocalDay
     public var title: String

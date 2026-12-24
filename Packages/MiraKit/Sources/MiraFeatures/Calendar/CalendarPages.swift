@@ -155,6 +155,11 @@ struct DayMainCard: View {
     @Environment(MiraSession.self) private var session
     @Environment(Connections.self) private var connections: Connections?
     @State private var sky: SkyReading?
+
+    /// The card's heading: "Schedule" for the day on the hours, as on Today; else "Agenda".
+    static func heading(_ style: CalendarView.DayStyle) -> String {
+        style == .blocks ? "Schedule" : "Agenda"
+    }
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -163,8 +168,9 @@ struct DayMainCard: View {
         } else {
             let summary = DaySummary(lines)
             Card {
-                // Named as the style menu names it (UI review 8). Adding is the page's + (build 10).
-                CalCardHead(style == .blocks ? "Blocks" : "Agenda", meta: headline)
+                // The hours are the day's "Schedule", as on Today (build 14, 5.49). Adding is the
+                // page's + (build 10).
+                CalCardHead(Self.heading(style), meta: headline)
                 DayStrip(day: day, spans: spans)
                 if style == .blocks { blocks } else { agenda(summary) }
             }

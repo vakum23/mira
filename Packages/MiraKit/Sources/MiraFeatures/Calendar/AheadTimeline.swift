@@ -4,8 +4,8 @@ import MiraDomain
 import MiraDesign
 import MiraServices
 
-/// Year › Ahead (prototype `timeline`): from today for about a year, deadlines, birthdays and
-/// plans that run several days, by month, with how far off each is. Tap a row for its day.
+/// Year › Ahead (prototype `timeline`): from today for about a year, deadlines, birthdays,
+/// dated tasks and plans that run several days, by month, with how far off each is. Tap a row for its day.
 /// On a phone the first eight show until "+N more".
 struct AheadTimeline: View {
     let today: LocalDay
@@ -107,6 +107,10 @@ struct AheadTimeline: View {
                 .frame(width: MiraTheme.Metrics.Calendar.aheadMark, height: MiraTheme.Metrics.Calendar.aheadMark)
         case .soft: Ring(MiraTheme.sub, dash: [2, 2], size: MiraTheme.Metrics.Calendar.aheadMark)
         case .birthday, .event: Ring(MiraTheme.ink, size: MiraTheme.Metrics.Calendar.aheadMark)
+        // Squares are tasks (house rule 2).
+        case .task: RoundedRectangle(cornerRadius: MiraTheme.Metrics.Calendar.aheadMark / 4)
+            .strokeBorder(MiraTheme.ink, lineWidth: 1.4)
+            .frame(width: MiraTheme.Metrics.Calendar.aheadMark, height: MiraTheme.Metrics.Calendar.aheadMark)
         case .span: Capsule().fill(MiraTheme.ink.opacity(0.15)).frame(width: MiraTheme.Metrics.Calendar.spanMark.width, height: MiraTheme.Metrics.Calendar.spanMark.height)
         }
     }
