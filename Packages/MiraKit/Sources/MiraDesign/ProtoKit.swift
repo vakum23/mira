@@ -472,8 +472,6 @@ public struct FormFooter: View {
     let cancel: (() -> Void)?
     let save: () -> Void
     @Environment(\.dismiss) private var dismiss
-    /// Under a Mac's foot host, the buttons go to the bottom right (build 14, 5.90).
-    @Environment(\.formFootHost) private var footHost
 
     /// The words every form uses, kept here so no form drifts from them.
     public static let cancelDefault = "Cancel"
@@ -588,8 +586,6 @@ private struct MiraSheetModifier: ViewModifier {
     func body(content: Content) -> some View {
         #if os(macOS)
         content
-            // A form sheet's Cancel and Save at the bottom right (build 14, 5.90).
-            .formFootHost()
             .padding(EdgeInsets(top: 28, leading: 30, bottom: 26, trailing: 30))
             .frame(width: size.width)
             .background(MiraTheme.cardWarm)
