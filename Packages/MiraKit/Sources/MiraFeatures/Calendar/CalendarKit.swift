@@ -310,21 +310,37 @@ struct CalHeader: View {
         .buttonStyle(PressScale())
     }
 
+    @ViewBuilder private var viewsAndGear: some View {
+        MiraSegment(views.map { MiraSegment.Option($0.id, $0.label) }, selection: Binding(get: { view }, set: pickView))
+            .fixedSize()
+        Button(action: settings) {
+            LineIcon(.gear, size: 17).foregroundStyle(MiraTheme.sub)
+                .frame(width: MiraTheme.Metrics.headerButton, height: MiraTheme.Metrics.headerButton)
+                .background(MiraTheme.paper2, in: Circle())
+        }
+        .buttonStyle(PressScale())
+        .miraHover(.lift, radius: 18)
+        .accessibilityLabel("Calendars")
+    }
+
     private var wideHead: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 16) {
-                SectionTabs(scales, selection: $scale)
-                Spacer(minLength: 8)
-                MiraSegment(views.map { MiraSegment.Option($0.id, $0.label) }, selection: Binding(get: { view }, set: pickView))
-                    .fixedSize()
-                Button(action: settings) {
-                    LineIcon(.gear, size: 17).foregroundStyle(MiraTheme.sub)
-                        .frame(width: MiraTheme.Metrics.headerButton, height: MiraTheme.Metrics.headerButton)
-                        .background(MiraTheme.paper2, in: Circle())
+            // One row where it fits; at the largest text sizes the views and the gear go under the
+            // scales, or the row made the page wider than the iPad and pushed the + off it.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 16) {
+                    SectionTabs(scales, selection: $scale)
+                    Spacer(minLength: 8)
+                    viewsAndGear
                 }
-                .buttonStyle(PressScale())
-                .miraHover(.lift, radius: 18)
-                .accessibilityLabel("Calendars")
+                VStack(alignment: .leading, spacing: 10) {
+                    SectionTabs(scales, selection: $scale)
+                    HStack(spacing: 16) {
+                        viewsAndGear
+                        Spacer(minLength: 0)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             HStack(alignment: .bottom, spacing: 2) {
                 navButton(prev, icon: .chevL, leading: true, action: goPrev).accessibilityLabel("Previous: \(prev)")

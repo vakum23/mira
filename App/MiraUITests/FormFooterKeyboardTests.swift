@@ -66,8 +66,13 @@ final class FormFooterKeyboardTests: XCTestCase {
         pick.tap()
     }
 
-    /// A tab or filter by its words: "To do", "Habits", "Routines".
+    /// The iPad shows Today's cards side by side, with no To do or Habits tab.
+    private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
+
+    /// A tab or filter by its words: "To do", "Habits", "Routines". On the iPad, Today's To do and
+    /// Habits are already on screen.
     private func tab(_ label: String) {
+        if isPad, ["To do", "Habits"].contains(label) { return }
         let t = button(label)
         XCTAssertTrue(t.waitForExistence(timeout: 10), "\(size): no \(label)")
         t.tap()
@@ -137,7 +142,8 @@ final class FormFooterKeyboardTests: XCTestCase {
 
     func testNewTask() {
         check("new-task", args: ["-MiraOpen", "today"], main: "capture.add", text: "buy stamps") {
-            tab("To do"); plus()
+            // The iPad's Today + adds an event (it has no To do tab); its held + offers a task.
+            if isPad { held(["New task", "Task"]) } else { tab("To do"); plus() }
         }
     }
 

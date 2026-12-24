@@ -677,9 +677,19 @@ private struct MiraSheetModifier: ViewModifier {
             // Its width is what it asks for, not a demand: where the system gives it less room
             // (a narrow window, or a sheet over another), it takes that, instead of the two
             // sizing each other without end (Dec 19 freeze, 0x8BADF00D in updatePreferredContentSize).
+            // A form taller than the screen (the largest text sizes) scrolls under its bar at the
+            // tallest the sheet can be, as on the iPhone, instead of losing its top and its
+            // main button (build 14, iPad run of 5.10).
             content
                 .padding(EdgeInsets(top: 28, leading: 30, bottom: 26, trailing: 30))
-                .frame(minWidth: 0, idealWidth: size.width, maxWidth: size.width)
+                .fixedSize(horizontal: false, vertical: fits(fitted))
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { h in
+                    guard fits(fitted) else { return }
+                    fitted = h
+                }
+                .environment(\.inCardSheet, !fits(fitted))
+                .frame(minWidth: 0, idealWidth: size.width, maxWidth: size.width,
+                       idealHeight: fits(fitted) ? nil : Self.tallest)
                 .presentationSizing(.fitted)
                 .presentationBackground(MiraTheme.cardWarm)
                 .presentationCornerRadius(26)

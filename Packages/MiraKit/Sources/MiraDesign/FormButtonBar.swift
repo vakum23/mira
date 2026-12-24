@@ -12,7 +12,8 @@ extension View {
 }
 
 extension EnvironmentValues {
-    /// Set by an iPhone card sheet (`miraSheet`), which shows a form at the form's own height.
+    /// Set by `miraSheet`: an iPhone card sheet, which shows a form at the form's own height, and an
+    /// iPad sheet whose form is taller than the screen. The form scrolls under its bar.
     @Entry var inCardSheet = false
 }
 

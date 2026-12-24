@@ -59,6 +59,13 @@ struct Build14PadTests {
         let links = try Self.body(of: "struct TodayLinks: View {", in: src)
         #expect(!links.contains("Card {"))
         #expect(TodayLinks.words == ["Open Today", "Plan tomorrow"])
+        // Where one line doesn't fit (the largest text in the iPad's side), they stack instead of
+        // widening the page past the screen.
+        #expect(links.contains("ViewThatFits(in: .horizontal)"))
+        // Calendar's scales, views and gear: one row where it fits, else two (largest text, iPad).
+        let kit = try Self.source("MiraFeatures/Calendar/CalendarKit.swift")
+        let head = try Self.body(of: "private var wideHead: some View {", in: kit)
+        #expect(head.contains("ViewThatFits(in: .horizontal)"))
         let side = try Self.body(of: "private func side(_ lines: [CalLine])", in: src)
         let list = try #require(side.range(of: "sideFirst(rest)"))
         let line = try #require(side.range(of: "TodayLinks("))

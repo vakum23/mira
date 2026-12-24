@@ -527,12 +527,20 @@ final class PadWalkthroughTests: XCTestCase {
         name.tap()
         name.typeText("Making things\n")
         XCTAssertEqual(area.value as? String, "Making things", "The new area wasn't picked")
+        // Build 14, 5.41: Links come last, under First steps; scroll the form to them.
         let link = app.textFields["Paste a link"].firstMatch
-        link.tap(); link.typeText("example.com/pottery\n")
+        let foot = app.buttons["Create"].firstMatch.frame.minY
+        for _ in 0..<6 where !(link.isHittable && link.frame.maxY < foot - 4) {
+            // The form's own scroll view, not a field (a swipe on the focused field moved nothing).
+            app.scrollViews.containing(.textField, identifier: "Paste a link").firstMatch.swipeUp(velocity: .slow)
+        }
+        link.tap()
+        link.typeText("example.com/pottery\n")
         XCTAssertTrue(app.staticTexts["https://example.com/pottery"].waitForExistence(timeout: 3), "The link wasn't added")
         shot("project-new-filled")
         app.buttons["Create"].firstMatch.tap()
-        let made = app.buttons["Pottery class"].firstMatch
+        // The row reads its title and area together ("Pottery class, Making things").
+        let made = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Pottery class")).firstMatch
         XCTAssertTrue(made.waitForExistence(timeout: 5), "The project wasn't made")
         // It lands at the bottom of the list, under the tab bar: bring it up first.
         let tabs = app.buttons["Today"].firstMatch.frame.minY

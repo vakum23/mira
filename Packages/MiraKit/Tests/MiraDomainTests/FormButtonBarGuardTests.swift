@@ -100,5 +100,8 @@ struct FormButtonBarGuardTests {
         #expect(sheet.contains(".environment(\\.inCardSheet, true)"))
         #expect(sheet.contains(".fixedSize(horizontal: false, vertical: fits(fitted))"))
         #expect(sheet.contains("fits(fitted) ? SheetFit.detents(content: fitted) : [.large]"))
+        // The iPad's centred sheet too: a form taller than the screen scrolls at the tallest height.
+        #expect(sheet.contains(".environment(\\.inCardSheet, !fits(fitted))"))
+        #expect(sheet.contains("idealHeight: fits(fitted) ? nil : Self.tallest"))
     }
 }

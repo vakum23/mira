@@ -634,14 +634,25 @@ struct TodayLinks: View {
     /// The two links, in order.
     static let words = ["Open Today", "Plan tomorrow"]
     var body: some View {
-        HStack(spacing: 18) {
-            Button(Self.words[0]) { openPlace(.today) }
-            Button(Self.words[1]) { openDay(today.adding(days: 1)) }
-                .accessibilityHint(today.adding(days: 1).shortLabel)
-            Spacer(minLength: 0)
+        // One line where it fits; at the largest text sizes in the iPad's side column the two go
+        // one under the other, or the line made the whole page wider than the screen and pushed
+        // the + off it (build 14 iPad run).
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 18) {
+                links
+                Spacer(minLength: 0)
+            }
+            VStack(alignment: .leading, spacing: 6) { links }
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
         .buttonStyle(MiraButtonStyle(kind: .link, small: true))
         .padding(.horizontal, 4)
+    }
+
+    @ViewBuilder private var links: some View {
+        Button(Self.words[0]) { openPlace(.today) }
+        Button(Self.words[1]) { openDay(today.adding(days: 1)) }
+            .accessibilityHint(today.adding(days: 1).shortLabel)
     }
 }
 
