@@ -168,7 +168,7 @@ struct ComponentFitTests {
     @Test("MiraSegment, two and three options, both sizes", arguments: [false, true])
     func segment(_ small: Bool) {
         var f = Findings(component: "MiraSegment (\(small ? "small" : "regular"))")
-        let sets: [[String]] = [["Planner", "Mira"], ["Agenda", "Blocks", "Journal"], ["12,345", "🧺 Laundry", Grid.longWord]]
+        let sets: [[String]] = [["Page", "Day"], ["Agenda", "Blocks", "Journal"], ["12,345", "🧺 Laundry", Grid.longWord]]
         for words in sets {
             let chrome = (small ? 6 : 8) + CGFloat(words.count) * (small ? 22 : 36)
             Host.grid(chrome: chrome) { w, size, scheme, room in

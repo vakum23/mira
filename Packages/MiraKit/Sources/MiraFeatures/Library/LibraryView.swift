@@ -445,8 +445,11 @@ struct NotesList: View {
                 grid(cols) { ForEach(pinned) { RuledNoteCard(note: $0, open: open) } }
             }
             if byTopic {
-                let groups = Dictionary(grouping: notes.filter { !$0.isPinned || true }) { $0.topic ?? "" }
-                let keys = groups.keys.sorted { a, b in a.isEmpty ? false : b.isEmpty ? true : a.localizedStandardCompare(b) == .orderedAscending }
+                // Pinned notes show once, under Pinned (build 13, 3.14: `!isPinned || true` showed
+                // them twice). Their topic keeps its card, as does one she made with no note yet.
+                let groups = Dictionary(grouping: notes.filter { !$0.isPinned }) { $0.topic ?? "" }
+                let keys = NoteTopics.keys(noteTopics: notes.map(\.topic), made: madeTopics(notes))
+                    .filter { !$0.isEmpty || !(groups[""] ?? []).isEmpty }
                 Masonry(columns: cols, spacing: 18) {
                     ForEach(keys, id: \.self) { key in topicCard(key, groups[key] ?? []) }
                     addTopicCard
@@ -518,7 +521,12 @@ struct NotesList: View {
                     PlainField(placeholder: "Topic", text: $newName, failed: newName.trimmingCharacters(in: .whitespaces).isEmpty) { rename(key) }
                     Button("Save") { rename(key) }.buttonStyle(MiraButtonStyle(kind: .dark, small: true))
                 }
-                Button("Delete topic") { renaming = nil; deleting = key }
+                Button("Delete topic") {
+                    renaming = nil
+                    // A made topic with no notes just goes; one with notes asks where they go.
+                    if session.queries.notes().contains(where: { $0.topic == key }) { deleting = key }
+                    else { session.preferences.madeTopics = (session.preferences.madeTopics ?? []).filter { $0 != key } }
+                }
                     .font(MiraTheme.Fonts.inter(12.5).weight(.semibold)).foregroundStyle(MiraTheme.danger).buttonStyle(.plain)
             } else {
                 // The topic keeps the whole width; the count and pencil go under it when tight.
@@ -541,6 +549,12 @@ struct NotesList: View {
                 }
                 .padding(.bottom, 4)
                 .overlay(alignment: .bottom) { Rule().offset(y: 6) }
+            }
+            if items.isEmpty && !key.isEmpty {
+                let pinnedHere = session.queries.notes().contains { $0.isPinned && $0.topic == key }
+                // The page's + adds a note; its Topic list offers this one (FloatingAddTests: no second add here).
+                Text(pinnedHere ? "Its notes are pinned above." : "No notes yet. Add one with + and pick this topic.")
+                    .font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
             }
             // Five, then "+N more" (prototype library.js:672).
             let shown = expanded.contains(key) ? items : Array(items.prefix(CountRules.shown(items.count, limit: 5)))
@@ -581,19 +595,23 @@ struct NotesList: View {
         }
     }
 
+    /// Topics she made that no note has yet.
+    private func madeTopics(_ notes: [Entry]) -> [String] {
+        NoteTopics.stillEmpty(session.preferences.madeTopics ?? [], noteTopics: notes.map(\.topic))
+    }
+
+    /// "Add a topic" makes the topic and stays on the list (build 13, 3.14: it made an "Untitled
+    /// note" and opened it). The card waits empty until a note joins it.
     private func addTopic() {
-        let t = topicName.trimmingCharacters(in: .whitespaces)
-        guard !t.isEmpty else { topicFailed = true; return }
-        if let made = try? session.commands.addNote(title: "Untitled note") {
-            var d = EntryDraft(made.0)
-            d.topic = t
-            try? session.commands.save(made.0, draft: d)
-            session.show(made.1)
-            open(made.0)
-        }
+        let notes = session.queries.notes()
+        let made = madeTopics(notes)
+        guard let next = NoteTopics.adding(topicName, to: made, existing: notes.compactMap(\.topic)) else { topicFailed = true; return }
+        session.preferences.madeTopics = next
+        session.toasts.show(message: "Added \(next.last ?? "")")
         topicName = ""
         addingTopic = false
     }
+
 
     private func rename(_ old: String) {
         let t = newName.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -602,6 +620,12 @@ struct NotesList: View {
         // A name another topic has merges the two: ask first (call-out 17).
         if let other = session.queries.notes().compactMap(\.topic).first(where: { $0 != old && $0.caseInsensitiveCompare(t) == .orderedSame }) {
             merging = (old, other)
+            return
+        }
+        // A made topic with no notes yet is renamed where it's kept.
+        if let made = session.preferences.madeTopics, made.contains(old), !session.queries.notes().contains(where: { $0.topic == old }) {
+            session.preferences.madeTopics = made.map { $0 == old ? t : $0 }
+            renaming = nil
             return
         }
         if (try? session.perform({ try $0.renameTopic(old, to: newName) })) != nil { renaming = nil }
@@ -823,7 +847,8 @@ struct NotePage: View {
     }
 
     private var toolbar: some View {
-        let topics = Array(Set(session.queries.notes().compactMap(\.topic))).sorted()
+        // Her topics, with the ones she made that no note has yet (build 13, 3.14).
+        let topics = NoteTopics.keys(noteTopics: session.queries.notes().compactMap(\.topic), made: session.preferences.madeTopics ?? []).filter { !$0.isEmpty }
         return HStack(spacing: 10) {
             // Notes are typed; to write by hand, use the Notebook.
             Text(wordCount)
@@ -882,7 +907,7 @@ struct NotePage: View {
         Button {
             Clipboard.copy(text)
             session.toasts.show(message: "Text copied")
-        } label: { HStack(spacing: 5) { LineIcon(.check, size: 11); Text("Copy text") } }
+        } label: { HStack(spacing: 5) { LineIcon(.copy, size: 11); Text("Copy text") } }
         .buttonStyle(MiraButtonStyle(kind: .soft, small: true))
         .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
     }

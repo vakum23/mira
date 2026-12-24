@@ -8,6 +8,8 @@ public enum MiraIcon: String, CaseIterable, Sendable {
     case themes, spark, lock, calendar, notebook, bell, link, globe, data
     /// Trash, for its own row on Settings (build 13, 3.2).
     case trash
+    /// Two sheets, for "Copy text" (build 13, 3.14: it had a tick).
+    case copy
     // Notebook tools
     case fountain, ballpoint, brush, highlighter, eraser, lasso, text, marks, type, zoom
 
@@ -45,6 +47,7 @@ public enum MiraIcon: String, CaseIterable, Sendable {
         case .bell: return [Part(d: "M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z"), Part(d: "M10 20.5a2 2 0 0 0 4 0")]
         case .link: return [Part(d: "M10 14l4-4"), Part(d: "M8.5 11.5l-2 2a3 3 0 0 0 4.2 4.2l2-2M15.5 12.5l2-2a3 3 0 0 0-4.2-4.2l-2 2")]
         case .globe: return [Part(d: "M4 12a8 8 0 1 0 16 0a8 8 0 1 0-16 0"), Part(d: "M4 12h16M12 4c2.4 2.4 2.4 13.6 0 16M12 4c-2.4 2.4-2.4 13.6 0 16")]
+        case .copy: return [Part(d: "M9 8.5h9.5a1.5 1.5 0 0 1 1.5 1.5v9.5a1.5 1.5 0 0 1-1.5 1.5H9a1.5 1.5 0 0 1-1.5-1.5V10A1.5 1.5 0 0 1 9 8.5z"), Part(d: "M16.5 8.5V5A1.5 1.5 0 0 0 15 3.5H5.5A1.5 1.5 0 0 0 4 5v9.5A1.5 1.5 0 0 0 5.5 16h2")]
         case .trash: return [Part(d: "M4.5 7h15M9.5 7V4.5h5V7"), Part(d: "M6.5 7l1 12.5a1.5 1.5 0 0 0 1.5 1.4h6a1.5 1.5 0 0 0 1.5-1.4L17.5 7"), Part(d: "M10 11v6M14 11v6")]
         case .data: return [Part(d: "M5 6.5a7 2.8 0 1 0 14 0a7 2.8 0 1 0-14 0"), Part(d: "M5 6.5v11c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8v-11M5 12c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8")]
         case .loop: return [Part(d: "M19 12a7 7 0 1 1-2.1-5M19 4v4h-4")]

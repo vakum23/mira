@@ -83,11 +83,12 @@ struct AheadQueryTests {
         #expect(items.allSatisfy { $0.day >= PreviewWorld.today })
     }
 
-    /// UI review 16: "soft deadline" isn't printed under every row; "hard deadline" is.
+    /// UI review 16: a soft deadline's kind isn't printed under every row; "must be done by then"
+    /// is (build 13, 3.7: was "hard deadline").
     @Test func onlyHardDeadlinesSaySo() {
         let items = Queries(container.mainContext).ahead(today: PreviewWorld.today)
-        #expect(items.filter { $0.kind == .soft }.allSatisfy { !$0.detail.contains("soft") })
-        #expect(items.filter { $0.kind == .hard }.allSatisfy { $0.detail.hasPrefix("hard deadline") })
+        #expect(items.filter { $0.kind == .soft }.allSatisfy { !$0.detail.contains("aim for") && !$0.detail.contains("soft") })
+        #expect(items.filter { $0.kind == .hard }.allSatisfy { $0.detail.hasPrefix("must be done by then") })
     }
 }
 #endif

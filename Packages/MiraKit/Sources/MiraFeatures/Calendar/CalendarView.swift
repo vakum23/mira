@@ -383,7 +383,8 @@ struct CalViewsSheet: View {
     let pick: (String) -> Void
     let calendars: () -> Void
 
-    private static let what: [String: String] = [
+    /// Each view's one line, under its name (build 13, 3.7: kept on iPhone; a test checks every view has one).
+    static let what: [String: String] = [
         "Agenda": "a list by time", "Blocks": "the day on the hours", "Journal": "the page you wrote",
         "List": "each day as a list", "Spread": "your notebook pages", "To do": "tasks for the day",
         "Habits": "each habit’s progress", "Projects": "projects in focus", "Grid": "the month as a calendar",

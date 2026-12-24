@@ -7,7 +7,7 @@ public struct AheadItem: Identifiable, Equatable, Sendable {
     public var day: LocalDay
     public var title: String
     public var kind: Kind
-    /// "hard deadline · social club", "Birthdays", "multi-day · Jan 8 – Jan 15".
+    /// "must be done by then · social club", "Birthdays", "multi-day · Jan 8 – Jan 15".
     public var detail: String
 
     public init(id: String, day: LocalDay, title: String, kind: Kind, detail: String) {

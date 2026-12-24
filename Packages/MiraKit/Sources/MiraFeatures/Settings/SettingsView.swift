@@ -706,18 +706,8 @@ struct SwitchRow: View {
         }
     }
 
-    /// The prototype's `.sy-tg`: warm grey when off, a white knob with a soft shadow.
-    private var knob: some View {
-        Capsule()
-            .fill(isOn ? MiraTheme.accent : MiraTheme.Settings.switchOff)
-            .frame(width: 46, height: 28)
-            .overlay(alignment: isOn ? .trailing : .leading) {
-                Circle().fill(Color.white).frame(width: 22, height: 22)
-                    .shadow(color: Color.black.opacity(0.25), radius: 3, y: 2)
-                    .padding(3)
-            }
-            .animation(MiraTheme.Motion.spring, value: isOn)
-    }
+    /// The shared switch's drawing (MiraDesign), the one the notebook's More uses too.
+    private var knob: some View { MiraSwitchKnob(isOn: isOn) }
 }
 
 extension MiraSession {

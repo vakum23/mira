@@ -92,7 +92,7 @@ struct AheadTimeline: View {
         }
         .buttonStyle(.plain)
         .miraHover(.wash, radius: 6)
-        .accessibilityLabel("\(item.title), \(Labels.monthDay(item.day)), \(rel)\(item.kind == .soft ? ", soft deadline" : "")\(item.detail.isEmpty ? "" : ", \(item.detail)")")
+        .accessibilityLabel("\(item.title), \(Labels.monthDay(item.day)), \(rel)\(item.kind == .soft ? ", " + DeadlineWords.spokenKind(hard: false) : "")\(item.detail.isEmpty ? "" : ", \(item.detail)")")
         .accessibilityHint("Opens the day")
         .edgeRule(.bottom, MiraTheme.rule)
     }

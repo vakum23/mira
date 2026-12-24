@@ -499,7 +499,7 @@ struct AreaPage: View {
     }
 }
 
-/// The deadline's pace: "● Mar 31 · hard deadline · 104 days" or "◌ Jun 30" (the dashed mark says
+/// The deadline's pace: "● Must be done by Mar 31 · 104 days" or "◌ Jun 30" (the dashed mark says
 /// soft; VoiceOver says it in words). A passed hard
 /// deadline reads "3 days late", the words Ask and the nudges use (MiraCore `DeadlinePace`).
 struct DeadlinePaceLine: View {
@@ -559,8 +559,9 @@ struct NewProjectSheet: View {
                 DayPicker(day: $deadline, today: session.today, noneLabel: "None", weekStart: session.weekStart)
                 if deadline != nil {
                     HStack(spacing: 6) {
-                        ChipButton("Soft", isOn: !hard) { hard = false }
-                        ChipButton("Hard", isOn: hard) { hard = true }
+                        // Plain words, not hard/soft (build 13, 3.7).
+                        ChipButton(DeadlineWords.softWords, isOn: !hard) { hard = false }
+                        ChipButton(DeadlineWords.hardWords, isOn: hard) { hard = true }
                     }
                 }
                 FieldLabel("First steps, one per line")
@@ -623,7 +624,7 @@ struct ProjectTitleField: View {
 /// One project (prototype `.pp-*`): area kicker, big italic title, status / deadline / In focus /
 /// Edit pills and a big % ring; Why and Done means; milestones on a timeline with their tasks and
 /// subtasks; beside them the next step, notes filed to the project, and what's linked. On iPhone
-/// the parts sit under a Plan | About | Notes | Activity switch instead of one long scroll.
+/// the parts sit under a Plan | About | Notes | Linked switch instead of one long scroll.
 struct ProjectPage: View {
     let project: Project
     @Environment(MiraSession.self) private var session
@@ -634,13 +635,15 @@ struct ProjectPage: View {
     @State private var confirmDelete = false
     @State private var confirmFinish = false
     @State private var editingProject = false
+    @State private var editingDeadline = false
+    @State private var movingTask: Entry?
     @State private var editingMilestone: Milestone?
     /// Reached milestones she unfolded with their "n of n ⌄".
     @State private var unfolded: Set<UUID> = []
     @State private var width: CGFloat = 1100
     @State private var part: Part = .plan
 
-    enum Part: Hashable { case plan, about, notes, activity }
+    enum Part: Hashable { case plan, about, notes, linked }
 
     var body: some View {
         let _ = session.revision
@@ -653,7 +656,7 @@ struct ProjectPage: View {
                     VStack(spacing: 18) { nextCard; notesCard; linkedCard }.frame(width: MiraTheme.Metrics.sideColumn)
                 }
             } else if sizeClass == .compact {
-                MiraSegment([.init(Part.plan, "Plan"), .init(.about, "About"), .init(.notes, "Notes"), .init(.activity, "Activity")],
+                MiraSegment([.init(Part.plan, "Plan"), .init(.about, "About"), .init(.notes, "Notes"), .init(.linked, "Linked")],
                             selection: $part, small: true).fixedSize()
                 switch part {
                 case .plan: nextCard; milestonesCard
@@ -663,7 +666,8 @@ struct ProjectPage: View {
                     }
                     aboutCard
                 case .notes: notesCard
-                case .activity:
+                // Named for the card it holds (build 13, 3.10: was "Activity").
+                case .linked:
                     linkedCard
                     if linkedIsEmpty { Text("Nothing linked yet.").font(MiraTheme.Fonts.hand(20)).wholeLetters().foregroundStyle(MiraTheme.pencil) }
                 }
@@ -678,6 +682,13 @@ struct ProjectPage: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .sheet(item: $editing) { EditorSheet(target: $0) }
         .sheet(isPresented: $editingProject) { ProjectEditSheet(project: project) }
+        .sheet(isPresented: $editingDeadline) { ProjectDeadlineSheet(project: project) }
+        .sheet(item: $movingTask) { e in
+            MoveToSheet(title: e.title, today: session.today, current: e.day, startMinute: e.startMinute,
+                        durationMinutes: e.durationMinutes, weekStart: session.weekStart, anytime: e.kind != .event) { target in
+                session.perform { $0.move(e, to: target, scope: e.isRepeating ? .thisDayOnly : .everyTime, from: e.isRepeating ? session.today : nil) }
+            }
+        }
         .sheet(item: $editingMilestone) { MilestoneSheet(milestone: $0) }
         .sheet(isPresented: $confirmFinish) {
             let open = session.queries.stillOpen(in: project)
@@ -734,7 +745,8 @@ struct ProjectPage: View {
                         pill { HStack(spacing: 6) { Text(project.status.label); LineIcon(.chev, size: 11).foregroundStyle(MiraTheme.sub) } }
                     }
                     .accessibilityLabel("Status, \(project.status.label)")
-                    Button { editingProject = true } label: {
+                    // The deadline pill opens just the deadline (build 13, 3.10).
+                    Button { editingDeadline = true } label: {
                         pill {
                             if let due = project.deadline {
                                 DeadlinePaceLine(due: due, kind: project.deadlineKind ?? .soft, today: session.today)
@@ -1042,9 +1054,16 @@ struct ProjectPage: View {
         }
         .padding(.vertical, 5)
         // Her order: drag it within or into another milestone, or Move up / down / to….
-        .reorderable(VisionDrag.entry, id: e.id.uuidString, moves: taskMoves(e)) { id in
+        .reorderable(VisionDrag.entry, id: e.id.uuidString, moves: taskMoves(e), menu: false) { id in
             guard let moved = session.queries.tasks(of: project).first(where: { $0.id.uuidString == id }) else { return }
             session.perform { $0.moveTask(moved, to: e.liveMilestone, before: e) }
+        }
+        // The one row menu (build 13, 2.13); the milestone choices keep their own words.
+        .contextMenu {
+            TaskRowMenuItems(edit: { editing = EditorTarget(mode: .edit(e, day: e.day), direct: true) },
+                             moveTo: { movingTask = e },
+                             tomorrow: done ? nil : { session.perform { $0.move(e, to: .day(session.today.adding(days: 1)), scope: e.isRepeating ? .thisDayOnly : .everyTime, from: e.isRepeating ? session.today : nil) } },
+                             moves: taskMoves(e)) { session.perform { $0.delete(e) } }
         }
     }
 
@@ -1081,6 +1100,8 @@ struct ProjectPage: View {
             to.append(("Other steps", { session.perform { $0.moveTask(e, to: nil, before: nil) } }))
         }
         moves.destinations = to
+        // "Move to…" is the day; these are milestones (one word, one meaning: build 13).
+        moves.destinationsLabel = "Move to milestone…"
         return moves
     }
 
@@ -1363,6 +1384,48 @@ struct InlineAdd: View {
     }
 }
 
+/// Just a project's deadline: the date picker, open, and the two kinds (build 13, 3.10).
+struct ProjectDeadlineSheet: View {
+    let project: Project
+    @Environment(MiraSession.self) private var session
+    @Environment(\.dismiss) private var dismiss
+    @State private var deadline: LocalDay?
+    @State private var hard = false
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("Deadline").font(MiraTheme.Fonts.title).foregroundStyle(MiraTheme.ink)
+                DayPicker(day: $deadline, today: session.today, noneLabel: "None", weekStart: session.weekStart, startsOpen: true)
+                if deadline != nil {
+                    HStack(spacing: 6) {
+                        ChipButton(DeadlineWords.softWords, isOn: !hard) { hard = false }
+                        ChipButton(DeadlineWords.hardWords, isOn: hard) { hard = true }
+                    }
+                }
+                HStack {
+                    Button("Cancel") { dismiss() }
+                        .buttonStyle(MiraButtonStyle(kind: .ghost))
+                        .keyboardShortcut(.cancelAction)
+                    Spacer()
+                    Button("Save") {
+                        session.perform { $0.setDeadline(project, to: deadline, kind: hard ? .hard : .soft) }
+                        dismiss()
+                    }
+                    .buttonStyle(MiraButtonStyle(kind: .dark))
+                    .keyboardShortcut(.defaultAction)
+                }
+            }
+            .padding(24)
+        }
+        .onAppear {
+            deadline = project.deadline
+            hard = project.deadlineKind == .hard
+        }
+        .miraSheet(.small)
+    }
+}
+
 /// Edit a project's title, why and deadline. An empty title or no deadline never wipes the old one by accident.
 struct ProjectEditSheet: View {
     let project: Project
@@ -1390,8 +1453,9 @@ struct ProjectEditSheet: View {
                 DayPicker(day: $deadline, today: session.today, noneLabel: "None", weekStart: session.weekStart)
                 if deadline != nil {
                     HStack(spacing: 6) {
-                        ChipButton("Soft", isOn: !hard) { hard = false }
-                        ChipButton("Hard", isOn: hard) { hard = true }
+                        // Plain words, not hard/soft (build 13, 3.7).
+                        ChipButton(DeadlineWords.softWords, isOn: !hard) { hard = false }
+                        ChipButton(DeadlineWords.hardWords, isOn: hard) { hard = true }
                     }
                 }
                 HStack {

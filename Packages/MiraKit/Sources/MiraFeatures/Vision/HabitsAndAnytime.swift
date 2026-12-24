@@ -1187,11 +1187,12 @@ struct AnytimeList: View {
         // Drag onto a day in This week to plan it there (vision.js:987, :1025-1029).
         .draggable(VisionDrag.payload(e))
         .contextMenu {
-            Button("Today") { session.perform { $0.move(e, to: .day(session.today)) } }
-            Button("Plan…") { moving = e }
-            ReorderMenuItems(anytimeMoves(e, in: visibleList(for: e)))
-            // Delete goes to Trash, with Undo (build 13, 1.5: was "Let go").
-            Button("Delete", role: .destructive) { session.perform { $0.delete(e) } }
+            // The one row menu (build 13, 2.13), "Today" first; Delete goes to Trash (1.5).
+            TaskRowMenuItems(today: { session.perform { $0.move(e, to: .day(session.today)) } },
+                             edit: { editing = EditorTarget(mode: .edit(e, day: nil), direct: true) },
+                             moveTo: { moving = e },
+                             tomorrow: { session.perform { $0.move(e, to: .day(session.today.adding(days: 1))) } },
+                             moves: anytimeMoves(e, in: visibleList(for: e))) { session.perform { $0.delete(e) } }
         }
     }
 

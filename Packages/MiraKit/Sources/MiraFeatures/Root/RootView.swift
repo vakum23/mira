@@ -90,11 +90,22 @@ extension View {
     func shortcut(_ s: Place.Shortcut) -> some View { keyboardShortcut(s.key, modifiers: s.modifiers) }
 }
 
+/// The switch on Today and the notebook page: "Page", the page you write (pencil), and "Day",
+/// the day laid out. The same words on every device, and no orb, so the orb always means the chat
+/// (build 13, 3.6: it said Planner | Mira on iPhone and Mac, Notebook | Mira on iPad).
+enum TodaySwitch {
+    static let page = "Page"
+    static let day = "Day"
+    static var options: [MiraSegment<Bool>.Option] {
+        [.init(true, page, icon: .pencil), .init(false, day, icon: .calendar)]
+    }
+}
+
 /// The app's frame, drawn from the prototype's shells (`js/shell.js`, `css/shell.css`).
 ///
-/// iPad: the monogram, a Notebook | Mira switch in the middle and the tools on the right. It opens
+/// iPad: the monogram, a Page | Day switch in the middle and the tools on the right. It opens
 /// to the notebook page. Mira's pages use a rail of serif words in landscape and the word bar in
-/// portrait. iPhone: the monogram, a Planner | Mira switch on Today, the tools pill, and the
+/// portrait. iPhone: the monogram, a Page | Day switch on Today, the tools pill, and the
 /// word bar along the bottom. Mac: a title bar with the wordmark, the places, Ask or search, Inbox
 /// and Add, which names what it adds (build 10), and the monogram. iPhone and iPad put the page's
 /// one + at its bottom right (`FloatingAdd`). Inbox, Search and Settings show a back link to where you were on
@@ -298,7 +309,7 @@ public struct RootView: View {
                 }
             }
             .overlay {
-                MiraSegment([.init(true, "Notebook", icon: .pencil), .init(false, "Mira", orb: true)],
+                MiraSegment(TodaySwitch.options,
                             selection: Binding(get: { place == .notebook }, set: { switchHalf(toNotebook: $0) }))
             }
             .padding(.horizontal, 20)
@@ -341,8 +352,7 @@ public struct RootView: View {
                     let pad = Device.isPad
                     let half = Binding(get: { place == .notebook },
                                        set: { n in pad ? switchHalf(toNotebook: n) : (n ? go(.notebook) : go(.today)) })
-                    let options: [MiraSegment<Bool>.Option] = [.init(true, pad ? "Notebook" : "Planner", icon: .pencil),
-                                                               .init(false, "Mira", orb: true)]
+                    let options = TodaySwitch.options
                     // Where the words don't fit beside the tools, the switch shows its icons only,
                     // so it never sits on Search and Inbox (final recheck F1).
                     ViewThatFits(in: .horizontal) {

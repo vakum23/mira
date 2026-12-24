@@ -156,7 +156,7 @@ final class PhoneWordSweepTests: XCTestCase {
                 if tap(s) { look("today-\(s == "Habits" ? "habits" : "todo")", pages: 4) }
             }
             open(size, ["-MiraOpen", "today"])
-            if tap("Planner") { look("today-planner") }
+            if tap("Page") { look("today-page") }
         }
     }
 
