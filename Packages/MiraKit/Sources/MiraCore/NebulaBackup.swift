@@ -245,8 +245,9 @@ public enum NebulaGroup: String, CaseIterable, Sendable, Hashable {
         }
     }
 
-    /// Done tasks and old chats stay out unless she turns them on.
-    public var onByDefault: Bool { self != .doneTasks && self != .chats && self != .pastEvents }
+    /// Old chats and past events stay out unless she turns them on. Done tasks come in, so a
+    /// project shows what she has finished, not "0 of" (build 14, 5.19: the whole group, on).
+    public var onByDefault: Bool { self != .chats && self != .pastEvents }
 }
 
 extension NebulaBackup {

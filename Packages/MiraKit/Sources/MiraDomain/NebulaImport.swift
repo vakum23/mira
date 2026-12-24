@@ -97,6 +97,13 @@ public final class NebulaImporter {
         ]
     }
 
+    /// How many things in the backup are already in Mira from an earlier import, for the
+    /// summary's "already there, left as they were" line.
+    public var alreadyInCount: Int {
+        let all = backup.counts(today: today), fresh = counts()
+        return all.reduce(0) { $0 + max(0, $1.value - (fresh[$1.key] ?? 0)) }
+    }
+
     /// True when every group's count is 0 because it all came in before (not because the
     /// backup is empty): the review says so.
     public var everythingAlreadyIn: Bool {
@@ -163,6 +170,8 @@ public final class NebulaImporter {
             for m in (b.milestones ?? []).sorted(by: { ($0.order ?? 0) < ($1.order ?? 0) }) { add(nil) { [self] in milestone(m) } }
         } else {
             for g in b.goalList { add(nil) { [self] in linkExisting(goal: g) } }
+            // Milestones already in, so done tasks brought in later still land under theirs.
+            for m in b.milestones ?? [] { add(nil) { [self] in if let id = m.id, let ms = found(Milestone.self, id) { milestoneByNebula[id] = ms } } }
         }
         if groups.contains(.openTasks) { for t in b.openTasks { add(.openTasks) { [self] in task(t, done: false) } } }
         if groups.contains(.doneTasks) { for t in b.doneTasks { add(.doneTasks) { [self] in task(t, done: true) } } }
