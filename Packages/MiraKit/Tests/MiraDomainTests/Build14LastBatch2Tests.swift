@@ -111,7 +111,9 @@ struct Build14LastBatch2Tests {
         let header = try Self.source("Sources/MiraFeatures/Today/TodayView.swift")
         #expect(header.contains("HStack(alignment: .firstTextBaseline, spacing: 10) {\n                Text(Self.dateLine(today))"),
                 "Thu › sits level with the date")
-        #expect(header.contains("Text(\"\\(Weekday.name(tomorrow.weekday).prefix(3)) ›\").font(MiraTheme.Fonts.kicker)"), "in the same size")
+        // "‹ Wed" and "Thu ›" (3.9), in the same size as the date.
+        #expect(header.contains("Text(link.words).font(MiraTheme.Fonts.kicker)"), "in the same size")
+        #expect(TodayHeader.dayLinks(today: today).map(\.words) == ["‹ Wed", "Fri ›"])
         // Every word fits its own equal share at the size the bar picks, so none shrinks alone.
         let words = ["Today", "Calendar", "Vision", "Library"]
         for width in [320.0, 375, 402, 440] {
