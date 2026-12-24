@@ -69,8 +69,9 @@ struct ListsInCollectionsTests {
         #expect(found === t)
     }
 
+    /// Lists have their own group, called what they are (5.52); routines and trackers are plans.
     @Test func listsAreFoundUnderCollectionsAndRoutinesUnderPlans() {
-        #expect(SearchView.Group(.list) == .collections)
+        #expect(SearchView.Group(.list) == .lists && SearchView.Group.lists.label == "Lists")
         #expect(SearchView.Group(.routine) == .items && SearchView.Group(.tracker) == .items)
     }
 
@@ -91,9 +92,11 @@ struct ListsInCollectionsTests {
     @Test func searchOffersTrashFromSettings() throws {
         let src = try Self.source("Search/SearchView.swift")
         #expect(src.contains("Button(\"Look in Trash\")") && src.contains("openPlace(.settings)"))
-        #expect(SearchView.trashPage == "data")
+        #expect(SearchView.trashPage == "trash")
         // The page it opens is the one Trash is on.
-        #expect(try Self.source("Settings/SettingsView.swift").contains("SettingsCard(title: \"Trash\""))
+        let settings = try Self.source("Settings/SettingsView.swift")
+        #expect(settings.contains("case .trash: TrashSettings()"))
+        #expect(SettingsView.SettingsPage(rawValue: SearchView.trashPage) == .trash)
     }
 
     // MARK: Where lists live
@@ -119,7 +122,9 @@ struct ListsInCollectionsTests {
         #expect(page.contains("ListsShelf(open: openList, naming: namingList)"))
         let library = try Self.source("Library/LibraryView.swift")
         #expect(library.contains("ListPage(list: l, line: listLine, addRequest: addLine)"))
-        #expect(library.contains("case .list: namingList = true") && library.contains("case .collection: addingCollection = true"))
+        // The +'s question on Collections leads to a new list or a new collection.
+        #expect(library.contains("case .list: choosingNew = true") && library.contains("case .collection: addingCollection = true"))
+        #expect(library.contains("case .list?: namingList = true") && library.contains("case .collection?: addingCollection = true"))
         #expect(library.contains("case .list(let id, let line)?:"))
     }
 

@@ -1223,7 +1223,7 @@ struct MarkPopover: View {
                     Text(Self.leaveAsWriting)
                 }
                 .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
-                // No "Not a task": it did what the Note chip above does (build 13, 3.15).
+                // No separate not-a-task button: it did what the Note chip above does (build 13, 3.15).
             }
         }
         .padding(EdgeInsets(top: 14, leading: 16, bottom: 14, trailing: 16))
@@ -1951,7 +1951,7 @@ struct DeletePageSheet: View {
     var body: some View {
         let n = (page.lines ?? []).filter { $0.entry != nil }.count
         // The only page can be deleted too: a blank page takes its place, and Undo brings it back
-        // (build 14, 5.46: "Your only page" with OK was a dead end).
+        // (build 14, 5.46: the old only-page notice with a lone OK was a dead end).
         let blank: String? = onlyPage ? session.preferences.paper.pageID : nil
         let sub = Self.subtitle(items: n, onlyPage: onlyPage)
         VStack(alignment: .leading, spacing: 0) {

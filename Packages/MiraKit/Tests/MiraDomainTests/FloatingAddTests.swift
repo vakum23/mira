@@ -129,7 +129,10 @@ struct FloatingAddTests {
             ("Today/TodayCards.swift", "Text(\"+ Add\")"),
             ("Library/LibraryView.swift", "Text(\"New note\")"),
             ("Library/LibraryView.swift", "Text(\"New page\")"),
-            ("Library/LibraryView.swift", "\"New collection\""),
+            // The words may appear as the floating +'s own question (New list / New collection); a
+            // button of the page's own may not.
+            ("Library/LibraryView.swift", "Button(\"New collection\")"),
+            ("Library/LibraryView.swift", "Text(\"New collection\")"),
             ("Library/LibraryView.swift", "Text(\"Add person\")"),
             ("Library/CollectionsAndPeople.swift", "LineIcon(.plus, size: 12); Text(\"Add\")"),
         ]
@@ -143,6 +146,8 @@ struct FloatingAddTests {
             "Today/TrackerBuilder.swift": 1, "Today/TrackersGrid.swift": 1, "Library/LibraryView.swift": 1,
             "Vision/HabitsAndAnytime.swift": 2, "Library/CollectionsAndPeople.swift": 2, "Library/CollectionSheets.swift": 2,
             "Root/RootView.swift": 1, "Notebook/NotebookView.swift": 1,
+            // A milestone's "Add a task" row on a project's page (5.50): it adds a task, not a project.
+            "Vision/VisionView.swift": 1,
         ]
         let files = FileManager.default.enumerator(at: Self.features, includingPropertiesForKeys: nil)!
             .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }

@@ -113,7 +113,9 @@ struct NebulaImportTests {
         #expect(plants.occurrences?.first?.status == .done)
         let plumber = try #require(entries.first { $0.title == "call the plumber" })
         #expect(plumber.isAnytime && plumber.state == .filed)
-        #expect(!entries.contains { $0.title == "old errand" }, "done tasks stay out by default")
+        // Done tasks come in by default, already done (build 14, 5.19).
+        let errand = try #require(entries.first { $0.title == "old errand" }, "done tasks come in by default")
+        #expect(errand.isDone && errand.state == .filed)
         #expect(!entries.contains { $0.title == "Last year's party" })
         let birthday = try #require(entries.first { $0.title == "Mum's birthday" })
         #expect(birthday.kind == .event && birthday.startMinute == nil && birthday.repeatRule?.every == 12)

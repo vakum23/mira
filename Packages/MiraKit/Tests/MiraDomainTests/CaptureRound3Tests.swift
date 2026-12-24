@@ -68,7 +68,8 @@ struct CaptureRound3Tests {
         let rows = ["dentist friday at 3pm"].map {
             ReviewLine(LineToFile(parsed: queries.asLearned(RuleParser.parse($0, context: ctx))))
         }
-        _ = c.file(rows.compactMap { $0.resolved() }, on: page)
+        // Filed as sure (gate 0): a line left waiting in Inbox isn't in Filed today (5.37).
+        _ = c.file(rows.compactMap { $0.resolved() }, on: page, gate: 0)
         let texts = queries.filedToday(today: today).map(\.text)
         #expect(texts.contains("dentist"))
         #expect(!texts.contains("dentist friday at 3pm"))

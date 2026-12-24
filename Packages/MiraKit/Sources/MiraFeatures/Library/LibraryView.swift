@@ -341,7 +341,7 @@ struct NotebookOverview: View {
                 PageThumbnail(page: p).frame(width: MiraTheme.Metrics.Cover.pageThumb.width, height: MiraTheme.Metrics.Cover.pageThumb.height)
                 // Its heading or first line, then the date under it (build 14, 5.47).
                 VStack(alignment: .leading, spacing: 2) {
-                    if let title { Text(title).font(MiraTheme.Fonts.hand(19)).wholeLetters().foregroundStyle(Color.miraNavy).lineLimit(1) }
+                    if let title { Text(title).font(MiraTheme.Fonts.hand(19)).wholeLetters().foregroundStyle(Color.miraNavy).lineLimit(3) }
                     if let day {
                         let date = "\(day.weekdayName.prefix(3)), \(Labels.shortMonthName(day.month)) \(day.day) · \(p.createdAt.formatted(date: .omitted, time: .shortened))"
                         if title != nil {

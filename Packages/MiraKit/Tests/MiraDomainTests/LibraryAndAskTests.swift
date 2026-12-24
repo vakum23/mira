@@ -113,7 +113,11 @@ struct LibraryAndAskTests {
         let a = engine.answer("what's left for the social club?")
         let club = try #require(queries.projects().first { $0.title == "social club" })
         let p = queries.progress(of: club)
-        #expect(a.text.hasPrefix("Social club is \(p.done) of \(p.total) done, and must be done by March 31."), "build 13, 3.7")
+        // The one measure, named (build 14, 5.18), and the year when it isn't this one (5.20).
+        let words = try #require(p.words)
+        let due = try #require(club.deadline)
+        let date = due.year == today.year ? "March 31" : "March 31, \(due.year)"
+        #expect(a.text.hasPrefix("Social club is at \(words), and must be done by \(date)."), "build 13, 3.7")
         let next = try #require(queries.nextTask(of: club))
         #expect(a.text.contains("Next up: \(next.title)."))
         #expect(a.citations.map(\.title) == ["social club", next.title])

@@ -408,8 +408,9 @@ public struct SearchView: View {
         }
     }
 
-    /// The Settings page Trash is on.
-    static let trashPage = "data"
+    /// The Settings page Trash is on: its own page since build 13 (3.2). It opened Data, where
+    /// Trash no longer is.
+    static let trashPage = SettingsView.SettingsPage.trash.rawValue
 
     /// A task's result ticks, with Undo, and its name opens it (5.97): the square in front
     /// was drawn like a tick box but did nothing.
@@ -427,13 +428,12 @@ public struct SearchView: View {
                 let day = task.isRepeating ? (doc.day ?? session.today) : nil
                 let done = day.map { session.queries.isDone(task, on: $0) } ?? task.isDone
                 Check(isDone: done, size: 20, label: task.title) { session.tick(task, on: day) }
-                    .frame(width: 24)
                 openRow(doc, mark: false)
             }
-            .overlay(alignment: .top) { Rectangle().fill(MiraTheme.line).frame(height: 1) }
+            .overlay(alignment: .top) { Rectangle().fill(MiraTheme.line).frame(height: MiraTheme.Metrics.hairline) }
         } else {
             openRow(doc, mark: true)
-                .overlay(alignment: .top) { Rectangle().fill(MiraTheme.line).frame(height: 1) }
+                .overlay(alignment: .top) { Rectangle().fill(MiraTheme.line).frame(height: MiraTheme.Metrics.hairline) }
         }
     }
 

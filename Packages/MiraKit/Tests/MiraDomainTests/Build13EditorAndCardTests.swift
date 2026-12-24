@@ -112,7 +112,7 @@ struct EditorAndCardBuild13Tests {
     @Test func editInAMenuGoesStraightToTheEditor() throws {
         let today = try build13Source("Sources/MiraFeatures/Today/TodayView.swift")
         #expect(today.contains("editing = EditorTarget(mode: .edit(item.entry, day: item.day), direct: true)"))
-        #expect(today.contains("edit: editDirect)") && today.contains("editItem: editDirect)"))
+        #expect(today.contains("edit: editDirect,") && today.contains("editItem: editDirect)"))
         let cards = try build13Source("Sources/MiraFeatures/Today/TodayCards.swift")
         #expect(cards.contains("case .edit: (edit ?? open)(item)"))
         #expect(cards.contains("TaskRowMenuItems(edit: edit ?? open"))

@@ -39,7 +39,8 @@ struct PageHeaderTests {
     /// The header itself has one slot for a control and nothing that adds, counts or says "New".
     @Test func theHeaderHoldsNoCountLineAndNoPlus() throws {
         let file = try source("MiraDesign/PageHeader.swift")
-        let header = String(file[file.range(of: "public struct PageHeader")!.lowerBound..<file.range(of: "public struct HeaderSearch")!.lowerBound])
+        // PageHeader alone, up to the top-bar edge pieces that follow it in the file.
+        let header = String(file[file.range(of: "public struct PageHeader")!.lowerBound..<file.range(of: "public enum TopBarEdge")!.lowerBound])
         #expect(header.components(separatedBy: "@ViewBuilder").count - 1 == 1, "One control slot, no more")
         for banned in [".plus", "\"New", "Text(\"\\(", "count"] {
             #expect(!header.contains(banned), "The page header has \(banned)")
