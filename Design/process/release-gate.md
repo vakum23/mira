@@ -20,6 +20,8 @@ Real data and pictures of it stay in a private folder outside this repo. Finding
 
 6. **Anything that looks like a checkbox, circle or ring responds when tapped, on every screen and device (from build 13).** A task box, a habit ring, a routine step, a tracker tick or a list line's box is a real button, at least 44 points, whose tap changes its state. A guard test finds every check-style control and fails on one that only looks tappable.
 
+7. **No new or changed page ships on automated tests alone (from build 14).** Before upload: (1) every page has been used by hand on iPhone, iPad and Mac; (2) the findings are fixed; (3) the candidate build is installed and the changed pages are gone through again by hand by the reviewer, who clears them. Only then upload. The candidate is archived when the fixes are in and the tests pass, installed on both simulators and the Mac, and the upload waits for the reviewer's clearance.
+
 ## Logic over prototype (from build 13)
 
 The prototype sets Mira's look and style: colours, type, cards, feel. Where its behaviour and plain logic disagree, logic wins. Every such change is written in `Design/process/logic-over-prototype.md` in plain words, so astrid can read what changed and why.
