@@ -740,7 +740,7 @@ struct PersonEditSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            FormSheetBar(person.map { "Edit \($0.name.withoutLeadingEmoji)" } ?? "Add a person", save: save)
+            FormSheetTitle(person.map { "Edit \($0.name.withoutLeadingEmoji)" } ?? "Add a person")
             FieldLabel("Name")
             PlainField(placeholder: "Name", text: $name, failed: failed, submit: save)
                 .focused($naming)
@@ -750,6 +750,7 @@ struct PersonEditSheet: View {
             FieldLabel("Birthday")
             BirthdayPicker(birthday: $birthday, today: session.today)
         }
+        .formButtonBar { FormFooter(onCard: true, save: save) }
         .miraSheet(.small)
         .onAppear {
             guard let person else { naming = true; return }

@@ -211,7 +211,7 @@ struct CollectionEditSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            FormSheetBar(collection == nil ? "New collection" : "Edit collection", saveWord: collection == nil ? "Create" : "Save", save: save)
+            FormSheetTitle(collection == nil ? "New collection" : "Edit collection")
             PlainField(placeholder: "Books, films, plants, rocks…", text: $title, failed: failed, submit: save)
                 .focused($naming)
                 .onChange(of: title) { _, _ in
@@ -241,6 +241,7 @@ struct CollectionEditSheet: View {
                             pick: Binding(get: { finishTag }, set: { finishTag = $0; smartTouched = true }))
             }
         }
+        .formButtonBar { FormFooter(saveWord: collection == nil ? "Create" : "Save", onCard: true, save: save) }
         .miraSheet(.medium)
         .onAppear {
             guard let collection else { naming = true; return }

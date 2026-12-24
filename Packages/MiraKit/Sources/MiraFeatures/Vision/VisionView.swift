@@ -607,7 +607,7 @@ struct NewProjectSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-        FormSheetBar("New project", saveWord: "Create", save: create)
+        FormSheetTitle("New project")
             .padding(.horizontal, 24).padding(.top, 18).padding(.bottom, 8)
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
@@ -643,6 +643,7 @@ struct NewProjectSheet: View {
             .padding(24)
         }
         }
+        .formButtonBar { FormFooter(saveWord: "Create", save: create) }
         .background(MiraTheme.paper)
         .onAppear {
             if chosenArea == nil { chosenArea = areaID }
@@ -1405,7 +1406,7 @@ struct MilestoneSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-        FormSheetBar("Edit milestone", save: save)
+        FormSheetTitle("Edit milestone")
             .padding(.horizontal, 24).padding(.top, 18).padding(.bottom, 8)
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
@@ -1418,6 +1419,7 @@ struct MilestoneSheet: View {
             .padding(24)
         }
         }
+        .formButtonBar { FormFooter(save: save) }
         .background(MiraTheme.paper)
         .onAppear { title = milestone.title; day = milestone.day }
     }
@@ -1477,10 +1479,7 @@ struct ProjectDeadlineSheet: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                FormSheetBar("Deadline") {
-                    session.perform { $0.setDeadline(project, to: deadline, kind: hard ? .hard : .soft) }
-                    dismiss()
-                }
+                FormSheetTitle("Deadline")
                 DayPicker(day: $deadline, today: session.today, noneLabel: "None", weekStart: session.weekStart, startsOpen: true)
                 if deadline != nil {
                     HStack(spacing: 6) {
@@ -1491,6 +1490,10 @@ struct ProjectDeadlineSheet: View {
             }
             .padding(24)
         }
+        .formButtonBar { FormFooter(onCard: true) {
+            session.perform { $0.setDeadline(project, to: deadline, kind: hard ? .hard : .soft) }
+            dismiss()
+        } }
         .onAppear {
             deadline = project.deadline
             hard = project.deadlineKind == .hard
@@ -1516,7 +1519,7 @@ struct ProjectEditSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-        FormSheetBar("Edit project", save: save)
+        FormSheetTitle("Edit project")
             .padding(.horizontal, 24).padding(.top, 18).padding(.bottom, 8)
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
@@ -1541,6 +1544,7 @@ struct ProjectEditSheet: View {
             .padding(24)
         }
         }
+        .formButtonBar { FormFooter(save: save) }
         .background(MiraTheme.paper)
         .onAppear {
             title = project.title

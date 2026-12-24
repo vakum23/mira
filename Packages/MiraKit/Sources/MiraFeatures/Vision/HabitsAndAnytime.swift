@@ -546,9 +546,9 @@ struct RoutineEditSheet: View {
     @State private var confirmDelete = false
 
     var body: some View {
-        // Cancel | title | Save at the top, held while the steps scroll (build 14, 5.10).
+        // The title on top; Cancel and Save pinned in the footer while the steps scroll (build 14, 5.10).
         VStack(spacing: 0) {
-        FormSheetBar(routine == nil ? "New routine" : "Edit routine", save: save)
+        FormSheetTitle(routine == nil ? "New routine" : "Edit routine")
             .padding(.horizontal, 24).padding(.top, 18).padding(.bottom, 8)
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
@@ -578,6 +578,7 @@ struct RoutineEditSheet: View {
             .padding(24)
         }
         }
+        .formButtonBar { FormFooter(save: save) }
         .background(MiraTheme.paper)
         .onAppear {
             if let routine {
@@ -907,11 +908,11 @@ struct HabitEditSheet: View {
     enum Mode: Hashable { case daily, onDays, perWeek, amount }
 
     var body: some View {
-        // As tall as the form, with the cursor in Name, and Cancel | title | Save at the top like
-        // every form sheet (build 14, 5.9 and 5.10: it opened as a tall, nearly empty page with
-        // the keyboard down and its buttons under the form).
+        // As tall as the form, with the cursor in Name, and Cancel and Save pinned in the footer
+        // above the keyboard like every form (build 14, 5.9 and 5.10: it opened as a tall, nearly
+        // empty page with the keyboard down and its buttons under the form).
         VStack(alignment: .leading, spacing: 14) {
-            FormSheetBar(habit == nil ? "New habit" : "Edit habit", canSave: !(mode == .onDays && days.isEmpty), save: save)
+            FormSheetTitle(habit == nil ? "New habit" : "Edit habit")
             FieldLabel("Name")
             PlainField(placeholder: "Read, walk, stretch", text: $title, failed: failed, submit: save)
                 .focused($naming)
@@ -956,6 +957,7 @@ struct HabitEditSheet: View {
                     #endif
             }
         }
+        .formButtonBar { FormFooter(canSave: !(mode == .onDays && days.isEmpty), onCard: true, save: save) }
         .miraSheet(.small)
         .onAppear {
             load()

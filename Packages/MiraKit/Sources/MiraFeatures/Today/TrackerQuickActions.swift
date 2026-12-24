@@ -30,13 +30,14 @@ struct NewDateSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            FormSheetBar(tracker.name.capitalizedFirst, canSave: day != nil) {
-                if let day { session.perform { $0.setDay(tracker, to: day) } }
-                dismiss()
-            }
+            FormSheetTitle(tracker.name.capitalizedFirst)
             Text("Count down to").font(MiraTheme.Fonts.serif(18)).foregroundStyle(MiraTheme.ink)
             DayPicker(day: $day, today: today, noneLabel: nil, weekStart: session.weekStart)
         }
+        .formButtonBar { FormFooter(canSave: day != nil, onCard: true) {
+            if let day { session.perform { $0.setDay(tracker, to: day) } }
+            dismiss()
+        } }
         .miraSheet(.small)
     }
 }
