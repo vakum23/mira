@@ -157,14 +157,17 @@ public final class MiraSession {
     /// Runs a change Ask Mira made, shows its Undo, and keeps it in the action log. The toast's
     /// Undo and the log's are one handle: whichever is tapped first marks the row undone, and
     /// the other then does nothing, so a change is never reverted twice. Returns the row's id.
+    /// - Parameter toast: false in Ask itself, where the reply and its Undo say it already and a
+    ///   toast would sit over the Ask box (build 14, 5.63).
     @discardableResult
-    public func performFromAsk(why: String = "You asked", _ command: (MiraDomain.Commands) throws -> Undo) rethrows -> UUID {
+    public func performFromAsk(why: String = "You asked", toast: Bool = true,
+                               _ command: (MiraDomain.Commands) throws -> Undo) rethrows -> UUID {
         let undo = try command(commands)
         let id = UUID()
         actionLog.insert(LoggedAction(id: id, message: undo.message, why: why, at: Date(), undo: undo), at: 0)
         changed()
         let entry = UndoEntry(Undo(undo.message) { [weak self] in self?.undoLogged(id) })
-        entry.toastID = toasts.show(entry.fromToast(undoManager))
+        if toast { entry.toastID = toasts.show(entry.fromToast(undoManager)) }
         register(entry)
         return id
     }

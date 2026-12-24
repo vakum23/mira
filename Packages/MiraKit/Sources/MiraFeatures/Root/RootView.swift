@@ -223,7 +223,8 @@ public struct RootView: View {
                     .accessibilityIdentifier("Sample day badge")
             }
         }
-        .sheet(isPresented: $adding) { AddAnythingSheet() }
+        // Add anything keeps the day on screen too (build 14, 5.65): a Calendar day's + adds there.
+        .sheet(isPresented: $adding) { AddAnythingSheet(day: shownDay) }
         .sheet(item: $addSheet) { addSheetView($0) }
         .sheet(item: $openedEntry) { EditorSheet(target: $0) }
         .onChange(of: session.opening) {
@@ -719,12 +720,16 @@ struct WordBar: View {
 
     /// The size that fits: Dynamic Type's, unless five words and their gaps would no longer fit.
     private var fitted: CGFloat {
-        WordBarFit.size(words: Place.bar.filter { !WordBarFit.orbOnly(place: $0 == .ask, centred: centred) }.map(\.word),
+        let words = Place.bar.filter { !WordBarFit.orbOnly(place: $0 == .ask, centred: centred) }.map(\.word)
+        let whole = WordBarFit.size(words: words,
                         width: room - (centred ? 0 : 8), wanted: size * scale,
                         // Each word's own 3 pt sides and its place's 4 pt padding (both sides); on
                         // iPad Mira's orb and its 6 pt gap ride with its word.
                         extra: 6 + 8, fixed: centred ? 20 : WordBarFit.orb + 16,
                         gap: centred ? 56 : WordBarFit.minimumGap)
+        guard !centred, room > 0 else { return whole }
+        // Every place has an equal share, so the longest word sets one size for all (build 14, 5.60).
+        return min(whole, WordBarFit.shareSize(words: words, share: (room - 8) / CGFloat(Place.bar.count), wanted: size * scale, extra: 6 + 8))
     }
 
     var body: some View {

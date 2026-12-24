@@ -124,6 +124,10 @@ extension Queries {
         // Open tasks from earlier days are said apart: "4 to do · 3 from earlier."
         let earlier = day <= LocalDay.today() ? earlierOpen(before: day).count : 0
         let more = earlier > 0 ? " · \(earlier) from earlier" : ""
+        // A day with nothing on it isn't told it's done (build 14, 5.58): no tasks, no habits
+        // due and nothing from earlier.
+        let nothing = earlier == 0 && !items.contains { $0.kind == .task } && habitsDue(on: day).isEmpty
+        let empty = "Nothing on your list today."
         switch DayPhase(minute: minute) {
         case .morning:
             if let next = upcoming.first(where: { $0.kind == .event }), let m = next.startMinute {
@@ -131,19 +135,19 @@ extension Queries {
                 return busy <= 3 ? "Easy morning. \(next.title.capitalizedFirst) at \(Labels.time(minute: m))."
                                  : "\(next.title.capitalizedFirst) at \(Labels.time(minute: m))."
             }
-            if openTasks.isEmpty { return earlier > 0 ? "\(earlier) open from earlier." : "A clear day." }
+            if openTasks.isEmpty { return earlier > 0 ? "\(earlier) open from earlier." : nothing ? empty : "A clear day." }
             return "\(openTasks.count) to do\(more.isEmpty ? " today" : more)."
         case .midday:
             if let next = upcoming.first, let m = next.startMinute {
                 return "Next: \(next.title) at \(Labels.time(minute: m))."
             }
-            if openTasks.isEmpty { return earlier > 0 ? "\(earlier) open from earlier." : "Everything's done." }
+            if openTasks.isEmpty { return earlier > 0 ? "\(earlier) open from earlier." : nothing ? empty : "Everything's done." }
             return "\(openTasks.count) left\(more.isEmpty ? " for today" : more)."
         case .evening:
             if let last = openTasks.last {
                 return openTasks.count == 1 ? "\(last.title.capitalizedFirst) is the last thing open." : "\(openTasks.count) still open."
             }
-            return "Everything's done. Rest well."
+            return nothing ? empty : "Everything's done. Rest well."
         }
     }
 

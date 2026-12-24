@@ -46,7 +46,8 @@ public final class Commands {
     public func add(_ draft: EntryDraft) throws -> (Entry, Undo) {
         let entry = try makeEntry(draft)
         save()
-        let message = entry.state == .inbox ? "Kept in Inbox" : "Added"
+        // What and where, not just "Added" (build 14, 5.62).
+        let message = entry.state == .inbox ? "Kept in Inbox" : AddedWords.message(for: entry, today: today())
         return (entry, Undo(message) { [self] in
             self.context.delete(entry)
             self.save()

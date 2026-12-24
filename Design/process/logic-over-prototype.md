@@ -14,3 +14,21 @@ added when the change ships. Planned changes are in `Design/ux-audit/changes-fro
 - A task you've ticked no longer says "in 55m".
 - In the evening the schedule opens near now, with the earlier part of the day folded. Before, it opened at 7 AM.
 - A past day's task opened from Calendar can be moved to today or any day. Before, it was stuck in the past.
+
+## Build 14 (last batch, part 2)
+
+**Today**
+- Close out has a box before each task, so you can tick something you forgot; its name opens it, and a ticked name unticks. Before, it offered only Tomorrow and Delete.
+- Close out shows what's still open from earlier as rows (three, then "N more"). Before, it was one cut-off sentence of names.
+- A day with nothing planned says "Nothing on your list today." and Close out shows no count and nothing to move. Before, it said "Everything's done. Rest well." and "0 of 0 done".
+- On iPad the list card is called "To do", as on iPhone. Before, it was "Today" on the Today page.
+- The date line has no time (the status bar shows it), and "Thu ›" sits level with the date in the same size. Before, the time made it wrap at large text.
+- The bottom bar's words all share one size. Before, "Calendar" shrank alone at large text.
+
+**Ask Mira**
+- "Add milk" is done at once and Mira says "Added “milk” to Anytime", with Undo. Before, she asked "Want me to add this?". She still asks when she isn't sure which thing you meant, or which days of a repeat.
+- Every add says what and where ("Added “milk” to today"), on the toast, in Ask and in What Mira did. Before, it said only "Added".
+- A change made in Ask shows no toast; the reply and its Undo are enough. Before, a toast covered the Ask box.
+- What Mira did says "Undo" on every row, has no second title under its tab, and keeps each entry to two lines. Before, some rows said "Take back".
+- Something said to Mira (in Ask or to Siri) with no day goes to Anytime, as on a page. A time with no day still goes on today. Before, it went on today.
+- Add anything from the + keeps the day on screen. Before, it always added to today.

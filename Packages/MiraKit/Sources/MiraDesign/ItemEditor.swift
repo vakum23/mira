@@ -451,10 +451,9 @@ public struct ItemEditor: View {
                 // words leave it: "send photos tomorrow" is "send photos", tomorrow.
                 let read = session.queries.readWhen(draft, today: draft.day ?? session.today, dayPicked: dayPicked)
                 let (_, added) = try session.commands.add(read)
-                // The toast names what was added and where (recheck N14: it said only "Added").
-                let when = read.kind == .note ? "" : read.isAnytime || read.day == nil ? " to Anytime"
-                    : " for " + Labels.dayInSentence(read.day!, today: today) + (read.startMinute.map { " at " + Labels.time(minute: $0) } ?? "")
-                session.show(Undo("Added “\(read.title)”\(when)", revert: added.revert))
+                // The toast names what was added and where (recheck N14: it said only "Added"), in
+                // the same words as Ask and every other add (build 14, 5.62).
+                session.show(added)
             }
             dismiss()
         } catch {
