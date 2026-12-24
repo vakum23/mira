@@ -1,6 +1,6 @@
 # Where Mira stops copying the prototype, and why
 
-The look stays the same. These are the places where the prototype's behaviour didn't make sense, so build 13 does something else. Planned, not built yet. More may be added after trying the running app.
+The look stays the same. These are the places where the prototype’s behaviour didn’t make sense, so Mira does something else. The first finished ones ship in build 13 and the rest in build 14. More may be added after trying the running app.
 
 **Today**
 - Unfinished tasks from earlier days stay at the top of your list. Before, they disappeared at midnight unless you closed out the day.

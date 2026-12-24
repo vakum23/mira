@@ -1,5 +1,7 @@
 # Build 13: fixes from the whole-app UX audit
 
+**Update Dec 23:** astrid chose to ship the finished fixes first. Build 13 = what is already coded. Everything else in this file, plus the hands-on batch, is build 14.
+
 Written from the code at main 3de54ff (build 12). Rule for all of it: keep Mira's look (type, colours, cards, feel); where the prototype and plain logic disagree, logic wins.
 
 Status words: **In code** = read in the source, certain. **Check** = suspected, look at it running before changing it. Nothing here has been seen on a running app yet; the hands-on pass comes when the Mac is back, and may add a batch 4.
@@ -124,3 +126,29 @@ Batch 1 first, then 2, then 3. astrid approved 1.5, 3.1, 3.3, 3.4 and 3.6 on a c
 # Mock
 https://claude.ai/artifact/9E2ofcrgr45NoX5ggZXFZt (source: /mnt/project-files/mocks/build-13-flows/index.html). It shows behaviour and layout; use the real shared pieces for exact sizes.
 Plain-language list for astrid: /mnt/project-files/ux-audit/changes-from-prototype.md. Copy its lines into the repo log "Logic over prototype" as each ships.
+
+# Added Dec 23 for build 14: tap sizes
+From the build thread's known-issue lists. "44 points" is for touch (iPhone, iPad). On Mac, with a pointer, today's sizes are fine and stay.
+
+**4.1 Today's paper schedule.** Make the whole line the tap, from the time to the right edge; the tick box keeps its own 44 by 44 target at the start. Give every line at least 44pt. When items in an hour would sit closer than that, stretch that hour (the hour scale already allows uneven hours) so the hour labels stay true. Never push an item past the next hour's label. Two at the same time stack, 44pt each. An event block shorter than 44pt is drawn 44pt tall. Tests: items at 9:00, 9:15, 9:30 and 9:45 each open their own item; no two targets overlap.
+**4.2 Pills and the small switch.** The pill stays 34pt to look at, with a 44pt tap area, and stacked or wrapped pills get at least 10pt between rows so the areas never overlap. The small switch grows to 36pt to look at, 44pt to tap.
+**4.3 Month grid.** Cells are 44pt tall and as wide as their column, with no gap between rows. The day's circle grows to 34pt. If a sheet gets too tall on the smallest iPhone, it scrolls; the cells don't shrink.
+When each is done, take it off the tests' known-issue lists.
+
+# Batch 4: from using the running app (IN PROGRESS, not the last word)
+Seen on the iPhone 17 Pro Max simulator, build 202612231146, light mode, fresh install with the welcome's sample. The iPad and Mac haven't been tried yet, and on iPhone only the welcome, Today, a habit's page and a task's card.
+
+**5.1 BLOCKER for 13: sheets stop responding where they're drawn after a date is picked.** Seen every time. In "set the total" (habit page, tap a past day), pick a date: the calendar closes, the sheet shrinks, but taps land on the old layout. Cancel and Save pick dates instead. Swiping the sheet down does close it. Move to and the event and task forms are NOT checked yet.
+**5.2 For 13: the same sheet allows a future day** (Dec 31). Future days off.
+**5.3 Changing the day in that sheet drops the number just typed**, without a word. Keep a number the person typed; only replace one that was loaded.
+**5.4 On Today, tapping the amount on a habit row ("5 of 10") adds 5 more.** It should open "set the total" (1.9). Only the circle logs.
+**5.5 A finished amount habit doesn't look finished.** At 10 of 10 and 15 of 10 the circle is a dark empty ring. Fill it with the tick, like every other habit.
+**5.6 Opening a habit from Today moves you to Vision, and its back link says "Habits".** Back should return to Today, where you came from.
+**5.7 Today's first tab says "Nothing planned" when there are things to do.** With 2 tasks for today and none timed, the first thing a new person sees is an empty page. Say "Nothing at a set time" with a tappable "2 things to do", and open on To do when the schedule is empty.
+**5.8 "This week" becomes "today".** The sample line "book a dentist visit this week" is filed on today. It should sit in Anytime under This week, as the welcome's own "I found 6 things" page groups it.
+**5.9 New habit opens as a tall, nearly empty page with the keyboard down.** Fit the sheet to the form, put the cursor in Name, and turn autocorrect off for the unit.
+**5.10 Sheets put their buttons in different places.** New habit: Cancel and Save under the form. Set the total: Cancel and Save at the top. The task card: an x. One pattern: title, Cancel left and Save right at the top for forms; x for cards that only show something.
+**5.11 The notifications question appears the moment Today first opens**, with no reason given. Ask when the person first sets a reminder or turns nudges on, or after one line saying what they'd get.
+**5.12 "No habits yet." is a dead end.** Add "Add a habit" there, as Trackers already does. Hide "Edit" on Trackers when there are none.
+
+Works well: tapping a habit's name opens it, its circle logs with Undo, past days can be logged, task boxes are square, the + on Habits makes a habit, the count at the top follows ticks.
