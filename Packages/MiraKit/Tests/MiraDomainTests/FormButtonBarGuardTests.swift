@@ -10,6 +10,7 @@ struct FormButtonBarGuardTests {
     static let allowed: [String: String] = [
         "MiraDesign/FormButtonBar.swift": "the shared modifier itself: iPhone and iPad only",
         "MiraFeatures/Ask/AskView.swift": "the docked composer shows only on iPhone (`phone && tab == .ask`)",
+        "MiraFeatures/Root/RootView.swift": "the iPhone and iPad tab bars; a Mac has its title bar instead",
     ]
 
     static var sources: URL {
@@ -31,7 +32,7 @@ struct FormButtonBarGuardTests {
     }
 
     @Test func theFormsUseTheSharedBar() throws {
-        for path in ["MiraFeatures/Calendar/EventForm.swift", "MiraDesign/ItemEditor.swift"] {
+        for path in ["MiraFeatures/Calendar/EventForm.swift", "MiraDesign/ItemEditor.swift", "MiraDesign/MoveToSheet.swift"] {
             let text = try String(contentsOf: Self.sources.appendingPathComponent(path), encoding: .utf8)
             #expect(text.contains(".formButtonBar"), "\(path)")
         }

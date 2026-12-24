@@ -54,7 +54,10 @@ struct AddAnythingSheet: View {
                     .padding(.bottom, 12)
                     .accessibilityIdentifier("add.kind")
             }
-            SheetHeader(kind.map { "New \($0.rawValue)" } ?? "Add anything") { Text("Write it the way you would say it.") }
+            // Inside a project it says so: what's added goes there, with no day unless one is said (5.36).
+            SheetHeader(kind.map { "New \($0.rawValue)" } ?? "Add anything") {
+                Text(project.map { "In \($0.title)" } ?? "Write it the way you would say it.")
+            }
             TextField("text sam about thursday at 6pm…", text: $text, axis: .vertical)
                 .lineLimit(2...4)
                 .font(MiraTheme.Fonts.serif(18))
@@ -246,8 +249,9 @@ struct AddAnythingSheet: View {
                 })
             case .task, .event:
                 // As the prototype: no day said means today (or the day page it was opened from),
-                // unless it says "anytime" or "someday".
-                let onDay = anytime ? p.day : CaptureDefaults.day(for: p, capturedOn: day ?? session.today)
+                // unless it says "anytime" or "someday", or it's a task added inside a project.
+                let onDay = Self.day(for: p, event: k == .event, anytime: anytime, inProject: project != nil,
+                                     capturedOn: day ?? session.today)
                 var d = EntryDraft(kind: k == .event ? .event : .task, title: title, body: p.detail ?? "", day: onDay,
                                    startMinute: p.startMinute ?? (k == .event ? defaultEventStart(onDay ?? session.today) : nil),
                                    durationMinutes: p.durationMinutes ?? (k == .event || p.startMinute != nil ? 60 : nil),
@@ -266,15 +270,34 @@ struct AddAnythingSheet: View {
         }
     }
 
+    /// The day a new task or event lands on. From Anytime, or a task from inside a project, no day
+    /// unless one is said (build 14, 5.36: a project's + put its tasks on today). An event always
+    /// has one.
+    static func day(for p: ParsedLine, event: Bool, anytime: Bool, inProject: Bool, capturedOn: LocalDay) -> LocalDay? {
+        if event { return p.day ?? capturedOn }
+        if anytime || inProject { return p.day }
+        return CaptureDefaults.day(for: p, capturedOn: capturedOn)
+    }
+
     private func message(for d: EntryDraft, eventWithoutTime: Bool) -> String {
-        if eventWithoutTime { return "Added at 12 PM · open it to change the time" }
-        guard let day = d.day else { return "Added to Anytime" }
-        if day == session.today {
-            if let m = d.startMinute { return "Added to your schedule at \(Labels.time(minute: m))" }
+        Self.message(for: d, eventWithoutTime: eventWithoutTime, today: session.today)
+    }
+
+    /// The toast after Add: where it went, and the real time an event with no time said was given
+    /// (build 14, 5.34: it said "12 PM" whatever the time was).
+    static func message(for d: EntryDraft, eventWithoutTime: Bool, today: LocalDay) -> String {
+        let at = d.startMinute.map { " at \(Labels.time(minute: $0))" } ?? ""
+        if eventWithoutTime, d.startMinute != nil, let day = d.day {
+            let when = day == today ? "" : " " + Labels.dayInSentence(day, today: today)
+            return "Added\(when)\(at) · open it to change the time"
+        }
+        guard let day = d.day else { return d.project.map { "Added to \($0.title)" } ?? "Added to Anytime" }
+        if day == today {
+            if d.startMinute != nil { return "Added to your schedule\(at)" }
             return "Added to today"
         }
-        let label = Labels.day(day, today: session.today)
-        return "Added to \(label.lowercasedFirstIfRelative)" + (d.startMinute.map { " at \(Labels.time(minute: $0))" } ?? "")
+        let label = Labels.day(day, today: today)
+        return "Added to \(label.lowercasedFirstIfRelative)\(at)"
     }
 }
 

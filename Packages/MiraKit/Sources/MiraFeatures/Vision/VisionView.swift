@@ -181,6 +181,8 @@ struct ProjectsList: View {
     @FocusState private var findFocused: Bool
     @State private var width: CGFloat = 1100
     @ScaledMetric(relativeTo: .body) private var cardWidth: CGFloat = 260
+    /// The empty page's "Add a project" (build 14, 5.44).
+    @State private var addingProject = false
 
     var body: some View {
         let _ = session.revision
@@ -196,7 +198,10 @@ struct ProjectsList: View {
                     if finding { findField } else { Spacer(minLength: 0); findButton }
                 }
             }
-            if shown.isEmpty {
+            if all.isEmpty {
+                // No projects at all: what goes here, and a way to add one (build 14, 5.44).
+                EmptyShelf(.projects) { addingProject = true }
+            } else if shown.isEmpty {
                 // A status picked with none in it says so, not "No projects yet." (QA, Dec 19). It
                 // takes the list's place, so it can never show over another one.
                 Text(!q.isEmpty ? "Nothing matches “\(query)”." : filter.map { "No \($0.rawValue) projects." } ?? "No projects yet.")
@@ -206,6 +211,7 @@ struct ProjectsList: View {
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .sheet(isPresented: $addingProject) { NewProjectSheet() }
     }
 
     @ViewBuilder
@@ -550,15 +556,24 @@ struct NewProjectSheet: View {
     @State private var newArea: String?
     @State private var doneMeans = ""
     @State private var links: [String] = []
+    @FocusState private var field: Field?
+
+    /// Return moves down these; only Create creates (build 14, 5.41).
+    enum Field: Hashable { case title, why, doneMeans, steps }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 Text("New project").font(MiraTheme.Fonts.title).foregroundStyle(MiraTheme.ink)
-                ProjectTitleField(title: $title, failed: failed, submit: create)
+                ProjectTitleField(title: $title, failed: failed, submit: { field = .why })
+                    .focused($field, equals: .title)
                 FieldLabel("Why")
-                PlainField(placeholder: "Why it matters", text: $why)
-                ProjectMoreFields(areaID: $chosenArea, newArea: $newArea, doneMeans: $doneMeans, links: $links)
+                PlainField(placeholder: "Why it matters", text: $why, submit: { field = .doneMeans })
+                    .focused($field, equals: .why)
+                FieldLabel("Done means")
+                PlainField(placeholder: ProjectMoreFields.doneMeansHint, text: $doneMeans, submit: { field = .steps })
+                    .focused($field, equals: .doneMeans)
+                ProjectMoreFields(areaID: $chosenArea, newArea: $newArea, links: $links, part: .area)
                 FieldLabel("Deadline")
                 DayPicker(day: $deadline, today: session.today, noneLabel: "None", weekStart: session.weekStart)
                 if deadline != nil {
@@ -575,6 +590,9 @@ struct NewProjectSheet: View {
                     .frame(minHeight: 90)
                     .padding(8)
                     .background(MiraTheme.paper2, in: RoundedRectangle(cornerRadius: MiraTheme.Metrics.smallRadius))
+                    .focused($field, equals: .steps)
+                // Links last: the least needed (build 14, 5.41).
+                ProjectMoreFields(areaID: $chosenArea, newArea: $newArea, links: $links, part: .links)
                 HStack {
                     Button("Cancel") { dismiss() }
                         .buttonStyle(MiraButtonStyle(kind: .ghost))
@@ -588,7 +606,10 @@ struct NewProjectSheet: View {
             .padding(24)
         }
         .background(MiraTheme.paper)
-        .onAppear { if chosenArea == nil { chosenArea = areaID } }
+        .onAppear {
+            if chosenArea == nil { chosenArea = areaID }
+            if title.isEmpty { field = .title }
+        }
     }
 
     private func create() {
@@ -607,6 +628,7 @@ struct NewProjectSheet: View {
             dismiss()
         } catch {
             failed = true
+            field = .title
         }
     }
 }
@@ -619,7 +641,7 @@ struct ProjectTitleField: View {
     var body: some View {
         FieldLabel("Title")
         PlainField(placeholder: "What is it?", text: $title, failed: failed, submit: submit)
-        if failed { Text("Give it a name.").font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.danger) }
+        if failed { Text(FormWords.needsName).font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.danger) }
     }
 }
 
@@ -1349,7 +1371,7 @@ struct MilestoneSheet: View {
                 Text("Edit milestone").font(MiraTheme.Fonts.title).foregroundStyle(MiraTheme.ink)
                 FieldLabel("Name")
                 PlainField(placeholder: "What is it?", text: $title, failed: failed, submit: save)
-                if failed { Text("Give it a name.").font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.danger) }
+                if failed { Text(FormWords.needsName).font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.danger) }
                 FieldLabel("Date")
                 DayPicker(day: $day, today: session.today, noneLabel: "None", weekStart: session.weekStart)
                 HStack {
@@ -1375,7 +1397,8 @@ struct MilestoneSheet: View {
     }
 }
 
-/// A quiet italic "add a task" line that adds on Return.
+/// A quiet italic "add a task" line that adds on Return, and keeps the cursor for the next one,
+/// as lists do (build 14, 5.42). Return on an empty line finishes.
 struct InlineAdd: View {
     let placeholder: String
     var size: CGFloat = 15
@@ -1383,19 +1406,28 @@ struct InlineAdd: View {
     let add: (String) throws -> Void
     @State private var text = ""
     @State private var failed = false
+    @FocusState private var focused: Bool
     var body: some View {
         TextField(placeholder, text: $text, axis: hand ? .vertical : .horizontal)
             .font(hand ? MiraTheme.Fonts.hand(size + 2) : MiraTheme.Fonts.serifItalic(size))
             .foregroundStyle(hand ? MiraTheme.handInk : MiraTheme.ink)
             .textFieldStyle(.plain)
+            .focused($focused)
             .onSubmit(commit)
             .submitLabel(.done)
             .edgeRule(.bottom, MiraTheme.danger, when: failed)
     }
     private func commit() {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !t.isEmpty else { return }
-        do { try add(t); text = ""; failed = false } catch { failed = true }
+        guard !t.isEmpty else { focused = false; return }
+        do {
+            try add(t)
+            text = ""
+            failed = false
+            // Return gives up the keyboard on its own: take it straight back, on this same line.
+            focused = true
+            Task { @MainActor in focused = true }
+        } catch { failed = true }
     }
 }
 
@@ -1463,7 +1495,9 @@ struct ProjectEditSheet: View {
                 ProjectTitleField(title: $title, failed: failed, submit: save)
                 FieldLabel("Why")
                 PlainField(placeholder: "Why it matters", text: $why)
-                ProjectMoreFields(areaID: $areaID, newArea: $newArea, doneMeans: $doneMeans, links: $links)
+                FieldLabel("Done means")
+                PlainField(placeholder: ProjectMoreFields.doneMeansHint, text: $doneMeans)
+                ProjectMoreFields(areaID: $areaID, newArea: $newArea, links: $links, part: .area)
                 FieldLabel("Deadline")
                 DayPicker(day: $deadline, today: session.today, noneLabel: "None", weekStart: session.weekStart)
                 if deadline != nil {
@@ -1473,6 +1507,8 @@ struct ProjectEditSheet: View {
                         ChipButton(DeadlineWords.hardWords, isOn: hard) { hard = true }
                     }
                 }
+                // Links last, as on New project (build 14, 5.41).
+                ProjectMoreFields(areaID: $areaID, newArea: $newArea, links: $links, part: .links)
                 HStack {
                     Button("Cancel") { dismiss() }
                         .buttonStyle(MiraButtonStyle(kind: .ghost))
@@ -1520,21 +1556,30 @@ struct ProjectEditSheet: View {
 struct ProjectMoreFields: View {
     @Binding var areaID: String?
     @Binding var newArea: String?
-    @Binding var doneMeans: String
     @Binding var links: [String]
+    /// The area sits with the other words; the links go last on both sheets (build 14, 5.41).
+    let part: Part
     @Environment(MiraSession.self) private var session
     @State private var newLink = ""
     @State private var badLink = false
 
     /// The dropdown's id for an area named here but not made yet.
     static let newID = "new-area"
+    static let doneMeansHint = "What finished looks like"
+
+    enum Part { case area, links }
 
     var body: some View {
+        switch part {
+        case .area: areaField
+        case .links: linksField
+        }
+    }
+
+    @ViewBuilder private var areaField: some View {
         let _ = session.revision
         let options = session.queries.areas().map { MiraDropdown.Option(id: $0.id.uuidString, label: $0.name) }
             + (newArea.map { [MiraDropdown.Option(id: Self.newID, label: $0)] } ?? [])
-        FieldLabel("Done means")
-        PlainField(placeholder: "What finished looks like", text: $doneMeans)
         FieldLabel("Area")
         MiraDropdown("Pick an area", options: options, selection: $areaID, noneLabel: AreaGroup.noAreaName, newLabel: "New area…") { name in
             let t = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1543,6 +1588,9 @@ struct ProjectMoreFields: View {
             newArea = t
             return Self.newID
         }
+    }
+
+    @ViewBuilder private var linksField: some View {
         FieldLabel("Links")
         ForEach(Array(links.enumerated()), id: \.offset) { i, l in
             HStack(spacing: 8) {

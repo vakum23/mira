@@ -411,7 +411,7 @@ public struct MiraTimePicker: View {
     let style: Style
     @Environment(\.colorScheme) private var scheme
 
-    public init(minute: Binding<Int?>, noneLabel: String? = "No time", style: Style = .wheel) {
+    public init(minute: Binding<Int?>, noneLabel: String? = TimeWords.noSetTime, style: Style = .wheel) {
         self._minute = minute
         self.noneLabel = noneLabel
         self.style = style

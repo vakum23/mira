@@ -211,10 +211,10 @@ struct DayMainCard: View {
     private func untimedTail(_ s: DaySummary<CalLine>) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             if s.foldsAnyTime {
-                FoldSection("Any time", id: "calendar.anytime", count: s.anyTime.count) { looseRows(s.anyTime, ordered: true) }
+                FoldSection(TimeWords.noSetTime, id: "calendar.anytime", count: s.anyTime.count) { looseRows(s.anyTime, ordered: true) }
                     .padding(.top, 6)
             } else if !s.anyTime.isEmpty {
-                Text("Any time").font(MiraTheme.Fonts.serifItalic(19)).foregroundStyle(MiraTheme.ink)
+                Text(TimeWords.noSetTime).font(MiraTheme.Fonts.serifItalic(19)).foregroundStyle(MiraTheme.ink)
                     .padding(.top, 14).padding(.bottom, 2)
                     .accessibilityAddTraits(.isHeader)
                 looseRows(s.anyTime, ordered: true)
@@ -1060,7 +1060,7 @@ struct WeekGrid: View {
                 .edgeRule(.top, MiraTheme.rule)
                 // no time
                 HStack(alignment: .top, spacing: 0) {
-                    rowLabel("NO TIME")
+                    rowLabel(TimeWords.noSetTime.uppercased())
                     let due = Dictionary(grouping: session.queries.deadlines(in: days[0]...days[last]), by: \.day)
                     ForEach(days, id: \.self) { d in
                         untimed(d, lines: byDay[d] ?? [], due: due[d] ?? [])
@@ -1104,7 +1104,9 @@ struct WeekGrid: View {
     }
 
     private func rowLabel(_ s: String) -> some View {
+        // Wraps in the narrow gutter ("NO SET / TIME") rather than being cut.
         Text(s).font(MiraTheme.Fonts.inter(9).weight(.semibold)).tracking(1.1).foregroundStyle(MiraTheme.faint)
+            .multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true)
             .frame(width: gutter - 4, alignment: .trailing).padding(.top, 8).padding(.trailing, 4)
             .accessibilityHidden(true)
     }

@@ -239,6 +239,9 @@ extension Commands {
             case .task, .event, .note:
                 let confident = p.confidence >= gate
                 let kind: EntryKind = p.kind == .event ? .event : p.kind == .note ? .note : .task
+                // An event always has a day: with none said, the page's (build 14, 5.33). With no
+                // time said, it's all day (5.34).
+                if kind == .event, p.day == nil || p.isAnytime { p.day = today; p.isAnytime = false }
                 let e = Entry(kind: kind, title: p.title.isEmpty ? p.source : p.title, day: p.day,
                               startMinute: p.startMinute, durationMinutes: p.durationMinutes ?? (p.startMinute == nil ? nil : 60),
                               isAnytime: p.isAnytime && kind != .note, state: confident ? .filed : .inbox)
@@ -395,9 +398,11 @@ extension Queries {
     }
 
     /// What Mira filed from your pages lately, newest first: when, the line, and where it went.
+    /// Only what was filed: a line left in Inbox isn't, nor a heading, nor one whose thing still
+    /// waits there. When she files it from the Inbox it counts once, as hers (build 14, 5.37).
     public func recentFilings(since day: LocalDay) -> [(at: Date, text: String, filedTo: String)] {
         pages().filter { p in p.parsedAt != nil && (LocalDay(iso: p.dayISO) ?? day) >= day }
-            .flatMap { p in p.shownLines.filter { !$0.filedTo.isEmpty }.sorted { $0.order < $1.order }
+            .flatMap { p in p.shownLines.filter(\.countsAsFiled).sorted { $0.order < $1.order }
                 .map { (at: p.parsedAt!, text: $0.entry?.title ?? $0.text, filedTo: $0.filedTo) } }
             .sorted { $0.at > $1.at }
     }
@@ -645,7 +650,13 @@ extension Commands {
         d.kind = kind
         // Picked from the Inbox mark: filing it as something files it.
         if d.state == .inbox { d.state = .filed }
-        if kind == .event && d.startMinute == nil { d.startMinute = 12 * 60; d.durationMinutes = 60 }
+        // An event has a day (the page's when it had none) and, with no time said, is all day
+        // (build 14, 5.34: it was put at an invented 12 PM).
+        if kind == .event && (d.day == nil || d.isAnytime) {
+            d.day = line.page?.day ?? today()
+            d.isAnytime = false
+        }
+        if kind == .event && d.startMinute == nil { d.durationMinutes = nil }
         if kind == .note { d.isAnytime = false }
         let undo = try save(entry, draft: d)
         let label = kind == .event ? "event" : kind == .note ? "note" : "task"
@@ -763,6 +774,12 @@ extension CaptureLine {
 
     /// Waiting in Inbox to be sorted.
     public var isInInbox: Bool { filedTo == "in Inbox" }
+
+    /// Parse filed it as a thing: not left in Inbox (even if she has filed it since, which counts
+    /// as hers), not a heading, and not a thing still waiting there.
+    public var countsAsFiled: Bool {
+        !filedTo.isEmpty && !isInInbox && !filedTo.hasPrefix("heading · ") && entry?.state != .inbox
+    }
 }
 
 // MARK: - Spoken and photographed capture
@@ -858,7 +875,8 @@ extension Commands {
             }
             let kind: EntryKind = p.kind == .event ? .event : p.kind == .note ? .note : .task
             let day: LocalDay? = kind == .note ? nil : p.day ?? (kind == .event ? onDay : nil)
-            let start = p.startMinute ?? (kind == .event ? CaptureDefaults.eventStartMinute : nil)
+            // No time said: an event is all day (build 14, 5.34).
+            let start = p.startMinute
             let e = Entry(kind: kind, title: title, day: day, startMinute: start,
                           durationMinutes: p.durationMinutes ?? (start == nil ? nil : CaptureDefaults.eventDuration),
                           isAnytime: kind != .note && day == nil, state: .filed)
