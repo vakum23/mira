@@ -109,18 +109,10 @@ public struct CalendarView: View {
                         }
                     }
                 if let connections, !connections.calendar.hasAccess, !connectDismissed {
-                    // The refusal's words sit above the buttons, never squeezed beside them (UI 15).
-                    Card {
-                        Text("See your calendar events here too.")
-                            .font(MiraTheme.Fonts.body).foregroundStyle(MiraTheme.ink)
-                        Text("Mira reads them from your calendars and never copies them.")
-                            .font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub)
-                            .fixedSize(horizontal: false, vertical: true)
-                        ConnectCalendarButton()
-                        Button("Not now") { connectDismissed = true }
-                            .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
-                    }
-                    .padding(.bottom, 16)
+                    // One slim line with its two buttons beside it, not a card over the top of
+                    // every view (build 14, 5.48). Where they don't fit beside it, under it.
+                    CalendarConnectLine { connectDismissed = true }
+                        .padding(.bottom, 12)
                 }
                 if period == .week && phone {
                     // iPhone: a small pill under the header, not a tray over the word bar (designer 11).
@@ -426,5 +418,40 @@ struct CalViewsSheet: View {
             .buttonStyle(.plain)
         }
         .miraSheet(.small)
+    }
+}
+
+/// "See your calendar events here too", Connect calendars and Not now, in one slim line above the
+/// calendar (build 14, 5.48). When Calendar was refused, the line under it says where to turn it on.
+struct CalendarConnectLine: View {
+    let notNow: () -> Void
+    static let words = "See your calendar events here too."
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) {
+                text.fixedSize()
+                Spacer(minLength: 8)
+                buttons.fixedSize()
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                text
+                buttons
+            }
+        }
+        .padding(.vertical, 6)
+        .edgeRule(.bottom, MiraTheme.rule)
+    }
+
+    private var text: some View {
+        Text(Self.words).font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var buttons: some View {
+        HStack(spacing: 6) {
+            ConnectCalendarButton()
+            Button("Not now", action: notNow).buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
+        }
     }
 }

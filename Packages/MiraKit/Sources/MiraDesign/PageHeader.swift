@@ -10,8 +10,8 @@ public enum HeaderControl: Equatable, Sendable {
     case none
     /// A full-width switch (`MiraSegment(fill: true)`). `counted`: the chosen option shows its count.
     case segment([String], counted: Bool)
-    /// A search field with one 44-point icon button beside it.
-    case search(button: String)
+    /// A search field, with one 44-point icon button beside it when `button` names one.
+    case search(button: String?)
 
     /// Rows the control takes under the tabs on a phone: 0 or 1, never more.
     public var rows: Int { self == .none ? 0 : 1 }
@@ -76,7 +76,7 @@ public enum HeaderFit {
         case .segment(let labels, let counted):
             let widest = labels.indices.max { optionWidth(labels[$0], count: nil, scale: scale) < optionWidth(labels[$1], count: nil, scale: scale) }
             return segmentWidth(labels, counts: labels.indices.map { counted && $0 == widest ? 999 : nil }, scale: scale)
-        case .search: return searchField + HeaderFit.below + HitSize.full
+        case .search(let button): return searchField + (button == nil ? 0 : HeaderFit.below + HitSize.full)
         }
     }
 
@@ -231,12 +231,13 @@ extension View {
     }
 }
 
-/// The search control for a header's second row: a field and one icon button beside it.
+/// The search control for a header's second row: a field, and one icon button beside it if the
+/// page has one (Library › Notebook has none: the floating + adds a page, build 14, 5.47).
 public struct HeaderSearch: View {
     let prompt: String
     @Binding var text: String
     let icon: MiraIcon
-    let button: String
+    let button: String?
     let action: () -> Void
 
     public init(_ prompt: String, text: Binding<String>, icon: MiraIcon, button: String, action: @escaping () -> Void) {
@@ -245,6 +246,15 @@ public struct HeaderSearch: View {
         self.icon = icon
         self.button = button
         self.action = action
+    }
+
+    /// The field alone.
+    public init(_ prompt: String, text: Binding<String>) {
+        self.prompt = prompt
+        self._text = text
+        self.icon = .search
+        self.button = nil
+        self.action = {}
     }
 
     public var body: some View {
@@ -262,13 +272,15 @@ public struct HeaderSearch: View {
             .padding(.horizontal, 16).frame(minHeight: HeaderFit.row)
             .background(MiraTheme.card, in: RoundedRectangle(cornerRadius: MiraTheme.Metrics.smallRadius))
             .overlay(RoundedRectangle(cornerRadius: MiraTheme.Metrics.smallRadius).strokeBorder(MiraTheme.line))
-            Button(action: action) {
-                LineIcon(icon, size: 18).foregroundStyle(MiraTheme.onDark)
-                    .frame(width: HitSize.full, height: HitSize.full)
-                    .background(MiraTheme.dark, in: Circle())
+            if let button {
+                Button(action: action) {
+                    LineIcon(icon, size: 18).foregroundStyle(MiraTheme.onDark)
+                        .frame(width: HitSize.full, height: HitSize.full)
+                        .background(MiraTheme.dark, in: Circle())
+                }
+                .buttonStyle(PressScale())
+                .accessibilityLabel(button)
             }
-            .buttonStyle(PressScale())
-            .accessibilityLabel(button)
         }
     }
 }

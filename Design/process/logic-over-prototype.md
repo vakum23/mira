@@ -107,3 +107,14 @@ added when the change ships. Planned changes are in `Design/ux-audit/changes-fro
 - With no areas yet, Areas says what an area is and offers "Add an area". "No area" shows only once a real area exists. Before, it showed one card, "No area".
 - Vision › Projects shows Find a project only past eight projects. Before, a lone search button showed with no projects.
 - The round initial always opens the Settings list. Before, it opened whichever Settings page was last open, such as Trash.
+**Notebook and Calendar (5.45–5.49)**
+- The line card's date button has its own row, so the whole date shows. Its labels sit at the top of their rows.
+- The line card's "Undo" is now "Leave as writing": it takes the line off your lists and leaves it on the page.
+- The page's paper has one switch, "Use for new pages too". Before, a line said "New pages use this paper" under "Paper for this page".
+- The page's sheet says "Turn pages by: Scroll / Flip", and Export as PDF has a share icon. "All pages and search" is gone: the back link goes there.
+- You can delete your only page: a blank page takes its place, and Undo brings the old one back. Before, it was a dead end.
+- Library › Notebook has one black button, the +. A page's row leads with its heading or first line, with the date under it.
+- "See your calendar events here too" is one slim line with its two buttons, not a card at the top of every view.
+- Day's hours are headed "Schedule", as on Today. Before, "Blocks".
+- The Week pill always shows both counts whole, "Inbox 0" included; where they don't fit on one line, they go on two.
+- Year › Ahead includes tasks with a day, next year's too. Before, it said "Nothing coming up yet" while dated tasks existed.

@@ -226,8 +226,7 @@ public struct LibraryView: View {
             if detail == nil {
                 switch section {
                 case .notebook:
-                    HeaderSearch("Search your handwriting", text: $notebookQuery, icon: .pencil,
-                                 button: HeaderPage.openNotebook) { detail = .page(nil) }
+                    HeaderSearch("Search your handwriting", text: $notebookQuery)
                 case .notes:
                     MiraSegment(HeaderPage.notesOrders.map { .init($0.0, $0.1) }, selection: $notesByTopic, fill: true)
                 case .collections, .people:
@@ -317,20 +316,34 @@ struct NotebookOverview: View {
     private func pageLabel(_ p: Page) -> String {
         let day = LocalDay(iso: p.dayISO)
         let date = day.map { "\($0.weekdayName), \(Labels.shortMonthName($0.month)) \($0.day)" } ?? "Page"
-        return [date, p.heading, p.hasUnparsedChanges ? "not parsed" : nil].compactMap { $0 }.joined(separator: ", ")
+        return [Self.rowTitle(p), date, p.hasUnparsedChanges ? "not parsed" : nil].compactMap { $0 }.joined(separator: ", ")
+    }
+
+    /// What a page's row leads with: its heading, else its first line, typed or written. Nil
+    /// for a page with nothing on it yet, which shows its date alone (build 14, 5.47).
+    static func rowTitle(_ p: Page) -> String? {
+        let first = p.heading ?? p.textLines.first?.text ?? p.shownLines.first?.text
+        let words = first?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return words.isEmpty ? nil : words
     }
 
     private func phoneRow(_ p: Page) -> some View {
         let day = LocalDay(iso: p.dayISO)
+        let title = Self.rowTitle(p)
         return Button { open(p.id) } label: {
             HStack(spacing: 14) {
                 PageThumbnail(page: p).frame(width: MiraTheme.Metrics.Cover.pageThumb.width, height: MiraTheme.Metrics.Cover.pageThumb.height)
+                // Its heading or first line, then the date under it (build 14, 5.47).
                 VStack(alignment: .leading, spacing: 2) {
+                    if let title { Text(title).font(MiraTheme.Fonts.hand(19)).wholeLetters().foregroundStyle(Color.miraNavy).lineLimit(1) }
                     if let day {
-                        Text("\(day.weekdayName.prefix(3)), \(Labels.shortMonthName(day.month)) \(day.day) · \(p.createdAt.formatted(date: .omitted, time: .shortened))")
-                            .font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
+                        let date = "\(day.weekdayName.prefix(3)), \(Labels.shortMonthName(day.month)) \(day.day) · \(p.createdAt.formatted(date: .omitted, time: .shortened))"
+                        if title != nil {
+                            Text(date).font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
+                        } else {
+                            Text(date).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
+                        }
                     }
-                    if let h = p.heading { Text(h).font(MiraTheme.Fonts.hand(19)).wholeLetters().foregroundStyle(Color.miraNavy).lineLimit(1) }
                 }
                 Spacer()
                 if p.hasUnparsedChanges {
