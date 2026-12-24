@@ -11,6 +11,7 @@ struct FormButtonBarGuardTests {
         "MiraDesign/FormButtonBar.swift": "the shared modifier itself: iPhone and iPad only",
         "MiraFeatures/Ask/AskView.swift": "the docked composer shows only on iPhone (`phone && tab == .ask`)",
         "MiraFeatures/Root/RootView.swift": "the iPhone and iPad tab bars; a Mac has its title bar instead",
+        "MiraDesign/KeyboardBar.swift": "the keyboard's Done bar, iOS only (`#if os(iOS)`)",
     ]
 
     static var sources: URL {
