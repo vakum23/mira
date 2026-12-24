@@ -21,6 +21,7 @@ public struct SearchView: View {
     @State private var filter: Group?
     @State private var editing: EditorTarget?
     @State private var recent: [String] = SearchView.loadRecent()
+    @State private var opened: [String] = UserDefaults.standard.stringArray(forKey: SearchOpened.key) ?? []
     /// The index, built once per change to her data, not on every keystroke.
     @State private var cache = DocCache()
     @State private var hits: [SearchHit] = []
@@ -32,7 +33,7 @@ public struct SearchView: View {
     /// The result groups and the filter's choices (prototype `group()`).
     /// People first, then her plans (UX review: a person came after the tasks).
     enum Group: String, CaseIterable, Hashable {
-        case people, items, notes, collections, handwriting, dates
+        case people, items, notes, collections, lists, handwriting, dates
 
         var label: String {
             switch self {
@@ -41,6 +42,7 @@ public struct SearchView: View {
             case .notes: return "Notes"
             case .people: return "People"
             case .collections: return "Collections"
+            case .lists: return "Lists"
             case .dates: return "Dates"
             }
         }
@@ -51,8 +53,9 @@ public struct SearchView: View {
             case .handwriting: self = .handwriting
             case .note: self = .notes
             case .person: self = .people
-            // Lists live in Library › Collections (build 13).
-            case .collection, .list: self = .collections
+            case .collection: self = .collections
+            // Lists have their own section, called what they are (5.52).
+            case .list: self = .lists
             case .date: self = .dates
             }
         }
@@ -82,14 +85,14 @@ public struct SearchView: View {
                 if text.trimmingCharacters(in: .whitespaces).isEmpty {
                     if wide {
                         HStack(alignment: .top, spacing: 16) {
-                            VStack(spacing: 16) { recentCard; jumpCard }.frame(maxWidth: .infinity)
+                            VStack(spacing: 16) { openedCard; recentCard; jumpCard }.frame(maxWidth: .infinity)
                             VStack(spacing: 16) { latestCard; pagesCard }.frame(maxWidth: .infinity)
                         }
                     } else if phone {
                         // iPhone: Recent and Jump to only.
-                        recentCard; jumpCard
+                        openedCard; recentCard; jumpCard
                     } else {
-                        recentCard; jumpCard; latestCard; pagesCard
+                        openedCard; recentCard; jumpCard; latestCard; pagesCard
                     }
                 } else {
                     results
@@ -189,6 +192,26 @@ public struct SearchView: View {
         .miraCardShadow()
     }
 
+    /// What was opened last, before anything is typed (5.52).
+    @ViewBuilder
+    private var openedCard: some View {
+        let docs = opened.compactMap(SearchOpened.doc).filter { session.queries.target(of: $0) != nil }
+        if !docs.isEmpty {
+            Card {
+                Text("Opened lately").font(MiraTheme.Fonts.serifItalic(21)).foregroundStyle(MiraTheme.ink)
+                ForEach(docs) { d in
+                    Button { open(d) } label: {
+                        Text(d.title).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink).lineLimit(2)
+                            .multilineTextAlignment(.leading)
+                            .frame(maxWidth: .infinity, minHeight: HitSize.full, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
     @ViewBuilder
     private var recentCard: some View {
         if !recent.isEmpty {
@@ -223,8 +246,13 @@ public struct SearchView: View {
                     : "\(Labels.shortMonthName(week.month)) \(week.day) to \(Labels.shortMonthName(end.month)) \(end.day)") {
                 session.opening = .week(today); openPlace(.calendar)
             }
-            jumpRow(.person, "People", people == 1 ? "1 person · birthdays" : "\(people) people · birthdays") { session.opening = .people; openPlace(.library) }
-            jumpRow(.book, "Collections", collections == 1 ? "1 collection" : "\(collections) collections") { session.opening = .collections; openPlace(.library) }
+            // Nothing there, no row: no "0 people" (5.52).
+            if people > 0 {
+                jumpRow(.person, "People", people == 1 ? "1 person · birthdays" : "\(people) people · birthdays") { session.opening = .people; openPlace(.library) }
+            }
+            if collections > 0 {
+                jumpRow(.book, "Collections", collections == 1 ? "1 collection" : "\(collections) collections") { session.opening = .collections; openPlace(.library) }
+            }
         }
     }
 
@@ -525,6 +553,8 @@ public struct SearchView: View {
             session.toasts.show(message: "That's gone now")
             return
         }
+        opened = SearchOpened.adding(doc, to: opened)
+        UserDefaults.standard.set(opened, forKey: SearchOpened.key)
         // A note opens over Search, so closing it is back at the results (QA: "‹ Notes" led to
         // the Notes list, and the search was gone).
         if case .entry(let e) = target, e.kind == .note {

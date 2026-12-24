@@ -271,11 +271,13 @@ public struct AskEngine {
         // "Social club is 3 of 12 done, and must be done by March 31. Next up: visit three venues."
         // (build 13, 3.7: the deadline words everywhere are "Must be done by" and "Aim for").
         let name = p.title.emojiSpaced
-        var first = "\(name.prefix(1).uppercased() + name.dropFirst()) is \(progress.done) of \(progress.total) done"
+        // The one measure, named (build 14, 5.18): "is at 2 of 4 milestones", "is at 3 of 12 tasks".
+        var first = "\(name.prefix(1).uppercased() + name.dropFirst())" + (progress.words.map { " is at \($0)" } ?? " has nothing to count yet")
         if let due = p.deadline {
             let f = DateFormatter()
             f.locale = Locale(identifier: "en_US")
-            f.dateFormat = "MMMM d"
+            // The year whenever it isn't this one (5.20).
+            f.dateFormat = due.year == today.year ? "MMMM d" : "MMMM d, yyyy"
             first += p.deadlineKind == .hard ? ", and must be done by \(f.string(from: due.date()))"
                                               : ", aiming for \(f.string(from: due.date()))"
         }

@@ -1070,7 +1070,8 @@ struct AnytimeList: View {
         let searching = !query.trimmingCharacters(in: .whitespaces).isEmpty
         let wide = sizeClass != .compact && width >= 1000
         VStack(alignment: .leading, spacing: 16) {
-            if !all.isEmpty { findField.frame(maxWidth: 420) }
+            // Search only once there's enough to search: past 8 things (5.51).
+            if CountRules.showsFind(all.count) { findField.frame(maxWidth: 420) }
             HStack(alignment: .top, spacing: 20) {
                 Group {
                     if items.isEmpty {
@@ -1116,6 +1117,9 @@ struct AnytimeList: View {
         Group {
             if sort == .newest {
                 rows(items.sorted { $0.createdAt > $1.createdAt }, showsProject: true)
+            } else if sort == .yours {
+                // Her order is one flat list; grouping by project is what By project is for (5.51).
+                rows(items, showsProject: true)
             } else {
                 let groups = session.queries.anytimeGroups(items, byName: sort == .project)
                 VStack(alignment: .leading, spacing: 0) {
@@ -1150,12 +1154,14 @@ struct AnytimeList: View {
         let size = RowDensity.compact
         let project = showsProject ? e.project.flatMap { $0.deletedAt == nil ? $0.title.emojiSpaced : nil } : nil
         let hint = e.sourceLine?.marginNote.flatMap { $0.isEmpty ? nil : $0 }
+        // The tick and the arrow sit level with the title's first line (5.51).
+        let firstLine = size.title * 0.62
         return HStack(alignment: .top, spacing: size.gap) {
             // The same check as an Anytime task on Today (review 05, designer 2).
             Check(isDone: session.queries.isDone(e, on: session.today), size: size.box, label: e.title) {
                 session.tick(e, on: e.isRepeating ? session.today : nil, leaves: true)
             }
-                .padding(.top, 3)
+                .alignmentGuide(.top) { $0[VerticalAlignment.center] - firstLine }
             Button { editing = EditorTarget(mode: .edit(e, day: nil)) } label: {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -1180,6 +1186,7 @@ struct AnytimeList: View {
                     IconTap(.chevR, size: 14)
                 }
                 .buttonStyle(.plain)
+                .alignmentGuide(.top) { $0[VerticalAlignment.center] - firstLine }
                 .accessibilityLabel("Plan \(e.title)")
             }
         }

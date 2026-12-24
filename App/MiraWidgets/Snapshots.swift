@@ -167,6 +167,9 @@ struct ProjectSnap: Sendable {
     var done: Int
     var total: Int
     var next: String?
+    /// The one measure, in words and as a fraction, as the app shows it (build 14, 5.18).
+    var words: String? = nil
+    var fraction: Double = 0
 }
 
 struct NotebookSnap: Sendable {

@@ -451,7 +451,8 @@ public struct MiraTimePicker: View {
         #else
         switch style {
         case .compact:
-            wheel.datePickerStyle(.compact)
+            // Its own width, so the label and the time share one line when they fit (5.54).
+            wheel.datePickerStyle(.compact).fixedSize()
         case .wheel:
             wheel.datePickerStyle(.wheel)
                 .frame(maxWidth: 320, maxHeight: 180)

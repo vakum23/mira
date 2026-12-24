@@ -150,3 +150,22 @@ public enum Search {
         return nil
     }
 }
+
+/// What Search opened last, shown before anything is typed (build 14, 5.52). Kept on the device as
+/// plain lines, newest first, five at most, each thing once.
+public enum SearchOpened {
+    public static let key = "mira.searchOpened"
+    public static let most = 5
+
+    public static func line(_ d: SearchDoc) -> String { "\(d.kind.rawValue)\t\(d.id)\t\(d.title)" }
+
+    public static func doc(_ line: String) -> SearchDoc? {
+        let parts = line.split(separator: "\t", maxSplits: 2, omittingEmptySubsequences: false).map(String.init)
+        guard parts.count == 3, let kind = SearchKind(rawValue: parts[0]) else { return nil }
+        return SearchDoc(id: parts[1], kind: kind, title: parts[2])
+    }
+
+    public static func adding(_ d: SearchDoc, to lines: [String]) -> [String] {
+        Array(([line(d)] + lines.filter { doc($0)?.id != d.id }).prefix(most))
+    }
+}

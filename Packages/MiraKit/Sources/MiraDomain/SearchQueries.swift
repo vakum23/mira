@@ -55,16 +55,18 @@ extension Queries {
         }
         for p in projects() {
             let pr = progress(of: p)
-            let due = p.deadline.map { " · \(Labels.shortMonthName($0.month)) \($0.day)" } ?? ""
+            // The one measure, named (5.18), and the year when it isn't this one (5.20).
+            let sub = ["project", pr.words, p.deadline.map { DeadlineWords.date($0, today: .today()) }].compactMap { $0 }
             docs.append(SearchDoc(id: "j:\(p.id.uuidString)", kind: .project, title: p.title, body: p.why, day: p.deadline,
-                                  sub: "project · \(pr.done) of \(pr.total) done\(due)"))
+                                  sub: sub.joined(separator: " · ")))
         }
         // Lists, and every line on them, so a list opens at the line (build 13, spec 1.7).
         for l in masterLists() {
             docs.append(SearchDoc(id: "m:\(l.id.uuidString)", kind: .list, title: l.title,
                                   sub: ["list", linesLeft(in: l).words].filter { !$0.isEmpty }.joined(separator: " · ")))
             for (n, line) in l.lines.enumerated() where !line.trimmingCharacters(in: .whitespaces).isEmpty {
-                docs.append(SearchDoc(id: "m:\(l.id.uuidString)#\(n)", kind: .list, title: line, body: l.title,
+                // Found by its own words only, so a list's name brings the list, not every line on it (5.52).
+                docs.append(SearchDoc(id: "m:\(l.id.uuidString)#\(n)", kind: .list, title: line,
                                       sub: "in \(l.title)\(l.isDone(line: n) ? " · ticked" : "")"))
             }
         }

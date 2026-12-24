@@ -44,6 +44,28 @@ public struct ProjectProgress: Equatable, Sendable {
     /// Nothing to count yet: no tasks and no milestones. It shows no ring and no "0 of 0" (QA Q13).
     public var isEmpty: Bool { total + milestones == 0 }
 
+    /// The one measure, in words, that the count beside a project's bar shows everywhere (build 14,
+    /// 5.18): "2 of 4 milestones" when it has milestones, else "5 of 12 tasks". It always names the
+    /// same thing `fraction` measures, so no screen can put a task count over a milestone bar.
+    /// Nothing to count: nil, and no bar.
+    public var words: String? {
+        if milestones > 0 { return "\(reached) of \(milestones) \(milestones == 1 ? "milestone" : "milestones")" }
+        if total > 0 { return "\(done) of \(total) \(total == 1 ? "task" : "tasks")" }
+        return nil
+    }
+    /// The project's own page names both: "1 of 3 milestones · 4 of 9 tasks". Its bar and percent
+    /// follow the first.
+    public var bothWords: String? {
+        guard let first = words else { return nil }
+        guard milestones > 0, total > 0 else { return first }
+        return first + " · \(done) of \(total) \(total == 1 ? "task" : "tasks")"
+    }
+    /// The measure's own numbers: milestones reached of milestones, else tasks done of tasks.
+    /// For pacing and anything else that counts, so it agrees with the words and the bar.
+    public var measured: (done: Int, total: Int) { milestones > 0 ? (reached, milestones) : (done, total) }
+    /// Every project with something to count gets a bar, an empty track at zero.
+    public var showsBar: Bool { !isEmpty }
+
     public init(done: Int, total: Int, nextStep: String? = nil, reached: Int = 0, milestones: Int = 0) {
         self.done = done; self.total = total; self.nextStep = nextStep; self.reached = reached; self.milestones = milestones
     }
@@ -81,15 +103,22 @@ extension DeadlinePace {
 
 /// The one rule for a deadline's words, as Calendar's Due and Year › Ahead have it. Build 13, 3.7:
 /// "hard" and "soft" were jargon; a hard one says "Must be done by", a soft one "Aim for". A soft
-/// one shows only its date (the dashed mark beside it says the rest), and VoiceOver says "Aim for".
+/// one shows only its date with no mark (build 14, 5.22: the dashed ring meant nothing to anyone),
+/// and VoiceOver says "Aim for".
 public enum DeadlineWords {
     /// The two kinds' words, as the deadline chips show them.
     public static let hardWords = "Must be done by"
     public static let softWords = "Aim for"
 
+    /// The date, with its year whenever that isn't this year: "Mar 31", "Aug 31, 2027" (build 14, 5.20).
+    public static func date(_ due: LocalDay, today: LocalDay) -> String {
+        let md = "\(Labels.shortMonthName(due.month)) \(due.day)"
+        return due.year == today.year ? md : "\(md), \(due.year)"
+    }
+
     /// The words to show: "Must be done by Mar 31 · 9 days", or "Jun 30" for a soft one.
     public static func line(due: LocalDay, hard: Bool, today: LocalDay) -> String {
-        let date = "\(Labels.shortMonthName(due.month)) \(due.day)"
+        let date = date(due, today: today)
         return hard ? "\(hardWords) \(date) · \(DeadlinePace.count(due: due, today: today))" : date
     }
 
@@ -102,11 +131,15 @@ public enum DeadlineWords {
     /// What VoiceOver reads for the whole deadline: "Aim for Jun 30", "Must be done by Mar 31, 9 days".
     public static func spoken(due: LocalDay, hard: Bool, today: LocalDay) -> String {
         hard ? line(due: due, hard: true, today: today).replacingOccurrences(of: " · ", with: ", ")
-             : "\(softWords) \(Labels.shortMonthName(due.month)) \(due.day)"
+             : "\(softWords) \(date(due, today: today))"
     }
 }
 
 /// When "Finish project" speaks up: a project with something to count that is 80% there or more.
 public enum ProjectFinish {
     public static func isNearlyDone(_ p: ProjectProgress) -> Bool { !p.isEmpty && p.fraction >= 0.8 }
+    /// Every step done: every task and every milestone. Only then is Finish out in the open (5.50).
+    public static func isAllDone(_ p: ProjectProgress) -> Bool {
+        !p.isEmpty && p.done == p.total && p.reached == p.milestones
+    }
 }

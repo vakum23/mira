@@ -1674,9 +1674,14 @@ struct FocusCard: View {
                             TitleRow {
                                 Text(p.title.emojiSpaced).font(MiraTheme.Fonts.serifItalic(17)).foregroundStyle(MiraTheme.ink).lineLimit(1)
                             } trailing: {
-                                Text("\(Int((prog.fraction * 100).rounded()))%").font(MiraTheme.Fonts.inter(12).weight(.semibold)).foregroundStyle(MiraTheme.sub)
+                                // The one measure, named, the same one the bar shows (5.18).
+                                if let words = prog.words {
+                                    Text(words).font(MiraTheme.Fonts.inter(12).weight(.semibold)).foregroundStyle(MiraTheme.sub)
+                                }
                             }
-                            ProgressLine(prog.fraction, fill: MiraTheme.ink, track: MiraTheme.line, weight: MiraTheme.Metrics.Calendar.projectBar)
+                            if prog.showsBar {
+                                ProgressLine(prog.fraction, fill: MiraTheme.ink, track: MiraTheme.line, weight: MiraTheme.Metrics.Calendar.projectBar)
+                            }
                         }
                         .padding(.vertical, 6).contentShape(Rectangle())
                     }

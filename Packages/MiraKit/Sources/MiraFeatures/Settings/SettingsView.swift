@@ -894,6 +894,8 @@ struct NudgeSettingsPage: View {
 
     var body: some View {
         let quiet = NudgePreferences.effective(settings, session.preferences)
+        // Off in iOS: said first, with the way to turn it on, not at the bottom behind the tab bar (5.53).
+        if case .off = access { NotificationsOffCard() }
         SettingsCard(title: "Quiet hours", meta: "\(Labels.time(minute: quiet.quietStart))–\(Labels.time(minute: quiet.quietEnd))") {
             Text("Set from when you're usually awake (Settings › Planner). Change them here if you'd like them different.")
                 .settingsHelp()
@@ -929,17 +931,15 @@ struct NudgeSettingsPage: View {
                 SwitchRow(title: "Resurfacing", detail: "Old things in Anytime", isOn: kind(.resurfacing))
             }
             .opacity(nudgesAllowed ? 1 : 0.45)
+            // Greyed means off: they can't be switched until nudges are allowed (5.53).
+            .disabled(!nudgesAllowed)
             // The real answer, read from iOS each time the page shows or Mira comes back.
             switch access {
             case .on:
                 OffInSettings(text: "Nudges are on. To turn them off, use Settings › Mira › Notifications.",
                               mac: "Nudges are on. To turn them off, use System Settings › Notifications › Mira.",
                               macURL: OffInSettings.notificationsPage)
-            case .off:
-                OffInSettings(text: "Notifications are off for Mira. Turn them on in Settings › Mira › Notifications.",
-                              mac: "Notifications are off for Mira. Turn them on in System Settings › Notifications › Mira.",
-                              macURL: OffInSettings.notificationsPage)
-            case .notAsked, nil:
+            case .off, .notAsked, nil:
                 EmptyView()
             }
             HStack(alignment: .top, spacing: 10) {
@@ -1083,20 +1083,11 @@ struct AskSettings: View {
     }
     var body: some View {
         let p = session.preferences
+        // One way, so a sentence, not a lone radio button with nothing to choose (5.55).
         SettingsCard(title: "Where Mira thinks") {
-            HStack(alignment: .top, spacing: 12) {
-                ZStack { Circle().strokeBorder(MiraTheme.ink, lineWidth: 1.5); Circle().fill(MiraTheme.ink).padding(5) }.frame(width: 20, height: 20)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(keyOn ? "Your Claude key" : "On device").font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
-                    Text(keyOn
-                         ? "Ask, unclear lines and Plan my day use your key. Mira still answers from your own data, every number is hers, and anything that goes wrong falls back to this device."
-                         : "Private and offline. Mira answers from your own data, and Apple Intelligence only rewords answers where this device has it.")
-                        .font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
-                }
-            }
-            .padding(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(MiraTheme.accentSoft.opacity(0.6), in: RoundedRectangle(cornerRadius: 14))
+            Text(Self.whereWords(keyOn: keyOn))
+                .font(MiraTheme.Fonts.inter(13.5)).foregroundStyle(MiraTheme.ink)
+                .fixedSize(horizontal: false, vertical: true)
         }
         SettingsCard(title: "Proactivity") {
             // Two choices: "Hands-on" did what Helpful does, so it is hidden (build 13, 3.3).
@@ -1116,6 +1107,8 @@ struct AskSettings: View {
                         }))
             VStack(alignment: .leading, spacing: 4) {
                 Text(example.0).font(MiraTheme.Fonts.inter(12.5).weight(.semibold)).foregroundStyle(MiraTheme.sub)
+                // Marked as an example, and about nothing she never wrote (5.55).
+                Text("For example").font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint)
                 PencilNote(example.1, size: 18)
             }
             .id(p.proactivityLevel)
@@ -1127,8 +1120,14 @@ struct AskSettings: View {
     private var example: (String, String) {
         switch session.preferences.proactivityLevel {
         case .quiet: return ("Reminders only", "Yoga at 6:15.")
-        case .gentle, .chatty: return ("Reminders, pacing, and Plan my day when today's too full", "Walk at 5:30 closes your steps. The garden shop is on the way.")
+        case .gentle, .chatty: return ("Reminders, pacing, and Plan my day when today's too full", "Walk at 5:30 closes your steps.")
         }
+    }
+
+    static func whereWords(keyOn: Bool) -> String {
+        keyOn
+            ? "Mira thinks with your Claude key for Ask, unclear lines and Plan my day. She still answers from your own data, every number is hers, and anything that goes wrong falls back to this device."
+            : "Mira thinks on this device: private and offline. She answers from your own data, and Apple Intelligence only rewords answers where this device has it."
     }
 }
 
@@ -1145,7 +1144,8 @@ struct TrashSettings: View {
         let _ = session.revision
         let trash = session.queries.trashAll()
         let letGo = session.queries.letGoEarlier()
-        SettingsCard(title: "Trash", meta: trash.isEmpty ? "" : "\(trash.count)") {
+        // The page is already titled Trash: the card needs no second one (5.56).
+        SettingsCard(title: "") {
             if trash.isEmpty {
                 Text("Trash is empty.").settingsHelp()
             }
@@ -1196,6 +1196,29 @@ struct TrashSettings: View {
     }
 }
 
+/// Notifications › off in iOS: one line and its "Turn on" at the top of the page (5.53).
+struct NotificationsOffCard: View {
+    static let words = "Notifications are off for Mira"
+    @Environment(\.openURL) private var openURL
+    var body: some View {
+        SettingsCard(title: "") {
+            TitleRow(spacing: 12) {
+                Text(Self.words).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+            } trailing: {
+                Button("Turn on") {
+                    #if os(iOS)
+                    if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
+                    #elseif os(macOS)
+                    if let url = URL(string: OffInSettings.notificationsPage) { openURL(url) }
+                    #endif
+                }
+                .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
+            }
+        }
+    }
+}
+
 struct DataSettings: View {
     @Environment(MiraSession.self) private var session
     @Environment(Connections.self) private var connections: Connections?
@@ -1212,31 +1235,26 @@ struct DataSettings: View {
 
     struct NebulaFile: Identifiable { let url: URL; var id: URL { url } }
 
+    /// Import from Nebula's line once a backup is in: where the routines repair is (5.13).
+    static let nebulaAgainWords = "Choose the same backup again to bring in what’s new and fix routines and task order from an earlier import."
+    static let removeNebulaTitle = "Remove Nebula’s things"
+
     var body: some View {
         let _ = session.revision
-        // Export, Import from Nebula and Import a list sit together: one entry each (UX review P21).
-        SettingsCard(title: "Export and import") {
+        // Three cards, in the order she'd want them (build 14, 5.14): back up, bring things in,
+        // and Remove at the bottom, never between two imports.
+        SettingsCard(title: "Back up") {
             dataRow("Back up Mira", detail: "Everything in Mira as one file, except Trash and settings. Import a Mira file brings it back.") {
                 backupButton
             }
+        }
+        SettingsCard(title: "Bring things in") {
             dataRow("Import a Mira file", detail: "A backup, or a file you wrote by hand or with Claude. You see it all before anything changes.") {
                 Button("Choose a file") { choosingMira = true }.buttonStyle(MiraButtonStyle(kind: .soft, small: true))
             }
-            dataRow("Import from Nebula", detail: session.queries.hasNebulaImport() ? "Imported. You can import a backup again: only what’s new comes in, and tasks go back in Nebula’s order." : "Your Nebula backup, filed into its places. Nothing changes until you tap Import.") {
+            // The repair is found here, in words, not only on the review's button (5.13).
+            dataRow("Import from Nebula", detail: session.queries.hasNebulaImport() ? Self.nebulaAgainWords : "Your Nebula backup, filed into its places. Nothing changes until you tap Import.") {
                 Button("Choose a file") { choosingNebula = true }.buttonStyle(MiraButtonStyle(kind: .soft, small: true))
-            }
-            if session.queries.hasNebulaImport() {
-                let going = session.queries.nebulaRemoval(made: session.preferences.nebulaMade)
-                if !going.isEmpty {
-                    dataRow("Remove what came from Nebula", detail: "Things you added yourself stay.") {
-                        Button("Remove") { confirmNebula = true }.buttonStyle(MiraButtonStyle(kind: .danger, small: true))
-                    }
-                    .sheet(isPresented: $confirmNebula) {
-                        ConfirmSheet(title: "Remove what came from Nebula?", message: going.words, confirmLabel: "Remove") {
-                            session.perform { $0.removeNebulaImport(made: session.preferences.nebulaMade) }
-                        }
-                    }
-                }
             }
             dataRow("Import a list", detail: "A text or CSV file, one thing per line. Lines wait in Inbox for you to sort.") {
                 Button("Choose a file") { importing = true }.buttonStyle(MiraButtonStyle(kind: .soft, small: true))
@@ -1291,10 +1309,25 @@ struct DataSettings: View {
         #if DEBUG
         SampleDayCard()
         #endif
-        SettingsCard(title: "Delete everything") {
-            Text("Removes all your data from this device and iCloud, with your name, settings and Claude key. This can't be undone.")
-                .settingsHelp()
-            Button("Delete everything…") { showDelete = true }.buttonStyle(MiraButtonStyle(kind: .danger, small: true))
+        SettingsCard(title: "Remove") {
+            if session.queries.hasNebulaImport() {
+                let going = session.queries.nebulaRemoval(made: session.preferences.nebulaMade)
+                if !going.isEmpty {
+                    // A short title, so the button stays beside it (5.15).
+                    dataRow(Self.removeNebulaTitle, detail: "Things you added yourself stay.") {
+                        Button("Remove") { confirmNebula = true }.buttonStyle(MiraButtonStyle(kind: .danger, small: true))
+                    }
+                    .sheet(isPresented: $confirmNebula) {
+                        ConfirmSheet(title: "Remove Nebula’s things?", message: going.words, confirmLabel: "Remove") {
+                            session.perform { $0.removeNebulaImport(made: session.preferences.nebulaMade) }
+                        }
+                    }
+                }
+            }
+            dataRow("Delete everything", detail: "Removes all your data from this device and iCloud, with your name, settings and Claude key. This can't be undone.") {
+                Button("Delete…") { showDelete = true }.buttonStyle(MiraButtonStyle(kind: .danger, small: true))
+                    .accessibilityLabel("Delete everything…")
+            }
         }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.plainText, .commaSeparatedText, .text]) { result in
             guard case .success(let url) = result else { return }

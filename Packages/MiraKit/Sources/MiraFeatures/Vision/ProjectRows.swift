@@ -36,7 +36,8 @@ enum ProjectWords {
     /// One label for the whole row. The title alone when there's nothing else to say.
     static func spoken(_ p: Project, _ prog: ProjectProgress, today: LocalDay) -> String {
         var parts = [p.title.withoutDoneMark]
-        if p.status != .done, !prog.isEmpty { parts.append("\(Int((prog.fraction * 100).rounded())) percent done") }
+        if let area = p.liveArea?.name { parts.append(area) }
+        if p.status != .done, let words = prog.words { parts.append(words) }
         let a = aside(p, today: today)
         if !a.isEmpty { parts.append(a) }
         else if let due = p.deadline { parts.append(DeadlineWords.spoken(due: due, hard: p.deadlineKind == .hard, today: today)) }
@@ -61,23 +62,32 @@ struct ProjectRow: View {
         Button(action: open) {
             VStack(alignment: .leading, spacing: 5) {
                 HStack(alignment: .firstTextBaseline, spacing: size.gap) {
-                    if let dot { Dot(dot).alignmentGuide(.firstTextBaseline) { $0[.bottom] + 2 } }
                     VStack(alignment: .leading, spacing: 2) {
+                        // The title keeps the full width (5.21).
                         EmojiTitle(project.title).font(MiraTheme.Fonts.serif(size.title))
                             .foregroundStyle(done ? MiraTheme.pencil : MiraTheme.ink)
                             .strikethrough(done, color: MiraTheme.sub)
                             .lineLimit(2).multilineTextAlignment(.leading)
-                        // Under the full-width title: its date and "14 of 18", never beside it (Dec 21).
+                        // Under it, one line that wraps: "● Money · Aug 31, 2027 · 2 of 4 milestones".
+                        // The dot is the area's colour, so its name comes with it; no area, no dot.
                         FlowRow(spacing: 8) {
+                            if let area = project.liveArea?.name {
+                                HStack(spacing: 5) {
+                                    if let dot { Dot(dot) }
+                                    EmojiTitle(area).font(MiraTheme.Fonts.inter(size.note)).foregroundStyle(MiraTheme.sub)
+                                        .lineLimit(1)
+                                }
+                            }
                             if aside.isEmpty, let due = project.deadline {
-                                // The one deadline rule: "hard deadline" in words, a soft one only its mark.
+                                // The one deadline rule: "Must be done by" in words, a soft one only its date.
                                 DeadlinePaceLine(due: due, kind: project.deadlineKind ?? .soft, today: session.today)
                             } else if !aside.isEmpty {
                                 Text(aside).font(MiraTheme.Fonts.inter(size.note)).foregroundStyle(MiraTheme.sub)
                                     .multilineTextAlignment(.leading)
                             }
-                            if !done, prog.total > 0 {
-                                Text("\(prog.done) of \(prog.total)").font(MiraTheme.Fonts.inter(size.note)).foregroundStyle(MiraTheme.faint)
+                            // The one measure, named, the same one the bar shows (5.18).
+                            if !done, let words = prog.words {
+                                Text(words).font(MiraTheme.Fonts.inter(size.note)).foregroundStyle(MiraTheme.faint)
                                     .monospacedDigit().fixedSize()
                             }
                         }
@@ -85,9 +95,9 @@ struct ProjectRow: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     LineIcon(.chevR, size: 12).foregroundStyle(MiraTheme.faint)
                 }
-                // The track only once there's some progress to show (UI review 34).
-                if prog.fraction > 0 && project.status == .active {
-                    ProgressLine(prog.fraction).padding(.leading, dot == nil ? 0 : MiraTheme.Metrics.dot + size.gap)
+                // Every active project with something to count has a bar, an empty track at zero (5.18).
+                if prog.showsBar && project.status == .active {
+                    ProgressLine(prog.fraction)
                 }
             }
             .padding(.vertical, size.vertical)
@@ -130,7 +140,11 @@ struct FocusProjectCard: View {
                     DeadlinePaceLine(due: due, kind: project.deadlineKind ?? .soft, today: session.today)
                 }
                 Spacer(minLength: 0)
-                if !prog.isEmpty { ProgressLine(prog.fraction) }
+                // The one measure, named, over the bar that shows it (5.18).
+                if let words = prog.words {
+                    Text(words).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub).monospacedDigit()
+                    ProgressLine(prog.fraction)
+                }
             }
             .padding(16)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

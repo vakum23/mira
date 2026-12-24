@@ -38,6 +38,11 @@ final class ImportJob {
     /// the words for them. They count as something to import, so the same backup can run again.
     var repairs = 0
     var repairWords = ""
+    /// What importing again fixes, as a sentence's middle: "gives 15 routines their steps and
+    /// days back". The review always says it when there's a repair (5.13).
+    var fixWords = ""
+    /// The repair as the end of the import button: "fix 15 routines".
+    var repairTail = ""
     var heads: [Heads] = []
     var steps: (Set<String>) -> [ImportStep] = { _ in [] }
     var filed: () -> Int = { 0 }
@@ -49,6 +54,16 @@ final class ImportJob {
     var keep: (MiraSession) -> Void = { _ in }
 
     init(_ kind: Kind) { self.kind = kind }
+
+    /// The import button's words. New things and a repair both: "Import 5 and fix 15 routines".
+    /// Never calls a routine a task (5.13).
+    func buttonWords(chosen: Int) -> String {
+        if chosen == 0 { return "Turn something on to import" }
+        let fresh = chosen - repairs
+        if fresh <= 0 { return repairWords }
+        if repairs == 0 { return fresh == 1 ? "Import 1 thing" : "Import \(fresh) things" }
+        return "Import \(fresh) and \(repairTail)"
+    }
 
     var allOn: Set<String> { Set(rows.filter(\.onByDefault).map(\.id)) }
 
@@ -100,6 +115,9 @@ extension ImportJob {
         let fixRoutines = routines == 1 ? "1 routine" : "\(routines) routines"
         job.repairWords = routines == 0 ? NebulaImporter.reorderedWords(tasks)
             : tasks == 0 ? "Fix \(fixRoutines)" : "Fix \(fixRoutines) and put \(plural(tasks, "task", "tasks")) back in order"
+        job.fixWords = fixes
+        job.repairTail = routines == 0 ? "put \(plural(tasks, "task", "tasks")) back in order"
+            : tasks == 0 ? "fix \(fixRoutines)" : "fix \(fixRoutines) and put \(plural(tasks, "task", "tasks")) back in order"
         if importer.everythingAlreadyIn {
             job.alreadyIn = job.repairs > 0
                 ? "Everything in this backup is already in Mira. Importing it again only \(fixes)."

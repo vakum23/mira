@@ -223,8 +223,10 @@ struct ProjectsList: View {
             if !rest.isEmpty {
                 // One list across areas, in her order (astrid, Dec 21: "pull them out of the area
                 // headings"). Areas is the page that groups by area.
-                sectionTitle(focus.isEmpty ? "Projects" : "Everything else",
-                             count: CountRules.section(rest.count, page: shown.count))
+                // No "Projects" heading over the Projects tab (5.50); "Everything else" only under In focus.
+                if !focus.isEmpty {
+                    sectionTitle("Everything else", count: CountRules.section(rest.count, page: shown.count))
+                }
                 ProjectList(projects: rest, filter: filter, open: open)
             }
         }
@@ -480,8 +482,8 @@ struct AreaPage: View {
                         .frame(minWidth: 48, alignment: .leading)
                     VStack(alignment: .leading, spacing: 1) {
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
-                            // The deadline's mark, as on Calendar's Due: filled for hard, dashed for soft.
-                            DeadlineMark(hard: d.kind == .hard)
+                            // Only a must-do date has a mark (5.22).
+                            if d.kind == .hard { DeadlineMark(hard: true) }
                             EmojiTitle(d.title).font(MiraTheme.Fonts.serif(15.5)).foregroundStyle(MiraTheme.ink)
                         }
                         if let under = d.milestone != nil ? d.project.title : DeadlineWords.kind(hard: d.kind == .hard) {
@@ -509,7 +511,8 @@ struct DeadlinePaceLine: View {
     var body: some View {
         let hard = kind == .hard
         HStack(spacing: 6) {
-            DeadlineMark(hard: hard)
+            // Only a must-do date has a mark; a soft one is its date alone (5.22).
+            if hard { DeadlineMark(hard: true) }
             // A hard deadline in ink, a soft one quiet.
             Text(DeadlineWords.line(due: due, hard: hard, today: today))
                 .font(MiraTheme.Fonts.inter(12).weight(.medium)).foregroundStyle(hard ? MiraTheme.ink : MiraTheme.sub)
@@ -760,14 +763,19 @@ struct ProjectPage: View {
                     // Finish and ··· wrap together, so ··· never sits alone on a row; Finish is a
                     // quiet ghost pill until the project is nearly done (UI recheck R3).
                     HStack(spacing: 8) {
-                    if project.status != .done {
+                    // Out in the open only once every step is done; until then it waits in ··· so it
+                    // isn't as loud as the status on a new project (5.50).
+                    if project.status != .done && ProjectFinish.isAllDone(prog) {
                         Button(action: askFinish) {
                             HStack(spacing: 6) { LineIcon(.check, size: 12); Text("Finish project") }
                         }
-                        .buttonStyle(MiraButtonStyle(kind: ProjectFinish.isNearlyDone(prog) ? .dark : .ghost))
+                        .buttonStyle(MiraButtonStyle(kind: .dark))
                     }
                     Menu {
                         Button("Edit project…") { editingProject = true }
+                        if project.status != .done && !ProjectFinish.isAllDone(prog) {
+                            Button("Finish project…", action: askFinish)
+                        }
                         // In focus is for active projects only: a paused or someday project isn't offered it.
                         if project.status == .active {
                             Button(project.isFocus ? "Take out of focus" : "Put in focus") {
@@ -1106,12 +1114,18 @@ struct ProjectPage: View {
     }
 
     private func addTask(_ m: Milestone?) -> some View {
-        InlineAdd(placeholder: "add a task", size: 15) { t in
-            // Read like every add form: "call the venue friday" is "call the venue", on Friday.
-            let d = session.queries.readWhen(EntryDraft(title: t, project: project, milestone: m), today: session.today)
-            try session.perform { try $0.add(d).1 }
+        // The normal add row, as lists have it: a + and "Add a task" in the row's own size, not a
+        // tiny faint italic line (5.50).
+        HStack(spacing: 10) {
+            LineIcon(.plus, size: 14).foregroundStyle(MiraTheme.sub)
+            InlineAdd(placeholder: "Add a task", size: 16) { t in
+                // Read like every add form: "call the venue friday" is "call the venue", on Friday.
+                let d = session.queries.readWhen(EntryDraft(title: t, project: project, milestone: m), today: session.today)
+                try session.perform { try $0.add(d).1 }
+            }
         }
-        .padding(.leading, 28).padding(.vertical, 4)
+        .frame(minHeight: 44)
+        .padding(.leading, 6)
         // Dropped here, a task goes last in this milestone.
         .reorderEnd(VisionDrag.entry) { id in
             guard let moved = session.queries.tasks(of: project).first(where: { $0.id.uuidString == id }) else { return }
