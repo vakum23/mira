@@ -158,7 +158,7 @@ struct DayPage: View {
     @ViewBuilder
     /// "No set time" when the side holds only what the hours don't draw, else "To do".
     static func todaySideTitle(_ lines: [CalLine]) -> String {
-        lines.allSatisfy { $0.start == nil || $0.isBand } ? "No set time" : "To do"
+        lines.allSatisfy { $0.start == nil || $0.isBand } ? TimeWords.noSetTime : "To do"
     }
 
     private func sideFirst(_ lines: [CalLine], alone: Bool = false) -> some View {
@@ -1075,7 +1075,7 @@ struct WeekGrid: View {
                     .frame(height: max(34, CGFloat((lanes.max() ?? 0) + 1) * 27 + 10))
                 }
                 .edgeRule(.top, MiraTheme.rule)
-                // No set time (build 14, 5.76; 5.38: "No time" was one of three names)
+                // No set time (build 14, 5.76 and 5.38: one name for a day's untimed things)
                 HStack(alignment: .top, spacing: 0) {
                     rowLabel(Self.noSetTime.uppercased())
                     let due = Dictionary(grouping: session.queries.deadlines(in: days[0]...days[last]), by: \.day)
