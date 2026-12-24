@@ -807,6 +807,10 @@ struct ThingTile: View {
                             Spacer(minLength: 0)
                         }
                     }
+                    // The card's body opens the book or show in its collection too (5.94).
+                    .contentShape(Rectangle())
+                    .onTapGesture { if let item = session.queries.item(of: tracker) { ui.opened = item } }
+                    .accessibilityAction(named: "Open \(thing.title)") { if let item = session.queries.item(of: tracker) { ui.opened = item } }
                 } else {
                     GoalTile(name: tracker.name, value: reached, goal: total, unit: unit.unit ?? "", style: style, color: color) {
                         // A film or game logs today once; a book or show asks where she stopped.

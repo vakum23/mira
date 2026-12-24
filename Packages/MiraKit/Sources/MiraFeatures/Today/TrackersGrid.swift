@@ -186,7 +186,7 @@ struct TrackersGrid: View {
                 StepsPath(progress: p).frame(height: 58)
                 HStack(alignment: .center) {
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        Button { if t.takesManualLogs { ui.amount = t } else { ui.library = true } } label: { BigValue(Int(value).formatted()) }
+                        Button { press(t) } label: { BigValue(Int(value).formatted()) }
                             .buttonStyle(.plain)
                             .accessibilityHint(t.takesManualLogs ? "Sets the day’s total" : "")
                         Text(p >= 1 ? "goal reached" : "\(Int(goal - value).formatted()) to go").font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint)
@@ -202,10 +202,10 @@ struct TrackersGrid: View {
             }
             .overlay { Confetti(trigger: p >= 1 ? 1 : 0) }
             .contentShape(Rectangle())
-            .onTapGesture { if !t.takesManualLogs { ui.library = true } }
+            .onTapGesture { press(t) }
             .accessibilityAddTraits(.isButton)
-            .accessibilityAction { if !t.takesManualLogs { ui.library = true } }
-            .accessibilityHint("Opens your trackers")
+            .accessibilityAction { press(t) }
+            .accessibilityHint(TrackerPress.hint(manual: t.takesManualLogs))
         case .sleep:
             let goal = t.goal ?? 8
             let sleep = value > 0 ? SleepReading(minutes: value * 60, goalHours: goal) : nil
@@ -224,14 +224,15 @@ struct TrackersGrid: View {
             }
             .contentShape(Rectangle())
             // Typed sleep (no Health) is logged here: hours slept, from the amount sheet.
-            .onTapGesture { if t.takesManualLogs { ui.amount = t } else { ui.library = true } }
+            .onTapGesture { press(t) }
             .accessibilityAddTraits(.isButton)
-            .accessibilityAction { if t.takesManualLogs { ui.amount = t } else { ui.library = true } }
-            .accessibilityHint(t.takesManualLogs ? "Log last night's sleep" : "")
+            .accessibilityAction { press(t) }
+            .accessibilityHint(t.takesManualLogs ? "Log last night's sleep" : TrackerPress.hint(manual: false))
         case .mindful:
             let goal = t.goal ?? 20
             let manual = t.takesManualLogs
-            Button { if manual { log(t, 2) } else { ui.library = true } } label: {
+            // The tile opens the day's minutes (or, from Health, the tracker's settings); "+2 min" adds.
+            Button { press(t) } label: {
                 TrackerShell {
                     PictureTile {
                         MindfulOrb(full: value >= goal).frame(width: 54, height: 54)
@@ -242,13 +243,18 @@ struct TrackersGrid: View {
                         if let from = t.readOnlySource {
                             SourceNote(source: from, empty: value == 0)
                         } else {
-                            Text(value >= goal ? "done today" : "+2 min").font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint)
+                            if value >= goal {
+                                Text("done today").font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint)
+                            } else {
+                                TileButton("+2 min", color: MiraTheme.Tracker.mindful) { log(t, 2) }
+                            }
                         }
                     }
                 }
             }
             .buttonStyle(PressScale())
-            .accessibilityLabel(manual ? "Mindful, \(Int(value)) of \(Int(goal)) minutes. Add two minutes" : "Mindful, \(Int(value)) of \(Int(goal)) minutes, from Apple Health")
+            .accessibilityLabel(manual ? "Mindful, \(Int(value)) of \(Int(goal)) minutes" : "Mindful, \(Int(value)) of \(Int(goal)) minutes, from Apple Health")
+            .accessibilityHint(TrackerPress.hint(manual: manual))
         case .reading, .watching:
             // One book or show tile everywhere: the approved ThingTile (review part 1, designer 6).
             ThingTile(tracker: t, today: today)
@@ -270,6 +276,15 @@ struct TrackersGrid: View {
         case .custom:
             CustomTile(tracker: t, today: today, value: value, count: counts[t.id],
                        pickFace: { ui.mood = t }, askAmount: { ui.amount = t })
+        }
+    }
+
+    /// Pressing a tracker opens that tracker (5.94, 2.3): one you log opens its amount for the
+    /// day; one filled by Apple Health opens its own settings. Never the list of all trackers.
+    private func press(_ t: Tracker) {
+        switch TrackerPress.target(manual: t.takesManualLogs) {
+        case .amount: ui.amount = t
+        case .settings: ui.editingTracker = t
         }
     }
 
@@ -660,4 +675,11 @@ struct MoodSheet: View {
 
 extension String {
     var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
+}
+
+/// Where pressing a tracker's tile goes (5.94).
+enum TrackerPress: Equatable {
+    case amount, settings
+    static func target(manual: Bool) -> TrackerPress { manual ? .amount : .settings }
+    static func hint(manual: Bool) -> String { manual ? "Sets the day’s total" : "Opens its settings" }
 }
