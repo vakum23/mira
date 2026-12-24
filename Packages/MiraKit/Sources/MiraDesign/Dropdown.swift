@@ -23,6 +23,8 @@ public struct MiraDropdown: View {
     var noneLabel: String?
     var newLabel: String?
     var add: ((String) -> String?)?
+    /// A set list that never grows (alert times): no search field, however many (build 14, 5.88).
+    var fixed: Bool
 
     @State private var open = false
     @State private var query = ""
@@ -32,8 +34,10 @@ public struct MiraDropdown: View {
 
     /// `noneLabel` adds a choice for nothing; `newLabel` with `add` lets her make one (return
     /// the new option's id, or nil when it couldn't be made).
+    /// `fixed` marks a set list that can't grow, such as alert times: it never gets a search field.
     public init(_ placeholder: String, options: [Option], selection: Binding<String?>, noneLabel: String? = nil,
-                newLabel: String? = nil, add: ((String) -> String?)? = nil) {
+                newLabel: String? = nil, fixed: Bool = false, add: ((String) -> String?)? = nil) {
+        self.fixed = fixed
         self.placeholder = placeholder
         self.options = options
         self._selection = selection
@@ -42,8 +46,10 @@ public struct MiraDropdown: View {
         self.add = add
     }
 
-    /// Search shows once scanning the list by eye gets slow.
+    /// Search shows once scanning the list by eye gets slow: past 8, on a list that can grow
+    /// (build 14, 5.88: eight fixed alert times had a search field over them).
     static let searchFrom = 8
+    static func showsSearch(count: Int, fixed: Bool) -> Bool { !fixed && count > searchFrom }
 
     private var chosen: Option? { options.first { $0.id == selection } }
 
@@ -90,7 +96,7 @@ public struct MiraDropdown: View {
 
     private var list: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if options.count >= Self.searchFrom {
+            if Self.showsSearch(count: options.count, fixed: fixed) {
                 TextField("Search", text: $query)
                     .font(MiraTheme.Fonts.body).foregroundStyle(MiraTheme.ink)
                     .textFieldStyle(.plain)

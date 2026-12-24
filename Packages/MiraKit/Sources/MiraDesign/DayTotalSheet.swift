@@ -89,23 +89,33 @@ public struct DayTotalSheet: View {
 
     // MARK: Body
 
+    /// Cancel and Save at the top on iPhone and iPad; at the bottom right on the Mac (5.90).
+    private var top: Bool { FormButtons.onTop() }
+
+    private var cancelButton: some View {
+        Button(fromHealth ? "Close" : "Cancel") { dismiss() }.buttonStyle(MiraButtonStyle(kind: .link, small: true))
+    }
+
+    @ViewBuilder private var saveButton: some View {
+        #if os(watchOS)
+        Button("Save", action: save).buttonStyle(MiraButtonStyle(kind: .dark, small: true))
+        #else
+        Button("Save", action: save).buttonStyle(MiraButtonStyle(kind: .dark, small: true)).keyboardShortcut(.defaultAction)
+        #endif
+    }
+
     public var body: some View {
         let today = session.today
         let shownDay = day ?? today
         VStack(alignment: .leading, spacing: 14) {
-            // The tracker sheets' one bar: Cancel | name | Save.
+            // The tracker sheets' one bar: Cancel | name | Save. On the Mac the bar is the name
+            // alone and the buttons sit at the bottom right (build 14, 5.90).
             HStack {
-                Button(fromHealth ? "Close" : "Cancel") { dismiss() }.buttonStyle(MiraButtonStyle(kind: .link, small: true))
+                if top { cancelButton }
                 Spacer()
                 Text(name).font(MiraTheme.Fonts.serifItalic(19)).foregroundStyle(MiraTheme.ink).lineLimit(1)
                 Spacer()
-                if !fromHealth {
-                    #if os(watchOS)
-                    Button("Save", action: save).buttonStyle(MiraButtonStyle(kind: .dark, small: true))
-                    #else
-                    Button("Save", action: save).buttonStyle(MiraButtonStyle(kind: .dark, small: true)).keyboardShortcut(.defaultAction)
-                    #endif
-                }
+                if top && !fromHealth { saveButton }
             }
             FieldLabel("Day")
             DayPicker(day: $day, today: today, noneLabel: nil, weekStart: session.weekStart, latest: today)
@@ -149,6 +159,12 @@ public struct DayTotalSheet: View {
                 }
                 Text(failed ? "Type a number, 0 or more." : help(shownDay, today: today))
                     .font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(failed ? MiraTheme.danger : MiraTheme.sub)
+            }
+            if !top {
+                FormFoot {
+                    cancelButton
+                    if !fromHealth { saveButton }
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

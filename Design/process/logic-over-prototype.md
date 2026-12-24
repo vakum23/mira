@@ -44,3 +44,25 @@ added when the change ships. Planned changes are in `Design/ux-audit/changes-fro
 **Search**
 - Before you type, Search shows what you opened last.
 - Rows with nothing in them, like "0 people", are hidden. Lists have their own "Lists" section, and searching a list's name brings the list, not every line on it.
+
+**iPad (build 14, 5.73 to 5.81)**
+- Calendar › Day on today lists the tasks with no set time beside the hours, with boxes, above Habits. Before, the card said "6 to do" and showed two.
+- "Open Today" and "Plan tomorrow" are one line of links under that list, not a card of two rows.
+- Inbox on an upright iPad puts what's waiting first, and what was filed under it.
+- The "Earlier" line on a schedule has a tick only when everything in it is done. If a task in it is still open, it shows that task first, with its box: "Earlier · ☐ lunch · 2 more".
+- Week: tasks with no set time have a box, and every task's box in the week ticks it, timed or not. The row is called "No set time".
+- Month › Habits shows the row of days only; the thin bar that said the same thing is gone.
+- Calendar calls the notebook "Pages" everywhere: the view, the card and its link. Before, the card said "Written" and the link said "Journal".
+- A project's next step says "In find a venue" for its milestone, or nothing. Before, it said "· find a venue".
+- Collections shows lists first, as compact rows, five and then "N more"; collections come under them.
+- On iPad, rows end clear of the + at the right edge, so words like "1 of 3 this week" are never under it.
+
+**Mac app (build 14, 5.83 to 5.90)**
+- Vision, Library, Inbox, Search and Ask use the whole window width, as Today and Calendar do. Before, they stopped at 1,180 points.
+- The title bar's + keeps one width whatever it says, so Search and Inbox beside it stay put from page to page.
+- On the Notebook, the + and ⌘N say "New page" and make one. Inbox keeps "Add anything".
+- Settings… (⌘,) is in the Mira menu, where Mac apps keep it, not in the Go menu.
+- The Notebook has no keyboard button on the Mac; the page already says where to type.
+- A dropdown shows a search field only when its list can grow past 8. The eight alert times have none (all devices).
+- Plan my day's "Do these first" gives each task its square box to tick, and its name opens the task. A time that has already passed goes last, not second.
+- Forms on the Mac keep Cancel and the main button at the bottom right. iPhone and iPad keep them at the top. "Set the total" follows this already.

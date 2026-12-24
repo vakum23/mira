@@ -104,6 +104,8 @@ struct PlanMyDayContent: View {
     /// The day Mira first offered each row: a tick elsewhere re-plans, but a date she's read
     /// stays put (UX recheck N12).
     @State private var offered: [UUID: LocalDay] = [:]
+    /// The task a name in "Do these first" opened.
+    @State private var editing: EditorTarget?
 
     struct PickDay: Identifiable { let id: UUID; let title: String; var day: LocalDay? }
 
@@ -149,6 +151,31 @@ struct PlanMyDayContent: View {
         }
     }
 
+    /// One of "Do these first": box, then the name, which opens the task.
+    @ViewBuilder
+    private func firstRow(_ t: DayPlanner.Task) -> some View {
+        let entry = session.queries.entry(id: t.id.uuidString)
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            if let entry {
+                Check(isDone: session.queries.isDone(entry, on: today), size: Self.firstBox, label: t.title) {
+                    session.tick(entry, on: today, leaves: true)
+                }
+            }
+            Button { if let entry { editing = EditorTarget(mode: .edit(entry, day: today)) } } label: {
+                Text(t.title).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink).lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, minHeight: HitSize.full, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(entry == nil)
+            .accessibilityHint("Opens the task")
+        }
+    }
+
+    /// The box on "Do these first", the size of Today's list's.
+    static let firstBox: CGFloat = 20
+
     private func label(_ c: PlanChoice) -> String {
         switch c {
         case .keep: "stays today"
@@ -174,9 +201,8 @@ struct PlanMyDayContent: View {
             }
             VStack(alignment: .leading, spacing: 4) {
                 Kicker("Do these first")
-                ForEach(Array(plan.keep.enumerated()), id: \.element.id) { i, t in
-                    Text("\(i + 1). \(t.title)").font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink).lineLimit(2)
-                }
+                // Tasks, so each has its square box to tick, and its name opens it (build 14, 5.89).
+                ForEach(plan.keep, id: \.id) { t in firstRow(t) }
             }
             VStack(alignment: .leading, spacing: 4) {
                 Kicker("Could move")
@@ -202,6 +228,7 @@ struct PlanMyDayContent: View {
         .onChange(of: plan.moves.map(\.id), initial: true) { _, _ in
             for m in plan.moves where offered[m.id] == nil { offered[m.id] = m.to }
         }
+        .sheet(item: $editing) { EditorSheet(target: $0) }
         .sheet(item: $picking) { p in
             PlanDaySheet(title: p.title, day: p.day, today: today, weekStart: session.weekStart) { d in
                 if let d { withAnimation(MiraTheme.Motion.ease) { choices[p.id] = .move(d) } }

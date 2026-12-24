@@ -222,7 +222,7 @@ struct EventForm: View {
             } else {
                 MiraDropdown("No alert", options: EventAlert.choices(allDay: draft.isAllDay, including: draft.alert).map { .init(id: String($0.minutes), label: $0.label) },
                              selection: Binding(get: { draft.alert.map(String.init) }, set: { draft.alert = $0.flatMap(Int.init) }),
-                             noneLabel: "No alert")
+                             noneLabel: "No alert", fixed: true)
             }
         }
     }

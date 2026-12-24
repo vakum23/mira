@@ -96,7 +96,6 @@ public struct InboxView: View {
                     }
                 }
             }
-            .frame(maxWidth: 1180, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)
             .miraPagePadding(miraLayout, top: 20, bottom: 80)
         }
