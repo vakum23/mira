@@ -511,11 +511,12 @@ public struct RootView: View {
     private var showsFloatingAdd: Bool { !Device.isMac && floatingTarget != nil }
 
     /// The page's +: what it adds follows the page. Away while the keyboard is up; a sheet covers
-    /// it. It steps up over a toast, never on it, and over Calendar's floating tray.
+    /// it. It never moves for a toast: the toast sits above it (5.39: it jumped up under a finger,
+    /// which opened a task). It steps up over Calendar's floating tray.
     @ViewBuilder
     private func floatingAdd(inset: CGFloat, bar: CGFloat) -> some View {
         if showsFloatingAdd, let target = floatingTarget, !keyboardUp {
-            let toast = session.toasts.current != nil ? session.toasts.shownSize.height + 28 + 12 : 0
+            let toastLift = inset + addLift + FloatingAdd.size + 12 - 28
             ZStack(alignment: .bottomTrailing) {
                 if addMenu {
                     // A tap anywhere else closes the menu.
@@ -526,8 +527,10 @@ public struct RootView: View {
                 }
                 FloatingAdd(label: target.label, menu: addMenuItems, menuOpen: $addMenu) { add(target) }
                     .padding(.trailing, inset)
-                    .padding(.bottom, bar + max(inset + addLift, toast))
-                    .animation(MiraTheme.Motion.spring, value: toast)
+                    .padding(.bottom, bar + inset + addLift)
+                    .onAppear { session.toasts.lift = toastLift }
+                    .onChange(of: toastLift) { session.toasts.lift = toastLift }
+                    .onDisappear { session.toasts.lift = 0 }
             }
             .transition(.scale(scale: 0.6, anchor: .bottomTrailing).combined(with: .opacity))
         }
