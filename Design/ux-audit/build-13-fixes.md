@@ -163,3 +163,17 @@ Works well: tapping a habit's name opens it, its circle logs with Undo, past day
 **5.16 The soft button is darker than the card in dark mode, so it barely looks like a button.** Give it a step lighter than the card, in every dark theme, and test the contrast between the two. This is the shared style, so check every page that uses it.
 **5.17 3.19 is confirmed on astrid's phone:** "Data" is sliced by the top bar while scrolling. Fix in the shared page header.
 **Left as is:** Today stays marked in Settings. It marks where the back link returns to, and marking nothing was tried and judged worse. The ringed initial shows you're in Settings.
+
+## From astrid's Projects screenshot (Dec 23, evening; a build before 13). For build 14
+**5.18 The count and the bar measure two different things. In code. Do this first in this group.** The row's "0 of 3" counts tasks; its bar is milestones reached (`ProjectProgress.fraction`). Neither says which. So "0 of 3" can sit over a half-full bar.
+- One measure per project, and the count and the bar always show that same one, in words: "2 of 4 milestones" when it has milestones, otherwise "5 of 12 tasks". Put the words and the fraction in one place on `ProjectProgress`, so no screen can mix them.
+- Every active project with something to count gets a bar, an empty track at zero. Now a row loses its bar at zero, so half the list has bars and half doesn't. Nothing to count: no bar and no count.
+- The project's own page may show both, because it names both ("1 of 3 milestones · 4 of 9 tasks"); its bar and percent follow the first.
+- Use the same words everywhere a project shows progress: Focus card, Calendar's projects, Weekly reset ("0 of 3" with no word), Ask ("is 0 of 3 done"), Search, nudges and the project widget. The last five use task counts today.
+- Tests: milestones 2 of 4 with tasks 0 of 3 gives "2 of 4 milestones" and a half bar; no milestones gives tasks; zero shows an empty track; every caller's words and fraction agree.
+**5.19 Why so many say "0 of". In code.** The Nebula import leaves "Done tasks" off ("Left out unless you want them"), but brings milestones with their done marks. So a project arrives with only its unfinished tasks, and can only say 0. Done tasks that belong to a project come in by default, with the line "So your projects show what you've finished." Done tasks with no project stay off by default. On a second import, offer the missing ones, on. Agree the details with the thread "Bring Nebula data into Mira".
+**5.20 Deadlines have no year. In code.** `DeadlineWords.line` and `spoken`, and Ask's project answer, never show it. Add the year whenever it isn't this year: "Aug 31, 2027".
+**5.21 The coloured dots explain nothing. In code: they are area colours.** Put the area's name after its dot, on the line under the title: "● Money · Aug 31, 2027 · 2 of 4 milestones". No area, no dot. The line wraps; the title keeps the full width.
+**5.22 The dashed ring before a date means "soft deadline" and nobody could know.** Drop the mark for soft ones. A must-do date already says so in words (3.7).
+**5.23 The + hides the end of a row.** Every scrolling page gets enough room at the bottom to scroll its last row clear of the +. Check on the smallest iPhone.
+The sliced "Projects" title is 5.17.
