@@ -10,9 +10,13 @@ public struct VisionView: View {
     @Environment(MiraSession.self) private var session
     @Environment(\.miraLayout) private var miraLayout
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.openPlace) private var openPlace
     @State private var section: Section = .projects
     @State private var project: Project?
     @State private var habit: Habit?
+    /// Where the open habit came from when that was another place (Today, Calendar): its back
+    /// link names it and goes there (build 14, 5.6).
+    @State private var habitFrom: Place?
     /// An area's page: the id of its group (`AreaGroup.id`).
     @State private var area: String?
     /// Each list's switch, in the header (build 10), kept here so the header can hold it.
@@ -52,6 +56,8 @@ public struct VisionView: View {
                 if let p = session.queries.projects().first(where: { $0.id == id }) { section = .projects; habit = nil; area = nil; project = p }
             case .habit(let id)?:
                 session.opening = nil
+                habitFrom = Self.cameFrom(session.openedFrom)
+                session.openedFrom = nil
                 section = .habits; project = nil; area = nil
                 habit = session.queries.habits().first { $0.id == id }
             case .habits?: session.opening = nil; project = nil; habit = nil; area = nil; section = .habits
@@ -75,9 +81,14 @@ public struct VisionView: View {
                     ProjectPage(project: project)
                 } else if let habit, habit.deletedAt == nil, habit.archivedAt == nil {
                     PageHeader("Vision", sections: tabs,
-                               selection: Binding<Section>(get: { .habits }, set: { s in self.habit = nil; area = nil; section = s }))
-                    backLink("Habits") { self.habit = nil }
-                    HabitPage(habit: habit, gone: { self.habit = nil })
+                               selection: Binding<Section>(get: { .habits }, set: { s in self.habit = nil; habitFrom = nil; area = nil; section = s }))
+                    backLink(Self.habitBackWord(habitFrom)) {
+                        let from = habitFrom
+                        self.habit = nil
+                        habitFrom = nil
+                        if let from { openPlace(from) }
+                    }
+                    HabitPage(habit: habit, gone: { self.habit = nil; habitFrom = nil })
                 } else if let area {
                     PageHeader("Vision", sections: tabs,
                                selection: Binding<Section>(get: { .areas }, set: { s in self.area = nil; section = s }))
@@ -88,7 +99,7 @@ public struct VisionView: View {
                     switch section {
                     case .projects: ProjectsList(open: { project = $0 }, filter: projectFilter)
                     case .areas: AreasList(openArea: { area = $0 })
-                    case .habits: HabitsList(open: { habit = $0 }, phoneFilter: $habitFilter)
+                    case .habits: HabitsList(open: { habitFrom = nil; habit = $0 }, phoneFilter: $habitFilter)
                     case .anytime: AnytimeList(sort: $anytimeSort)
                     }
                 }
@@ -113,6 +124,15 @@ public struct VisionView: View {
             }
         }
     }
+
+    /// The place a habit was opened from, when it is another place than Vision.
+    static func cameFrom(_ raw: String?) -> Place? {
+        guard let raw, let p = Place(rawValue: raw), p != .vision else { return nil }
+        return p
+    }
+
+    /// A habit page's back link: the place she came from ("Today"), else the Habits list.
+    static func habitBackWord(_ from: Place?) -> String { from?.word ?? "Habits" }
 
     /// What this page says to the shell's +.
     private var addSpot: AddSpot? {
@@ -180,6 +200,8 @@ struct ProjectsList: View {
     @FocusState private var findFocused: Bool
     @State private var width: CGFloat = 1100
     @ScaledMetric(relativeTo: .body) private var cardWidth: CGFloat = 260
+    /// The empty page's "Add a project" (build 14, 5.44).
+    @State private var addingProject = false
 
     var body: some View {
         let _ = session.revision
@@ -195,7 +217,10 @@ struct ProjectsList: View {
                     if finding { findField } else { Spacer(minLength: 0); findButton }
                 }
             }
-            if shown.isEmpty {
+            if all.isEmpty {
+                // No projects at all: what goes here, and a way to add one (build 14, 5.44).
+                EmptyShelf(.projects) { addingProject = true }
+            } else if shown.isEmpty {
                 // A status picked with none in it says so, not "No projects yet." (QA, Dec 19). It
                 // takes the list's place, so it can never show over another one.
                 Text(!q.isEmpty ? "Nothing matches “\(query)”." : filter.map { "No \($0.rawValue) projects." } ?? "No projects yet.")
@@ -205,6 +230,7 @@ struct ProjectsList: View {
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .sheet(isPresented: $addingProject) { NewProjectSheet() }
     }
 
     @ViewBuilder
@@ -342,6 +368,7 @@ struct AreaCards: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(g.name.withoutLeadingEmoji), \(line)")
         .accessibilityAddTraits(.isButton)
+        .accessibilityAction { openArea(g.id) }
         .accessibilityHint("Opens the area")
     }
 }
@@ -548,15 +575,26 @@ struct NewProjectSheet: View {
     @State private var newArea: String?
     @State private var doneMeans = ""
     @State private var links: [String] = []
+    @FocusState private var field: Field?
+
+    /// Return moves down these; only Create creates (build 14, 5.41).
+    enum Field: Hashable { case title, why, doneMeans, steps }
 
     var body: some View {
+        VStack(spacing: 0) {
+        FormSheetBar("New project", saveWord: "Create", save: create)
+            .padding(.horizontal, 24).padding(.top, 18).padding(.bottom, 8)
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Text("New project").font(MiraTheme.Fonts.title).foregroundStyle(MiraTheme.ink)
-                ProjectTitleField(title: $title, failed: failed, submit: create)
+                ProjectTitleField(title: $title, failed: failed, submit: { field = .why })
+                    .focused($field, equals: .title)
                 FieldLabel("Why")
-                PlainField(placeholder: "Why it matters", text: $why)
-                ProjectMoreFields(areaID: $chosenArea, newArea: $newArea, doneMeans: $doneMeans, links: $links)
+                PlainField(placeholder: "Why it matters", text: $why, submit: { field = .doneMeans })
+                    .focused($field, equals: .why)
+                FieldLabel("Done means")
+                PlainField(placeholder: ProjectMoreFields.doneMeansHint, text: $doneMeans, submit: { field = .steps })
+                    .focused($field, equals: .doneMeans)
+                ProjectMoreFields(areaID: $chosenArea, newArea: $newArea, links: $links, part: .area)
                 FieldLabel("Deadline")
                 DayPicker(day: $deadline, today: session.today, noneLabel: "None", weekStart: session.weekStart)
                 if deadline != nil {
@@ -573,20 +611,20 @@ struct NewProjectSheet: View {
                     .frame(minHeight: 90)
                     .padding(8)
                     .background(MiraTheme.paper2, in: RoundedRectangle(cornerRadius: MiraTheme.Metrics.smallRadius))
-                HStack {
-                    Button("Cancel") { dismiss() }
-                        .buttonStyle(MiraButtonStyle(kind: .ghost))
-                        .keyboardShortcut(.cancelAction)
-                    Spacer()
-                    Button("Create", action: create)
-                        .buttonStyle(MiraButtonStyle(kind: .dark))
-                        .keyboardShortcut(.defaultAction)
-                }
+                    .focused($field, equals: .steps)
+                // Links last: the least needed (build 14, 5.41).
+                ProjectMoreFields(areaID: $chosenArea, newArea: $newArea, links: $links, part: .links)
             }
             .padding(24)
         }
+        }
+        // On the Mac, Cancel and Save at the bottom right (build 14, 5.90).
+        .formFootHost(inset: 24)
         .background(MiraTheme.paper)
-        .onAppear { if chosenArea == nil { chosenArea = areaID } }
+        .onAppear {
+            if chosenArea == nil { chosenArea = areaID }
+            if title.isEmpty { field = .title }
+        }
     }
 
     private func create() {
@@ -605,6 +643,7 @@ struct NewProjectSheet: View {
             dismiss()
         } catch {
             failed = true
+            field = .title
         }
     }
 }
@@ -617,7 +656,7 @@ struct ProjectTitleField: View {
     var body: some View {
         FieldLabel("Title")
         PlainField(placeholder: "What is it?", text: $title, failed: failed, submit: submit)
-        if failed { Text("Give it a name.").font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.danger) }
+        if failed { Text(FormWords.needsName).font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.danger) }
     }
 }
 
@@ -737,7 +776,7 @@ struct ProjectPage: View {
                 // One row of actions, all one height (UI 26, 38): status, deadline, Finish, and ···
                 // for Edit, focus and Delete. Focus shows in the kicker, not as a status-like chip.
                 FlowRow(spacing: 8) {
-                    Menu {
+                    MiraMenu {
                         ForEach(ProjectStatus.allCases, id: \.self) { s in
                             Button(s.label) {
                                 if s == .done { askFinish() } else { session.perform { $0.update(project) { $0.status = s } } }
@@ -770,7 +809,7 @@ struct ProjectPage: View {
                         }
                         .buttonStyle(MiraButtonStyle(kind: .dark))
                     }
-                    Menu {
+                    MiraMenu {
                         Button("Edit project…") { editingProject = true }
                         if project.status != .done && !ProjectFinish.isAllDone(prog) {
                             Button("Finish project…", action: askFinish)
@@ -985,7 +1024,7 @@ struct ProjectPage: View {
                                     }
                                 } label: {
                                     HStack(spacing: 4) {
-                                        Text("\(tasks.filter(\.isDone).count) of \(tasks.count) done").font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint)
+                                        Text("\(tasks.filter(\.isDone).count) of \(tasks.count) done").font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub)
                                         if reached {
                                             LineIcon(.chev, size: 11).foregroundStyle(MiraTheme.faint).rotationEffect(.degrees(folded ? 0 : 180))
                                         }
@@ -1349,23 +1388,22 @@ struct MilestoneSheet: View {
     @State private var failed = false
 
     var body: some View {
+        VStack(spacing: 0) {
+        FormSheetBar("Edit milestone", save: save)
+            .padding(.horizontal, 24).padding(.top, 18).padding(.bottom, 8)
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Text("Edit milestone").font(MiraTheme.Fonts.title).foregroundStyle(MiraTheme.ink)
                 FieldLabel("Name")
                 PlainField(placeholder: "What is it?", text: $title, failed: failed, submit: save)
-                if failed { Text("Give it a name.").font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.danger) }
+                if failed { Text(FormWords.needsName).font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.danger) }
                 FieldLabel("Date")
                 DayPicker(day: $day, today: session.today, noneLabel: "None", weekStart: session.weekStart)
-                HStack {
-                    Button("Cancel") { dismiss() }.buttonStyle(MiraButtonStyle(kind: .ghost)).keyboardShortcut(.cancelAction)
-                    Spacer()
-                    Button("Save", action: save).buttonStyle(MiraButtonStyle(kind: .dark)).keyboardShortcut(.defaultAction)
-                }
-                .padding(.top, 6)
             }
             .padding(24)
         }
+        }
+        // On the Mac, Cancel and Save at the bottom right (build 14, 5.90).
+        .formFootHost(inset: 24)
         .background(MiraTheme.paper)
         .onAppear { title = milestone.title; day = milestone.day }
     }
@@ -1380,7 +1418,8 @@ struct MilestoneSheet: View {
     }
 }
 
-/// A quiet italic "add a task" line that adds on Return.
+/// A quiet italic "add a task" line that adds on Return, and keeps the cursor for the next one,
+/// as lists do (build 14, 5.42). Return on an empty line finishes.
 struct InlineAdd: View {
     let placeholder: String
     var size: CGFloat = 15
@@ -1388,19 +1427,28 @@ struct InlineAdd: View {
     let add: (String) throws -> Void
     @State private var text = ""
     @State private var failed = false
+    @FocusState private var focused: Bool
     var body: some View {
         TextField(placeholder, text: $text, axis: hand ? .vertical : .horizontal)
             .font(hand ? MiraTheme.Fonts.hand(size + 2) : MiraTheme.Fonts.serifItalic(size))
             .foregroundStyle(hand ? MiraTheme.handInk : MiraTheme.ink)
             .textFieldStyle(.plain)
+            .focused($focused)
             .onSubmit(commit)
             .submitLabel(.done)
             .edgeRule(.bottom, MiraTheme.danger, when: failed)
     }
     private func commit() {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !t.isEmpty else { return }
-        do { try add(t); text = ""; failed = false } catch { failed = true }
+        guard !t.isEmpty else { focused = false; return }
+        do {
+            try add(t)
+            text = ""
+            failed = false
+            // Return gives up the keyboard on its own: take it straight back, on this same line.
+            focused = true
+            Task { @MainActor in focused = true }
+        } catch { failed = true }
     }
 }
 
@@ -1415,25 +1463,16 @@ struct ProjectDeadlineSheet: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Text("Deadline").font(MiraTheme.Fonts.title).foregroundStyle(MiraTheme.ink)
+                FormSheetBar("Deadline") {
+                    session.perform { $0.setDeadline(project, to: deadline, kind: hard ? .hard : .soft) }
+                    dismiss()
+                }
                 DayPicker(day: $deadline, today: session.today, noneLabel: "None", weekStart: session.weekStart, startsOpen: true)
                 if deadline != nil {
                     HStack(spacing: 6) {
                         ChipButton(DeadlineWords.softWords, isOn: !hard) { hard = false }
                         ChipButton(DeadlineWords.hardWords, isOn: hard) { hard = true }
                     }
-                }
-                HStack {
-                    Button("Cancel") { dismiss() }
-                        .buttonStyle(MiraButtonStyle(kind: .ghost))
-                        .keyboardShortcut(.cancelAction)
-                    Spacer()
-                    Button("Save") {
-                        session.perform { $0.setDeadline(project, to: deadline, kind: hard ? .hard : .soft) }
-                        dismiss()
-                    }
-                    .buttonStyle(MiraButtonStyle(kind: .dark))
-                    .keyboardShortcut(.defaultAction)
                 }
             }
             .padding(24)
@@ -1462,13 +1501,17 @@ struct ProjectEditSheet: View {
     @State private var links: [String] = []
 
     var body: some View {
+        VStack(spacing: 0) {
+        FormSheetBar("Edit project", save: save)
+            .padding(.horizontal, 24).padding(.top, 18).padding(.bottom, 8)
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Text("Edit project").font(MiraTheme.Fonts.title).foregroundStyle(MiraTheme.ink)
                 ProjectTitleField(title: $title, failed: failed, submit: save)
                 FieldLabel("Why")
                 PlainField(placeholder: "Why it matters", text: $why)
-                ProjectMoreFields(areaID: $areaID, newArea: $newArea, doneMeans: $doneMeans, links: $links)
+                FieldLabel("Done means")
+                PlainField(placeholder: ProjectMoreFields.doneMeansHint, text: $doneMeans)
+                ProjectMoreFields(areaID: $areaID, newArea: $newArea, links: $links, part: .area)
                 FieldLabel("Deadline")
                 DayPicker(day: $deadline, today: session.today, noneLabel: "None", weekStart: session.weekStart)
                 if deadline != nil {
@@ -1478,18 +1521,14 @@ struct ProjectEditSheet: View {
                         ChipButton(DeadlineWords.hardWords, isOn: hard) { hard = true }
                     }
                 }
-                HStack {
-                    Button("Cancel") { dismiss() }
-                        .buttonStyle(MiraButtonStyle(kind: .ghost))
-                        .keyboardShortcut(.cancelAction)
-                    Spacer()
-                    Button("Save", action: save)
-                        .buttonStyle(MiraButtonStyle(kind: .dark))
-                        .keyboardShortcut(.defaultAction)
-                }
+                // Links last, as on New project (build 14, 5.41).
+                ProjectMoreFields(areaID: $areaID, newArea: $newArea, links: $links, part: .links)
             }
             .padding(24)
         }
+        }
+        // On the Mac, Cancel and Save at the bottom right (build 14, 5.90).
+        .formFootHost(inset: 24)
         .background(MiraTheme.paper)
         .onAppear {
             title = project.title
@@ -1525,21 +1564,30 @@ struct ProjectEditSheet: View {
 struct ProjectMoreFields: View {
     @Binding var areaID: String?
     @Binding var newArea: String?
-    @Binding var doneMeans: String
     @Binding var links: [String]
+    /// The area sits with the other words; the links go last on both sheets (build 14, 5.41).
+    let part: Part
     @Environment(MiraSession.self) private var session
     @State private var newLink = ""
     @State private var badLink = false
 
     /// The dropdown's id for an area named here but not made yet.
     static let newID = "new-area"
+    static let doneMeansHint = "What finished looks like"
+
+    enum Part { case area, links }
 
     var body: some View {
+        switch part {
+        case .area: areaField
+        case .links: linksField
+        }
+    }
+
+    @ViewBuilder private var areaField: some View {
         let _ = session.revision
         let options = session.queries.areas().map { MiraDropdown.Option(id: $0.id.uuidString, label: $0.name) }
             + (newArea.map { [MiraDropdown.Option(id: Self.newID, label: $0)] } ?? [])
-        FieldLabel("Done means")
-        PlainField(placeholder: "What finished looks like", text: $doneMeans)
         FieldLabel("Area")
         MiraDropdown("Pick an area", options: options, selection: $areaID, noneLabel: AreaGroup.noAreaName, newLabel: "New area…") { name in
             let t = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1548,6 +1596,9 @@ struct ProjectMoreFields: View {
             newArea = t
             return Self.newID
         }
+    }
+
+    @ViewBuilder private var linksField: some View {
         FieldLabel("Links")
         ForEach(Array(links.enumerated()), id: \.offset) { i, l in
             HStack(spacing: 8) {

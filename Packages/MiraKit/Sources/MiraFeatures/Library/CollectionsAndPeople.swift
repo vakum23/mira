@@ -34,6 +34,8 @@ struct CollectionsList: View {
     /// Her lists sit above the collections (build 14, 5.80; under them in build 13).
     var openList: (MasterList) -> Void = { _ in }
     var namingList: Binding<Bool> = .constant(false)
+    /// The empty page's "Add a collection" (build 14, 5.44).
+    var addCollection: () -> Void = {}
     @Environment(MiraSession.self) private var session
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var adding: LibraryCollection?
@@ -52,9 +54,7 @@ struct CollectionsList: View {
             if hasLists { ListsShelf(open: openList, naming: namingList) }
             // Named only when lists share the page.
             if hasLists { ListsHeading(title: "Collections", count: collections.count).padding(.top, 6) }
-            if collections.isEmpty {
-                Text("No collections yet.").font(MiraTheme.Fonts.hand(20)).wholeLetters().foregroundStyle(MiraTheme.pencil)
-            }
+            if collections.isEmpty { EmptyShelf(.collections, add: addCollection) }
             if sizeClass == .compact {
                 // iPhone: two-up mini tiles that open the collection (prototype `.cl-tiles`).
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: min(tileWidth, 300)), spacing: 12, alignment: .top)], spacing: 12) {
@@ -196,7 +196,7 @@ struct CollectionPage: View {
                     // Header actions at one height, as on every page (UI review 38).
                     Button { editing = true } label: { HStack(spacing: 5) { LineIcon(.pencil, size: 12); Text("Edit") } }
                         .buttonStyle(MiraButtonStyle(kind: .ghost))
-                    Menu {
+                    MiraMenu {
                         Button("Delete collection…", role: .destructive) { confirmDelete = true }
                     } label: {
                         HeaderMore()
@@ -529,6 +529,8 @@ struct ItemSheet: View {
 /// People (prototype `.ppl-*`): birthdays coming up as cards, then everyone with a tear-off date.
 struct PeopleList: View {
     let open: (Person) -> Void
+    /// The empty page's "Add a person" (build 14, 5.44).
+    var add: () -> Void = {}
     @Environment(MiraSession.self) private var session
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -547,9 +549,7 @@ struct PeopleList: View {
             : ordered.filter { $0.name.localizedStandardContains(query.trimmingCharacters(in: .whitespaces)) || $0.about.localizedStandardContains(query.trimmingCharacters(in: .whitespaces)) }
         let everyone = found
         VStack(alignment: .leading, spacing: 16) {
-            if people.isEmpty {
-                Text("No people yet.").font(MiraTheme.Fonts.hand(20)).wholeLetters().foregroundStyle(MiraTheme.pencil)
-            }
+            if people.isEmpty { EmptyShelf(.people, add: add) }
             if !soon.isEmpty && query.isEmpty {
                 Text("BIRTHDAYS COMING UP").font(MiraTheme.Fonts.inter(10.5).weight(.semibold)).tracking(1.6).foregroundStyle(MiraTheme.faint)
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: compact ? 10 : 14, alignment: .top), count: compact ? (typeSize > .xLarge ? 2 : 3) : 5), spacing: 14) {
@@ -737,28 +737,24 @@ struct PersonEditSheet: View {
     @State private var about = ""
     @State private var birthday: MonthDay?
     @State private var failed = false
+    /// The name: where the cursor starts for someone new, and goes back to when it's empty (5.40).
+    @FocusState private var naming: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(person.map { "Edit \($0.name.withoutLeadingEmoji)" } ?? "Add a person").font(MiraTheme.Fonts.sheetTitle).foregroundStyle(MiraTheme.ink)
+            FormSheetBar(person.map { "Edit \($0.name.withoutLeadingEmoji)" } ?? "Add a person", save: save)
             FieldLabel("Name")
             PlainField(placeholder: "Name", text: $name, failed: failed, submit: save)
-            if failed { Text("Add a name").font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.danger) }
+                .focused($naming)
+            if failed { Text(FormWords.needsName).font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.danger) }
             FieldLabel("About")
             PlainField(placeholder: "How you know them", text: $about)
             FieldLabel("Birthday")
             BirthdayPicker(birthday: $birthday, today: session.today)
-            HStack(spacing: 10) {
-                Button("Cancel") { dismiss() }.buttonStyle(MiraButtonStyle(kind: .ghost)).keyboardShortcut(.cancelAction)
-                Spacer()
-                Button("Save", action: save).buttonStyle(MiraButtonStyle(kind: .dark)).keyboardShortcut(.defaultAction)
-            }
-            .padding(.top, 6)
         }
-        .overlay(alignment: .topTrailing) { SheetClose() }
         .miraSheet(.small)
         .onAppear {
-            guard let person else { return }
+            guard let person else { naming = true; return }
             name = person.name
             about = person.about
             birthday = person.birthday
@@ -778,6 +774,7 @@ struct PersonEditSheet: View {
             dismiss()
         } catch {
             failed = true
+            naming = true
         }
     }
 }
@@ -931,7 +928,7 @@ struct PersonPage: View {
     private var moreMenu: some View {
         HStack(spacing: 8) {
             if width >= 760 { editButton }
-            Menu {
+            MiraMenu {
                 Button("Delete \(name)…", role: .destructive) { confirmDelete = true }
             } label: {
                 HeaderMore()

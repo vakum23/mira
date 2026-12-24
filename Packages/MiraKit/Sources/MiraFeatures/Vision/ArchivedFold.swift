@@ -67,7 +67,7 @@ struct AreaMenu: View {
     @State private var acting: (group: AreaGroup, action: AreaAction)?
 
     var body: some View {
-        Menu {
+        MiraMenu {
             Button("Rename…") { acting = (group, .rename) }
             Button("Archive…") { acting = (group, .archive) }
             Button("Delete…", role: .destructive) { acting = (group, .delete) }
@@ -136,7 +136,7 @@ struct RenameAreaSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Rename area").font(MiraTheme.Fonts.title).foregroundStyle(MiraTheme.ink)
+            FormSheetBar("Rename area", save: save)
             // Its emoji on its own, so a new one doesn't mean retyping the name (UX review P18).
             HStack(spacing: 10) {
                 TextField("🙂", text: $emoji)
@@ -155,11 +155,6 @@ struct RenameAreaSheet: View {
                     .onChange(of: name) { problem = nil }
             }
             if let problem { Text(problem).font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.danger) }
-            HStack {
-                Button("Cancel") { dismiss() }.buttonStyle(MiraButtonStyle(kind: .ghost)).keyboardShortcut(.cancelAction)
-                Spacer()
-                Button("Save", action: save).buttonStyle(MiraButtonStyle(kind: .dark)).keyboardShortcut(.defaultAction)
-            }
         }
         .miraSheet(.small)
         .onAppear {
@@ -173,7 +168,7 @@ struct RenameAreaSheet: View {
 
     private func save() {
         let words = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !words.isEmpty else { problem = "An area needs a name."; return }
+        guard !words.isEmpty else { problem = FormWords.needsName; naming = true; return }
         let t = emoji.isEmpty ? words : "\(emoji) \(words)"
         guard t != group.name else { dismiss(); return }
         do {
@@ -182,7 +177,7 @@ struct RenameAreaSheet: View {
         } catch AreaError.nameTaken {
             problem = "You already have an area called \(t)."
         } catch {
-            problem = "An area needs a name."
+            problem = FormWords.needsName
         }
     }
 }
@@ -198,16 +193,11 @@ struct NewAreaSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("New area").font(MiraTheme.Fonts.title).foregroundStyle(MiraTheme.ink)
+            FormSheetBar("New area", saveWord: "Create", save: create)
             PlainField(placeholder: "Name", text: $name, failed: problem != nil, submit: create)
                 .focused($naming)
                 .onChange(of: name) { problem = nil }
             if let problem { Text(problem).font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.danger) }
-            HStack {
-                Button("Cancel") { dismiss() }.buttonStyle(MiraButtonStyle(kind: .ghost)).keyboardShortcut(.cancelAction)
-                Spacer()
-                Button("Create", action: create).buttonStyle(MiraButtonStyle(kind: .dark)).keyboardShortcut(.defaultAction)
-            }
         }
         .miraSheet(.small)
         .onAppear { naming = true }
@@ -215,12 +205,12 @@ struct NewAreaSheet: View {
 
     private func create() {
         let t = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !t.isEmpty else { problem = "An area needs a name."; return }
+        guard !t.isEmpty else { problem = FormWords.needsName; naming = true; return }
         if session.queries.areas().contains(where: { $0.name.lowercased() == t.lowercased() }) {
             problem = "You already have an area called \(t)."
             return
         }
-        guard let made = session.commands.addArea(t) else { problem = "An area needs a name."; return }
+        guard let made = session.commands.addArea(t) else { problem = FormWords.needsName; return }
         session.show(made.1)
         dismiss()
     }

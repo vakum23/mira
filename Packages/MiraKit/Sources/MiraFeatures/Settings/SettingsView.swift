@@ -13,6 +13,8 @@ import MiraPreviewData
 /// icon and a line saying how it is set now. On a wide screen the chosen page sits beside the
 /// list; on a narrow one it opens over it with a back link and "Next".
 public struct SettingsView: View {
+    /// Room beside the cards inside a scroll view, for their shadows.
+    static let shadowRoom: CGFloat = 12
     @Environment(MiraSession.self) private var session
     @Environment(\.miraLayout) private var miraLayout
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -84,17 +86,20 @@ public struct SettingsView: View {
         let wide = width >= 900
         Group {
             if wide {
-                HStack(alignment: .top, spacing: 20) {
-                    ScrollView { list(selected: page ?? .account).padding(.vertical, 20) }
-                        .frame(width: 300)
+                // The cards' side room is inside each scroll view, so their shadows aren't cut off
+                // in a straight line at both sides (5.98).
+                HStack(alignment: .top, spacing: 4) {
+                    ScrollView { list(selected: page ?? .account).padding(.vertical, 20).padding(.horizontal, Self.shadowRoom) }
+                        .frame(width: 300 + 2 * Self.shadowRoom)
                     ScrollView {
                         detail(page ?? .account, back: false)
                             .frame(maxWidth: 760, alignment: .leading)
                             .padding(.vertical, 20).padding(.bottom, 60)
+                            .padding(.horizontal, Self.shadowRoom)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .padding(.horizontal, 28)
+                .padding(.horizontal, 28 - Self.shadowRoom)
             } else {
                 ScrollView {
                     Group {
@@ -325,6 +330,8 @@ struct NameField: View {
     var body: some View {
         HStack(spacing: 12) {
             TextField("What should Mira call you?", text: $text)
+                // Plain: the card draws the box; a Mac drew its own box inside it (5.98).
+                .textFieldStyle(.plain)
                 .font(MiraTheme.Fonts.serifItalic(19))
                 .foregroundStyle(MiraTheme.ink)
                 .focused($focused)

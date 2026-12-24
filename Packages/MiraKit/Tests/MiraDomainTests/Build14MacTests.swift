@@ -152,9 +152,26 @@ struct Build14MacTests {
     func macFormsKeepButtonsBottomRight() throws {
         #expect(FormButtons.onTop(mac: false))
         #expect(!FormButtons.onTop(mac: true))
-        let total = try Self.source("MiraDesign/DayTotalSheet.swift")
-        #expect(total.contains("private var top: Bool { FormButtons.onTop() }"))
-        #expect(total.contains("if !top {\n                FormFoot {"))
+        // A bar hands its buttons to the foot only on a Mac, under a host; never left without them.
+        #expect(FormButtons.footed(mac: true, host: true))
+        #expect(!FormButtons.footed(mac: true, host: false))
+        #expect(!FormButtons.footed(mac: false, host: true))
+        let kit = try Self.source("MiraDesign/ProtoKit.swift")
+        let bar = try #require(kit.range(of: "public struct FormSheetBar: View {"))
+        #expect(kit[bar.lowerBound...].prefix(4000).contains("if FormButtons.footed(host: footHost) {"))
+        let sheet = try #require(kit.range(of: "private struct MiraSheetModifier"))
+        let mac = try #require(kit.range(of: "#if os(macOS)", range: sheet.upperBound..<kit.endIndex))
+        #expect(kit[mac.upperBound...].prefix(300).contains(".formFootHost()"))
+        let foot = try Self.source("MiraDesign/FormButtons.swift")
+        #expect(foot.contains("Spacer(minLength: 0)\n            content"), "the foot's buttons sit at the right")
+        // Every form sheet with the shared bar has a host: `miraSheet` or its own.
+        for url in Self.swiftFiles("MiraFeatures") + Self.swiftFiles("MiraDesign") {
+            let src = try String(contentsOf: url, encoding: .utf8)
+            guard src.contains("FormSheetBar("), url.lastPathComponent != "ProtoKit.swift" else { continue }
+            let bars = src.components(separatedBy: "FormSheetBar(").count - 1
+            let hosts = src.components(separatedBy: ".miraSheet(").count - 1 + src.components(separatedBy: ".formFootHost(").count - 1
+            #expect(hosts >= bars, "\(url.lastPathComponent): \(bars) form bars, \(hosts) hosts")
+        }
         // The editor and the event form end their bottom row with Cancel, then the main button.
         for (file, row) in [("MiraDesign/ItemEditor.swift", "Spacer(minLength: 0)\n                cancelButton\n                saveButton"),
                             ("MiraFeatures/Calendar/EventForm.swift", "Spacer(minLength: 0)\n                    cancelButton\n                    saveButton")] {

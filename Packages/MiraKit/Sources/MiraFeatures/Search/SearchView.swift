@@ -20,6 +20,7 @@ public struct SearchView: View {
     @MainActor static var leavingForResult = false
     @State private var filter: Group?
     @State private var editing: EditorTarget?
+    @Environment(\.editFromQuickSearch) private var editFromQuickSearch
     @State private var recent: [String] = SearchView.loadRecent()
     @State private var opened: [String] = UserDefaults.standard.stringArray(forKey: SearchOpened.key) ?? []
     /// The index, built once per change to her data, not on every keystroke.
@@ -410,10 +411,36 @@ public struct SearchView: View {
     /// The Settings page Trash is on.
     static let trashPage = "data"
 
+    /// A task's result ticks, with Undo, and its name opens it (5.97): the square in front
+    /// was drawn like a tick box but did nothing.
+    private func tickable(_ doc: SearchDoc) -> Entry? {
+        guard doc.kind == .item, !doc.isEvent, case .entry(let e)? = session.queries.target(of: doc),
+              e.kind == .task else { return nil }
+        return e
+    }
+
+    @ViewBuilder
     private func resultRow(_ doc: SearchDoc) -> some View {
+        if let task = tickable(doc) {
+            HStack(spacing: 10) {
+                // A repeating task ticks for the day the result names, else today.
+                let day = task.isRepeating ? (doc.day ?? session.today) : nil
+                let done = day.map { session.queries.isDone(task, on: $0) } ?? task.isDone
+                Check(isDone: done, size: 20, label: task.title) { session.tick(task, on: day) }
+                    .frame(width: 24)
+                openRow(doc, mark: false)
+            }
+            .overlay(alignment: .top) { Rectangle().fill(MiraTheme.line).frame(height: 1) }
+        } else {
+            openRow(doc, mark: true)
+                .overlay(alignment: .top) { Rectangle().fill(MiraTheme.line).frame(height: 1) }
+        }
+    }
+
+    private func openRow(_ doc: SearchDoc, mark: Bool) -> some View {
         Button { remember(text); open(doc) } label: {
             HStack(spacing: 10) {
-                ItemMark(doc: doc, size: doc.kind == .collection ? 30 : 24)
+                if mark { ItemMark(doc: doc, size: doc.kind == .collection ? 30 : 24) }
                 VStack(alignment: .leading, spacing: 1) {
                     // A person's emoji is their avatar beside the name, so it isn't said twice.
                     Text(highlight(doc.kind == .person ? doc.title.withoutLeadingEmoji : doc.title.emojiSpaced, searched))
@@ -437,7 +464,6 @@ public struct SearchView: View {
             }
             .frame(minHeight: 42)
             .miraHover(.wash, radius: 8)
-            .overlay(alignment: .top) { Rectangle().fill(MiraTheme.line).frame(height: 1) }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -445,6 +471,7 @@ public struct SearchView: View {
         .accessibilityLabel([doc.title, doc.sub].filter { !$0.isEmpty }.joined(separator: ", "))
         .accessibilityHint("Opens \(doc.title)")
         .accessibilityAddTraits(.isButton)
+        .accessibilityAction { remember(text); open(doc) }
     }
 
     /// The sub line without the date the row already shows on its right ("task · Dec 21" and
@@ -490,6 +517,7 @@ public struct SearchView: View {
             .filter { !$0.isEmpty }.joined(separator: ", "))
         .accessibilityHint("Opens \(doc.title)")
         .accessibilityAddTraits(.isButton)
+        .accessibilityAction { remember(text); open(doc) }
     }
 
     /// A handwritten line: in her hand, with the page it's on and what it became; tapping it
@@ -554,6 +582,11 @@ public struct SearchView: View {
         }
         opened = SearchOpened.adding(doc, to: opened)
         UserDefaults.standard.set(opened, forKey: SearchOpened.key)
+        // In ⌘K's sheet a task or note closes Search and opens over the page (5.92).
+        if case .entry(let e) = target, let editFromQuickSearch {
+            editFromQuickSearch(e)
+            return
+        }
         // A note opens over Search, so closing it is back at the results (QA: "‹ Notes" led to
         // the Notes list, and the search was gone).
         if case .entry(let e) = target, e.kind == .note {

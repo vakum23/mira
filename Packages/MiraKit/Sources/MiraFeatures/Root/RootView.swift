@@ -241,10 +241,19 @@ public struct RootView: View {
             if let p = session.storeProblem { StoreProblemSheet(problem: p) }
         }
         .sheet(isPresented: $quickSearch) {
-            QuickSearchSheet { p in
+            QuickSearchSheet(go: { p in
                 quickSearch = false
                 go(p)
-            }
+            }, edit: { e in
+                // A task or note picked in ⌘K: Search closes, then it opens over the page, not
+                // over the closing sheet (5.92). The wait lets the sheet finish closing first.
+                quickSearch = false
+                let id = e.id
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(400))
+                    session.opening = .entry(id)
+                }
+            })
         }
         .onAppear { onboarding = !session.preferences.finishedOnboarding || asksNameOnly }
         // After Delete everything, once its sheet has closed.
@@ -320,6 +329,8 @@ public struct RootView: View {
             .frame(height: 58)
             // One row of fixed height, as on the iPhone: its words stop growing where they'd collide.
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            // Solid paper: nothing scrolled under the bar shows through (3.19, 5.17).
+            .topBarFill()
             if place == .notebook {
                 NotebookView()
                     .toastHost(session.toasts)
@@ -372,6 +383,8 @@ public struct RootView: View {
             .frame(height: 50)
             // One row of fixed height: its words stop growing where they would run together.
             .dynamicTypeSize(...DynamicTypeSize.xLarge)
+            // Solid paper: nothing scrolled under the bar shows through (3.19, 5.17).
+            .topBarFill()
             // Above the page, so the pill's shadow falls on it instead of stopping in a hard line.
             .zIndex(1)
             content
@@ -478,6 +491,9 @@ public struct RootView: View {
                 .accessibilityIdentifier("back.search")
             }
             screen.frame(maxWidth: .infinity, maxHeight: .infinity)
+                // The page fades into the top bar as it scrolls, never cut across (3.19, 5.17).
+                // The notebook is its own sheet of paper, with its own top.
+                .fadesUnderTopBar(place != .notebook && !Device.isMac)
                 .environment(\.backOverride, fromSearch && place != .search
                              ? BackOverride("Search") { backToSearch() } : nil)
                 .onPreferenceChange(HasOwnBackLink.self) { innerBack = $0 }
@@ -485,7 +501,8 @@ public struct RootView: View {
                 .onPreferenceChange(AddOfferKey.self) { addOffer = $0 }
                 .onPreferenceChange(AddLiftKey.self) { addLift = $0 }
                 // Room at the foot of a scrolling page, so its last row is clear of the +.
-                .environment(\.floatingAddRoom, showsFloatingAdd ? FloatingAdd.pageRoom : 0)
+                // Lifted over Calendar's tray, it needs that much more (build 14, 5.23).
+                .environment(\.floatingAddRoom, showsFloatingAdd ? FloatingAdd.room(lift: addLift) : 0)
         }
         // The page's own size, so the iPad's rail and bars are left out of the rule.
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
@@ -509,11 +526,12 @@ public struct RootView: View {
     private var showsFloatingAdd: Bool { !Device.isMac && floatingTarget != nil }
 
     /// The page's +: what it adds follows the page. Away while the keyboard is up; a sheet covers
-    /// it. It steps up over a toast, never on it, and over Calendar's floating tray.
+    /// it. It never moves for a toast: the toast sits above it (5.39: it jumped up under a finger,
+    /// which opened a task). It steps up over Calendar's floating tray.
     @ViewBuilder
     private func floatingAdd(inset: CGFloat, bar: CGFloat) -> some View {
         if showsFloatingAdd, let target = floatingTarget, !keyboardUp {
-            let toast = session.toasts.current != nil ? session.toasts.shownSize.height + 28 + 12 : 0
+            let toastLift = inset + addLift + FloatingAdd.size + 12 - 28
             ZStack(alignment: .bottomTrailing) {
                 if addMenu {
                     // A tap anywhere else closes the menu.
@@ -524,8 +542,10 @@ public struct RootView: View {
                 }
                 FloatingAdd(label: target.label, menu: addMenuItems, menuOpen: $addMenu) { add(target) }
                     .padding(.trailing, inset)
-                    .padding(.bottom, bar + max(inset + addLift, toast))
-                    .animation(MiraTheme.Motion.spring, value: toast)
+                    .padding(.bottom, bar + inset + addLift)
+                    .onAppear { session.toasts.lift = toastLift }
+                    .onChange(of: toastLift) { session.toasts.lift = toastLift }
+                    .onDisappear { session.toasts.lift = 0 }
             }
             .transition(.scale(scale: 0.6, anchor: .bottomTrailing).combined(with: .opacity))
         }
@@ -631,6 +651,8 @@ extension EnvironmentValues {
     @Entry var openPlace: (Place) -> Void = { _ in }
     /// Opens "Add anything", for the + links on cards.
     @Entry var openAdd: () -> Void = {}
+    /// Set by ⌘K's sheet: a task or note picked there closes Search and opens over the page.
+    @Entry var editFromQuickSearch: ((Entry) -> Void)? = nil
 }
 
 // MARK: - Pieces

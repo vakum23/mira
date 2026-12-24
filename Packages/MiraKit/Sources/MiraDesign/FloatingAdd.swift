@@ -41,6 +41,13 @@ public struct FloatingAdd: View {
     /// clear of it (its inset and size, and a gap; build 14, 5.81).
     public static let padRowClear: CGFloat = padInset + size + 8
 
+    /// The room a page leaves at its foot: the button's own, plus however far it has been lifted
+    /// (over Calendar's floating tray), so the last row always scrolls clear of it (build 14, 5.23).
+    public static func room(lift: CGFloat) -> CGFloat { pageRoom + max(0, lift) }
+
+    /// How far the button reaches above the bar (or the foot): its inset, its height and the lift.
+    public static func reach(inset: CGFloat, lift: CGFloat) -> CGFloat { inset + size + max(0, lift) }
+
     /// A long press opened the menu, so the release that follows isn't a tap.
     @State private var held = false
     @State private var taps = 0

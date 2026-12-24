@@ -39,3 +39,8 @@ The look stays the same. These are the places where the prototype’s behaviour 
 - Empty pages say what goes there and have the button to add it.
 - The + on Collections asks whether you want a collection or a list.
 - On iPad, you can turn on writing with a finger. Before, the page ignored it without saying why.
+- The Inbox shows what's waiting for you first, with what's filed under it.
+- Lists sit above the collection cards, because you open them more often.
+- Calendar's Day page lists the tasks with no set time too, so its count matches what you see.
+- Pressing a tracker opens that tracker. Before, Steps and Sleep opened the list of all of them.
+- On the Mac, every page uses the same width, and Settings is in the menu named after the app.

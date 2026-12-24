@@ -88,11 +88,12 @@ extension Commands {
                 entry.isAnytime = false
             }
             if entry.project == nil, let p = g.project { entry.project = p }
-            // An event always has a day and a time: noon today unless the guess said.
+            // An event always has a day: today unless the guess said. With no time it's all day
+            // (build 14, 5.34).
             if entry.kind == .event {
                 if entry.day == nil { entry.day = today(); entry.isAnytime = false }
-                if entry.startMinute == nil { entry.startMinute = CaptureDefaults.eventStartMinute }
-                if entry.durationMinutes == nil { entry.durationMinutes = CaptureDefaults.eventDuration }
+                if entry.startMinute == nil { entry.durationMinutes = nil }
+                else if entry.durationMinutes == nil { entry.durationMinutes = CaptureDefaults.eventDuration }
             } else if entry.startMinute != nil && entry.durationMinutes == nil {
                 entry.durationMinutes = 60
             }

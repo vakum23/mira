@@ -147,7 +147,7 @@ struct NowNextView: View {
             } else if let n = e.nextTitle {
                 Text("\(e.nextTime ?? "") \(n)")
             } else {
-                Text("Nothing else today")
+                Text(WatchNextWords.nothingElseShort)
             }
         default:
             VStack(alignment: .leading, spacing: 1) {
@@ -166,7 +166,8 @@ struct NowNextView: View {
                         .lineLimit(2).privacySensitive()
                 } else {
                     Text("MIRA").font(Face.kicker).foregroundStyle(MiraTheme.accent).widgetAccentable()
-                    Text("Nothing else today").font(Face.title(15))
+                    // Calendar events don't reach the Watch: it says what it knows (3.18).
+                    Text(WatchNextWords.nothingElse).font(Face.title(15)).lineLimit(2)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

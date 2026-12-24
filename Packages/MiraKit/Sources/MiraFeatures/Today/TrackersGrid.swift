@@ -204,6 +204,7 @@ struct TrackersGrid: View {
             .contentShape(Rectangle())
             .onTapGesture { if !t.takesManualLogs { ui.library = true } }
             .accessibilityAddTraits(.isButton)
+            .accessibilityAction { if !t.takesManualLogs { ui.library = true } }
             .accessibilityHint("Opens your trackers")
         case .sleep:
             let goal = t.goal ?? 8
@@ -225,6 +226,7 @@ struct TrackersGrid: View {
             // Typed sleep (no Health) is logged here: hours slept, from the amount sheet.
             .onTapGesture { if t.takesManualLogs { ui.amount = t } else { ui.library = true } }
             .accessibilityAddTraits(.isButton)
+            .accessibilityAction { if t.takesManualLogs { ui.amount = t } else { ui.library = true } }
             .accessibilityHint(t.takesManualLogs ? "Log last night's sleep" : "")
         case .mindful:
             let goal = t.goal ?? 20
@@ -574,10 +576,10 @@ struct SleepRing: View {
                         .animation(MiraTheme.Motion.still ? nil : .easeInOut(duration: 1.3).repeatForever(autoreverses: true).delay(d), value: twinkle)
                         .position(x: x * s, y: y * s)
                 }
-                VStack(spacing: 0) {
-                    Text(score.map(String.init) ?? "—").font(MiraTheme.Fonts.serif(19)).foregroundStyle(MiraTheme.Tracker.sleepNum)
-                    Text("sleep score").font(Font.custom("Inter", fixedSize: 8.5)).foregroundStyle(MiraTheme.Tracker.sleepLabel)
-                }
+                // The number alone: "sleep score" under it ran past the ring on small cards (5.98);
+                // the card's name already says Sleep.
+                Text(score.map(String.init) ?? "—").font(MiraTheme.Fonts.serif(19)).foregroundStyle(MiraTheme.Tracker.sleepNum)
+                    .minimumScaleFactor(0.6).lineLimit(1)
             }
         }
         .onAppear { twinkle = true }

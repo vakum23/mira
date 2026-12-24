@@ -40,3 +40,25 @@ extension DayCountWords {
         return today.isEmpty ? more : "\(today) · \(more)"
     }
 }
+
+extension DayCountWords {
+    /// Today's schedule with nothing at a time but things to do (build 14, 5.7): it said "Nothing
+    /// planned", so the first thing a new person saw was an empty page.
+    public static let nothingTimed = "Nothing at a set time"
+
+    /// "1 thing to do", "2 things to do": the schedule's link to To do.
+    public static func thingsToDo(_ n: Int) -> String { n == 1 ? "1 thing to do" : "\(n) things to do" }
+
+    /// The iPhone opens Today on To do when the schedule has nothing on it and there are things to do.
+    public static func opensOnToDo(scheduleEmpty: Bool, toDo: Int) -> Bool { scheduleEmpty && toDo > 0 }
+}
+
+/// The Watch's "nothing next" (build 14, 3.18). The Watch reads Mira's store through iCloud; the
+/// calendar's own events never go into the store (Mira reads them and never copies them), so they
+/// can't reach the Watch, and "Nothing else today" could be wrong on a day with meetings. It says
+/// what it knows.
+public enum WatchNextWords {
+    public static let nothingElse = "Nothing else in Mira today"
+    /// The watch face's one line is short: the same promise in fewer words.
+    public static let nothingElseShort = "Nothing else in Mira"
+}

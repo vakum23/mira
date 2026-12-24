@@ -2,6 +2,7 @@ import Foundation
 import SwiftData
 import MiraCore
 import MiraModel
+import MiraParse
 
 // How Vision's long lists fold (astrid, Dec 21: 244 Anytime things in one list, areas that listed
 // every project). Every count and order is made here, so a header and its rows can't disagree.
@@ -66,6 +67,19 @@ extension Queries {
         }
         if !loose.isEmpty { out.append(AnytimeGroup(id: AnytimeGroup.looseID, title: "No project", project: nil, entries: loose)) }
         return out
+    }
+
+    /// Anytime things she wrote "this week" about, made this week (build 14, 5.8): the line or
+    /// the title says it, so the list keeps the promise the welcome made. Once the week is over
+    /// they sit with the rest. Read from her words each time, never stored.
+    public func anytimeThisWeek(_ entries: [Entry], today: LocalDay, weekStart: Weekday) -> [Entry] {
+        let start = today.startOfWeek(weekStart)
+        return entries.filter { e in
+            guard e.isAnytime, e.day == nil else { return false }
+            let made = LocalDay(e.createdAt)
+            guard made >= start, made <= today else { return false }
+            return RuleParser.saysThisWeek(e.sourceLine?.text ?? e.title)
+        }
     }
 
     private func liveProject(of e: Entry) -> Project? {

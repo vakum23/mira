@@ -367,7 +367,8 @@ struct NowNextCard: View {
                 }
             } else if d.now == nil {
                 Kicker(text: "Next")
-                Text("Nothing else today").font(WatchType.sans(13)).foregroundStyle(MiraTheme.sub)
+                // Only Mira's own things reach the Watch, not calendar events (build 14, 3.18).
+                Text(WatchNextWords.nothingElse).font(WatchType.sans(13)).foregroundStyle(MiraTheme.sub)
             }
         }
     }
@@ -492,8 +493,11 @@ struct HabitsCard: View {
             }
             .frame(width: 34, height: 34)
             .animation(.spring(response: 0.4, dampingFraction: 0.7), value: value)
-            Text(ring.habit.title.split(separator: " ").first.map(String.init) ?? ring.habit.title)
-                .font(WatchType.sans(11)).foregroundStyle(MiraTheme.ink).lineLimit(1).minimumScaleFactor(0.8)
+            // The whole name, on two lines: "Drink water" was "Drink" (build 14, 3.18).
+            Text(ring.habit.title)
+                .font(WatchType.sans(11)).foregroundStyle(MiraTheme.ink)
+                .lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.8)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }

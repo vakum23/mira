@@ -10,7 +10,8 @@ import MiraParse
 
 /// Where a captured line with no day goes, and the time an event gets when none was said.
 public enum CaptureDefaults {
-    /// An event with no time is put at noon for an hour, the same from Add, Inbox and Parse.
+    /// Where the event form's time starts when an all-day event is given a time. Parse, the Inbox
+    /// and the line card file an event with no time as all day (build 14, 5.34).
     public static let eventStartMinute = 12 * 60
     public static let eventDuration = 60
 
@@ -109,7 +110,7 @@ extension Queries {
 extension Commands {
     /// Files an Inbox line the way she set it in the change drawer: what it is, its day (nil is
     /// Anytime; an event can't be Anytime, so it goes on today) and its project. An event with no
-    /// time gets noon, as everywhere else. A habit becomes a habit with the line's rhythm. One
+    /// time is all day, as everywhere else. A habit becomes a habit with the line's rhythm. One
     /// Undo puts it back in the Inbox as it was.
     public func fileAs(_ entry: Entry, kind: EntryKind, day: LocalDay?, project: Project?) throws -> Undo {
         var d = EntryDraft(entry)
@@ -119,8 +120,8 @@ extension Commands {
         if d.day == nil { d.startMinute = nil; d.durationMinutes = nil }
         if kind == .event {
             if d.day == nil { d.day = today() }
-            if d.startMinute == nil { d.startMinute = CaptureDefaults.eventStartMinute }
-            if d.durationMinutes == nil { d.durationMinutes = CaptureDefaults.eventDuration }
+            // No time said: all day, not an invented 12 PM (build 14, 5.34).
+            if d.startMinute == nil { d.durationMinutes = nil }
         }
         d.project = project
         let edit = try save(entry, draft: d)

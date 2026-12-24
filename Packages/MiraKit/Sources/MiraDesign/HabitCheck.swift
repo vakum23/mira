@@ -119,7 +119,7 @@ public struct HabitCheck: View {
                     .rotationEffect(.degrees(-90)).padding(4 * s)
                     .animation(reduceMotion ? nil : .timingCurve(0.2, 0.8, 0.2, 1, duration: 0.6), value: progress)
             }
-            if met && !habit.rhythm.isAmount {
+            if Self.showsTick(habit, met: met, showsCount: showsCount) {
                 if look == .today {
                     Circle().fill(MiraTheme.Today.habitDisc).padding(7 * s)
                         .transition(.scale.combined(with: .opacity))
@@ -138,6 +138,13 @@ public struct HabitCheck: View {
         }
         .frame(width: size, height: size)
         .animation(reduceMotion ? nil : MiraTheme.Motion.pop, value: met)
+    }
+
+    /// A met day shows the filled disc and its tick, an amount habit's too (build 14, 5.5: at 10 of
+    /// 10 it was a dark empty ring). Only the habit page's large ring, which shows the amount
+    /// itself, keeps its number.
+    static func showsTick(_ habit: Habit, met: Bool, showsCount: Bool) -> Bool {
+        met && !(habit.rhythm.isAmount && showsCount)
     }
 
     /// "12", "1.2k" for an amount, "2/3" for a weekly count; nil when there's nothing to say.

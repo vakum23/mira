@@ -196,7 +196,7 @@ struct TrackerBuilderSheet: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Text("Edit tracker").font(MiraTheme.Fonts.sheetTitle).foregroundStyle(MiraTheme.ink)
+                FormSheetBar("Edit tracker", canSave: config.mode != nil, save: save)
                 PlainField(placeholder: "Name it: energy, date nights, saving for Japan…", text: $name, failed: failed == "name")
                     .onChange(of: name) { _, n in guessKind(n) }
                 if tracker.kind == .custom || tracker.mode == .thing {
@@ -213,17 +213,9 @@ struct TrackerBuilderSheet: View {
                 if let failed, failed != "name" {
                     Text(failed).font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.danger)
                 }
-                HStack(spacing: 10) {
-                    Button("Save", action: save).buttonStyle(MiraButtonStyle(kind: .dark))
-                        .disabled(config.mode == nil)
-                    Button("Cancel") { dismiss() }.buttonStyle(MiraButtonStyle(kind: .ghost))
-                    Spacer()
-                }
-                .padding(.top, 6)
             }
             .animation(MiraTheme.Motion.ease, value: config.mode)
         }
-        .overlay(alignment: .topTrailing) { SheetClose() }
         .miraSheet(.medium)
         .onAppear(perform: load)
     }

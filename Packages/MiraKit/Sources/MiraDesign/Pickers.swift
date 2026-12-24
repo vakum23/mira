@@ -411,7 +411,7 @@ public struct MiraTimePicker: View {
     let style: Style
     @Environment(\.colorScheme) private var scheme
 
-    public init(minute: Binding<Int?>, noneLabel: String? = "No time", style: Style = .wheel) {
+    public init(minute: Binding<Int?>, noneLabel: String? = TimeWords.noSetTime, style: Style = .wheel) {
         self._minute = minute
         self.noneLabel = noneLabel
         self.style = style
@@ -441,11 +441,17 @@ public struct MiraTimePicker: View {
             .tint(MiraTheme.accent)
             .environment(\.colorScheme, scheme)
         #if os(macOS)
-        wheel.datePickerStyle(.stepperField).font(MiraTheme.Fonts.inter(14))
-            .padding(.vertical, 10)
-            .frame(maxWidth: 320)
-            .frame(maxWidth: .infinity)
-            .background(MiraTheme.paper2, in: RoundedRectangle(cornerRadius: MiraTheme.Metrics.smallRadius))
+        switch style {
+        case .compact:
+            // A small field at the row's right edge, as the switches sit (5.96): not a wide bar.
+            wheel.datePickerStyle(.stepperField).font(MiraTheme.Fonts.inter(14)).fixedSize()
+        case .wheel:
+            wheel.datePickerStyle(.stepperField).font(MiraTheme.Fonts.inter(14))
+                .padding(.vertical, 10)
+                .frame(maxWidth: 320)
+                .frame(maxWidth: .infinity)
+                .background(MiraTheme.paper2, in: RoundedRectangle(cornerRadius: MiraTheme.Metrics.smallRadius))
+        }
         #elseif os(watchOS)
         wheel
         #else

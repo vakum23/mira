@@ -404,6 +404,8 @@ struct ScheduleCard: View {
     var move: (DayItem) -> Void = { _ in }
     /// A menu's "Edit": straight to the editor, not the card (build 13, 2.9).
     var edit: ((DayItem) -> Void)? = nil
+    /// The empty schedule's "2 things to do": the iPhone's To do tab. Nil where the list is beside it.
+    var showToDo: (() -> Void)? = nil
     @Environment(MiraSession.self) private var session
     @Environment(Connections.self) private var connections: Connections?
     @Environment(TodayState.self) private var ui
@@ -448,9 +450,24 @@ struct ScheduleCard: View {
                     }
                 }
             }
-            // "Nothing planned" only when the hours, the long bands and the strip are all empty.
+            // "Nothing planned" only when the hours, the long bands, the strip and the list are all
+            // empty; with things to do it says so and leads to them (build 14, 5.7).
             if entries.isEmpty && strip.isEmpty {
-                PencilNote("Nothing planned. Write it on your page and I’ll put it here.", size: 19).padding(.top, 8)
+                let toDo = session.queries.openToDo(on: today, today: session.today)
+                if toDo > 0 {
+                    VStack(alignment: .leading, spacing: 2) {
+                        PencilNote(DayCountWords.nothingTimed, size: 19)
+                        if let showToDo {
+                            Button(DayCountWords.thingsToDo(toDo), action: showToDo)
+                                .buttonStyle(MiraButtonStyle(kind: .link))
+                        } else {
+                            Text(DayCountWords.thingsToDo(toDo)).font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub)
+                        }
+                    }
+                    .padding(.top, 8)
+                } else {
+                    PencilNote("Nothing planned. Write it on your page and I’ll put it here.", size: 19).padding(.top, 8)
+                }
             } else if !entries.isEmpty {
                 StationerySchedule(entries: entries, now: minute, day: today, hourHeight: hourHeight, gutter: gutter, marginWidth: marginWidth,
                                    compact: compact, foldBefore: foldBefore, startsNearNow: true, sunset: sky?.sunset, asleep: asleep, notes: notes,
@@ -485,6 +502,14 @@ struct ScheduleCard: View {
     /// events), as the schedule draws them.
     /// Events of four hours or more come too, drawn as quiet bands at their real length
     /// (build 13: they were left out, as if the day were empty).
+    /// Whether the schedule card has nothing to draw on `day`: no hours, no long bands, no strip.
+    @MainActor static func isEmpty(_ queries: Queries, events: [CalendarEvent], on day: LocalDay) -> Bool {
+        let timeline = queries.timeline(on: day, events: events)
+        let hours = (timeline.blocks + timeline.bands).contains { $0.start != nil }
+        let strip = StripItem.items(timeline, deadlines: queries.deadlines(in: day...day), day: day)
+        return !hours && strip.isEmpty
+    }
+
     private func entries(_ timeline: DayTimeline) -> [SchedEntry] {
         (timeline.blocks + timeline.bands).compactMap { l in
             guard let start = l.start else { return nil }
@@ -666,14 +691,14 @@ struct TasksCard: View {
                 Text("From earlier").font(MiraTheme.Fonts.serifItalic(17)).foregroundStyle(MiraTheme.ink)
                 Text("\(earlier.count)").font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.faint)
                 Spacer(minLength: 8)
-                Menu {
+                MiraMenu {
                     Button("To today") { session.perform { $0.moveAll(earlier, to: .day(today)) } }
                     Button("To Anytime") { session.perform { $0.moveAll(earlier, to: .anytime) } }
                 } label: {
                     Text("Move all").font(MiraTheme.Fonts.inter(12.5).weight(.semibold)).foregroundStyle(MiraTheme.accentInk)
                         .hitArea()
                 }
-                .menuStyle(.button).buttonStyle(.plain).fixedSize()
+                .fixedSize()
                 .accessibilityIdentifier("today.earlier.moveAll")
             }
             ForEach(Array(shown.enumerated()), id: \.element.id) { i, item in
@@ -844,6 +869,19 @@ struct HabitsCard: View {
     @State private var rowTaps = 0
     /// The rows in sight, so a ticked one stays where it is.
     @State private var holding: [UUID] = []
+    /// An amount habit whose day's total is being set ("5 of 10" tapped, build 14 5.4).
+    @State private var totalFor: Habit?
+    @State private var addingHabit = false
+
+    /// What a tap on a habit's row (away from its circle and name) does.
+    enum RowTap: Equatable { case log, open, setTotal }
+
+    /// A check logs, as Today always has; an amount opens its day's total, since only the circle
+    /// adds (build 14, 5.4: tapping "5 of 10" added 5 more); one Apple Health fills opens.
+    static func rowTap(_ h: Habit) -> RowTap {
+        guard h.source == .manual else { return .open }
+        return h.rhythm.isAmount ? .setTotal : .log
+    }
 
     private struct Due: Identifiable {
         let habit: Habit
@@ -868,7 +906,13 @@ struct HabitsCard: View {
                 AllLink("habits") { session.opening = .habits; openPlace(.vision) }
             }
             if due.isEmpty {
-                Text(session.queries.habits().isEmpty ? "No habits yet." : "Nothing due today.").font(MiraTheme.Fonts.inter(13.5)).foregroundStyle(MiraTheme.sub).padding(.vertical, 6)
+                let none = session.queries.habits().isEmpty
+                Text(none ? "No habits yet." : "Nothing due today.").font(MiraTheme.Fonts.inter(13.5)).foregroundStyle(MiraTheme.sub).padding(.vertical, 6)
+                // Not a dead end: the first habit is one tap away, as Trackers' add tile is (5.12).
+                if none {
+                    Button { addingHabit = true } label: { Text(HabitsCard.addWords).hitArea() }
+                        .buttonStyle(MiraButtonStyle(kind: .soft, small: true))
+                }
             }
             VStack(spacing: 0) { ForEach(first) { row($0.habit, $0.stats) } }
                 .padding(.top, 6)
@@ -879,6 +923,8 @@ struct HabitsCard: View {
             }
         }
         .onChange(of: inSight, initial: true) { _, ids in holding = ids }
+        .sheet(item: $totalFor) { DayTotalSheet(habit: $0, day: today) }
+        .sheet(isPresented: $addingHabit) { HabitEditSheet(habit: nil) }
         .sensoryFeedback(.impact(weight: .light), trigger: rowTaps)
         .miraEntrance(delay: 0.1)
     }
@@ -887,9 +933,20 @@ struct HabitsCard: View {
     /// 1.10); Today is the one page where the rest of the row logs too, so a quick tap anywhere
     /// beside the name still ticks it. The same toast with Undo as everywhere.
     private func row(_ h: Habit, _ st: HabitStats) -> some View {
-        let openIt = { session.opening = .habit(h.id); openPlace(.vision) }
+        // Back from the habit's page comes here, to Today (build 14, 5.6).
+        let openIt = { session.openedFrom = Place.today.rawValue; session.opening = .habit(h.id); openPlace(.vision) }
         let title = EmojiTitle(h.title).font(MiraTheme.Fonts.serif(15.5)).foregroundStyle(MiraTheme.ink)
-        let note = Text(sub(h, st)).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub).lineLimit(1)
+        let words = Text(sub(h, st)).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub).lineLimit(1)
+        // An amount's "5 of 10" opens the day's total (1.9); it never adds (5.4).
+        let note = Group {
+            if Self.rowTap(h) == .setTotal {
+                Button { totalFor = h } label: { words.hitArea(minWidth: 0) }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Set \(h.title)’s total for today")
+            } else {
+                words
+            }
+        }
         let name = Button(action: openIt) { title.multilineTextAlignment(.leading).hitArea(minWidth: 0) }
             .buttonStyle(.plain)
             .accessibilityHint("Opens the habit")
@@ -906,12 +963,19 @@ struct HabitsCard: View {
         .frame(minHeight: 44)
         .contentShape(Rectangle())
         .onTapGesture {
-            guard h.source == .manual else { openIt(); return }
-            rowTaps += 1
-            session.tapHabit(h, on: today)
+            switch Self.rowTap(h) {
+            case .open: openIt()
+            case .setTotal: totalFor = h
+            case .log:
+                rowTaps += 1
+                session.tapHabit(h, on: today)
+            }
         }
         .habitMenu(h, day: today)
     }
+
+    /// The empty card's way to the first habit (5.12).
+    static let addWords = "Add a habit"
 
     private func sub(_ h: Habit, _ st: HabitStats) -> String {
         switch h.rhythm {
@@ -1069,16 +1133,23 @@ struct TrackersCard: View {
     }
 }
 
-/// "Trackers · Edit", over the tiles on every device.
+/// "Trackers · Edit", over the tiles on every device. With no trackers there's nothing to edit,
+/// so only the add tile shows (build 14, 5.12).
 struct TrackersHeader: View {
     @Environment(TodayState.self) private var ui
+    @Environment(MiraSession.self) private var session
     var body: some View {
+        let _ = session.revision
         TitleRow {
             Text("Trackers").font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink)
         } trailing: {
-            Button { ui.library = true } label: { Text("Edit").hitArea() }.buttonStyle(MiraButtonStyle(kind: .link, small: true))
+            if Self.showsEdit(trackers: session.queries.trackers().filter { $0.placement == .today }.count) {
+                Button { ui.library = true } label: { Text("Edit").hitArea() }.buttonStyle(MiraButtonStyle(kind: .link, small: true))
+            }
         }
     }
+
+    static func showsEdit(trackers: Int) -> Bool { trackers > 0 }
 }
 
 // MARK: - Flow row

@@ -620,7 +620,6 @@ struct SourceCard: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel([doc.title, doc.sub].filter { !$0.isEmpty }.joined(separator: ", "))
         .accessibilityHint("Opens \(doc.title)")
-        .accessibilityAddTraits(.isButton)
     }
 }
 

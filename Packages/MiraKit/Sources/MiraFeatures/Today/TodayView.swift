@@ -20,6 +20,8 @@ public struct TodayView: View {
     @Environment(\.miraLayout) private var miraLayout
     @Environment(\.openPlace) private var openPlace
     @State private var section: PhoneTab = .day
+    /// The iPhone picked its first tab for this visit (To do when the schedule is empty, 5.7).
+    @State private var pickedTab = false
     @State private var editing: EditorTarget?
     @State private var moving: MovingItem?
     @State private var sky: SkyReading?
@@ -156,7 +158,7 @@ public struct TodayView: View {
                           compact: Bool = false, gutter: CGFloat = 58) -> some View {
         ScheduleCard(today: today, minute: minute, sky: sky, hourHeight: hourHeight, marginWidth: margin,
                      foldBefore: fold, compact: compact, gutter: gutter, open: open, move: { moving = MovingItem(item: $0) },
-                     edit: editDirect)
+                     edit: editDirect, showToDo: miraLayout.isPhone ? { section = .todo } : nil)
     }
 
     private func tasks(_ today: LocalDay) -> some View {
@@ -185,6 +187,7 @@ public struct TodayView: View {
             VStack(spacing: 18) {
                 RitualCard(today: today, minute: minute)
                 NoticedLine(today: today)
+                NudgeAskLine()
                 cards([.tasks, .habits], today: today, trackerColumns: 2, pageMax: 4)
             }
             .frame(maxWidth: .infinity)
@@ -222,6 +225,7 @@ public struct TodayView: View {
             VStack(spacing: 18) {
                 RitualCard(today: today, minute: minute)
                 NoticedLine(today: today)
+                NudgeAskLine()
                 cards([.tasks, .habits, .fromPage], today: today, trackerColumns: 3, pageMax: 14, fills: true)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -235,6 +239,7 @@ public struct TodayView: View {
         VStack(spacing: 16) {
             RitualCard(today: today, minute: minute)
             NoticedLine(today: today)
+            NudgeAskLine()
             schedule(today, minute, hourHeight: padHour(size.height), margin: 150, fold: eveningFold(minute))
         }
         // Trackers sit beside the list, under Habits, and From your page takes what's left: the
@@ -257,6 +262,15 @@ public struct TodayView: View {
         // "Schedule", not "Day": the switch above already says Day (build 13, 3.6).
         SectionTabs([(.day, "Schedule"), (.todo, "To do"), (.habits, "Habits")], selection: $section)
             .padding(.bottom, 12)
+            // An empty schedule isn't the first thing she sees when there are things to do (5.7).
+            .onAppear {
+                guard !pickedTab else { return }
+                pickedTab = true
+                let empty = ScheduleCard.isEmpty(session.queries, events: calendarEvents(connections, today), on: today)
+                if DayCountWords.opensOnToDo(scheduleEmpty: empty, toDo: session.queries.openToDo(on: today, today: today)) {
+                    section = .todo
+                }
+            }
         VStack(spacing: 14) {
             switch section {
             case .day:
@@ -264,6 +278,7 @@ public struct TodayView: View {
                     RitualCard(today: today, minute: minute)
                 }
                 NoticedLine(today: today)
+                NudgeAskLine()
                 schedule(today, minute, hourHeight: 52, margin: 0, fold: max(7, minute / 60 - 1), compact: true, gutter: 44)
             case .todo:
                 if phase != .evening, record?.startedAt != nil {

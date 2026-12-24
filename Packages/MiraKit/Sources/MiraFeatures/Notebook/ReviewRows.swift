@@ -23,17 +23,13 @@ struct ReviewRows: View {
         .sheet(item: $details) { EventForm(mode: $0.mode, today: session.today) }
     }
 
-    /// The row's times, and the event form for the rest. Done there comes back here.
-    private func eventLine(_ row: Binding<ReviewLine>) -> some View {
-        let e = EventDraft(row.wrappedValue, today: session.today)
-        return FlowLayout(spacing: 10) {
-            Text("\(Labels.time(minute: e.startMinute)) to \(Labels.time(minute: e.endMinute))")
-                .font(MiraTheme.Fonts.body).foregroundStyle(MiraTheme.sub).lineLimit(1).fixedSize()
-            Button("Edit details") {
-                details = EventFormTarget(mode: .review(e) { row.wrappedValue.take($0) })
-            }
-            .buttonStyle(MiraButtonStyle(kind: .link, small: true))
+    /// The event form for the rest of an event's details. Done there comes back here.
+    private func detailsButton(_ row: Binding<ReviewLine>) -> some View {
+        Button("Edit details") {
+            let e = EventDraft(row.wrappedValue, today: session.today)
+            details = EventFormTarget(mode: .review(e) { row.wrappedValue.take($0) })
         }
+        .buttonStyle(MiraButtonStyle(kind: .link, small: true))
     }
 
     private func rowView(_ row: Binding<ReviewLine>) -> some View {
@@ -67,15 +63,18 @@ struct ReviewRows: View {
                         DayPicker(day: Binding(get: { r.day }, set: { row.wrappedValue.pick(day: $0) }),
                                   today: session.today, noneLabel: r.canBeAnytime ? "Anytime" : nil, weekStart: session.weekStart)
                     }
-                    // The time it will be filed at, and hers to change ("friday at 6pm" is 6 PM).
+                    // The time it will be filed at, and hers to change ("friday at 6pm" is 6 PM). One
+                    // Time row (build 14, 5.35); an event with no time is all day (5.34).
                     if r.day != nil {
                         labelled("Time") {
-                            MiraTimePicker(minute: Binding(get: { r.startMinute }, set: { row.wrappedValue.pick(time: $0) }),
-                                           noneLabel: "No time", style: .compact)
+                            FlowLayout(spacing: 10) {
+                                MiraTimePicker(minute: Binding(get: { r.startMinute }, set: { row.wrappedValue.pick(time: $0) }),
+                                               noneLabel: ReviewRows.noTime(event: r.choice == .event), style: .compact)
+                                if r.choice == .event { detailsButton(row) }
+                            }
                         }
                     }
                 }
-                if r.choice == .event { labelled("Time") { eventLine(row) } }
                 if !projects.isEmpty && r.choice != .inbox && r.choice != .habit {
                     labelled("Project") {
                         MiraDropdown("Pick a project", options: projects.map { .init(id: $0.title, label: $0.title) },
@@ -101,6 +100,9 @@ struct ReviewRows: View {
                 .font(MiraTheme.Fonts.serif(17)).foregroundStyle(MiraTheme.ink)
         }
     }
+
+    /// What a row with no time says: an event is all day; a task on a day has no set time.
+    static func noTime(event: Bool) -> String { event ? "All day" : TimeWords.noSetTime }
 
     private func labelled<C: View>(_ label: String, @ViewBuilder content: () -> C) -> some View {
         HStack(alignment: .center, spacing: 10) {

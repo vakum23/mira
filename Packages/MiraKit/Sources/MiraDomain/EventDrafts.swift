@@ -32,7 +32,9 @@ extension EventDraft {
         let p = line.line.parsed
         let reworded = line.text.trimmingCharacters(in: .whitespacesAndNewlines)
         self.init(title: reworded == p.source && !p.title.isEmpty ? p.title : reworded,
-                  startDay: line.day ?? line.capturedOn ?? today, startMinute: p.startMinute ?? CaptureDefaults.eventStartMinute,
+                  startDay: line.day ?? line.eventDay ?? today, startMinute: line.startMinute ?? CaptureDefaults.eventStartMinute,
                   minutes: p.durationMinutes ?? CaptureDefaults.eventDuration, notes: p.detail ?? "", repeatRule: p.repeatRule)
+        // No time said: all day, as it will be filed (build 14, 5.34).
+        if line.startMinute == nil { setAllDay(true) }
     }
 }

@@ -137,6 +137,7 @@ public struct FoldSection<Content: View>: View {
             .accessibilityLabel(meta.map { "\(title), \($0)" } ?? count.map { "\(title), \($0)" } ?? title)
             .accessibilityValue(open ? "Open" : "Closed")
             .accessibilityAddTraits(.isButton)
+            .accessibilityAction { guard !forceOpen else { return }; self.open.toggle(); if remembers { FoldMemory.set(id, open: self.open) } }
             if open { content().transition(.identity) }
         }
         .sensoryFeedback(.selection, trigger: open)

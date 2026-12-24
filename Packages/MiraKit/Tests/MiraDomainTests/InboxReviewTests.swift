@@ -122,12 +122,13 @@ struct InboxReviewTests {
         #expect(queries.inbox().contains { $0.title == "juggling" })
     }
 
-    /// Architect 10 and UI 4: an event from the drawer gets noon; it can't be Anytime.
-    @Test func anEventFromTheDrawerGetsNoonAndADay() throws {
+    /// Architect 10 and UI 4: an event from the drawer gets a day; it can't be Anytime. With no
+    /// time said it's all day (build 14, 5.34: it was given noon).
+    @Test func anEventFromTheDrawerIsAllDayOnADay() throws {
         let e = try inboxLine("pottery class")
         _ = try commands.fileAs(e, kind: .event, day: nil, project: nil)
         #expect(e.day == today)
-        #expect(e.startMinute == 12 * 60 && e.durationMinutes == 60)
+        #expect(e.startMinute == nil && e.durationMinutes == nil)
         #expect(e.isAnytime == false)
         let t = try inboxLine("buy glue")
         let undo = try commands.fileAs(t, kind: .task, day: nil, project: nil)

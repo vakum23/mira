@@ -36,6 +36,8 @@ public enum WelcomeGroup: String, CaseIterable, Sendable {
     /// filed on, so the list says what she wrote.
     public static func of(_ day: LocalDay?, today: LocalDay, span: WelcomeGroup? = nil) -> WelcomeGroup {
         if let span, let day, today.days(until: day) < 7 { return span }
+        // "…this week" files with no day (build 14, 5.8) and waits in Anytime under This week.
+        if span == .week, day == nil { return .week }
         guard let day else { return .anytime }
         let gap = today.days(until: day)
         if gap <= 0 { return .today }
