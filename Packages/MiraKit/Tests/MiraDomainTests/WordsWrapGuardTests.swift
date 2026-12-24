@@ -58,8 +58,8 @@ struct WordsWrapGuardTests {
     /// The rows named in the spec wrap.
     @Test func theNamedRowsWrap() throws {
         func src(_ p: String) throws -> String { try String(contentsOf: Self.sources.appendingPathComponent(p), encoding: .utf8) }
-        #expect(try src("MiraFeatures/Inbox/InboxView.swift").contains("EmojiTitle(f.text).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink).ownWords()"))
-        #expect(try src("MiraFeatures/Inbox/InboxView.swift").contains("Text(f.filedTo).font(MiraTheme.Fonts.inter(11)).foregroundStyle(MiraTheme.faint).quietWords()"))
+        #expect(try src("MiraFeatures/Inbox/InboxView.swift").contains("EmojiTitle(f.text).font(MiraTheme.Fonts.serif(15)).foregroundStyle(f.inTrash ? MiraTheme.sub : MiraTheme.ink).ownWords()"))
+        #expect(try src("MiraFeatures/Inbox/InboxView.swift").contains("Text(Self.under(f)).font(MiraTheme.Fonts.inter(11)).foregroundStyle(MiraTheme.faint).quietWords()"))
         #expect(try src("MiraDesign/MoveToSheet.swift").contains(".ownWords()"))
         #expect(try src("MiraFeatures/Search/SearchView.swift").contains("EmojiTitle(e.title).font(MiraTheme.Fonts.serif(15.5)).foregroundStyle(MiraTheme.ink).ownWords()"))
         #expect(try src("MiraFeatures/Today/TodayCards.swift").contains("EmojiTitle(t.title).font(MiraTheme.Fonts.serif(15.5)).foregroundStyle(MiraTheme.ink).ownWords()"))

@@ -25,7 +25,17 @@ struct Build14OpensTests {
 
     @Test func aheadRowsSayWhatTheyOpen() throws {
         let q = Queries(context)
+        let c = PreviewWorld.commands(context)
+        // One of each: a project's deadline, a birthday, a dated task.
+        _ = try c.addProject(title: "zz paint the shed", deadline: today.adding(days: 20), deadlineKind: .hard)
+        let soon = today.adding(days: 12)
+        _ = try c.addPerson(name: "Zed Quill", birthday: MonthDay(month: soon.month, day: soon.day))
+        let task = Entry(kind: .task, title: "zz post the forms", day: today.adding(days: 5))
+        task.state = .filed
+        context.insert(task)
+        try context.save()
         let items = q.ahead(today: today)
+        #expect(items.contains { $0.kind == .birthday } && items.contains { $0.kind == .task })
         let deadlines = items.filter { $0.kind == .hard || $0.kind == .soft }
         #expect(!deadlines.isEmpty)
         for d in deadlines { guard case .project? = d.opens else { Issue.record("\(d.title) should open its project"); continue } }
