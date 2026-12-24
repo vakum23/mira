@@ -226,3 +226,32 @@ Tests: return in the middle of a ticked list keeps every tick on its own line; e
 **5.54 Planner and Notifications times. Seen.** Each time button drops below its label, leaving a gap. Label and time share one line, at every size it fits.
 **5.55 AI. Seen.** "Where Mira thinks" is one radio button, so there is nothing to choose: show it as a sentence. The handwritten line under Proactivity isn't marked as an example and mentions a place the person never wrote: put "For example" before it.
 **5.56 Trash's card is titled "Trash" under a page titled "Trash". Seen.** Drop the inner one.
+
+# Last batch, part 2 (Dec 23, late evening). For build 14
+From Ask, dark mode and large text on the iPhone simulator, and an empty planner on the iPad simulator in portrait.
+
+## Close out and Today
+**5.57 Close out can't tick a task. Seen, in code (`CloseCard.openRow`).** At the end of the day the likeliest answer is "I did that, I forgot to tick it", and the card offers only Tomorrow and Delete. Put the square box before each name, and let the name open the task. "Still open from earlier" lists names in one cut-off sentence: show them as the same rows, three then "N more". The ticked names at the top can be tapped to untick.
+**5.58 An empty day is told off. Seen.** With nothing planned it says "Everything's done. Rest well.", "0 of 0 done" and "Moves to tomorrow: Nothing left open". With no tasks and no habits for the day: no count, no "Moves to tomorrow", and the line under the name says "Nothing on your list today."
+**5.59 iPad Today has a card called "Today" on a page called Today. Seen.** "To do", as on iPhone.
+**5.60 Large text. Seen.** "Calendar" in the bottom bar shrinks while the other words don't: one size for all of them. The date line wraps because it ends in the time, which the status bar already shows: drop the time. "Thu ›" then sits level with the date, in the same size.
+
+## Ask
+**5.61 "add milk" is met with "Want me to add this?" Seen.** The person just asked for it. A plain request is done at once and answers "Added milk to today", with Undo. Ask first only for deletes, for changes to more than one thing, or when Mira isn't sure what was meant.
+**5.62 It never says where. Seen.** "Done. Added" and a toast "Added"; What Mira did lists it as just "Added". Say what and where: "Added milk to today". Commands' "Added" gets the name and place too, so every screen that shows it improves.
+**5.63 Two answers for one add, and the toast lies over the Ask box. Seen.** In Ask, the reply with its Undo is enough: no toast.
+**5.64 "Undo" and "Take back" sit in one list and do the same. Seen, in code.** "Undo" everywhere. What Mira did also repeats its own title under the tab: drop the inner one. Put Undo on the line of the time, as it is, but keep each entry to two lines so more than six fit.
+**5.65 No day means no day.** "add milk" went on today though no day was said; Parse would file it in Anytime. One rule for things said to Mira: no day said, Anytime. The + form keeps the day on screen. (So 5.61 and 5.62 then read "Added milk to Anytime".)
+
+## Areas and Settings
+**5.66 Areas with none made shows one card, "No area". Seen.** That explains nothing. With no areas: one line on what an area is ("Parts of life, like home or money. Projects and tasks can belong to one.") and "Add an area". "No area" shows only once a real area exists.
+**5.67 The round initial opens the last Settings page you were on. Seen: it opened Trash.** Always open the main Settings list.
+
+## iPad
+**5.68 The pen does nothing with a finger, and says nothing. Seen.** Without a Pencil the page looks broken. When a finger drags on the page with a pen tool, say once: "Write with Apple Pencil, or turn on finger writing", with the switch right there, and keep that switch in the page's ••• and Settings › Notebook. Off by default, so palms don't draw. Store it on the device, not in the synced planner.
+**5.69 Two pencil icons in one toolbar. Seen.** The right one shows or hides Mira's notes and has no words. Take it out of the toolbar; "Show Mira's notes" is a switch in the page's ••• sheet.
+**5.70 Calendar › Day in portrait has gaps beside both cards. Seen, in code (`DayPage`, `.padP`).** The side column is 300 wide inside an equal half. The schedule takes all the width the side column leaves; no gap in the middle or on the right.
+**5.71 Vision › Projects shows a lone search button with no projects. Seen.** Show it past 8 projects, as 5.51.
+**5.72 "Nothing planned. Write it on your page and I'll put it here." Seen.** Make it a button that opens the page, or drop the instruction. Pick the button.
+
+Tests: a tick in Close out moves the task to done and changes the count; "add milk" makes one Anytime task with one Undo and no toast; an empty day shows no "0 of 0"; Settings opens on its list; portrait Day leaves no gap wider than the spacing.
