@@ -112,8 +112,12 @@ struct TrackerTrashTests {
         let pages = try read("MiraFeatures/Calendar/CalendarPages.swift")
         let month = try #require(pages.range(of: "struct MonthHabitsCard"))
         let tile = pages[month.lowerBound...]
-        #expect(tile.contains("Button { session.opening = .habit(h.id); openPlace(.vision) } label:"), "a month tile opens the habit")
-        #expect(tile.contains("ProgressLine(pct)"))
+        // Build 14 (5.6): it also says where it was opened from, so Back returns to Calendar.
+        #expect(tile.contains("Button { session.openedFrom = Place.calendar.rawValue; session.opening = .habit(h.id); openPlace(.vision) } label:"), "a month tile opens the habit")
+        // Build 14, 5.77: the month's progress is its row of days, without a bar saying it twice.
+        let tileEnd = tile.dropFirst().range(of: "\nstruct ")?.lowerBound ?? tile.endIndex
+        #expect(!tile[..<tileEnd].contains("ProgressLine("))
+        #expect(tile[..<tileEnd].contains("ForEach(days, id: \\.self)"))
         let week = try #require(pages.range(of: "struct WeekHabitsCard"))
         #expect(pages[week.lowerBound...].contains("ProgressLine(pct)"))
         let vision = try read("MiraFeatures/Vision/HabitsAndAnytime.swift")

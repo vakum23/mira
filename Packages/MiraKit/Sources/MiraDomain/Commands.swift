@@ -517,6 +517,30 @@ public final class Commands {
         }
     }
 
+    // MARK: List lines
+
+    /// A new line written right under line `index` of a list (Return in the middle of a list,
+    /// build 14, 5.26), or at the top for `index` -1. It comes in unticked, and every tick stays
+    /// with its own line: the ticks after it move down with their lines. Undo puts the lines and
+    /// ticks back as they were.
+    public func insertLine(_ text: String, after index: Int, of list: MasterList) throws -> Undo {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { throw DomainError.emptyTitle }
+        guard index >= -1, index < list.lines.count else { throw DomainError.notFound }
+        let was = (lines: list.lines, ticks: list.lineDone)
+        var lines = list.lines, ticks = list.ticks
+        lines.insert(t, at: index + 1)
+        ticks.insert(false, at: index + 1)
+        list.lines = lines
+        list.lineDone = ticks
+        save()
+        return Undo("Added") { [self] in
+            list.lines = was.lines
+            list.lineDone = was.ticks
+            self.save()
+        }
+    }
+
     // MARK: Helpers
 
     /// The override record for one day of a repeating entry, made on first use.

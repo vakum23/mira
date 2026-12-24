@@ -31,7 +31,7 @@ extension CollectionStyle {
 /// boxes, records, recipe cards, stamps; each with "+", Open and what's under way.
 struct CollectionsList: View {
     let open: (LibraryCollection) -> Void
-    /// Her lists sit under the collections (build 13).
+    /// Her lists sit above the collections (build 14, 5.80; under them in build 13).
     var openList: (MasterList) -> Void = { _ in }
     var namingList: Binding<Bool> = .constant(false)
     /// The empty page's "Add a collection" (build 14, 5.44).
@@ -49,8 +49,11 @@ struct CollectionsList: View {
         let cols = sizeClass == .compact ? 1 : width < 760 ? 1 : 2
         let hasLists = !session.queries.masterLists().isEmpty || namingList.wrappedValue
         VStack(alignment: .leading, spacing: 18) {
+            // Lists first: the thing used most, not under every collection (build 14, 5.80).
+            // With none yet, "No lists yet." waits at the foot, as before.
+            if hasLists { ListsShelf(open: openList, naming: namingList) }
             // Named only when lists share the page.
-            if hasLists { ListsHeading(title: "Collections", count: collections.count) }
+            if hasLists { ListsHeading(title: "Collections", count: collections.count).padding(.top, 6) }
             if collections.isEmpty { EmptyShelf(.collections, add: addCollection) }
             if sizeClass == .compact {
                 // iPhone: two-up mini tiles that open the collection (prototype `.cl-tiles`).
@@ -62,8 +65,7 @@ struct CollectionsList: View {
                     ForEach(collections) { c in widget(c).modifier(reorder(c, collections)) }
                 }
             }
-            ListsShelf(open: openList, naming: namingList)
-                .padding(.top, 6)
+            if !hasLists { ListsShelf(open: openList, naming: namingList).padding(.top, 6) }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .sheet(item: $adding, onDismiss: { if let i = justAdded { justAdded = nil; openItem = i } }) {
@@ -742,7 +744,7 @@ struct PersonEditSheet: View {
         VStack(alignment: .leading, spacing: 14) {
             FormSheetTitle(person.map { "Edit \($0.name.withoutLeadingEmoji)" } ?? "Add a person")
             FieldLabel("Name")
-            PlainField(placeholder: "Name", text: $name, failed: failed, submit: save)
+            PlainField(placeholder: "Name", text: $name, failed: failed, wraps: true, submit: save)
                 .focused($naming)
             if failed { Text(FormWords.needsName).font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.danger) }
             FieldLabel("About")

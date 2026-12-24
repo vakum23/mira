@@ -32,8 +32,8 @@ public enum MacWindow {
 }
 
 #if os(macOS)
-/// The Mac's menus: File › the page's New… (⌘N) and Add anything… (⇧⌘N), and the Go menu, all
-/// read from `Place`'s one table.
+/// The Mac's menus: Mira › Settings… (⌘,), File › the page's New… (⌘N) and Add anything… (⇧⌘N),
+/// and the Go menu, all read from `Place`'s one table.
 /// Undo and Redo stay in Edit, where AppKit puts them: Mira registers each change's Undo with the
 /// window's undo manager (see `MiraSession.undoManager`).
 public struct MiraMenus: Commands {
@@ -50,10 +50,16 @@ public struct MiraMenus: Commands {
                 .shortcut(Place.addAnythingShortcut)
                 .disabled(window == nil)
         }
+        // Settings… (⌘,) in the menu named after the app, as Mac apps have it (build 14, 5.86).
+        CommandGroup(replacing: .appSettings) {
+            Button(Place.settingsMenuTitle) { window?.go(.settings) }
+                .shortcut(Place.settings.shortcut)
+                .disabled(window == nil)
+        }
         CommandMenu("Go") {
-            ForEach(Place.menu) { p in
+            ForEach(Place.goMenu) { p in
                 if p == .search { Divider() }
-                Button(p == .settings ? "Settings…" : p.menuTitle) { window?.go(p) }
+                Button(p.menuTitle) { window?.go(p) }
                     .shortcut(p.shortcut)
                     .disabled(window == nil)
             }

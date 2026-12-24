@@ -294,7 +294,7 @@ struct AddAnythingSheet: View {
         guard let day = d.day else { return d.project.map { "Added to \($0.title)" } ?? "Added to Anytime" }
         if day == today {
             if d.startMinute != nil { return "Added to your schedule\(at)" }
-            return "Added to today"
+            return "Added to Today"
         }
         let label = Labels.day(day, today: today)
         return "Added to \(label.lowercasedFirstIfRelative)\(at)"

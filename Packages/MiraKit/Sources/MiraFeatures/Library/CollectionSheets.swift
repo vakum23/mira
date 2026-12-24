@@ -62,7 +62,7 @@ struct TagsEditor: View {
         if editing == tag {
             TextField("Tag", text: $rename)
                 .font(MiraTheme.Fonts.inter(11).weight(.semibold)).foregroundStyle(MiraTheme.ink)
-                .textFieldStyle(.plain).focused($renaming).submitLabel(.done)
+                .textFieldStyle(.plain).focused($renaming).submitLabel(.return)
                 .frame(minWidth: 60).fixedSize()
                 .padding(.horizontal, 9).padding(.vertical, 5)
                 .background(MiraTheme.card, in: Capsule())
@@ -212,7 +212,7 @@ struct CollectionEditSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             FormSheetTitle(collection == nil ? "New collection" : "Edit collection")
-            PlainField(placeholder: "Books, films, plants, rocks…", text: $title, failed: failed, submit: save)
+            PlainField(placeholder: "Books, films, plants, rocks…", text: $title, failed: failed, wraps: true, submit: save)
                 .focused($naming)
                 .onChange(of: title) { _, _ in
                     if !styleTouched { style = match.source.style }

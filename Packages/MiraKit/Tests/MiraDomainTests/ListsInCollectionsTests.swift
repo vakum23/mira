@@ -26,7 +26,7 @@ struct ListsInCollectionsTests {
         let (l, _) = try commands.addList("🛒 Safeway run")
         _ = try commands.addLine("oat milk", to: l)
         let hit = try #require(queries.search("safeway", today: today).first)
-        #expect(hit.doc.kind == .list && hit.doc.title == "🛒 Safeway run" && hit.doc.sub == "list · 1 left")
+        #expect(hit.doc.kind == .list && hit.doc.title == "🛒 Safeway run" && hit.doc.sub == "list · 1 line")
         guard case .list(let found, let line)? = queries.target(of: hit.doc) else { Issue.record("a list opens itself"); return }
         #expect(found === l && line == nil)
     }

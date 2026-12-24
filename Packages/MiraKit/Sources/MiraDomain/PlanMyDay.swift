@@ -38,7 +38,11 @@ extension Queries {
         let tasks = oldestFirst.enumerated().map { i, item -> DayPlanner.Task in
             let timed = item.startMinute != nil
             var weight = oldestFirst.count - i
-            if timed { weight += 100 }
+            // A time still to come keeps it first; one already past goes last (build 14, 5.89:
+            // lunch, whose time had passed, was second in "Do these first").
+            if let s = item.startMinute {
+                weight += s + max(15, item.durationMinutes ?? 30) <= now ? -1000 : 100
+            }
             if carried[item.entry.id] != nil { weight += 20 }
             if item.entry.project != nil { weight += 10 }
             return DayPlanner.Task(id: item.entry.id, title: item.entry.title, weight: weight,

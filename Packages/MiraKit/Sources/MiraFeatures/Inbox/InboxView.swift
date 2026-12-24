@@ -26,6 +26,9 @@ public struct InboxView: View {
 
     enum Tab: Hashable { case waiting, filed }
     enum Layout { case wide, portrait, phone }
+    enum Part: Hashable { case waiting, filed, miraDid }
+    /// iPad portrait, top to bottom: waiting comes first (build 14, 5.74).
+    static let portraitOrder: [Part] = [.waiting, .filed, .miraDid]
 
     public init() {}
 
@@ -65,15 +68,20 @@ public struct InboxView: View {
                     HStack(alignment: .top, spacing: 22) {
                         VStack(spacing: 14) { waitingList(waiting, older: older) }.frame(maxWidth: .infinity)
                         VStack(spacing: 18) {
-                            FiledTodayCard(hidesWhenEmpty: true); InboxMiraDidCard()
+                            FiledTodayCard(hidesWhenEmpty: true); InboxMiraDidCard(besideFiledToday: true)
                         }
                         .frame(width: Device.isMac ? 380 : 320)
                     }
                 case .portrait:
-                    // iPad portrait (padP): Filed today in two columns, then what's waiting.
-                    FiledTodayCard(columns: 2, hidesWhenEmpty: true)
-                    InboxMiraDidCard(stacked: false)
-                    waitingList(waiting, older: older)
+                    // iPad portrait (padP): what's waiting first, always; what was filed under it
+                    // (build 14, 5.74: seven questions started below two cards of finished ones).
+                    ForEach(Self.portraitOrder, id: \.self) { part in
+                        switch part {
+                        case .waiting: waitingList(waiting, older: older)
+                        case .filed: FiledTodayCard(columns: 2, hidesWhenEmpty: true)
+                        case .miraDid: InboxMiraDidCard(stacked: false)
+                        }
+                    }
                 case .phone:
                     SectionTabs([(Tab.waiting, count == 0 ? "Waiting" : "Waiting · \(count)"), (.filed, "Filed")], selection: $tab)
                     switch tab {
@@ -84,11 +92,10 @@ public struct InboxView: View {
                             if accept.count > 1 { acceptAll(accept) }
                         }
                         .transition(.identity)
-                    case .filed: VStack(spacing: 16) { FiledTodayCard(); InboxMiraDidCard() }.transition(.identity)
+                    case .filed: VStack(spacing: 16) { FiledTodayCard(); InboxMiraDidCard(besideFiledToday: true) }.transition(.identity)
                     }
                 }
             }
-            .frame(maxWidth: 1180, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)
             .miraPagePadding(miraLayout, top: 20, bottom: 80)
         }
@@ -815,11 +822,13 @@ struct FiledTodayCard: View {
 struct InboxMiraDidCard: View {
     /// Only iPad portrait has the width for one row each.
     var stacked = true
+    /// Shown under Filed today: leaves out what that card already lists (5.74).
+    var besideFiledToday = false
     @Environment(MiraSession.self) private var session
     @State private var showAll = false
     var body: some View {
         let _ = session.revision
-        let did = session.queries.miraDid()
+        let did = besideFiledToday ? session.queries.miraDidBesideFiledToday(today: session.today) : session.queries.miraDid()
         if !did.isEmpty {
             Card {
                 // The same rows as Ask's What Mira did.

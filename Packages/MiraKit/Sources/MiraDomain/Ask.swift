@@ -431,29 +431,22 @@ public struct AskEngine {
     }
 
     /// Adds what the words say, read by the notebook's rules. Siri's "Add to Mira" uses this too.
-    /// One rule for things said to Mira, as Parse files a line (build 14, 5.65): no day said,
-    /// Anytime. A time with no day, or an event, still goes on today, since it needs a day.
+    /// As in Add anything, a task or event with no day goes on today, unless the words say
+    /// "someday" or "anytime" (question 6), or "this week" (5.8).
     public func add(_ text: String, with commands: Commands) throws -> (Entry, Undo) {
         let people = (try? queries.context.fetch(FetchDescriptor<Person>(predicate: #Predicate { $0.deletedAt == nil }))) ?? []
         let p = RuleParser.parse(text, context: ParseContext(pageDay: today, people: people.map(\.name),
                                                              projects: queries.projects().map(\.title),
                                                              habits: queries.habits().map(\.title)))
         let kind: EntryKind = p.kind == .event ? .event : p.kind == .note ? .note : .task
-        let day = kind == .note ? p.day : Self.saidDay(p, kind: kind, today: today)
+        // Question 6: no day said goes on today, unless it says someday or anytime (5.65 withdrawn).
+        let day = kind == .note ? p.day : CaptureDefaults.day(for: p, capturedOn: today)
         var d = EntryDraft(kind: kind, title: p.title.isEmpty ? text : p.title, body: p.detail ?? "", day: day,
                            startMinute: p.startMinute, durationMinutes: p.durationMinutes ?? (p.startMinute == nil ? nil : 60),
                            isAnytime: kind != .note && day == nil, repeatRule: p.repeatRule)
         d.project = queries.projects().first { $0.title == p.project }
         d.people = people.named(p.people)
         return try commands.add(d)
-    }
-
-    /// The day a thing said to Mira goes on: the day said; else today for an event or a time;
-    /// else none (Anytime).
-    static func saidDay(_ p: ParsedLine, kind: EntryKind, today: LocalDay) -> LocalDay? {
-        if let d = p.day { return d }
-        if kind == .event || p.startMinute != nil { return CaptureDefaults.day(for: p, capturedOn: today) }
-        return nil
     }
 
     // MARK: Citations

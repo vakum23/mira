@@ -180,7 +180,6 @@ struct Build14HabitsAndSheetsTests {
             ("Sources/MiraFeatures/Vision/ArchivedFold.swift", "FormSheetTitle(\"New area\")", "FormFooter(saveWord: \"Create\", onCard: true, save: create)"),
             ("Sources/MiraFeatures/Library/CollectionsAndPeople.swift", "FormSheetTitle(person.map", "FormFooter(onCard: true, save: save)"),
             ("Sources/MiraFeatures/Library/CollectionSheets.swift", "FormSheetTitle(collection == nil ? \"New collection\"", "FormFooter(saveWord: collection == nil ? \"Create\" : \"Save\""),
-            ("Sources/MiraFeatures/Today/TrackerBuilder.swift", "FormSheetTitle(\"Edit tracker\")", "FormFooter(canSave: config.mode != nil"),
             ("Sources/MiraFeatures/Today/TrackerTiles.swift", "FormSheetTitle(tracker.name.capitalizedFirst)", "FormFooter(onCard: true, save: save)"),
             ("Sources/MiraFeatures/Today/TrackerQuickActions.swift", "FormSheetTitle(tracker.name.capitalizedFirst)", "FormFooter(canSave: day != nil, onCard: true)"),
             ("Sources/MiraDesign/DayTotalSheet.swift", "FormSheetTitle(name)", "FormFooter(cancelWord: fromHealth ? \"Close\""),

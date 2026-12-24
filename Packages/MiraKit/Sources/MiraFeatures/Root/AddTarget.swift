@@ -102,6 +102,13 @@ public enum AddTarget: Equatable, Sendable {
         }
     }
 
+    /// The Mac's Add and ⌘N: the page's own, with "New page" on the Notebook (build 14, 5.85: it
+    /// said "Add anything"); else Add anything. Inbox keeps Add anything.
+    public static func mac(place: Place, spot: AddSpot?) -> AddTarget {
+        if place == .notebook { return .page }
+        return self.for(place: place, spot: spot) ?? .anything
+    }
+
     /// What the held + offers first on this page, before everything there is to add: on
     /// Collections, where the + makes a list, a list and a collection (build 13).
     public var heldFirst: [AddTarget] {

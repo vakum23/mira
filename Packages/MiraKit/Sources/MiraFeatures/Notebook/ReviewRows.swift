@@ -40,7 +40,7 @@ struct ReviewRows: View {
                 IncludeBox(isOn: r.include, words: r.text) { row.wrappedValue.toggle() }
                 words(row)
                     .lineLimit(1...4)
-                    .submitLabel(.done)
+                    .submitLabel(.return)
                     .opacity(r.include ? 1 : 0.45)
                     .accessibilityLabel("What Mira read")
             }

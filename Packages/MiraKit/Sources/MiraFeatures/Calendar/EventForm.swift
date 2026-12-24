@@ -46,6 +46,8 @@ struct EventForm: View {
     @State private var problem: String?
     @State private var asking: Ask?
     @FocusState private var titleFocused: Bool
+    /// Return in the title moves on to the place, when the form has one (build 14, 5.29).
+    @FocusState private var placeFocused: Bool
 
     private struct OpenPart: Equatable { var end: Bool; var part: DayTimeRow.Part }
     private enum Ask: String, Identifiable { case saveScope, saveFuture, delete; var id: String { rawValue } }
@@ -146,7 +148,8 @@ struct EventForm: View {
                 .font(MiraTheme.Fonts.title).foregroundStyle(MiraTheme.ink)
                 .textFieldStyle(.plain)
                 .focused($titleFocused)
-                .submitLabel(.done)
+                .submitLabel(inCalendar ? .next : .return)
+                .onSubmit { if inCalendar { placeFocused = true } }
                 .onChange(of: draft.title) { titleFlagged = false }
                 .shake(when: titleFlagged)
                 .accessibilityIdentifier("event.title")
@@ -210,7 +213,7 @@ struct EventForm: View {
     }
 
     private var placeField: some View {
-        field("Location") { box(TextField("Where", text: $draft.location)).submitLabel(.done) }
+        field("Location") { box(TextField("Where", text: $draft.location).focused($placeFocused)).submitLabel(.return) }
     }
 
     @ViewBuilder private var repeatField: some View {
@@ -230,7 +233,7 @@ struct EventForm: View {
             } else {
                 MiraDropdown("No alert", options: EventAlert.choices(allDay: draft.isAllDay, including: draft.alert).map { .init(id: String($0.minutes), label: $0.label) },
                              selection: Binding(get: { draft.alert.map(String.init) }, set: { draft.alert = $0.flatMap(Int.init) }),
-                             noneLabel: "No alert")
+                             noneLabel: "No alert", fixed: true)
             }
         }
     }

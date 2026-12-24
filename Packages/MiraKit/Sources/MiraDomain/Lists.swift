@@ -11,7 +11,7 @@ extension Queries {
             sortBy: [SortDescriptor(\.sortOrder)]))) ?? []
     }
 
-    /// How many of a list's lines are still to tick, out of all of them ("5 of 9 left").
+    /// How many of a list's lines are ticked, out of all of them ("4 of 9 done").
     public func linesLeft(in list: MasterList) -> ListLeft {
         let ticks = list.ticks
         return ListLeft(left: ticks.filter { !$0 }.count, total: ticks.count)
@@ -42,17 +42,22 @@ extension Queries {
     }
 }
 
-/// What a list's row says under its name: "5 of 9 left", "7 left" with nothing ticked yet,
-/// "all done", and nothing for a list with no lines.
+/// What a list says under its name, counting what's done as projects do (build 14, 5.31):
+/// "1 of 12 done", "12 lines" with nothing ticked yet, "All done", and nothing for a list with no
+/// lines. The list's page, its Collections row and VoiceOver all say these words.
 public struct ListLeft: Equatable, Sendable {
     public var left: Int
     public var total: Int
     public init(left: Int, total: Int) { self.left = left; self.total = total }
 
+    /// Lines ticked.
+    public var done: Int { total - left }
+
     public var words: String {
         if total == 0 { return "" }
-        if left == 0 { return "all done" }
-        return left == total ? "\(total) left" : "\(left) of \(total) left"
+        if left == 0 { return "All done" }
+        if done == 0 { return total == 1 ? "1 line" : "\(total) lines" }
+        return "\(done) of \(total) done"
     }
 }
 
@@ -183,13 +188,17 @@ extension Commands {
         return Undo("\(list.title) · line moved") { [self] in self.restore(list, was) }
     }
 
-    /// Turns a list line into an Anytime task. The line stays on the list, with its tick.
-    public func sendToAnytime(lineAt index: Int, of list: MasterList) throws -> Undo {
-        guard list.lines.indices.contains(index) else { throw DomainError.emptyTitle }
+    /// "Make it a task": a new Anytime task with the line's words. The line stays on the list,
+    /// with its tick, and the toast says where the task went (build 14, 5.25).
+    public func makeTask(fromLineAt index: Int, of list: MasterList) throws -> (Entry, Undo) {
+        guard list.lines.indices.contains(index) else { throw DomainError.notFound }
         let line = list.lines[index]
-        let (_, undo) = try add(EntryDraft(title: line, isAnytime: true))
-        return Undo("\(line) · sent to Anytime", revert: undo.revert)
+        let (task, undo) = try add(EntryDraft(title: line, isAnytime: true))
+        return (task, Undo(Self.taskMadeWords, revert: undo.revert))
     }
+
+    /// The toast after "Make it a task".
+    public static let taskMadeWords = "Task made, in Anytime"
 
     // MARK: Calendars
 

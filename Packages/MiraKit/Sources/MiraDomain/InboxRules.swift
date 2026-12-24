@@ -21,9 +21,11 @@ public enum CaptureDefaults {
     }
 
     /// The day a captured task or event lands on: the day it names, else the day it was captured
-    /// for (today, or the day page Add was opened on), unless it says "anytime" or "someday".
+    /// for (today, or the day page Add was opened on), unless it says "anytime" or "someday"
+    /// (question 6), or "this week", which waits in Anytime under This week (5.8). Add, Siri and
+    /// Ask all use this; a line on a notebook page with no day goes to Anytime instead.
     public static func day(for p: ParsedLine, capturedOn day: LocalDay) -> LocalDay? {
-        p.day ?? (saysLoose(p.source) ? nil : day)
+        p.day ?? (saysLoose(p.source) || RuleParser.saysThisWeek(p.source) ? nil : day)
     }
 }
 
@@ -84,6 +86,14 @@ extension Queries {
         let d = FetchDescriptor<MiraAction>(predicate: #Predicate { $0.kindRaw == sorted && $0.undoneAt == nil && $0.at >= start })
         let mine = ((try? context.fetch(d)) ?? []).map { (at: $0.at, text: $0.what, filedTo: $0.why) }
         return (recentFilings(since: today) + mine).sorted { $0.at > $1.at }
+    }
+
+    /// Mira did, less what Filed today already lists beside it, so no line shows twice (build 14,
+    /// 5.74): a filing from today's pages is in Filed today; Mira did keeps the rest.
+    public func miraDidBesideFiledToday(today: LocalDay) -> [MiraAction] {
+        let filed = Set(pages().filter { p in p.parsedAt != nil && (LocalDay(iso: p.dayISO) ?? today) >= today }
+            .flatMap { $0.shownLines.filter(\.countsAsFiled).compactMap { $0.entry?.id } })
+        return miraDid().filter { a in !(a.targetID.map(filed.contains) ?? false) }
     }
 
     public func filedTodayFraction(today: LocalDay) -> Double {

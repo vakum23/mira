@@ -9,7 +9,7 @@ import MiraDesign
 // it, tap its words to change them. The page's + makes a list; held, it offers a collection.
 
 /// The Lists part of the Collections page: a card of her lists in her order, each opening its
-/// page, with what's left to tick. Drag a row, or Move up / Move down, to reorder.
+/// page, with how much is done. Drag a row, or Move up / Move down, to reorder.
 struct ListsShelf: View {
     let open: (MasterList) -> Void
     /// The page's + asked for a new list: its name field shows at the top of the card.
@@ -17,20 +17,39 @@ struct ListsShelf: View {
     @Environment(MiraSession.self) private var session
     @State private var newTitle = ""
     @State private var titleFailed = false
+    @State private var showAll = false
     @FocusState private var nameFocused: Bool
+
+    /// Lists come first on the page, five of them, then "N more" (build 14, 5.80).
+    static let shownFirst = 5
+    /// A list row: compact, still a full tap tall.
+    static let rowHeight: CGFloat = 48
+
+    /// How many rows show, and how many wait behind "N more".
+    static func shown(_ count: Int, all: Bool) -> (rows: Int, more: Int) {
+        all || count <= shownFirst ? (count, 0) : (shownFirst, count - shownFirst)
+    }
 
     var body: some View {
         let _ = session.revision
         let lists = session.queries.masterLists()
+        let cut = Self.shown(lists.count, all: showAll)
+        let shown = Array(lists.prefix(cut.rows))
         VStack(alignment: .leading, spacing: 10) {
             ListsHeading(title: "Lists", count: lists.count)
             if lists.isEmpty && !naming { EmptyShelf(.lists) { naming = true } }
             if naming || !lists.isEmpty {
                 VStack(spacing: 0) {
                     if naming { nameRow.edgeRule(.bottom, when: !lists.isEmpty) }
-                    ForEach(lists) { l in
+                    ForEach(shown) { l in
                         row(l, lists)
-                            .edgeRule(.bottom, when: l.id != lists.last?.id)
+                            .edgeRule(.bottom, when: l.id != shown.last?.id || cut.more > 0)
+                    }
+                    if cut.more > 0 || showAll && lists.count > Self.shownFirst {
+                        Button(showAll ? "Show fewer" : "\(cut.more) more") { showAll.toggle() }
+                            .buttonStyle(MiraButtonStyle(kind: .link, small: true))
+                            .frame(maxWidth: .infinity, minHeight: HitSize.full, alignment: .leading)
+                            .accessibilityLabel(showAll ? "Show fewer lists" : "\(cut.more) more lists")
                     }
                 }
                 .padding(.horizontal, 14)
@@ -48,7 +67,7 @@ struct ListsShelf: View {
                 ListBadge(title: l.title)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(l.title.withoutLeadingEmoji).font(MiraTheme.Fonts.serifItalic(18)).foregroundStyle(MiraTheme.ink)
-                        .lineLimit(2).multilineTextAlignment(.leading)
+                        .lineLimit(3).multilineTextAlignment(.leading)
                     if !left.isEmpty {
                         Text(left).font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.faint).lineLimit(1)
                     }
@@ -56,7 +75,7 @@ struct ListsShelf: View {
                 Spacer(minLength: 6)
                 LineIcon(.chevR, size: 11).foregroundStyle(MiraTheme.faint)
             }
-            .frame(minHeight: 60)
+            .frame(minHeight: Self.rowHeight)
             .miraHover(.wash, radius: 8)
             .contentShape(Rectangle())
         }
@@ -80,18 +99,16 @@ struct ListsShelf: View {
     private var nameRow: some View {
         HStack(spacing: 10) {
             ListBadge(title: newTitle)
-            TextField("Name this list", text: $newTitle)
+            TitleField("Name this list", text: $newTitle, submit: addList)
                 .font(MiraTheme.Fonts.serifItalic(18)).foregroundStyle(MiraTheme.ink)
                 .textFieldStyle(.plain)
                 .focused($nameFocused)
-                .submitLabel(.done)
-                .onSubmit(addList)
                 .shake(when: titleFailed)
             Button("Cancel") { naming = false; newTitle = ""; titleFailed = false }
                 .buttonStyle(MiraButtonStyle(kind: .link, small: true))
             Button("Add", action: addList).buttonStyle(MiraButtonStyle(kind: .dark, small: true))
         }
-        .frame(minHeight: 60)
+        .frame(minHeight: Self.rowHeight)
         .onAppear { nameFocused = true }
     }
 
@@ -142,9 +159,15 @@ struct ListBadge: View {
     }
 }
 
-/// One list, opened: its name to change, what's left, then its lines, each with a box to tick
-/// and words to change in place, and a line to write the next one. The menu clears the ticked
-/// lines (a shopping list after the shop) or unticks them all (a packing list to use again).
+/// One list, opened: its name to change, how much is done, then its lines, each with a box to
+/// tick and words to change in place, and a line to write the next one. The menu clears the
+/// ticked lines (a shopping list after the shop) or unticks them all (a packing list to use again).
+///
+/// Writing (build 14, 5.24 to 5.28): tapping a line only puts the cursor in its words. Return
+/// saves the line and opens an empty one right under it (on the last line, "Add a line"); Return
+/// on an empty line finishes. A line left empty is deleted, with Undo, and Backspace in an empty
+/// line deletes it and goes to the end of the line above. A line's other actions are on a press
+/// and hold, and a swipe left deletes it.
 struct ListPage: View {
     let list: MasterList
     /// The line a search opened it at: scrolled to and marked for a moment.
@@ -156,30 +179,30 @@ struct ListPage: View {
     @State private var newLine = ""
     @State private var edits: [Int: String] = [:]
     @State private var marked: Int?
+    /// The empty line Return opened, under this line (-1: at the top), and what's written in it.
+    @State private var opened: Int?
+    @State private var draft = ""
     @FocusState private var focus: Field?
 
-    private enum Field: Hashable { case title, line(Int), add }
+    enum Field: Hashable { case title, line(Int), opened, add }
 
     var body: some View {
         let _ = session.revision
         let left = session.queries.linesLeft(in: list)
-        let ticked = left.total - left.left
         ScrollViewReader { proxy in
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    TextField("Name this list", text: $title)
+                    TitleField("Name this list", text: $title, submit: { focus = nil; rename() })
                         .font(MiraTheme.Fonts.serifItalic(30)).foregroundStyle(MiraTheme.ink)
                         .textFieldStyle(.plain)
                         .focused($focus, equals: .title)
-                        .submitLabel(.done)
-                        .onSubmit(rename)
                         .accessibilityLabel("List name")
                     MiraMenu {
-                        Button("Clear ticked") { session.perform { $0.clearTicked(of: list) } }.disabled(ticked == 0)
-                        Button("Untick all") { session.perform { $0.untickAll(of: list) } }.disabled(ticked == 0)
+                        Button("Clear ticked") { session.perform { $0.clearTicked(of: list) } }.disabled(left.done == 0)
+                        Button("Untick all") { session.perform { $0.untickAll(of: list) } }.disabled(left.done == 0)
                         Button("Delete list", role: .destructive) { session.perform { $0.delete(list) } }
                     } label: {
-                        IconTap(.dots, size: 16, color: MiraTheme.sub, side: HitSize.chip)
+                        MoreDots()
                     }
                     .menuIndicator(.hidden)
                     .fixedSize()
@@ -189,21 +212,24 @@ struct ListPage: View {
                     Text(left.words).font(MiraTheme.Fonts.inter(13.5)).foregroundStyle(MiraTheme.faint)
                 }
                 VStack(spacing: 0) {
-                    ForEach(Array(list.lines.enumerated()), id: \.offset) { index, text in
-                        lineRow(index, text).id(Self.lineID(index))
+                    ForEach(ListSlot.slots(lines: list.lines.count, opened: opened), id: \.self) { slot in
+                        switch slot {
+                        case .line(let index): lineRow(index, list.lines[index]).id(Self.lineID(index))
+                        case .opened: openedRow.id(Self.openedID)
+                        }
                     }
                     HStack(spacing: 4) {
                         Color.clear.frame(width: HitSize.full, height: MiraTheme.Metrics.hairline)
-                        TextField("Add a line", text: $newLine)
+                        TextField("Add a line", text: EmptyLineKey.binding($newLine, armed: focus == .add, backspace: backspaceInAdd))
                             .font(MiraTheme.Fonts.hand(21)).wholeLetters().foregroundStyle(MiraTheme.accentInk)
                             .textFieldStyle(.plain)
                             .focused($focus, equals: .add)
-                            .submitLabel(.next)
+                            .submitLabel(.return)
                             .onSubmit(addLine)
                     }
                     .frame(minHeight: 48)
                     .reorderEnd(linePrefix) { moveLine(from: $0, before: nil) }
-                    .id("list-add")
+                    .id(Self.addID)
                 }
                 .padding(.horizontal, 8).padding(.vertical, 6)
                 .background(MiraTheme.cardWarm, in: RoundedRectangle(cornerRadius: MiraTheme.Metrics.cardRadius))
@@ -219,70 +245,92 @@ struct ListPage: View {
             }
             .onChange(of: addRequest) {
                 focus = .add
-                withAnimation(MiraTheme.Motion.ease) { proxy.scrollTo("list-add", anchor: .center) }
+                withAnimation(MiraTheme.Motion.ease) { proxy.scrollTo(Self.addID, anchor: .center) }
+            }
+            .onChange(of: focus) { old, new in
+                // Leaving a field saves it.
+                if old == .title { rename() }
+                if case .line(let i)? = old { saveLine(i, next: new) }
+                if old == .opened, new != .opened { saveOpened(next: new) }
+                // What's being written stays clear of the keyboard and its bar (5.28).
+                if let id = Self.scrollID(focus) {
+                    withAnimation(MiraTheme.Motion.ease) { proxy.scrollTo(id, anchor: .center) }
+                }
             }
         }
         .onAppear { title = list.title }
         // A new, empty list opens with the cursor in its first line (build 14, 5.43).
         .task { if list.lines.isEmpty { try? await Task.sleep(for: .milliseconds(300)); focus = .add } }
         .onChange(of: list.title) { _, t in if focus != .title { title = t } }
-        .onChange(of: focus) { old, _ in
-            // Leaving a field saves it.
-            if old == .title { rename() }
-            if case .line(let i)? = old { saveLine(i) }
-        }
     }
 
     static func lineID(_ index: Int) -> String { "list-line-\(index)" }
+    static let openedID = "list-opened"
+    static let addID = "list-add"
 
-    /// A line: the box ticks it (a real 44-point button), the words change it in place. Its other
-    /// actions show on the line being changed, and on a long press or to VoiceOver on every line.
+    static func scrollID(_ field: Field?) -> String? {
+        switch field {
+        case .line(let i)?: lineID(i)
+        case .opened?: openedID
+        case .add?: addID
+        case .title?, nil: nil
+        }
+    }
+
+    /// A line: the box ticks it (a real 44-point button), the words change it in place. Tapping
+    /// the words only puts the cursor there: no buttons come up (5.24). The rest is on a press and
+    /// hold, a swipe left, and VoiceOver's actions.
     private func lineRow(_ index: Int, _ text: String) -> some View {
         let done = list.isDone(line: index)
         let active = focus == .line(index)
         let toggle = { _ = try? session.perform { try $0.toggleLine(at: index, of: list) } }
-        let send = { _ = try? session.perform { try $0.sendToAnytime(lineAt: index, of: list) } }
-        let delete = {
-            edits = [:]
-            _ = try? session.perform { try $0.deleteLine(at: index, of: list) }
-        }
+        let task = { makeTask(index) }
+        let delete = { deleteLine(index) }
         return HStack(spacing: 4) {
             Check(isDone: done, size: 22, label: text, action: toggle)
                 .frame(width: HitSize.full, height: HitSize.full)
-            TextField("", text: Binding(get: { edits[index] ?? text }, set: { edits[index] = $0 }))
+            TextField("", text: EmptyLineKey.binding(Binding(get: { edits[index] ?? text }, set: { edits[index] = $0 }),
+                                                     armed: active, backspace: { backspaceInLine(index) }))
                 .font(MiraTheme.Fonts.hand(22)).wholeLetters()
                 .foregroundStyle(done && !active ? MiraTheme.faint : MiraTheme.Today.pageInk)
                 .strikethrough(done && !active, color: MiraTheme.faint)
                 .textFieldStyle(.plain)
                 .lineLimit(1)
                 .focused($focus, equals: .line(index))
-                .submitLabel(.done)
-                .onSubmit { saveLine(index) }
+                .submitLabel(.return)
+                .onSubmit { returnInLine(index) }
                 .accessibilityLabel("Change line")
-            if active {
-                Button("→ Anytime", action: send)
-                    .font(MiraTheme.Fonts.inter(10.5).weight(.semibold)).foregroundStyle(MiraTheme.accent)
-                    .buttonStyle(.plain)
-                    .fixedSize()
-                    .frame(minHeight: 44)
-                    .accessibilityLabel("Send \(text) to Anytime")
-                Button(action: delete) { IconTap(.close, size: 12) }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Delete \(text)")
-            }
         }
         .frame(minHeight: 48)
         .background(marked == index ? MiraTheme.accent2.opacity(0.3) : .clear, in: RoundedRectangle(cornerRadius: 8))
+        .background(MiraTheme.cardWarm)
+        .swipeToDelete(action: delete)
         .edgeRule(.bottom, MiraTheme.Today.pageRule)
         .reorderable(linePrefix, id: String(index), moves: lineMoves(index), menu: false) { moveLine(from: $0, before: index) }
         .contextMenu {
             Button(done ? "Untick" : "Tick", action: toggle)
             ReorderMenuItems(lineMoves(index))
-            Button("Send to Anytime", action: send)
-            Button("Delete line", role: .destructive, action: delete)
+            Button(ListLineWords.makeTask, action: task)
+            Button(ListLineWords.delete, role: .destructive, action: delete)
         }
-        .accessibilityAction(named: "Send to Anytime", send)
-        .accessibilityAction(named: "Delete line", delete)
+        .accessibilityAction(named: ListLineWords.makeTask, task)
+        .accessibilityAction(named: ListLineWords.delete, delete)
+    }
+
+    /// The empty line Return opened under a line: no box until it's saved.
+    private var openedRow: some View {
+        HStack(spacing: 4) {
+            Color.clear.frame(width: HitSize.full, height: MiraTheme.Metrics.hairline)
+            TextField("", text: EmptyLineKey.binding($draft, armed: focus == .opened, backspace: backspaceInOpened))
+                .font(MiraTheme.Fonts.hand(22)).wholeLetters().foregroundStyle(MiraTheme.Today.pageInk)
+                .textFieldStyle(.plain)
+                .focused($focus, equals: .opened)
+                .submitLabel(.return)
+                .onSubmit(returnInOpened)
+                .accessibilityLabel("New line")
+        }
+        .frame(minHeight: 48)
+        .edgeRule(.bottom, MiraTheme.Today.pageRule)
     }
 
     /// A line drags as "mira.listline:<list>:<index>", so it only lands in its own list.
@@ -306,16 +354,175 @@ struct ListPage: View {
         if t.isEmpty || (try? session.perform({ try $0.rename(list, to: t) })) == nil { title = list.title }
     }
 
-    private func saveLine(_ index: Int) {
+    // MARK: Writing lines
+
+    /// Saves a line's new words. Left empty, the line is deleted, with Undo (5.27). `next` is the
+    /// field the cursor went to: a line under a deleted one moves up by one.
+    private func saveLine(_ index: Int, next: Field?) {
         guard let t = edits[index] else { return }
         edits[index] = nil
-        guard list.lines.indices.contains(index), t.trimmingCharacters(in: .whitespacesAndNewlines) != list.lines[index] else { return }
-        _ = try? session.perform { try $0.editLine(at: index, of: list, to: t) }
+        guard list.lines.indices.contains(index) else { return }
+        let words = t.trimmingCharacters(in: .whitespacesAndNewlines)
+        if words.isEmpty {
+            deleteLine(index)
+            focus = ListSlot.shifted(next, removedAt: index)
+            return
+        }
+        guard words != list.lines[index] else { return }
+        _ = try? session.perform { try $0.editLine(at: index, of: list, to: words) }
+    }
+
+    /// Return on a line: saves it and opens an empty line right under it, or, on the last line,
+    /// goes to "Add a line". On an empty line it finishes (and the empty line goes).
+    private func returnInLine(_ index: Int) {
+        let words = (edits[index] ?? list.lines[safe: index] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if words.isEmpty {
+            saveLine(index, next: nil)
+            focus = nil
+            return
+        }
+        saveLine(index, next: nil)
+        if index == list.lines.count - 1 {
+            focus = .add
+        } else {
+            draft = ""
+            opened = index
+            focus = .opened
+        }
+    }
+
+    /// Return in the opened line: saves it under its line and opens the next one under it. Empty,
+    /// it finishes.
+    private func returnInOpened() {
+        guard let at = opened else { return }
+        let words = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !words.isEmpty else {
+            closeOpened()
+            focus = nil
+            return
+        }
+        guard (try? session.perform({ try $0.insertLine(words, after: at, of: list) })) != nil else { return }
+        edits = [:]
+        draft = ""
+        opened = at + 1
+        focus = .opened
+    }
+
+    /// The cursor left the opened line: its words are saved under its line; empty, it just goes.
+    private func saveOpened(next: Field?) {
+        guard let at = opened else { return }
+        let words = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        closeOpened()
+        guard !words.isEmpty, (try? session.perform({ try $0.insertLine(words, after: at, of: list) })) != nil else { return }
+        edits = [:]
+        focus = ListSlot.shifted(next, insertedAt: at + 1)
+    }
+
+    private func closeOpened() {
+        opened = nil
+        draft = ""
     }
 
     private func addLine() {
-        if (try? session.perform({ try $0.addLine(newLine, to: list) })) != nil { newLine = "" }
+        let words = newLine.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Return on the empty "Add a line" finishes.
+        guard !words.isEmpty else { focus = nil; return }
+        if (try? session.perform({ try $0.addLine(words, to: list) })) != nil { newLine = "" }
         // Keep writing: the cursor stays on the next line.
         focus = .add
     }
+
+    /// Backspace in an empty line deletes it and goes to the end of the line above (5.27).
+    private func backspaceInLine(_ index: Int) {
+        edits = [:]
+        deleteLine(index)
+        focus = index > 0 ? .line(index - 1) : nil
+    }
+
+    private func backspaceInOpened() {
+        guard let at = opened else { return }
+        closeOpened()
+        focus = at >= 0 ? .line(at) : nil
+    }
+
+    private func backspaceInAdd() {
+        if !list.lines.isEmpty { focus = .line(list.lines.count - 1) }
+    }
+
+    private func deleteLine(_ index: Int) {
+        edits = [:]
+        _ = try? session.perform { try $0.deleteLine(at: index, of: list) }
+    }
+
+    /// "Make it a task": the line stays; the toast says where the task went, with Undo and Open (5.25).
+    private func makeTask(_ index: Int) {
+        guard let made = try? session.commands.makeTask(fromLineAt: index, of: list) else { return }
+        let (task, undo) = made
+        session.show(undo, open: { session.opening = .entry(task.id) })
+    }
+}
+
+/// The words of a line's actions (5.24, 5.25).
+enum ListLineWords {
+    static let makeTask = "Make it a task"
+    static let delete = "Delete line"
+}
+
+/// The rows of a list's card: its lines in order, with the empty line Return opened right under
+/// its line (or at the top). The opened line keeps one identity as it moves down, so its field
+/// keeps the keyboard.
+enum ListSlot: Hashable {
+    case line(Int), opened
+
+    static func slots(lines count: Int, opened: Int?) -> [ListSlot] {
+        var out = (0..<count).map { ListSlot.line($0) }
+        if let opened, opened >= -1, opened < count { out.insert(.opened, at: opened + 1) }
+        return out
+    }
+
+    /// Where the cursor goes after the line at `index` was taken out: a line under it is one up.
+    static func shifted(_ field: ListPage.Field?, removedAt index: Int) -> ListPage.Field? {
+        guard case .line(let j)? = field else { return field }
+        if j == index { return nil }
+        return .line(j > index ? j - 1 : j)
+    }
+
+    /// Where the cursor goes after a line came in at `index`: a line at or under it is one down.
+    static func shifted(_ field: ListPage.Field?, insertedAt index: Int) -> ListPage.Field? {
+        guard case .line(let j)? = field else { return field }
+        return .line(j >= index ? j + 1 : j)
+    }
+}
+
+/// Backspace in an empty field. SwiftUI says nothing when Backspace finds nothing to delete, so
+/// an empty line's field holds one zero-width space while the cursor is in it (`armed`), never
+/// saved: Backspace taking it is the sign. Away from the cursor the field is truly empty, so its
+/// prompt ("Add a line") shows.
+enum EmptyLineKey {
+    static let mark = "\u{200B}"
+
+    /// What the field shows for these words.
+    static func shown(_ words: String, armed: Bool = true) -> String { armed && words.isEmpty ? mark : words }
+
+    enum Change: Equatable { case words(String), backspaceWhenEmpty }
+
+    /// What a keystroke did, from the words before (`was`) and the field's text after.
+    static func change(was: String, now: String, armed: Bool = true) -> Change {
+        if armed && was.isEmpty && now.isEmpty { return .backspaceWhenEmpty }
+        return .words(now.replacingOccurrences(of: mark, with: ""))
+    }
+
+    @MainActor
+    static func binding(_ words: Binding<String>, armed: Bool, backspace: @escaping @MainActor () -> Void) -> Binding<String> {
+        Binding(get: { shown(words.wrappedValue, armed: armed) }, set: { now in
+            switch change(was: words.wrappedValue, now: now, armed: armed) {
+            case .backspaceWhenEmpty: backspace()
+            case .words(let w): words.wrappedValue = w
+            }
+        })
+    }
+}
+
+private extension Array {
+    subscript(safe i: Int) -> Element? { indices.contains(i) ? self[i] : nil }
 }

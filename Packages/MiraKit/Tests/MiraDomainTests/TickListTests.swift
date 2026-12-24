@@ -120,9 +120,10 @@ struct TickListTests {
         #expect(l.lines == ["a", "b", "c", "d"] && l.lineDone == [false, false, false, true])
     }
 
-    @Test func sendingALineToAnytimeKeepsItAndItsTick() throws {
+    @Test func makingALineATaskKeepsItAndItsTick() throws {
         let l = try list(["call the vet", "milk"], ticks: [true])
-        let undo = try commands.sendToAnytime(lineAt: 0, of: l)
+        let (task, undo) = try commands.makeTask(fromLineAt: 0, of: l)
+        #expect(task.title == "call the vet" && undo.message == "Task made, in Anytime")
         #expect(l.lines == ["call the vet", "milk"] && l.ticks == [true, false])
         #expect(queries.anytime().contains { $0.title == "call the vet" })
         try undo.revert()
@@ -153,9 +154,10 @@ struct TickListTests {
         #expect(queries.linesLeft(in: try list([])) == ListLeft(left: 0, total: 0))
         let some = try list(["a", "b", "c"], ticks: [true])
         #expect(queries.linesLeft(in: some) == ListLeft(left: 2, total: 3))
-        #expect(ListLeft(left: 2, total: 3).words == "2 of 3 left")
-        #expect(ListLeft(left: 7, total: 7).words == "7 left")
-        #expect(ListLeft(left: 0, total: 4).words == "all done")
+        // Build 14, 5.31: what's done is counted, as projects do.
+        #expect(ListLeft(left: 2, total: 3).words == "1 of 3 done")
+        #expect(ListLeft(left: 7, total: 7).words == "7 lines")
+        #expect(ListLeft(left: 0, total: 4).words == "All done")
         #expect(ListLeft(left: 0, total: 0).words == "")
     }
 

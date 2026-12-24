@@ -11,6 +11,7 @@ struct FormButtonBarGuardTests {
         "MiraDesign/FormButtonBar.swift": "the shared modifier itself: iPhone and iPad only",
         "MiraFeatures/Ask/AskView.swift": "the docked composer shows only on iPhone (`phone && tab == .ask`)",
         "MiraFeatures/Root/RootView.swift": "the iPhone and iPad tab bars; a Mac has its title bar instead",
+        "MiraDesign/KeyboardBar.swift": "the keyboard's Done bar, iOS only (`#if os(iOS)`)",
     ]
 
     static var sources: URL {
@@ -50,6 +51,23 @@ struct FormButtonBarGuardTests {
     @Test func noFormKeepsItsButtonsAtTheTop() {
         let found = Self.swiftFiles().filter { $0.1.contains("FormSheetBar") }.map(\.0)
         #expect(found.isEmpty, "FormSheetBar is gone; use FormSheetTitle and FormFooter in .formButtonBar: \(found)")
+    }
+
+    /// The one exception, astrid's accepted Question 3: making and editing a tracker keep Cancel
+    /// and Save at the top. Nowhere else.
+    static let topBarAllowed: [String: String] = [
+        "MiraDesign/ProtoKit.swift": "where TrackerTopBar is defined",
+        "MiraFeatures/Today/TrackerBuilder.swift": "Question 3: editing a tracker keeps its buttons at the top",
+        "MiraFeatures/Today/TrackerFlow.swift": "Question 3: the tracker steps keep their buttons at the top",
+    ]
+
+    @Test func onlyTheTrackerStepsKeepTheirButtonsAtTheTop() throws {
+        let found = Self.swiftFiles().filter { $0.1.contains("TrackerTopBar") && Self.topBarAllowed[$0.0] == nil }.map(\.0)
+        #expect(found.isEmpty, "Only the tracker steps keep Save at the top (Question 3): \(found)")
+        let builder = try String(contentsOf: Self.sources.appendingPathComponent("MiraFeatures/Today/TrackerBuilder.swift"), encoding: .utf8)
+        #expect(builder.contains("TrackerTopBar(\"Edit tracker\""))
+        let flow = try String(contentsOf: Self.sources.appendingPathComponent("MiraFeatures/Today/TrackerFlow.swift"), encoding: .utf8)
+        #expect(!flow.contains("FormFooter("), "the steps keep their own top header")
     }
 
     /// Every footer is pinned: a file that draws `FormFooter(` puts it in `.formButtonBar`.

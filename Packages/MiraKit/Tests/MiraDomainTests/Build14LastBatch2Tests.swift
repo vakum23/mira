@@ -8,6 +8,7 @@ import MiraDomain
 @testable import MiraDesign
 @testable import MiraFeatures
 import MiraPreviewData
+import MiraParse
 
 /// Build 14, last batch part 2 (5.57–5.72).
 @MainActor
@@ -133,7 +134,8 @@ struct Build14LastBatch2Tests {
         AskEngine(queries: s.queries, today: today, minute: 10 * 60)
     }
 
-    @Test func addMilkMakesOneAnytimeTaskWithOneUndoAndNoToast() throws {
+    /// Question 6 (5.65 withdrawn): "add milk" in Ask goes on today, at once, with one Undo.
+    @Test func addMilkMakesOneTodayTaskWithOneUndoAndNoToast() throws {
         let s = session()
         let e = engine(s)
         let answer = e.answer("add milk")
@@ -141,16 +143,56 @@ struct Build14LastBatch2Tests {
         #expect(answer.action == .add(text: "milk"))
         var turn = AskView.Turn(question: "add milk", answer: answer, text: answer.text)
         AskView.actNow(try #require(answer.action), engine: e, session: s, turn: &turn)
-        let milk = s.queries.anytime().filter { $0.title == "milk" }
-        #expect(milk.count == 1, "no day said: Anytime, as Parse files it")
-        #expect(s.queries.items(on: today).allSatisfy { $0.title != "milk" })
+        let milk = s.queries.items(on: today).filter { $0.title == "milk" }
+        #expect(milk.count == 1, "no day said: today (question 6)")
+        #expect(s.queries.anytime().allSatisfy { $0.title != "milk" })
         #expect(s.actionLog.count == 1)
-        #expect(s.actionLog.first?.message == "Added “milk” to Anytime")
-        #expect(turn.text == "Added “milk” to Anytime.")
+        #expect(s.actionLog.first?.message == "Added “milk” to Today")
+        #expect(turn.text == "Added “milk” to Today.")
         #expect(turn.actedNow && turn.logID == s.actionLog.first?.id)
         #expect(s.toasts.current == nil, "the reply and its Undo are enough in Ask")
         s.undoLogged(try #require(turn.logID))
-        #expect(s.queries.anytime().allSatisfy { $0.title != "milk" })
+        #expect(s.queries.items(on: today).allSatisfy { $0.title != "milk" })
+    }
+
+    /// Someday, anytime and "this week" wait in Anytime from Ask, Siri and Add alike; a line on a
+    /// notebook page with no day goes to Anytime too.
+    @Test(arguments: ["add milk someday", "add milk anytime", "add milk this week"])
+    func looseWordsWaitInAnytime(_ words: String) throws {
+        let s = session()
+        let e = engine(s)
+        let answer = e.answer(words)
+        var turn = AskView.Turn(question: words, answer: answer, text: answer.text)
+        AskView.actNow(try #require(answer.action), engine: e, session: s, turn: &turn)
+        #expect(s.queries.anytime().contains { $0.title.hasPrefix("milk") })
+        #expect(s.queries.items(on: today).allSatisfy { !$0.title.hasPrefix("milk") })
+    }
+
+    @Test func addAndSiriPutMilkOnTodayAndTheNotebookInAnytime() throws {
+        let s = session()
+        let p = RuleParser.parse("milk", context: s.queries.parseContext(day: today))
+        #expect(AddAnythingSheet.day(for: p, event: false, anytime: false, inProject: false, capturedOn: today) == today)
+        let (siri, _) = try engine(s).add("milk", with: s.commands)
+        #expect(siri.day == today && !siri.isAnytime, "Siri uses the same engine add")
+        let page = s.commands.page(for: today)
+        _ = s.commands.file([LineToFile(parsed: RuleParser.parse("oat milk", context: s.queries.parseContext(day: today)))], on: page)
+        #expect(s.queries.anytime().contains { $0.title == "oat milk" })
+    }
+
+    /// 5.74: Mira did under Filed today leaves out what Filed today lists, so no line shows twice.
+    @Test func miraDidBesideFiledTodayShowsNoLineTwice() throws {
+        let s = session()
+        let page = s.commands.page(for: today)
+        _ = s.commands.file([LineToFile(parsed: RuleParser.parse("zz buy oat milk", context: s.queries.parseContext(day: today)))], on: page)
+        if page.parsedAt == nil { page.parsedAt = Date() }
+        try context.save()
+        let entry = try #require((try context.fetch(FetchDescriptor<Entry>())).first { $0.title == "zz buy oat milk" })
+        #expect(s.queries.filedToday(today: today).contains { $0.text == "zz buy oat milk" })
+        let elsewhere = s.queries.miraDid().filter { $0.targetID == entry.id }
+        #expect(!elsewhere.isEmpty, "filing is in Mira did on its own page")
+        #expect(s.queries.miraDidBesideFiledToday(today: today).allSatisfy { $0.targetID != entry.id })
+        let inbox = try Self.source("Sources/MiraFeatures/Inbox/InboxView.swift")
+        #expect(inbox.contains("FiledTodayCard(hidesWhenEmpty: true); InboxMiraDidCard(besideFiledToday: true)"))
     }
 
     @Test func aDaySaidIsKeptAndSaidBack() throws {
@@ -159,7 +201,7 @@ struct Build14LastBatch2Tests {
         #expect(e.day == today.adding(days: 1))
         #expect(undo.message == "Added “buy stamps” to tomorrow")
         let (t, todayUndo) = try s.commands.add(EntryDraft(title: "post the card", day: today))
-        #expect(t.day == today && todayUndo.message == "Added “post the card” to today")
+        #expect(t.day == today && todayUndo.message == "Added “post the card” to Today")
         let (n, noteUndo) = try s.commands.add(EntryDraft(kind: .note, title: "a thought"))
         #expect(n.kind == .note && noteUndo.message == "Added “a thought” to Notes")
     }
