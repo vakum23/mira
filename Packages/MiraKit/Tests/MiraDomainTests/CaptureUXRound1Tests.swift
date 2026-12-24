@@ -50,7 +50,8 @@ struct CaptureUXRound1Tests {
         #expect(try commands.fileAs(note, kind: .note, day: nil, project: nil).message == "Filed as a note")
         let event = try inboxLine("dinner")
         let msg = try commands.fileAs(event, kind: .event, day: today.adding(days: 1), project: nil).message
-        #expect(msg == "Filed for tomorrow at 12 PM")
+        // No time said: all day, so no invented 12 PM in the words (build 14, 5.34).
+        #expect(msg == "Filed for tomorrow")
         #expect(!msg.contains("·"))
     }
 

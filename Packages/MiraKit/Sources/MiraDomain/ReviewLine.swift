@@ -31,13 +31,19 @@ public struct ReviewLine: Identifiable {
     /// For voice and photo: the day it was captured for, where an event with no day goes. Nil for
     /// a notebook page.
     public let capturedOn: LocalDay?
+    /// For a notebook page: the page's day, where an event with no day goes (build 14, 5.33).
+    public let pageDay: LocalDay?
 
-    public init(_ line: LineToFile, capturedOn: LocalDay? = nil) {
+    public init(_ line: LineToFile, capturedOn: LocalDay? = nil, pageDay: LocalDay? = nil) {
         self.line = line
         self.text = line.parsed.source
         self.choice = Self.guess(line)
         self.capturedOn = capturedOn
+        self.pageDay = pageDay
     }
+
+    /// Where an event with no day of its own goes: the day it was captured for, or the page's day.
+    public var eventDay: LocalDay? { capturedOn ?? pageDay }
 
     static func guess(_ l: LineToFile) -> Choice {
         if l.legibility < Legibility.threshold || l.parsed.confidence < 0.7 { return .inbox }
@@ -58,13 +64,22 @@ public struct ReviewLine: Identifiable {
     /// Ticked, with words in it: it will be added.
     public var isGoing: Bool { include && !trimmed.isEmpty }
 
-    /// Voice and photo events always have a day, as in Add and the Inbox.
-    public var canBeAnytime: Bool { !(choice == .event && capturedOn != nil) }
+    /// An event always has a day, from a page, a voice note or a photo, as in Add and the Inbox
+    /// (build 14, 5.33: one with no day was filed as a task in Anytime).
+    public var canBeAnytime: Bool { choice != .event }
 
-    /// The row's day: hers if she picked one, else what Mira read (nil is Anytime).
+    /// Her day pick as it counts for this row: "Anytime" picked while it was a task means nothing
+    /// once it is an event.
+    private var dayPick: LocalDay?? {
+        if choice == .event, case .some(.none) = pickedDay { return nil }
+        return pickedDay
+    }
+
+    /// The row's day: hers if she picked one, else what Mira read (nil is Anytime). An event with
+    /// no day starts on the page's day, or the day it was captured for.
     public var day: LocalDay? {
-        let d = pickedDay ?? (line.parsed.isAnytime ? nil : line.parsed.day)
-        return d ?? (canBeAnytime ? nil : capturedOn)
+        let d = dayPick ?? (line.parsed.isAnytime ? nil : line.parsed.day)
+        return d ?? (canBeAnytime ? nil : eventDay)
     }
 
     public var project: String? { pickedProject ?? line.parsed.project }
@@ -110,7 +125,7 @@ public struct ReviewLine: Identifiable {
     public var startMinute: Int? {
         guard day != nil else { return nil }
         if let t = pickedTime { return t }
-        if case .some(.none) = pickedDay { return nil }
+        if case .some(.none) = dayPick { return nil }
         return line.parsed.startMinute
     }
 
@@ -174,8 +189,9 @@ public struct ReviewLine: Identifiable {
         }
         applyPicks(to: &l.parsed)
         l.review = .init(pickedKind: choiceSet || allToInbox, pickedProject: pickedProject != nil)
-        if choice == .event, l.parsed.day == nil, let capturedOn {
-            l.parsed.day = capturedOn
+        // An event always has a day: the row's, which starts as the page's (build 14, 5.33).
+        if choice == .event, l.parsed.day == nil || l.parsed.isAnytime, let d = day ?? eventDay {
+            l.parsed.day = d
             l.parsed.isAnytime = false
         }
         // A spoken or photographed note has no day (the row only holds one in case she makes it a task).
@@ -188,7 +204,7 @@ public struct ReviewLine: Identifiable {
 
     /// The day and project she picked, over what Mira read.
     private func applyPicks(to p: inout ParsedLine) {
-        if let picked = pickedDay {
+        if let picked = dayPick {
             if let d = picked {
                 if p.day != d { p.day = d; p.repeatRule = nil }
                 p.isAnytime = false

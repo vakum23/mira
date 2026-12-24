@@ -68,7 +68,8 @@ struct ParseReviewSheet: View {
             rows = ReviewLine.markingRepeats(batch.lines.map { line in
                 var line = line
                 line.parsed = session.queries.asLearned(line.parsed)
-                return ReviewLine(line)
+                // An event with no day starts on the page's day (build 14, 5.33).
+                return ReviewLine(line, pageDay: batch.page.day ?? session.today)
             })
         }
     }
