@@ -59,6 +59,30 @@ extension MiraSession {
 
 // MARK: - Day
 
+/// The iPad's Day: the day's card and the side column. In portrait the side column is 300 wide
+/// and the schedule takes all the rest, so there's no gap in the middle or at the right (build
+/// 14, 5.70: the side column sat centred in an equal half). In landscape the card stops at 500
+/// and the side column takes the rest.
+struct DayColumns<Main: View, Side: View>: View {
+    let portrait: Bool
+    @ViewBuilder let main: () -> Main
+    @ViewBuilder let side: () -> Side
+
+    static var portraitSide: CGFloat { 300 }
+    static func spacing(portrait: Bool) -> CGFloat { portrait ? 16 : 18 }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: Self.spacing(portrait: portrait)) {
+            main().frame(maxWidth: portrait ? .infinity : 500)
+            if portrait {
+                side().frame(width: Self.portraitSide)
+            } else {
+                side().frame(maxWidth: .infinity)
+            }
+        }
+    }
+}
+
 /// One day (prototype `renderDay`): the Agenda, Blocks or Journal card, and beside it Open Today and
 /// Plan tomorrow, habits with their week, and what was written. Past days show planned next to
 /// done; days ahead show what's due and free time to plan into. On iPhone each of those is a view.
@@ -92,12 +116,7 @@ struct DayPage: View {
                 }
             }
         case .padP, .padL:
-            HStack(alignment: .top, spacing: layout == .padP ? 16 : 18) {
-                main.frame(maxWidth: layout == .padL ? 500 : .infinity)
-                VStack(spacing: 16) { side(lines) }
-                    .frame(width: layout == .padP ? 300 : nil)
-                    .frame(maxWidth: .infinity)
-            }
+            DayColumns(portrait: layout == .padP) { main } side: { VStack(spacing: 16) { side(lines) } }
         case .mac:
             HStack(alignment: .top, spacing: 22) {
                 main.frame(maxWidth: 540)
@@ -178,7 +197,7 @@ struct DayMainCard: View {
 
     /// The empty day, in the same words as Today's Schedule on today (designer 1).
     private var empty: some View {
-        PencilNote(day == today ? "Nothing planned. Write it on your page and I’ll put it here." : "Nothing planned.", size: 19)
+        NothingPlanned(day: day, today: today)
             .padding(.vertical, 6)
     }
 

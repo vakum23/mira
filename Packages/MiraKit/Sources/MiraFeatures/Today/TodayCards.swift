@@ -496,7 +496,7 @@ struct ScheduleCard: View {
             }
             // "Nothing planned" only when the hours, the long bands and the strip are all empty.
             if entries.isEmpty && strip.isEmpty {
-                PencilNote("Nothing planned. Write it on your page and I’ll put it here.", size: 19).padding(.top, 8)
+                NothingPlanned(day: today, today: today).padding(.top, 8)
             } else if !entries.isEmpty {
                 StationerySchedule(entries: entries, now: minute, day: today, hourHeight: hourHeight, gutter: gutter, marginWidth: marginWidth,
                                    compact: compact, foldBefore: foldBefore, startsNearNow: true, sunset: sky?.sunset, asleep: asleep, notes: notes,

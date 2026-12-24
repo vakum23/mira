@@ -790,6 +790,8 @@ struct RitualSettings: View {
 
 struct NotebookSettings: View {
     @Environment(MiraSession.self) private var session
+    /// Finger writing on the iPad page: this device only (build 14, 5.68).
+    @AppStorage(FingerWriting.key) private var fingerWriting = false
     var body: some View {
         let p = session.preferences
         SettingsCard(title: "Paper") {
@@ -822,6 +824,8 @@ struct NotebookSettings: View {
                 settingRow("Handedness", "Tools sit on the other side") {
                     MiraSegment([.init(Preferences.Handedness.left, "Left"), .init(.right, "Right")], selection: session.pref(\.handedness), small: true)
                 }
+                SwitchRow(title: FingerWriting.switchLabel, detail: "Off: only Apple Pencil writes, so a resting hand doesn’t. On this iPad only",
+                          isOn: $fingerWriting)
             }
         }
         SettingsCard(title: "Mira’s marks", meta: p.showMarks ? "shown" : "hidden") {

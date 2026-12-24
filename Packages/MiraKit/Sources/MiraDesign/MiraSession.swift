@@ -108,6 +108,10 @@ public final class MiraSession {
     public private(set) var revision = 0
     /// The Settings page that is open, kept here so a theme change (which redraws the screen) stays on it.
     public var settingsPage = ""
+
+    /// The round initial opens the Settings list itself, never the page last open (build 14,
+    /// 5.67: it opened Trash). Search's Trash and other links still open their own page.
+    public func openSettingsList() { settingsPage = "" }
     /// A question to put to Ask Mira when it opens, from Search's "Ask Mira" button.
     public var pendingQuestion: String?
     /// Ask Mira opens on its What Mira did list, from Settings › AI privacy (build 13, 3.5).

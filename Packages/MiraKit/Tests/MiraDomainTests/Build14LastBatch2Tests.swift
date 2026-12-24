@@ -197,5 +197,93 @@ struct Build14LastBatch2Tests {
         #expect(root.contains(".sheet(isPresented: $adding) { AddAnythingSheet(day: shownDay) }"))
         #expect(AddTarget.for(place: .calendar, spot: .calendar(today.adding(days: 3))) == .event(today.adding(days: 3)))
     }
+
+    // MARK: 5.66 and 5.67 Areas and Settings
+
+    @Test func withNoAreasTheAreasTabSaysWhatOneIs() throws {
+        let q = Queries(context)
+        let p = Project(title: "zz paint the fence")
+        context.insert(p)
+        try context.save()
+        let none = q.areaGroups(q.projects(), includeEmpty: true)
+        #expect(none.map(\.name) == [AreaGroup.noAreaName], "the lone card that explained nothing")
+        #expect(!AreaCards.hasAreas(none), "so the tab says what an area is instead")
+        #expect(AreaCards.explainer == "Parts of life, like home or money. Projects and tasks can belong to one.")
+        _ = PreviewWorld.commands(context).addArea("Home")
+        let some = q.areaGroups(q.projects(), includeEmpty: true)
+        #expect(AreaCards.hasAreas(some) && some.contains { $0.name == AreaGroup.noAreaName }, "No area once a real area exists")
+        let vision = try Self.source("Sources/MiraFeatures/Vision/VisionView.swift")
+        #expect(vision.contains("Button(\"Add an area\") { addingArea = true }"))
+    }
+
+    @Test func settingsOpensOnItsList() throws {
+        let s = session()
+        s.settingsPage = "trash"
+        s.openSettingsList()
+        #expect(s.settingsPage == "", "the list, not Trash")
+        let root = try Self.source("Sources/MiraFeatures/Root/RootView.swift")
+        #expect(root.components(separatedBy: "session.openSettingsList(); go(.settings)").count - 1 == 2, "iPhone and iPad")
+        #expect(root.contains("openSettings: { session.openSettingsList(); goFromMac(.settings) }"), "the Mac")
+        #expect(root.contains("{ openSettings() }"))
+        #expect(!root.contains("isOn: place == .settings) { go(.settings) }"))
+    }
+
+    // MARK: 5.68 and 5.69 The iPad page
+
+    @Test func fingerWritingIsOffByDefaultAndKeptOnTheDevice() throws {
+        let defaults = UserDefaults(suiteName: "b14-finger-\(UUID().uuidString)")!
+        #expect(!FingerWriting.isOn(defaults), "off, so palms don't draw")
+        #expect(FingerWriting.policy(isPad: true, on: false) == .pencilOnly)
+        #expect(FingerWriting.policy(isPad: true, on: true) == .anyInput)
+        #expect(FingerWriting.policy(isPad: false, on: false) == .system, "the iPhone writes as before")
+        #expect(FingerWriting.policy(isPad: true, on: false, debugFinger: true) == .anyInput)
+        defaults.set(true, forKey: FingerWriting.key)
+        #expect(FingerWriting.isOn(defaults))
+        // A device key, so Delete everything forgets it, and never a synced model.
+        #expect(MiraDefaults.isMira(FingerWriting.key) && MiraDefaults.isMira(FingerWriting.toldKey))
+        let prefs = try Self.source("Sources/MiraDomain/Preferences.swift")
+        #expect(!prefs.contains("finger"))
+        // Said once, only with a pen in hand and finger writing off.
+        #expect(FingerWriting.shouldTell(isPad: true, penTool: true, on: false, told: false))
+        #expect(!FingerWriting.shouldTell(isPad: true, penTool: true, on: false, told: true))
+        #expect(!FingerWriting.shouldTell(isPad: true, penTool: false, on: false, told: false))
+        #expect(!FingerWriting.shouldTell(isPad: true, penTool: true, on: true, told: false))
+        #expect(!FingerWriting.shouldTell(isPad: false, penTool: true, on: false, told: false))
+        #expect(FingerWriting.tip == "Write with Apple Pencil, or turn on finger writing")
+        // The switch is with the tip, in the page's ••• and in Settings › Notebook.
+        let notebook = try Self.source("Sources/MiraFeatures/Notebook/NotebookView.swift")
+        #expect(notebook.contains("MiraSwitch(FingerWriting.switchLabel, isOn: $fingerWriting)"))
+        #expect(notebook.contains("MiraSwitch(FingerWriting.switchLabel, isOn: fingerWriting)"))
+        #expect(notebook.contains("fingerWriting: Device.isPad ? $fingerWriting : nil"))
+        #expect(notebook.contains("@AppStorage(FingerWriting.key) private var fingerWriting = false"))
+        let settings = try Self.source("Sources/MiraFeatures/Settings/SettingsView.swift")
+        #expect(settings.contains("SwitchRow(title: FingerWriting.switchLabel"))
+    }
+
+    @Test func mirasNotesAreASwitchInTheMoreSheetNotAToolbarIcon() throws {
+        let notebook = try Self.source("Sources/MiraFeatures/Notebook/NotebookView.swift")
+        #expect(!notebook.contains("marksButton"), "one pencil in the toolbar")
+        #expect(NotebookMoreSheet.marksLabel == "Show Mira's notes")
+        #expect(notebook.contains("MiraSwitch(NotebookMoreSheet.marksLabel, isOn: $showMarks)"))
+    }
+
+    // MARK: 5.71 and 5.72
+
+    @Test func projectsShowFindOnlyPastEight() {
+        #expect(!ProjectsList.showsFind(projects: 0, finding: false), "no lone search button with no projects")
+        #expect(!ProjectsList.showsFind(projects: 8, finding: false))
+        #expect(ProjectsList.showsFind(projects: 9, finding: false))
+        #expect(ProjectsList.showsFind(projects: 3, finding: true), "a search under way stays")
+    }
+
+    @Test func nothingPlannedIsAButtonToThePage() throws {
+        #expect(NothingPlanned.words == "Nothing planned.")
+        #expect(NothingPlanned.button == "Write on today’s page")
+        for path in ["Sources/MiraFeatures/Today/TodayCards.swift", "Sources/MiraFeatures/Calendar/CalendarPages.swift"] {
+            let s = try Self.source(path)
+            #expect(!s.contains("I’ll put it here"), "\(path)")
+            #expect(s.contains("NothingPlanned(day:"), "\(path)")
+        }
+    }
 }
 #endif

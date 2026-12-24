@@ -171,7 +171,8 @@ public struct RootView: View {
                     } else {
                         VStack(spacing: 0) {
                             MacTitleBar(place: place, inboxCount: inboxCount, name: session.preferences.name,
-                                        go: goFromMac, addLabel: pageAdd.label, add: { add(pageAdd) },
+                                        go: goFromMac, openSettings: { session.openSettingsList(); goFromMac(.settings) },
+                                        addLabel: pageAdd.label, add: { add(pageAdd) },
                                         menu: addMenuItems)
                             content
                         }
@@ -300,7 +301,8 @@ public struct RootView: View {
     private func padShell(landscape: Bool, corner: CGFloat) -> some View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
-                MonogramButton(name: session.preferences.name, size: 34, isOn: place == .settings) { go(.settings) }
+                // The initial always opens the Settings list, never the page last open (build 14, 5.67).
+                MonogramButton(name: session.preferences.name, size: 34, isOn: place == .settings) { session.openSettingsList(); go(.settings) }
                     // A window's own controls sit in its top corner; the monogram steps past them.
                     .padding(.leading, max(0, corner - 12))
                 Spacer()
@@ -346,7 +348,7 @@ public struct RootView: View {
     private func phoneShell(corner: CGFloat) -> some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                MonogramButton(name: session.preferences.name, size: 32, isOn: place == .settings) { go(.settings) }
+                MonogramButton(name: session.preferences.name, size: 32, isOn: place == .settings) { session.openSettingsList(); go(.settings) }
                     .padding(.leading, max(0, corner - 6))
                 Spacer(minLength: 0)
                 if place == .today || place == .notebook {
@@ -854,6 +856,8 @@ struct MacTitleBar: View {
     let inboxCount: Int
     let name: String?
     let go: (Place) -> Void
+    /// The initial: the Settings list, never the page last open (build 14, 5.67).
+    var openSettings: () -> Void = {}
     /// What Add adds here, and doing it.
     let addLabel: String
     let add: () -> Void
@@ -912,7 +916,7 @@ struct MacTitleBar: View {
                     ForEach(menu) { item in Button(item.label, action: item.action) }
                 }
                 .accessibilityIdentifier("mac.add")
-                MonogramButton(name: name, size: 30, isOn: place == .settings) { go(.settings) }
+                MonogramButton(name: name, size: 30, isOn: place == .settings) { openSettings() }
                     .accessibilityValue(place == .settings ? "Current" : "")
                     .accessibilityIdentifier("mac.settings")
             }
