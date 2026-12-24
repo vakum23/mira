@@ -364,8 +364,14 @@ struct TodayHeader: View {
         return "\(hello), \(name)"
     }
 
+    /// "‹ Wed" and "Fri ›" beside today's date: yesterday and tomorrow, opened in Calendar.
+    static func dayLinks(today: LocalDay) -> [(day: LocalDay, words: String, said: String)] {
+        let yesterday = today.adding(days: -1), tomorrow = today.adding(days: 1)
+        return [(yesterday, "‹ \(Weekday.name(yesterday.weekday).prefix(3))", "Open yesterday in Calendar"),
+                (tomorrow, "\(Weekday.name(tomorrow.weekday).prefix(3)) ›", "Open tomorrow in Calendar")]
+    }
+
     var body: some View {
-        let tomorrow = today.adding(days: 1)
         let line = session.queries.miraLine(on: today, minute: minute)
         let left = VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 10) {
@@ -374,15 +380,22 @@ struct TodayHeader: View {
                     // Wraps whole at the largest sizes, never "MONDAY · DECEMBER 21…": three lines
                     // there (UI recheck R5, final recheck).
                     .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
-                Button { session.opening = .day(tomorrow); openPlace(.calendar) } label: {
-                    Text("\(Weekday.name(tomorrow.weekday).prefix(3)) ›").font(MiraTheme.Fonts.inter(11).weight(.semibold)).tracking(1.1)
-                        .foregroundStyle(MiraTheme.accent)
-                        .padding(.horizontal, 6).padding(.vertical, 2)
-                        .frame(minHeight: 44).contentShape(Rectangle())
+                // A day back and a day on (3.9): each opens that day in Calendar, whose "Today"
+                // brings you back.
+                HStack(spacing: 0) {
+                    ForEach(Self.dayLinks(today: today), id: \.day) { link in
+                        Button { session.opening = .day(link.day); openPlace(.calendar) } label: {
+                            Text(link.words).font(MiraTheme.Fonts.inter(11).weight(.semibold)).tracking(1.1)
+                                .foregroundStyle(MiraTheme.accent)
+                                .padding(.horizontal, 6).padding(.vertical, 2)
+                                .frame(minHeight: HitSize.full).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.vertical, -13)
+                        .accessibilityLabel(link.said)
+                    }
                 }
-                .buttonStyle(.plain)
-                .padding(.vertical, -13)
-                .accessibilityLabel("Open tomorrow in Calendar")
+                .fixedSize()
             }
             Text(greeting).font(MiraTheme.Fonts.serifItalic(phone ? 28 : 36)).foregroundStyle(MiraTheme.ink)
                 .padding(.vertical, phone ? 6 : 8)
