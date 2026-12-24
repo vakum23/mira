@@ -23,6 +23,10 @@ public struct LibraryView: View {
     @State private var showingItem: CollectionItem?
     /// The page's + on Collections: a new list's name field (build 13).
     @State private var namingList = false
+    /// The + tapped on Collections: a list or a collection? (build 14, 5.43). What she picked is
+    /// opened once the question has gone.
+    @State private var choosingNew = false
+    @State private var choseNew: AddTarget?
     /// The line a search opened the list at.
     @State private var listLine: Int?
     /// Bumped by the + on an open list: the cursor goes to its next line.
@@ -103,13 +107,16 @@ public struct LibraryView: View {
             case .page: newPage()
             case .note: newNote()
             case .collection: addingCollection = true
-            case .list: namingList = true
+            case .list: choosingNew = true
             case .line: addLine += 1
             case .person: addingPerson = true
             default: break
             }
         }
     }
+
+    /// The +'s question on Collections: tap offers both; held, the + still offers them first.
+    static let newOnCollections = (title: "Add to Collections", list: "New list", collection: "New collection")
 
     /// What this page says to the shell's +.
     private var addSpot: AddSpot {
@@ -156,10 +163,11 @@ public struct LibraryView: View {
                     default:
                         switch section {
                         case .notebook: NotebookOverview(open: { detail = .page($0) }, query: notebookQuery)
-                        case .notes: NotesList(byTopic: notesByTopic, open: { detail = .note($0) })
+                        case .notes: NotesList(byTopic: notesByTopic, open: { detail = .note($0) }, add: newNote)
                         case .collections: CollectionsList(open: { detail = .collection($0) },
-                                                           openList: { listLine = nil; detail = .list($0) }, namingList: $namingList)
-                        case .people: PeopleList(open: { detail = .person($0) })
+                                                           openList: { listLine = nil; detail = .list($0) }, namingList: $namingList,
+                                                           addCollection: { addingCollection = true })
+                        case .people: PeopleList(open: { detail = .person($0) }, add: { addingPerson = true })
                         }
                     }
                 }
@@ -172,6 +180,17 @@ public struct LibraryView: View {
             .onChange(of: section) { scroll.scrollTo(edge: .top) }
             .onChange(of: detail) { scroll.scrollTo(edge: .top) }
             .background(MiraTheme.paper)
+            .sheet(isPresented: $choosingNew, onDismiss: {
+                switch choseNew {
+                case .collection?: addingCollection = true
+                case .list?: namingList = true
+                default: break
+                }
+                choseNew = nil
+            }) {
+                ConfirmSheet(title: Self.newOnCollections.title, confirmLabel: Self.newOnCollections.list, danger: false,
+                             secondaryLabel: Self.newOnCollections.collection, secondary: { choseNew = .collection }) { choseNew = .list }
+            }
             .sheet(isPresented: $addingCollection) { CollectionEditSheet(collection: nil, created: { detail = .collection($0) }) }
             .sheet(isPresented: $addingPerson) { PersonEditSheet(person: nil, created: { detail = .person($0) }) }
             // Deleting the note, collection or person on show goes back to its list.
@@ -419,6 +438,8 @@ struct PageThumbnail: View {
 struct NotesList: View {
     let byTopic: Bool
     let open: (Entry) -> Void
+    /// The empty page's "Add a note" (build 14, 5.44).
+    var add: () -> Void = {}
     @Environment(MiraSession.self) private var session
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var renaming: String?
@@ -437,9 +458,7 @@ struct NotesList: View {
         let pinned = notes.filter(\.isPinned)
         let cols = sizeClass == .compact ? 1 : width < 1000 ? 2 : 3
         VStack(alignment: .leading, spacing: 18) {
-            if notes.isEmpty {
-                Text("No notes yet.").font(MiraTheme.Fonts.hand(20)).wholeLetters().foregroundStyle(MiraTheme.pencil)
-            }
+            if notes.isEmpty { EmptyShelf(.notes, add: add) }
             if !pinned.isEmpty {
                 kicker("Pinned")
                 grid(cols) { ForEach(pinned) { RuledNoteCard(note: $0, open: open) } }

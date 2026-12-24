@@ -173,7 +173,7 @@ struct RenameAreaSheet: View {
 
     private func save() {
         let words = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !words.isEmpty else { problem = "An area needs a name."; return }
+        guard !words.isEmpty else { problem = FormWords.needsName; naming = true; return }
         let t = emoji.isEmpty ? words : "\(emoji) \(words)"
         guard t != group.name else { dismiss(); return }
         do {
@@ -182,7 +182,7 @@ struct RenameAreaSheet: View {
         } catch AreaError.nameTaken {
             problem = "You already have an area called \(t)."
         } catch {
-            problem = "An area needs a name."
+            problem = FormWords.needsName
         }
     }
 }
@@ -215,12 +215,12 @@ struct NewAreaSheet: View {
 
     private func create() {
         let t = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !t.isEmpty else { problem = "An area needs a name."; return }
+        guard !t.isEmpty else { problem = FormWords.needsName; naming = true; return }
         if session.queries.areas().contains(where: { $0.name.lowercased() == t.lowercased() }) {
             problem = "You already have an area called \(t)."
             return
         }
-        guard let made = session.commands.addArea(t) else { problem = "An area needs a name."; return }
+        guard let made = session.commands.addArea(t) else { problem = FormWords.needsName; return }
         session.show(made.1)
         dismiss()
     }
