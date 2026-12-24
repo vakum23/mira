@@ -220,7 +220,7 @@ struct DayMainCard: View {
                 // The hours are the day's "Schedule", as on Today (build 14, 5.49). Adding is the
                 // page's + (build 10).
                 CalCardHead(Self.heading(style), meta: headline)
-                DayStrip(day: day, spans: spans)
+                DayStrip(day: day, spans: spans, open: open)
                 if style == .blocks { blocks } else { agenda(summary) }
             }
             .sensoryFeedback(.success, trigger: summary.done) { $1 > $0 }
@@ -526,13 +526,17 @@ struct NowRow: View {
 struct DayStrip: View {
     let day: LocalDay
     let spans: [CalSpan]
+    /// Each chip opens its own thing (2.3): an event its details, a deadline its project.
+    let open: (CalendarThing) -> Void
     @Environment(MiraSession.self) private var session
+    @Environment(\.openPlace) private var openPlace
     var body: some View {
         let due = session.queries.deadlines(in: day...day)
         if !spans.isEmpty || !due.isEmpty {
             FlowRow(spacing: 6) {
-                ForEach(spans) { s in SpanChip(span: s, day: day) }
+                ForEach(spans) { s in SpanChip(span: s, day: day, open: { open(.event(s.event)) }) }
                 ForEach(due) { d in
+                    Button { openProject(d.project.id, session: session, openPlace: openPlace) } label: {
                     HStack(spacing: 6) {
                         Text(d.milestone != nil ? "\(d.project.title): \(d.title)" : d.title).font(MiraTheme.Fonts.serif(13.5)).lineLimit(1)
                         Text(d.kind == .hard && d.milestone == nil ? "due · hard" : "due").font(MiraTheme.Fonts.hand(16)).wholeLetters().foregroundStyle(MiraTheme.accentInk).fixedSize()
@@ -540,6 +544,11 @@ struct DayStrip: View {
                     // Grows with large text instead of clipping (UI 9).
                     .foregroundStyle(MiraTheme.ink).padding(.horizontal, 10).frame(minHeight: 24)
                     .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(MiraTheme.line))
+                    .contentShape(Rectangle())
+                    .hitArea(minHeight: HitSize.chip)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Opens the project")
                 }
             }
             .padding(.top, 4).padding(.bottom, 4)
@@ -551,7 +560,19 @@ struct DayStrip: View {
 struct SpanChip: View {
     let span: CalSpan
     let day: LocalDay
+    /// Opens the event (2.3); nil where the chip sits inside something that opens it.
+    var open: (() -> Void)? = nil
     var body: some View {
+        if let open {
+            Button(action: open) { chip.contentShape(Rectangle()).hitArea(minHeight: HitSize.chip) }
+                .buttonStyle(.plain)
+                .accessibilityHint("Opens the event")
+        } else {
+            chip
+        }
+    }
+
+    private var chip: some View {
         HStack(spacing: 4) {
             // One line: a long title ends in "…" and the day count keeps its place.
             Text(span.title.emojiSpaced).font(MiraTheme.Fonts.serif(13.5)).lineLimit(1)
@@ -1035,6 +1056,7 @@ struct WeekGrid: View {
     let open: (CalendarThing) -> Void
     let openDay: (LocalDay) -> Void
     @Environment(MiraSession.self) private var session
+    @Environment(\.openPlace) private var openPlace
     @State private var target: LocalDay?
 
     private var hpx: CGFloat { layout == .padP || layout == .phone ? 44 : 52 }
@@ -1081,7 +1103,8 @@ struct WeekGrid: View {
                         let w = g.size.width / CGFloat(days.count)
                         ForEach(Array(spans.enumerated()), id: \.element.id) { i, s in
                             let a = max(0, days[0].days(until: s.from)), b = min(last, days[0].days(until: s.to))
-                            Button { openDay(max(s.from, days[0])) } label: {
+                            // The bar opens its event, not the day (2.3).
+                            Button { open(.event(s.event)) } label: {
                                 // The title keeps its words; "continues to…" shows only where it fits whole.
                                 let name = Text(s.title.emojiSpaced).font(MiraTheme.Fonts.serif(13.5)).foregroundStyle(MiraTheme.ink).lineLimit(1)
                                 TitleAndAside(shows: s.to > days[last] && layout != .phone) {
@@ -1168,13 +1191,20 @@ struct WeekGrid: View {
         let more = max(0, due.count - 2) + max(0, loose.count - 3)
         return VStack(alignment: .leading, spacing: 3) {
             ForEach(due.prefix(2)) { x in
-                HStack(spacing: 5) {
-                    DueRing(hard: x.kind == .hard)
-                    Text(x.title.emojiSpaced).font(MiraTheme.Fonts.serif(12.5)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                // A deadline opens its project (2.3).
+                Button { openProject(x.project.id, session: session, openPlace: openPlace) } label: {
+                    HStack(spacing: 5) {
+                        DueRing(hard: x.kind == .hard)
+                        Text(x.title.emojiSpaced).font(MiraTheme.Fonts.serif(12.5)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                    }
+                    .padding(.horizontal, 3)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
                 }
-                .padding(.horizontal, 3)
+                .buttonStyle(.plain)
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel("\(x.title), due\(x.kind == .hard ? ", hard" : "")")
+                .accessibilityHint("Opens the project")
             }
             ForEach(loose.prefix(3)) { t in
                 // A task's box ticks it, its name opens it, as in the hours below (build 14, 5.76).
@@ -1502,7 +1532,7 @@ struct CalDayCard: View {
             .edgeRule(.bottom, MiraTheme.margin, weight: MiraTheme.Metrics.markRule)
             .padding(.bottom, 4)
             if !spans.isEmpty {
-                FlowRow(spacing: 6) { ForEach(spans) { SpanChip(span: $0, day: d) } }.padding(.vertical, 4)
+                FlowRow(spacing: 6) { ForEach(spans) { s in SpanChip(span: s, day: d, open: { open(.event(s.event)) }) } }.padding(.vertical, 4)
             }
             ForEach(bands) { b in
                 HStack(spacing: 5) {
@@ -2576,4 +2606,11 @@ struct WholeWordsTitle: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
     }
+}
+
+/// Opens a project's page in Vision, from wherever its deadline shows (2.3).
+@MainActor
+func openProject(_ id: UUID, session: MiraSession, openPlace: (Place) -> Void) {
+    session.opening = .project(id)
+    openPlace(.vision)
 }

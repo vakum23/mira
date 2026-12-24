@@ -296,6 +296,25 @@ public enum MiraTheme {
         /// A sheet's grab handle.
         public static let grabber = CGSize(width: 34, height: 4)
 
+        /// Finger sizes (build 14, 4.1–4.3): iPhone and iPad only, read through `\.touchSizes`;
+        /// the Mac keeps the sizes beside each.
+        public enum Touch {
+            /// A Mira pill as drawn (its tap reaches `HitSize.full`).
+            public static let pill: CGFloat = 34
+            /// The least room between two rows of pills, so their 44-point taps never overlap.
+            public static let pillRowGap: CGFloat = 10
+            /// The small switch's option as drawn on a touch screen (28 on the Mac).
+            public static let segmentSmall: CGFloat = 36
+            public static let segmentSmallMac: CGFloat = 28
+            /// A day in the month grid: as tall as a finger, as wide as its column (30 on the Mac).
+            public static let monthCell: CGFloat = 44
+            public static let monthCellMac: CGFloat = 30
+            /// The month grid's chosen-day circle.
+            public static let monthCircle: CGFloat = 34
+            /// The least height of one line on Today's paper schedule, and of a short block.
+            public static let scheduleLine: CGFloat = 44
+        }
+
         /// Calendar's drawn parts, in points.
         public enum Calendar {
             /// The ink line: the day's now line, a block's elapsed bracket.

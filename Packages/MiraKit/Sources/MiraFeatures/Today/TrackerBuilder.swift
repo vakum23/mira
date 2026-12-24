@@ -78,10 +78,7 @@ struct TrackerLibrarySheet: View {
             iconButton(.pencil, label: "Edit \(t.name)") { then(.edit(t)); dismiss() }
         }
         Text(TrackerDescribe.line(t, session: session)).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub).lineLimit(2)
-        // A word, not an ✕ (spec 1.8): it goes to Trash, with its history, and comes back under Put back.
-        Button("Delete tracker") { session.perform { $0.remove(t) } }
-            .buttonStyle(MiraButtonStyle(kind: .link, small: true))
-            .accessibilityLabel("Delete \(t.name)")
+        // Delete lives in the tracker's own edit sheet and its long-press menu (5.95), not here.
         }
         .padding(.vertical, 10)
         .overlay(alignment: .bottom) { Rectangle().fill(MiraTheme.line).frame(height: 1) }
@@ -214,6 +211,11 @@ struct TrackerBuilderSheet: View {
                 if let failed, failed != "name" {
                     Text(failed).font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.danger)
                 }
+                // Delete, in the tracker's own sheet (5.95): to Trash with its history, with Undo.
+                Button("Delete tracker") { session.perform { $0.remove(tracker) }; dismiss() }
+                    .buttonStyle(MiraButtonStyle(kind: .danger))
+                    .padding(.top, 8)
+                    .accessibilityLabel("Delete \(tracker.name)")
             }
             .animation(MiraTheme.Motion.ease, value: config.mode)
         }

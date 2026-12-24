@@ -487,6 +487,8 @@ struct ScheduleCard: View {
             }
             // Past AX3 "Schedule" no longer fits a 320-point row (measured: SmallPhoneFitTests).
             .dynamicTypeSize(...DynamicTypeSize.accessibility3)
+            // Swipe the header sideways for the day before or after, in Calendar (2.12).
+            .pageSwipe { step in session.opening = .day(today.adding(days: step)); openPlace(.calendar) }
             if !strip.isEmpty {
                 ScheduleStripView(items: strip) { s in
                     switch s.target {
@@ -625,6 +627,8 @@ struct TasksCard: View {
     @State private var holding: [String] = []
     /// "Show 9 more" opened on From earlier.
     @State private var allEarlier = false
+    /// An Anytime task whose "Pick a day" is open (2.8).
+    @State private var picking: Entry?
 
     private func rows(_ items: [DayItem], today: LocalDay, carried: [UUID: LocalDay], order: [Entry]) -> some View {
         let shown = items.map(\.entry)
@@ -724,6 +728,12 @@ struct TasksCard: View {
         }
         .overlay { Confetti(trigger: cleared ? 1 : 0) }
         .sensoryFeedback(.success, trigger: cleared) { _, new in new }
+        .sheet(item: $picking) { e in
+            MoveToSheet(title: e.title, today: session.today, current: nil, startMinute: e.startMinute,
+                        durationMinutes: e.durationMinutes) { target in
+                session.perform { $0.move(e, to: target) }
+            }
+        }
         .miraEntrance(delay: 0.08)
     }
 
@@ -806,11 +816,24 @@ struct TasksCard: View {
                             if entry.isRepeating { RepeatMark() }
                         }
                         if !entry.isDone {
-                            Button("Today") { session.perform { $0.move(entry, to: .day(today)) } }
-                                .buttonStyle(MiraButtonStyle(kind: .link, small: true)).fixedSize()
+                            // The same button as Anytime's own rows (2.8); "Today" is first in the menu.
+                            PickADayButton(title: entry.title) { picking = entry }
                         }
                     }
                     .overlay(alignment: .bottom) { Rectangle().fill(MiraTheme.line).frame(height: 1) }
+                    .rowSwipe(tick: { session.tick(entry, on: entry.isRepeating ? today : nil, leaves: true) },
+                              actions: entry.isDone ? [] : TaskSwipe.actions(today: { session.perform { $0.move(entry, to: .day(today)) } },
+                                                                           move: { picking = entry }, delete: { session.perform { $0.delete(entry) } }))
+                    .contextMenu {
+                        if !entry.isDone {
+                            TaskRowMenuItems(today: { session.perform { $0.move(entry, to: .day(today)) } },
+                                             edit: { edit(entry) },
+                                             moveTo: { picking = entry },
+                                             tomorrow: { session.perform { $0.move(entry, to: .day(today.adding(days: 1))) } }) {
+                                session.perform { $0.delete(entry) }
+                            }
+                        }
+                    }
                     .transition(.opacity.combined(with: .offset(y: -4)))
                 }
                 if anytime.count > 6 {
@@ -899,6 +922,8 @@ struct TodayTaskRow: View {
             TaskRowMenuItems(edit: edit ?? open, moveTo: move, tomorrow: item.isDone ? nil : tomorrow,
                              moves: moves, deleteWord: deleteWord, delete: delete)
         }
+        // Swipe right ticks, left shows Move and Delete (2.12; touch screens only).
+        .rowSwipe(tick: toggle, actions: TaskSwipe.actions(move: move, deleteWord: deleteWord, delete: delete))
         .animation(MiraTheme.Motion.ease, value: item.isDone)
     }
 }

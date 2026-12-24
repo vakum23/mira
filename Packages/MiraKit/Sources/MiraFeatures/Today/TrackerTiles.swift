@@ -26,8 +26,8 @@ struct CustomTile: View {
         switch c.resolvedMode {
         case .check: check
         case .number, .thing: number
-        case .words: WordsTile(tracker: tracker)
-        case .place: PlaceTile(tracker: tracker, today: today)
+        case .words: WordsTile(tracker: tracker).modifier(OpensTracker(tracker: tracker))
+        case .place: PlaceTile(tracker: tracker, today: today).modifier(OpensTracker(tracker: tracker))
         }
     }
 
@@ -262,5 +262,19 @@ struct FinishAsk: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Mark \(item?.title ?? tracker.name) as finished?")
+    }
+}
+
+/// A words or place tile opens its own tracker's sheet, where its words or place are changed (2.3).
+struct OpensTracker: ViewModifier {
+    let tracker: Tracker
+    @Environment(TodayState.self) private var ui
+    func body(content: Content) -> some View {
+        content
+            .contentShape(Rectangle())
+            .onTapGesture { ui.editingTracker = tracker }
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { ui.editingTracker = tracker }
+            .accessibilityHint("Opens it")
     }
 }

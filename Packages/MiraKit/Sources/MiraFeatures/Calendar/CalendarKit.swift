@@ -238,7 +238,9 @@ struct CalHeader: View {
     let openViews: () -> Void
 
     var body: some View {
-        if phone { phoneHead } else { wideHead }
+        // Swipe the header strip sideways for the next or previous day, week or month (2.12).
+        Group { if phone { phoneHead } else { wideHead } }
+            .pageSwipe { $0 > 0 ? goNext() : goPrev() }
     }
 
     private var viewLabel: String { views.first { $0.id == view }?.label ?? view }

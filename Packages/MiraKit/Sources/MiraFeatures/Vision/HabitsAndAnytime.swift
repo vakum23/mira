@@ -1187,21 +1187,15 @@ struct AnytimeList: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            // The Mac: a soft "Plan it" pill; touch devices: a chevron (prototype vision.js:989).
-            if Device.isMac {
-                Button("Plan it") { moving = e }
-                    .buttonStyle(MiraButtonStyle(kind: .soft, small: true))
-                    .accessibilityLabel("Plan \(e.title)")
-            } else {
-                Button { moving = e } label: {
-                    IconTap(.chevR, size: 14)
-                }
-                .buttonStyle(.plain)
+            // One labelled button on every device (build 14, 2.8), centred on the title's first line.
+            PickADayButton(title: e.title) { moving = e }
                 .alignmentGuide(.top) { $0[VerticalAlignment.center] - firstLine }
-                .accessibilityLabel("Plan \(e.title)")
-            }
         }
         .padding(.vertical, size.vertical)
+        // Swipe right ticks; left shows Today, Pick a day and Delete (2.12).
+        .rowSwipe(tick: { session.tick(e, on: e.isRepeating ? session.today : nil, leaves: true) },
+                  actions: TaskSwipe.actions(today: { session.perform { $0.move(e, to: .day(session.today)) } },
+                                             move: { moving = e }, delete: { session.perform { $0.delete(e) } }))
         // Drag onto a day in This week to plan it there (vision.js:987, :1025-1029).
         .draggable(VisionDrag.payload(e))
         .contextMenu {
@@ -1236,6 +1230,17 @@ struct AnytimeList: View {
 struct ThisWeekCard: View {
     @Environment(MiraSession.self) private var session
     @Environment(Connections.self) private var connections: Connections?
+    @Environment(\.openPlace) private var openPlace
+
+    private func openLine(_ l: CalLine, on d: LocalDay) {
+        if case .item(let item)? = l.thing {
+            session.opening = .entry(item.entry.id)
+        } else {
+            session.opening = .day(d)
+            openPlace(.calendar)
+        }
+    }
+
     var body: some View {
         let today = session.today
         let reader = CalendarReader(queries: session.queries, source: connections?.calendar)
@@ -1254,7 +1259,15 @@ struct ThisWeekCard: View {
                     .frame(minWidth: 46, alignment: .leading)
                     VStack(alignment: .leading, spacing: 2) {
                         ForEach(Array(lines)) { l in
-                            Text("\(Labels.time(minute: l.start ?? 0, withPeriod: false)) \(l.title)").font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub).quietWords()
+                            // A line opens its own thing (2.3): a task or Mira event over the page,
+                            // a calendar's event on its day in Calendar.
+                            Button { openLine(l, on: d) } label: {
+                                Text("\(Labels.time(minute: l.start ?? 0, withPeriod: false)) \(l.title)").font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub).quietWords()
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .contentShape(Rectangle())
+                                    .hitArea(minHeight: HitSize.chip)
+                            }
+                            .buttonStyle(.plain)
                         }
                     }
                     .padding(.top, 4)

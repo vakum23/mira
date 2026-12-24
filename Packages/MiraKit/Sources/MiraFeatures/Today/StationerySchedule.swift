@@ -51,6 +51,9 @@ struct StationerySchedule: View {
     var menu: ((SchedEntry, TaskMenuAction) -> Void)? = nil
 
     @State private var unfold = false
+    /// Free stretches opened by a tap on their "Free until 9 PM" band (3.8): their hours show,
+    /// so holding an empty one adds an event there.
+    @State private var openFolds: Set<Range<Int>> = []
     @Environment(\.dynamicTypeSize) private var typeSize
     /// Titles grow past the hours: up to AX1, and wrap (UI recheck #8, Q20: at the largest sizes
     /// they stayed small and were cut to "Team tri…"). The hour numbers and times stop at
@@ -72,6 +75,13 @@ struct StationerySchedule: View {
     /// 20 pt let a second line fall off the bottom of its row).
     private var lineH: CGFloat { max(20, titleSize * 1.3) }
     private var subH: CGFloat { max(18, titleSize * 1.16) }
+    /// Sizes for a finger (iPhone, iPad); the Mac keeps its own (build 14, 4.1).
+    @Environment(\.touchSizes) private var touch
+    /// On a touch screen, the least height of a line: 44, or a title line and the line under it
+    /// at large text. Zero with a pointer, where lines sit at their minute as before.
+    private var rowH: CGFloat {
+        touch ? max(MiraTheme.Metrics.Touch.scheduleLine, (3 + lineH + subH).rounded(.up)) : 0
+    }
     private var timeWidth: CGFloat { 34 * TypeStep.factor(for: 11, at: hourType) }
     /// The gutter asked for, or wider when the hour labels need it.
     private var gut: CGFloat { Self.gut(asked: gutter, hourType: hourType, compact: compact) }
@@ -85,19 +95,41 @@ struct StationerySchedule: View {
     private final class Memo {
         var unfold: Bool?
         var grow: CGFloat = 0
+        var touch: Bool?
+        var openFolds: Set<Range<Int>>?
         var sorted: [SchedEntry] = []
         var firstHour = 0
         var visible: [SchedEntry] = []
         var scale: HourScale?
+        /// On a touch screen, a line's place among the lines written at the same minute: they
+        /// stack, one line's height each (4.1).
+        var stack: [String: Int] = [:]
     }
     private let memo = Memo()
     private func plan() -> Memo {
-        if memo.unfold == unfold, memo.grow == grow, memo.scale != nil { return memo }
+        if memo.unfold == unfold, memo.grow == grow, memo.touch == touch, memo.openFolds == openFolds, memo.scale != nil { return memo }
+        memo.openFolds = openFolds
         memo.unfold = unfold
         memo.grow = grow
+        memo.touch = touch
         memo.sorted = entries.filter { !$0.band }.sorted { $0.start < $1.start }
         memo.firstHour = computeFirstHour(memo.sorted)
         memo.visible = memo.sorted.filter { $0.start >= memo.firstHour * 60 - 1 }
+        var stack: [String: Int] = [:], room: [Int: Double] = [:]
+        if touch {
+            var count: [Int: Int] = [:]
+            for e in memo.visible {
+                if isBlock(e) {
+                    // A short block is drawn a line tall (and sits a point below its minute).
+                    room[e.start] = max(room[e.start] ?? 0, Double(rowH) + 2)
+                } else {
+                    stack[e.id] = count[e.start, default: 0]
+                    count[e.start, default: 0] += 1
+                    room[e.start] = max(room[e.start] ?? 0, Double(count[e.start]!) * Double(rowH))
+                }
+            }
+        }
+        memo.stack = stack
         memo.scale = HourScale(first: memo.firstHour, last: to, hourHeight: Double(hourPx), bandHeight: 44,
                                busy: memo.visible.map { $0.start..<max($0.end, $0.start + 30) }
                                    + bandEntries.map { b in
@@ -105,8 +137,13 @@ struct StationerySchedule: View {
                                    let lo = max(b.start, memo.firstHour * 60)
                                    return lo..<max(b.end, b.start + 30, lo)
                                },
-                               marks: (now.map { [$0] } ?? []) + notes.map(\.minute))
+                               marks: (now.map { [$0] } ?? []) + notes.map(\.minute) + Self.keptOpen(openFolds), room: room)
         return memo
+    }
+    /// Where entry `i` of `visible` starts: its minute, below any written at the same minute.
+    private func top(_ i: Int) -> CGFloat {
+        let e = visible[i]
+        return y(e.start) + CGFloat(plan().stack[e.id] ?? 0) * rowH
     }
     private var sorted: [SchedEntry] { plan().sorted }
     /// Today: the hour the page opens at, near now. What ended before it, and the free time
@@ -160,6 +197,7 @@ struct StationerySchedule: View {
             .padding(.bottom, 6)
         }
         .animation(MiraTheme.Motion.spring, value: unfold)
+        .animation(MiraTheme.Motion.spring, value: openFolds)
         // Titles and the hours with them grow up to AX1; past it an hour would be taller than an
         // iPhone's screen. Hour numbers and times stop at xxxLarge (`hourCap`, on each of them).
         // The rest of Today, and the item sheet a tap opens, follow every size.
@@ -296,27 +334,39 @@ struct StationerySchedule: View {
                 if hr < to, !ruler.hidesHalf(after: hr) {
                     Line().stroke(MiraTheme.ruleDot, style: StrokeStyle(lineWidth: 1, dash: [1, 2.5]))
                         .frame(width: max(0, w - right - textX), height: 1)
-                        .offset(x: textX, y: hourPx / 2)
+                        .offset(x: textX, y: y(hr * 60 + 30) - y(hr * 60))
                 }
             }
             .offset(y: y(hr * 60))
         }
     }
 
-    /// Folded empty hours: one calm line, "Free until 9 PM", that opens them when tapped.
+    /// Marks that keep an opened free stretch's hours on the page: one in each hour.
+    static func keptOpen(_ open: Set<Range<Int>>) -> [Int] {
+        open.flatMap { f in f.map { $0 * 60 + 30 } }
+    }
+
+    /// Folded empty hours: one calm line, "Free until 9 PM", that opens them when tapped (3.8).
     private func freeBand(_ f: Range<Int>, width w: CGFloat) -> some View {
         let top = y(f.lowerBound * 60), h = y(f.upperBound * 60) - top
         let until = f.upperBound >= 24 ? "midnight" : Labels.time(minute: f.upperBound * 60, withPeriod: true)
-        return HStack(spacing: 8) {
-            Line().stroke(MiraTheme.ruleDot, style: StrokeStyle(lineWidth: 1, dash: [1, 2.5])).frame(width: 14, height: 1)
-            Text(f.upperBound >= to ? "Free for the rest of the day" : "Free until \(until)")
-                .font(MiraTheme.Fonts.serifItalic(compact ? 14 : 15)).foregroundStyle(MiraTheme.sub)
-                .lineLimit(1).fixedSize().layoutPriority(1)
-            Line().stroke(MiraTheme.ruleDot, style: StrokeStyle(lineWidth: 1, dash: [1, 2.5])).frame(height: 1)
+        let words = f.upperBound >= to ? "Free for the rest of the day" : "Free until \(until)"
+        return Button { openFolds.insert(f) } label: {
+            HStack(spacing: 8) {
+                Line().stroke(MiraTheme.ruleDot, style: StrokeStyle(lineWidth: 1, dash: [1, 2.5])).frame(width: 14, height: 1)
+                Text(words)
+                    .font(MiraTheme.Fonts.serifItalic(compact ? 14 : 15)).foregroundStyle(MiraTheme.sub)
+                    .lineLimit(1).fixedSize().layoutPriority(1)
+                Line().stroke(MiraTheme.ruleDot, style: StrokeStyle(lineWidth: 1, dash: [1, 2.5])).frame(height: 1)
+            }
+            .frame(width: max(0, w - right - textX), height: h)
+            .contentShape(Rectangle())
+            .hitArea()
         }
-        .frame(width: max(0, w - right - textX), height: h)
+        .buttonStyle(.plain)
         .offset(x: textX, y: top)
-        .accessibilityElement(children: .combine)
+        .accessibilityLabel(words)
+        .accessibilityHint("Shows the hours")
     }
 
     /// On iPhone the now pill sits in the gutter: is this hour's label under it?
@@ -431,22 +481,42 @@ struct StationerySchedule: View {
 
     private func laneMap(width w: CGFloat) -> Lanes {
         let full = w - (gut + 16) - right - 4
-        let spans = visible.map { $0.start..<max($0.end, $0.start + 30) }
+        // On a touch screen a written line takes its own height on the stretched ruler, so lines
+        // share columns only with blocks, never with each other; lines at the same minute stack
+        // (build 14, 4.1). With a pointer a line is held to take half an hour, as before.
+        let stack = plan().stack
+        let own = visible.indices.filter { stack[visible[$0].id] ?? 0 == 0 }
+        let rep: [Int] = visible.indices.map { i in
+            guard (stack[visible[i].id] ?? 0) > 0 else { return i }
+            return own.last { $0 < i && visible[$0].start == visible[i].start && !isBlock(visible[$0]) } ?? i
+        }
+        let spans = own.map { i in
+            let e = visible[i]
+            return touch && !isBlock(e) ? e.start..<e.start + 1 : e.start..<max(e.end, e.start + 30)
+        }
         let places = TimeLanes.place(spans, max: TimeLanes.most(room: full, word: WordWidth.whole("planner", serif: titleSize)))
         // From XXL a task beside an event gets the wider share (UI final recheck R10).
-        let shares = TimeLanes.firstShare(spans, places: places, wantsRoom: visible.map { !isBlock($0) },
+        let shares = TimeLanes.firstShare(spans, places: places, wantsRoom: own.map { !isBlock(visible[$0]) },
                                           favour: Self.besideFavour(typeSize))
         var out: Lanes = [:]
-        for (i, p) in places.enumerated() {
+        for (k, p) in places.enumerated() {
             guard let lane = p.lane else { continue }
-            out[visible[i].id] = (lane, p.of, [], shares[i])
+            out[visible[own[k]].id] = (lane, p.of, [], shares[k])
         }
         // The "+N" goes on the first column, which has the room to say it beside its title.
-        for (i, p) in places.enumerated() where p.more > 0 {
-            let hidden = visible.indices.filter { places[$0].lane == nil && spans[i].contains(spans[$0].lowerBound) }
+        for (k, p) in places.enumerated() where p.more > 0 {
+            let hidden = places.indices.filter { places[$0].lane == nil && spans[k].contains(spans[$0].lowerBound) }
             guard let first = hidden.first else { continue }
-            let home = visible.indices.first { places[$0].lane == 0 && spans[$0].contains(spans[first].lowerBound) } ?? i
-            out[visible[home].id]?.more += hidden.map { visible[$0] }
+            let home = places.indices.first { places[$0].lane == 0 && spans[$0].contains(spans[first].lowerBound) } ?? k
+            out[visible[own[home]].id]?.more += hidden.map { visible[own[$0]] }
+        }
+        // A stacked line takes the column of the first line at its minute.
+        for i in visible.indices where rep[i] != i {
+            if let first = out[visible[rep[i]].id] {
+                out[visible[i].id] = (first.lane, first.of, [], first.first)
+            } else if let home = out.first(where: { $0.value.more.contains { $0.id == visible[rep[i]].id } })?.key {
+                out[home]?.more.append(visible[i])
+            }
         }
         return out
     }
@@ -475,7 +545,8 @@ struct StationerySchedule: View {
         let colW = col.width
         let x = left + col.x
         let bottom = min(e.end, to * 60)
-        let h = max(24, y(bottom) - y(e.start) - 2)
+        // On a touch screen a short block is drawn a line tall, 44 (build 14, 4.1).
+        let h = max(touch ? rowH : 24, y(bottom) - y(e.start) - 2)
         // Two lines (title, then note and time) only where both fit whole (QA Q18).
         let slim = e.duration < 30 || h < max(40, lineH + subH + 12)
         let isNow = now.map { e.start <= $0 && e.end > $0 } ?? false
@@ -553,6 +624,7 @@ struct StationerySchedule: View {
                 .fixedSize(horizontal: false, vertical: true)
             }
         }
+        .background { wholeTap(e) }
         .background(isNow ? MiraTheme.accent.opacity(0.10) : Color.clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         .background(MiraTheme.card, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         .overlay(alignment: .leading) {
@@ -586,17 +658,35 @@ struct StationerySchedule: View {
         titleText(e, lines: most, fin: fin)
     }
 
+    @ViewBuilder
     private func titleText(_ e: SchedEntry, lines: Int, fin: Bool) -> some View {
-        Button { open(e) } label: {
-            EmojiTitle(e.title).font(MiraTheme.Fonts.serif(compact ? 15 : 15.5))
-                .foregroundStyle(e.done ? MiraTheme.sub : MiraTheme.ink)
-                .strikethrough(e.done, color: MiraTheme.ink.opacity(0.55))
-                .lineLimit(lines)
-                .multilineTextAlignment(.leading)
-                .fixedSize(horizontal: false, vertical: lines > 1)
+        let words = EmojiTitle(e.title).font(MiraTheme.Fonts.serif(compact ? 15 : 15.5))
+            .foregroundStyle(e.done ? MiraTheme.sub : MiraTheme.ink)
+            .strikethrough(e.done, color: MiraTheme.ink.opacity(0.55))
+            .lineLimit(lines)
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: lines > 1)
+        if touch {
+            // The whole block is the tap (`wholeTap`); the words are only words.
+            words.allowsHitTesting(false).accessibilityHidden(true).layoutPriority(2)
+        } else {
+            Button { open(e) } label: { words }
+                .buttonStyle(.plain)
+                .layoutPriority(2)
         }
-        .buttonStyle(.plain)
-        .layoutPriority(2)
+    }
+
+    /// On a touch screen the whole line or block opens its thing: one button behind the words,
+    /// as big as the line (at least 44 tall), with the tick box and "+N" over it taking their
+    /// own taps (build 14, 4.1).
+    @ViewBuilder
+    private func wholeTap(_ e: SchedEntry) -> some View {
+        if touch {
+            Button { open(e) } label: { Color.clear.contentShape(Rectangle()) }
+                .buttonStyle(.plain)
+                .accessibilityLabel(e.title)
+                .accessibilityHint("Opens it")
+        }
     }
 
     /// "+2": the things at this time with no room beside it, listed to open.
@@ -661,7 +751,7 @@ struct StationerySchedule: View {
         // Room before the next entry, less the "free · 2h" line when one sits above it, so
         // nothing written here runs into that pencil note (Dec 19).
         let freeAbove = i + 1 < visible.count && visible[i + 1].start - e.end >= 59
-        let room = i + 1 < visible.count ? y(visible[i + 1].start) - y(e.start) - (freeAbove ? 26 : 0) : 99
+        let room = i + 1 < visible.count ? top(i + 1) - top(i) - (freeAbove ? 26 : 0) : max(99, rowH)
         // Entries end before Mira's margin, always: nothing crosses the pink line (prototype
         // U.schedule: the margin is a fixed band at the right edge, entries stop at margin + 14).
         let full = w - textX - right - 6
@@ -696,11 +786,14 @@ struct StationerySchedule: View {
         // Room down to the next thing in this column (the block beside it doesn't count).
         let laneRoom: CGFloat = {
             guard let j = visible.indices.first(where: { $0 > i && (lanes[visible[$0].id].map { $0.lane == ln.lane || $0.of < 2 } ?? false) })
-            else { return y(to * 60) - y(e.start) }
-            return y(visible[j].start) - y(e.start)
+            else { return y(to * 60) - top(i) }
+            return top(j) - top(i)
         }()
-        let titleLines = !beside ? min(3, max(1, Int((room - 4) / lineH)))
-            : Self.besideTitleLines(e.title.emojiSpaced, width: besideRoom, room: laneRoom, lineH: lineH, serif: titleSize)
+        // On a touch screen the line's words stay inside its own height, so its tap never
+        // reaches over the next line's (build 14, 4.1): the line under the title comes off first.
+        let below: CGFloat = touch && (hasBelow || beside) ? subH : 0
+        let titleLines = !beside ? min(3, max(1, Int((room - 4 - below) / lineH)))
+            : Self.besideTitleLines(e.title.emojiSpaced, width: besideRoom, room: laneRoom - below, lineH: lineH, serif: titleSize)
         let subBelow = e.sub != nil && !compact && ln.of < 2 && inline.isEmpty && hasBelow && !lineFits
             && room >= CGFloat(min(titleLines, lineFits ? 1 : 2)) * lineH + subH
 
@@ -715,18 +808,9 @@ struct StationerySchedule: View {
                         .frame(minWidth: timeWidth, alignment: .leading)
                 }
                 glyph(e)
-                Button { open(e) } label: {
-                    EmojiTitle(e.title).font(MiraTheme.Fonts.serif(compact ? 15 : 15.5))
-                        .foregroundStyle(e.done ? MiraTheme.sub : MiraTheme.ink)
-                        .strikethrough(e.done, color: MiraTheme.ink.opacity(0.55))
-                        // Wraps rather than cuts, beside a block too.
-                        .lineLimit(titleLines)
-                        .multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: titleLines > 1)
-                }
-                .buttonStyle(.plain)
-                // The title keeps its words; the note and subtitle give way first.
-                .layoutPriority(2)
+                // Wraps rather than cuts, beside a block too. The title keeps its words; the
+                // note and subtitle give way first. On a touch screen the whole line is the tap.
+                titleText(e, lines: titleLines, fin: fin)
                 if !long, room < 38, inline.isEmpty, ln.of < 2 { pencilNotes(e, isNow: isNow, isNext: isNext) }
                 if !ln.more.isEmpty { Spacer(minLength: 0); moreMenu(ln.more) }
                 if let first = inline.first, !compact {
@@ -784,9 +868,15 @@ struct StationerySchedule: View {
         // Paper behind the words where the now line passes, so it stops at them.
         .background { if nowCrosses(y(e.start), CGFloat(titleLines) * lineH + (hasBelow || beside ? subH + 4 : 4)) { MiraTheme.card.padding(.horizontal, -4) } }
         .padding(.top, 3)
+        // On a touch screen a line is at least 44 tall, the whole of it one tap (4.1).
         .frame(width: max(40, width), alignment: .leading)
+        .frame(minHeight: touch ? rowH : nil, alignment: .topLeading)
+        .background { wholeTap(e) }
+        // Words drawn over the line's button pass their tap to the line, so a tap on the time
+        // or the title opens it too.
+        .modifier(LineTap(on: touch) { open(e) })
         .modifier(TaskMenu(entry: e, menu: menu))
-        .offset(x: x, y: y(e.start))
+        .offset(x: x, y: top(i))
         .accessibilityElement(children: .contain)
     }
 
@@ -1017,6 +1107,16 @@ private struct LoopGlyph: View {
     }
 }
 
+
+/// On a touch screen, a tap anywhere on a line opens it (4.1); with a pointer the line's
+/// empty parts stay clear for the hours under it.
+private struct LineTap: ViewModifier {
+    let on: Bool
+    let open: () -> Void
+    func body(content: Content) -> some View {
+        if on { content.contentShape(Rectangle()).onTapGesture(perform: open) } else { content }
+    }
+}
 
 /// What a task's menu does, on the Schedule and in the Today list.
 enum TaskMenuAction { case edit, tomorrow, move, delete }
