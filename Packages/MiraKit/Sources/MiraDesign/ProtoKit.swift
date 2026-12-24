@@ -479,8 +479,6 @@ extension View {
 /// A phone sheet's own height: what it holds, and a little room under it.
 public enum SheetFit {
     public static func detent(content height: CGFloat) -> PresentationDetent { .height(height + 12) }
-    /// The height a phone sheet keeps: the tallest it has needed since it opened.
-    public static func grown(from old: CGFloat, to new: CGFloat) -> CGFloat { max(old, new) }
     /// Before it is measured, the medium detent; after, its own height alone.
     public static func detents(content height: CGFloat) -> Set<PresentationDetent> {
         height > 0 ? [detent(content: height)] : [.medium]
@@ -510,15 +508,8 @@ private struct MiraSheetModifier: ViewModifier {
                 .padding(EdgeInsets(top: 26, leading: 22, bottom: 40, trailing: 22))
                 .fixedSize(horizontal: false, vertical: true)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { h in
-                    // Grows with what it holds, never shrinks while open (build 13, auditor 5.1):
-                    // when an inline date picker closed and the sheet stepped down to a shorter
-                    // detent, iOS kept taking touches at the taller layout's places, so Save picked
-                    // a date and the sheet couldn't be saved or cancelled. A sheet that only grows
-                    // keeps what's drawn and what's touched in step; the room a closed picker leaves
-                    // is plain paper under the content.
-                    guard h > fitted else { return }
-                    fitted = SheetFit.grown(from: fitted, to: h)
-                    detent = SheetFit.detent(content: fitted)
+                    fitted = h
+                    detent = SheetFit.detent(content: h)
                 }
                 .frame(maxHeight: .infinity, alignment: .top)
                 // Its own height only, no .large beside it: with a larger detent on offer, the

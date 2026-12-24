@@ -165,7 +165,10 @@ public struct DayPicker: View {
                     day = d
                     withAnimation(MiraTheme.Motion.ease) { showMonth = false }
                 }), today: today, weekStart: weekStart, latest: latest)
-                    .transition(.opacity.combined(with: .move(edge: .top)))
+                    // It slides in, and goes at once (build 13, auditor 5.1): sliding out, the month
+                    // passed up over the sheet's Cancel and Save while it faded, unseen but still
+                    // taking taps, so Cancel picked Dec 14 and Save Dec 20 and the sheet was stuck.
+                    .transition(.inlinePicker)
                 TypeInField(placeholder: "or type: next fri, jan 9, june…") { text in
                     guard let d = WhenParser.day(text, today: today), latest.map({ d <= $0 }) ?? true else { return false }
                     day = d
@@ -283,6 +286,14 @@ public struct MonthGrid: View {
         }
         .padding(10)
         .background(MiraTheme.paper2, in: RoundedRectangle(cornerRadius: MiraTheme.Metrics.smallRadius))
+    }
+}
+
+extension AnyTransition {
+    /// How an inline picker (a month, a time wheel) comes and goes: in with a slide, out at once,
+    /// so a closing picker never lies unseen over the controls above it, taking their taps.
+    public static var inlinePicker: AnyTransition {
+        .asymmetric(insertion: .opacity.combined(with: .move(edge: .top)), removal: .identity)
     }
 }
 
@@ -418,7 +429,7 @@ public struct MiraTimePicker: View {
                 }
             }
             if minute != nil || noneLabel == nil {
-                picker.transition(.opacity.combined(with: .move(edge: .top)))
+                picker.transition(.inlinePicker)
             }
         }
     }
