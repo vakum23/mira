@@ -62,8 +62,27 @@ public enum MiraPalette {
         ("Cream", [0xF8F3E6, 0xF1EAD8, 0xFFFCF4], [0x221E16, 0x2A251B]),
     ]
 
+    /// How far the soft button's fill moves from the card toward white in a dark theme, and how
+    /// far when the pointer is over it (build 14, 5.16).
+    public static let softLift = 0.10
+    public static let softHoverLift = 0.18
+
+    /// The soft button's fill. Light themes keep the recessed paper (and the hairline under the
+    /// pointer). In a dark theme paper2 is darker than the card, so a soft button on a card looked
+    /// like a hole, not a button (5.16): there it is a step lighter than that theme's card.
+    public static func softButton(hover: Bool, dark: Bool, theme id: String? = nil) -> UInt32 {
+        if dark {
+            let card = theme(id ?? darkID)?.tokens["card"] ?? 0x2A2623
+            return mix(card, 0xFFFFFF, hover ? softHoverLift : softLift)
+        }
+        return hover ? (override("line", dark: false) ?? 0xE6DED0) : (override("paper2", dark: false) ?? 0xEEEAE3)
+    }
+
     /// A token's colour under the chosen theme and accent, or nil to use the asset catalog's.
     static func override(_ name: String, dark: Bool) -> UInt32? {
+        if name == "softButton" || name == "softButtonHover" {
+            return softButton(hover: name == "softButtonHover", dark: dark)
+        }
         if paperTone > 0, paperTone < paperTones.count {
             let t = paperTones[paperTone]
             let set = dark ? t.dark : t.light

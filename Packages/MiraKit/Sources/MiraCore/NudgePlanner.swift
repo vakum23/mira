@@ -333,3 +333,26 @@ public enum NudgePlanner {
         return (today.adding(days: 1), m)
     }
 }
+
+/// When Mira asks to send notifications, and the one line that says why (build 14, 5.11: iOS's
+/// question appeared the moment Today first opened, with no reason given). Mira asks only once
+/// she has something it would nudge her about, after saying what she'd get, and only when she
+/// taps Allow; "Not now" stops the line on this device.
+public enum NudgeAsk {
+    /// Whether Today shows the line: iOS hasn't asked yet, she hasn't said not now, and there is
+    /// a nudge waiting to be sent.
+    public static func shows(notAsked: Bool, dismissed: Bool, planned: [PlannedNudge]) -> Bool {
+        notAsked && !dismissed && !planned.isEmpty
+    }
+
+    /// The line: a reminder names its thing, anything else says what nudges are for.
+    public static func line(_ planned: [PlannedNudge]) -> String {
+        if let r = planned.first(where: { $0.kind == .reminder }) {
+            return "Want a nudge before “\(r.title)”? Mira can remind you of timed things."
+        }
+        return "Mira can nudge you before timed things and when a project falls behind."
+    }
+
+    public static let allow = "Allow nudges"
+    public static let notNow = "Not now"
+}

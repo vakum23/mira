@@ -418,7 +418,7 @@ public struct MiraButtonStyle: ButtonStyle {
         guard over else { return background }
         switch kind {
         case .ghost: return MiraTheme.paper2
-        case .soft: return MiraTheme.line
+        case .soft: return MiraTheme.softButtonHover
         default: return background
         }
     }
@@ -436,7 +436,7 @@ public struct MiraButtonStyle: ButtonStyle {
         switch kind {
         case .dark: return MiraTheme.dark
         case .ghost, .link: return .clear
-        case .soft: return MiraTheme.paper2
+        case .soft: return MiraTheme.softButton
         case .accent: return MiraTheme.accent
         case .danger: return MiraTheme.danger
         }
