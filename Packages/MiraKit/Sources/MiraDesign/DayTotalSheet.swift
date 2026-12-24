@@ -109,7 +109,11 @@ public struct DayTotalSheet: View {
             } else {
                 HStack(spacing: 10) {
                     TextField("0", text: Binding(get: { text }, set: { new in
-                        text = String(new.filter { $0.isNumber || $0 == "." || $0 == "," })
+                        let kept = String(new.filter { $0.isNumber || $0 == "." || $0 == "," })
+                        // The field writes its text back when it takes focus; only a change is hers,
+                        // or a loaded total would stay on the next day she picks.
+                        guard kept != text else { return }
+                        text = kept
                         typed = true
                         failed = false
                     }))

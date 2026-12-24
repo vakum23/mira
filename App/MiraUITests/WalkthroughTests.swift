@@ -187,7 +187,9 @@ final class WalkthroughTests: XCTestCase {
     func testSearchFindsTheVet() {
         place("Search")
         let field = app.textFields.firstMatch
-        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        // Like the bar's places, a tap in the first moment after launch can land while Today settles.
+        if !field.waitForExistence(timeout: 3) { place("Search") }
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "Search didn't open")
         // On iPhone the keyboard waits for a tap, so it doesn't cover Jump to.
         field.tap()
         field.typeText("vet")
@@ -206,8 +208,10 @@ final class WalkthroughTests: XCTestCase {
 
     func testNotebookTypeAndParse() {
         place("Library")
-        let open = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Open notebook")).firstMatch
-        XCTAssertTrue(open.waitForExistence(timeout: 5), "No Open notebook in Library")
+        // Build 14, 5.47: the notebook's pencil is gone; a page opens from its row on the Notebook tab.
+        app.buttons["Notebook"].firstMatch.tap()
+        let open = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "the club, ")).firstMatch
+        XCTAssertTrue(open.waitForExistence(timeout: 5), "No notebook page in Library")
         open.tap()
         let field = app.textFields["Type a line"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))

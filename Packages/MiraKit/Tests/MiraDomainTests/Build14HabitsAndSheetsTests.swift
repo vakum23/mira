@@ -43,6 +43,9 @@ struct Build14HabitsAndSheetsTests {
         let sheet = try build13Source("Sources/MiraDesign/DayTotalSheet.swift")
         #expect(sheet.components(separatedBy: "typed = true").count - 1 == 2, "typing and the + buttons both count as hers")
         #expect(sheet.contains("text = Self.shownText(current: text, typed: typed, loaded: total(on: d))"))
+        // The field writes its text back as it takes focus: that isn't her typing, or the day's
+        // loaded total stays on the next day she picks (build 14 iPhone run).
+        #expect(sheet.contains("guard kept != text else { return }\n                        text = kept\n                        typed = true"))
     }
 
     // MARK: 5.4 — "5 of 10" opens the day's total; only the circle adds

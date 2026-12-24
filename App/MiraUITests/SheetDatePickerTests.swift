@@ -200,6 +200,8 @@ final class SheetDatePickerTests: XCTestCase {
         XCTAssertTrue(new.waitForExistence(timeout: 15), "No + in Calendar")
         new.tap()
         let title = app.textFields["event.title"].firstMatch
+        // A tap in the first moment after launch can land while Calendar settles: tap once more.
+        if !title.waitForExistence(timeout: 3) { new.tap() }
         XCTAssertTrue(title.waitForExistence(timeout: 5), "The form didn't open")
         title.tap()
         title.typeText("picker check")
