@@ -209,7 +209,7 @@ struct CollectionEditSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(collection == nil ? "New collection" : "Edit collection").font(MiraTheme.Fonts.sheetTitle).foregroundStyle(MiraTheme.ink)
+            FormSheetBar(collection == nil ? "New collection" : "Edit collection", saveWord: collection == nil ? "Create" : "Save", save: save)
             PlainField(placeholder: "Books, films, plants, rocks…", text: $title, failed: failed, submit: save)
                 .onChange(of: title) { _, _ in
                     if !styleTouched { style = match.source.style }
@@ -237,15 +237,7 @@ struct CollectionEditSheet: View {
                 SmartTagRow(label: "When you finish one, tag it", tags: tags,
                             pick: Binding(get: { finishTag }, set: { finishTag = $0; smartTouched = true }))
             }
-            HStack(spacing: 10) {
-                Button("Cancel") { dismiss() }.buttonStyle(MiraButtonStyle(kind: .ghost)).keyboardShortcut(.cancelAction)
-                Spacer()
-                Button(collection == nil ? "Create" : "Save", action: save).buttonStyle(MiraButtonStyle(kind: .dark))
-                    .keyboardShortcut(.defaultAction)
-            }
-            .padding(.top, 4)
         }
-        .overlay(alignment: .topTrailing) { SheetClose() }
         .miraSheet(.medium)
         .onAppear {
             guard let collection else { return }

@@ -73,6 +73,9 @@ public final class MiraSession {
         case routine(UUID)
     }
     public var opening: Opening?
+    /// The place (its raw name, "today") a habit's page was opened from, set beside `opening`, so
+    /// the page's back link returns there instead of to Habits (build 14, 5.6). Nil from a list.
+    public var openedFrom: String?
 
     /// Makes her own Claude key's helper from the current settings; set by the app at launch
     /// (MiraServices owns the key). Nil, or a key that is off, means everything stays on device.

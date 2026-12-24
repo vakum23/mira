@@ -136,7 +136,7 @@ struct RenameAreaSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Rename area").font(MiraTheme.Fonts.title).foregroundStyle(MiraTheme.ink)
+            FormSheetBar("Rename area", save: save)
             // Its emoji on its own, so a new one doesn't mean retyping the name (UX review P18).
             HStack(spacing: 10) {
                 TextField("🙂", text: $emoji)
@@ -155,11 +155,6 @@ struct RenameAreaSheet: View {
                     .onChange(of: name) { problem = nil }
             }
             if let problem { Text(problem).font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.danger) }
-            HStack {
-                Button("Cancel") { dismiss() }.buttonStyle(MiraButtonStyle(kind: .ghost)).keyboardShortcut(.cancelAction)
-                Spacer()
-                Button("Save", action: save).buttonStyle(MiraButtonStyle(kind: .dark)).keyboardShortcut(.defaultAction)
-            }
         }
         .miraSheet(.small)
         .onAppear {
@@ -198,16 +193,11 @@ struct NewAreaSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("New area").font(MiraTheme.Fonts.title).foregroundStyle(MiraTheme.ink)
+            FormSheetBar("New area", saveWord: "Create", save: create)
             PlainField(placeholder: "Name", text: $name, failed: problem != nil, submit: create)
                 .focused($naming)
                 .onChange(of: name) { problem = nil }
             if let problem { Text(problem).font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.danger) }
-            HStack {
-                Button("Cancel") { dismiss() }.buttonStyle(MiraButtonStyle(kind: .ghost)).keyboardShortcut(.cancelAction)
-                Spacer()
-                Button("Create", action: create).buttonStyle(MiraButtonStyle(kind: .dark)).keyboardShortcut(.defaultAction)
-            }
         }
         .miraSheet(.small)
         .onAppear { naming = true }
