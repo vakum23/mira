@@ -576,10 +576,10 @@ struct SleepRing: View {
                         .animation(MiraTheme.Motion.still ? nil : .easeInOut(duration: 1.3).repeatForever(autoreverses: true).delay(d), value: twinkle)
                         .position(x: x * s, y: y * s)
                 }
-                VStack(spacing: 0) {
-                    Text(score.map(String.init) ?? "—").font(MiraTheme.Fonts.serif(19)).foregroundStyle(MiraTheme.Tracker.sleepNum)
-                    Text("sleep score").font(Font.custom("Inter", fixedSize: 8.5)).foregroundStyle(MiraTheme.Tracker.sleepLabel)
-                }
+                // The number alone: "sleep score" under it ran past the ring on small cards (5.98);
+                // the card's name already says Sleep.
+                Text(score.map(String.init) ?? "—").font(MiraTheme.Fonts.serif(19)).foregroundStyle(MiraTheme.Tracker.sleepNum)
+                    .minimumScaleFactor(0.6).lineLimit(1)
             }
         }
         .onAppear { twinkle = true }

@@ -412,10 +412,36 @@ public struct SearchView: View {
     /// The Settings page Trash is on.
     static let trashPage = "data"
 
+    /// A task's result ticks, with Undo, and its name opens it (5.97): the square in front
+    /// was drawn like a tick box but did nothing.
+    private func tickable(_ doc: SearchDoc) -> Entry? {
+        guard doc.kind == .item, !doc.isEvent, case .entry(let e)? = session.queries.target(of: doc),
+              e.kind == .task else { return nil }
+        return e
+    }
+
+    @ViewBuilder
     private func resultRow(_ doc: SearchDoc) -> some View {
+        if let task = tickable(doc) {
+            HStack(spacing: 10) {
+                // A repeating task ticks for the day the result names, else today.
+                let day = task.isRepeating ? (doc.day ?? session.today) : nil
+                let done = day.map { session.queries.isDone(task, on: $0) } ?? task.isDone
+                Check(isDone: done, size: 20, label: task.title) { session.tick(task, on: day) }
+                    .frame(width: 24)
+                openRow(doc, mark: false)
+            }
+            .overlay(alignment: .top) { Rectangle().fill(MiraTheme.line).frame(height: 1) }
+        } else {
+            openRow(doc, mark: true)
+                .overlay(alignment: .top) { Rectangle().fill(MiraTheme.line).frame(height: 1) }
+        }
+    }
+
+    private func openRow(_ doc: SearchDoc, mark: Bool) -> some View {
         Button { remember(text); open(doc) } label: {
             HStack(spacing: 10) {
-                ItemMark(doc: doc, size: doc.kind == .collection ? 30 : 24)
+                if mark { ItemMark(doc: doc, size: doc.kind == .collection ? 30 : 24) }
                 VStack(alignment: .leading, spacing: 1) {
                     // A person's emoji is their avatar beside the name, so it isn't said twice.
                     Text(highlight(doc.kind == .person ? doc.title.withoutLeadingEmoji : doc.title.emojiSpaced, searched))
@@ -439,7 +465,6 @@ public struct SearchView: View {
             }
             .frame(minHeight: 42)
             .miraHover(.wash, radius: 8)
-            .overlay(alignment: .top) { Rectangle().fill(MiraTheme.line).frame(height: 1) }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

@@ -987,7 +987,7 @@ struct ProjectPage: View {
                                     }
                                 } label: {
                                     HStack(spacing: 4) {
-                                        Text("\(tasks.filter(\.isDone).count) of \(tasks.count) done").font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint)
+                                        Text("\(tasks.filter(\.isDone).count) of \(tasks.count) done").font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub)
                                         if reached {
                                             LineIcon(.chev, size: 11).foregroundStyle(MiraTheme.faint).rotationEffect(.degrees(folded ? 0 : 180))
                                         }
