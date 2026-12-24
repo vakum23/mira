@@ -20,6 +20,7 @@ public struct SearchView: View {
     @MainActor static var leavingForResult = false
     @State private var filter: Group?
     @State private var editing: EditorTarget?
+    @Environment(\.editFromQuickSearch) private var editFromQuickSearch
     @State private var recent: [String] = SearchView.loadRecent()
     @State private var opened: [String] = UserDefaults.standard.stringArray(forKey: SearchOpened.key) ?? []
     /// The index, built once per change to her data, not on every keystroke.
@@ -557,6 +558,11 @@ public struct SearchView: View {
         }
         opened = SearchOpened.adding(doc, to: opened)
         UserDefaults.standard.set(opened, forKey: SearchOpened.key)
+        // In ⌘K's sheet a task or note closes Search and opens over the page (5.92).
+        if case .entry(let e) = target, let editFromQuickSearch {
+            editFromQuickSearch(e)
+            return
+        }
         // A note opens over Search, so closing it is back at the results (QA: "‹ Notes" led to
         // the Notes list, and the search was gone).
         if case .entry(let e) = target, e.kind == .note {

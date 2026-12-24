@@ -237,10 +237,19 @@ public struct RootView: View {
             if let p = session.storeProblem { StoreProblemSheet(problem: p) }
         }
         .sheet(isPresented: $quickSearch) {
-            QuickSearchSheet { p in
+            QuickSearchSheet(go: { p in
                 quickSearch = false
                 go(p)
-            }
+            }, edit: { e in
+                // A task or note picked in ⌘K: Search closes, then it opens over the page, not
+                // over the closing sheet (5.92). The wait lets the sheet finish closing first.
+                quickSearch = false
+                let id = e.id
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(400))
+                    session.opening = .entry(id)
+                }
+            })
         }
         .onAppear { onboarding = !session.preferences.finishedOnboarding || asksNameOnly }
         // After Delete everything, once its sheet has closed.
@@ -624,6 +633,8 @@ extension EnvironmentValues {
     @Entry var openPlace: (Place) -> Void = { _ in }
     /// Opens "Add anything", for the + links on cards.
     @Entry var openAdd: () -> Void = {}
+    /// Set by ⌘K's sheet: a task or note picked there closes Search and opens over the page.
+    @Entry var editFromQuickSearch: ((Entry) -> Void)? = nil
 }
 
 // MARK: - Pieces

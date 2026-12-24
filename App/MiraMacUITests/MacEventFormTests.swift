@@ -107,6 +107,27 @@ final class MacEventFormTests: XCTestCase {
         XCTAssertEqual(field.value as? String ?? "", "", "The field kept the question after sending")
     }
 
+    /// 5.92: a task picked in ⌘K closes Search, then opens over the page.
+    func testQuickSearchTaskClosesSearchThenOpens() {
+        app.buttons["mac.place.today"].firstMatch.click()
+        app.typeKey("k", modifierFlags: .command)
+        let close = app.buttons["Close search"].firstMatch
+        XCTAssertTrue(close.waitForExistence(timeout: 5), "⌘K didn't open Search")
+        let field = app.textFields.firstMatch
+        field.click()
+        field.typeText("visit three venues")
+        let hit = app.buttons.containing(NSPredicate(format: "label CONTAINS[c] 'visit three venues'")).firstMatch
+        guard hit.waitForExistence(timeout: 5) else { shot("no-task-hit"); XCTFail("No task result"); return }
+        hit.click()
+        let gone = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: close)
+        if XCTWaiter.wait(for: [gone], timeout: 5) != .completed { shot("search-still-open"); XCTFail("Search didn't close") }
+        let save = app.buttons["editor.save"].firstMatch
+        if !save.waitForExistence(timeout: 5) { shot("task-not-open"); XCTFail("The task didn't open") }
+        app.buttons["editor.cancel"].firstMatch.click()
+        let shut = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: save)
+        XCTAssertEqual(XCTWaiter.wait(for: [shut], timeout: 5), .completed, "The task didn't close")
+    }
+
     func testCancelClosesAfterScrolling() {
         let title = openNewEvent()
         let notes = app.textViews.firstMatch

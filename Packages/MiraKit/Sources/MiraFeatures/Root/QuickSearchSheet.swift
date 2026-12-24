@@ -1,10 +1,12 @@
 import SwiftUI
 import MiraDesign
+import MiraModel
 
 /// ⌘K on the Mac (Q30, prototype `search` sheet): Search over the page she's on. Picking a result
 /// or a place closes it and goes there; Esc closes it and leaves the page as it was.
 struct QuickSearchSheet: View {
     let go: (Place) -> Void
+    let edit: (Entry) -> Void
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -28,5 +30,6 @@ struct QuickSearchSheet: View {
         // One column: the sheet is narrower than the window behind it.
         .environment(\.miraLayout, .padP)
         .environment(\.openPlace, go)
+        .environment(\.editFromQuickSearch, edit)
     }
 }
