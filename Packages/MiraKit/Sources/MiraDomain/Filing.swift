@@ -671,13 +671,20 @@ extension Commands {
     }
 
     /// Moves a page to Trash. Its items stay unless `deleteItems` is true.
-    public func delete(_ page: Page, deleteItems: Bool) -> Undo {
+    ///
+    /// With `blankPaper`, a blank page on that paper takes its place today, so deleting the only
+    /// page never leaves the notebook with nothing to write on (build 14, 5.46). Undo takes the
+    /// blank page away again and brings the page back.
+    public func delete(_ page: Page, deleteItems: Bool, blankPaper: String? = nil) -> Undo {
         let now = Date()
         page.deletedAt = now
         let items = deleteItems ? (page.lines ?? []).compactMap(\.entry).filter { $0.deletedAt == nil } : []
         for e in items { e.deletedAt = now }
+        let blank = blankPaper.map { makePage(on: today(), paper: Page.paperID($0)) }
         try? context.save()
-        return Undo(items.isEmpty ? "Page in Trash · items kept" : "Page and its items in Trash") { [self] in
+        let said = items.isEmpty ? "Page in Trash · items kept" : "Page and its items in Trash"
+        return Undo(blank == nil ? said : said + " · new blank page") { [self] in
+            if let blank { self.context.delete(blank) }
             page.deletedAt = nil
             for e in items { e.deletedAt = nil }
             try? self.context.save()
