@@ -203,7 +203,7 @@ struct ListPage: View {
                     }
                     HStack(spacing: 4) {
                         Color.clear.frame(width: HitSize.full, height: MiraTheme.Metrics.hairline)
-                        TextField("Add a line", text: EmptyLineKey.binding($newLine, backspace: backspaceInAdd))
+                        TextField("Add a line", text: EmptyLineKey.binding($newLine, armed: focus == .add, backspace: backspaceInAdd))
                             .font(MiraTheme.Fonts.hand(21)).wholeLetters().foregroundStyle(MiraTheme.accentInk)
                             .textFieldStyle(.plain)
                             .focused($focus, equals: .add)
@@ -271,7 +271,7 @@ struct ListPage: View {
             Check(isDone: done, size: 22, label: text, action: toggle)
                 .frame(width: HitSize.full, height: HitSize.full)
             TextField("", text: EmptyLineKey.binding(Binding(get: { edits[index] ?? text }, set: { edits[index] = $0 }),
-                                                     backspace: { backspaceInLine(index) }))
+                                                     armed: active, backspace: { backspaceInLine(index) }))
                 .font(MiraTheme.Fonts.hand(22)).wholeLetters()
                 .foregroundStyle(done && !active ? MiraTheme.faint : MiraTheme.Today.pageInk)
                 .strikethrough(done && !active, color: MiraTheme.faint)
@@ -302,7 +302,7 @@ struct ListPage: View {
     private var openedRow: some View {
         HStack(spacing: 4) {
             Color.clear.frame(width: HitSize.full, height: MiraTheme.Metrics.hairline)
-            TextField("", text: EmptyLineKey.binding($draft, backspace: backspaceInOpened))
+            TextField("", text: EmptyLineKey.binding($draft, armed: focus == .opened, backspace: backspaceInOpened))
                 .font(MiraTheme.Fonts.hand(22)).wholeLetters().foregroundStyle(MiraTheme.Today.pageInk)
                 .textFieldStyle(.plain)
                 .focused($focus, equals: .opened)
@@ -476,25 +476,27 @@ enum ListSlot: Hashable {
 }
 
 /// Backspace in an empty field. SwiftUI says nothing when Backspace finds nothing to delete, so
-/// an empty line's field holds one zero-width space, never saved: Backspace taking it is the sign.
+/// an empty line's field holds one zero-width space while the cursor is in it (`armed`), never
+/// saved: Backspace taking it is the sign. Away from the cursor the field is truly empty, so its
+/// prompt ("Add a line") shows.
 enum EmptyLineKey {
     static let mark = "\u{200B}"
 
     /// What the field shows for these words.
-    static func shown(_ words: String) -> String { words.isEmpty ? mark : words }
+    static func shown(_ words: String, armed: Bool = true) -> String { armed && words.isEmpty ? mark : words }
 
     enum Change: Equatable { case words(String), backspaceWhenEmpty }
 
     /// What a keystroke did, from the words before (`was`) and the field's text after.
-    static func change(was: String, now: String) -> Change {
-        if was.isEmpty && now.isEmpty { return .backspaceWhenEmpty }
+    static func change(was: String, now: String, armed: Bool = true) -> Change {
+        if armed && was.isEmpty && now.isEmpty { return .backspaceWhenEmpty }
         return .words(now.replacingOccurrences(of: mark, with: ""))
     }
 
     @MainActor
-    static func binding(_ words: Binding<String>, backspace: @escaping @MainActor () -> Void) -> Binding<String> {
-        Binding(get: { shown(words.wrappedValue) }, set: { now in
-            switch change(was: words.wrappedValue, now: now) {
+    static func binding(_ words: Binding<String>, armed: Bool, backspace: @escaping @MainActor () -> Void) -> Binding<String> {
+        Binding(get: { shown(words.wrappedValue, armed: armed) }, set: { now in
+            switch change(was: words.wrappedValue, now: now, armed: armed) {
             case .backspaceWhenEmpty: backspace()
             case .words(let w): words.wrappedValue = w
             }

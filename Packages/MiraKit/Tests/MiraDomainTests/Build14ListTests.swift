@@ -147,7 +147,7 @@ struct Build14ListTests {
         #expect(!save.contains("!= list.lines[index] else { return }\n        _ = try? session.perform { try $0.editLine(at: index, of: list, to: t) }"))
     }
 
-    @Test func backspaceInAnEmptyLineIsSeen() {
+    @Test func backspaceInAnEmptyLineIsSeen() throws {
         let mark = EmptyLineKey.mark
         #expect(EmptyLineKey.shown("") == mark && EmptyLineKey.shown("milk") == "milk")
         #expect(EmptyLineKey.change(was: "", now: "") == .backspaceWhenEmpty)
@@ -156,6 +156,11 @@ struct Build14ListTests {
         #expect(EmptyLineKey.change(was: "mil", now: "milk") == .words("milk"))
         // The mark is never saved.
         #expect(EmptyLineKey.change(was: "", now: "b" + mark) == .words("b"))
+        // Away from the cursor an empty field is truly empty, so "Add a line" shows.
+        #expect(EmptyLineKey.shown("", armed: false) == "")
+        #expect(EmptyLineKey.change(was: "", now: "", armed: false) == .words(""))
+        let src = try Self.source(Self.page)
+        #expect(src.contains("EmptyLineKey.binding($newLine, armed: focus == .add"))
     }
 
     @Test func backspaceDeletesTheLineAndGoesToTheLineAbove() throws {
