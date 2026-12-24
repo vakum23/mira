@@ -17,20 +17,39 @@ struct ListsShelf: View {
     @Environment(MiraSession.self) private var session
     @State private var newTitle = ""
     @State private var titleFailed = false
+    @State private var showAll = false
     @FocusState private var nameFocused: Bool
+
+    /// Lists come first on the page, five of them, then "N more" (build 14, 5.80).
+    static let shownFirst = 5
+    /// A list row: compact, still a full tap tall.
+    static let rowHeight: CGFloat = 48
+
+    /// How many rows show, and how many wait behind "N more".
+    static func shown(_ count: Int, all: Bool) -> (rows: Int, more: Int) {
+        all || count <= shownFirst ? (count, 0) : (shownFirst, count - shownFirst)
+    }
 
     var body: some View {
         let _ = session.revision
         let lists = session.queries.masterLists()
+        let cut = Self.shown(lists.count, all: showAll)
+        let shown = Array(lists.prefix(cut.rows))
         VStack(alignment: .leading, spacing: 10) {
             ListsHeading(title: "Lists", count: lists.count)
             if lists.isEmpty && !naming { EmptyShelf(.lists) { naming = true } }
             if naming || !lists.isEmpty {
                 VStack(spacing: 0) {
                     if naming { nameRow.edgeRule(.bottom, when: !lists.isEmpty) }
-                    ForEach(lists) { l in
+                    ForEach(shown) { l in
                         row(l, lists)
-                            .edgeRule(.bottom, when: l.id != lists.last?.id)
+                            .edgeRule(.bottom, when: l.id != shown.last?.id || cut.more > 0)
+                    }
+                    if cut.more > 0 || showAll && lists.count > Self.shownFirst {
+                        Button(showAll ? "Show fewer" : "\(cut.more) more") { showAll.toggle() }
+                            .buttonStyle(MiraButtonStyle(kind: .link, small: true))
+                            .frame(maxWidth: .infinity, minHeight: HitSize.full, alignment: .leading)
+                            .accessibilityLabel(showAll ? "Show fewer lists" : "\(cut.more) more lists")
                     }
                 }
                 .padding(.horizontal, 14)
@@ -56,7 +75,7 @@ struct ListsShelf: View {
                 Spacer(minLength: 6)
                 LineIcon(.chevR, size: 11).foregroundStyle(MiraTheme.faint)
             }
-            .frame(minHeight: 60)
+            .frame(minHeight: Self.rowHeight)
             .miraHover(.wash, radius: 8)
             .contentShape(Rectangle())
         }
@@ -91,7 +110,7 @@ struct ListsShelf: View {
                 .buttonStyle(MiraButtonStyle(kind: .link, small: true))
             Button("Add", action: addList).buttonStyle(MiraButtonStyle(kind: .dark, small: true))
         }
-        .frame(minHeight: 60)
+        .frame(minHeight: Self.rowHeight)
         .onAppear { nameFocused = true }
     }
 

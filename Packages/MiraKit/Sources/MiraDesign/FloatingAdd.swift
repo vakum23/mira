@@ -37,6 +37,9 @@ public struct FloatingAdd: View {
     public static let menuGap: CGFloat = 12
     /// Extra room at the foot of a scrolling page, so its last row is never under the button.
     public static let pageRoom: CGFloat = 88
+    /// iPad: a page's trailing inset while the + shows, so the words at a row's right edge end
+    /// clear of it (its inset and size, and a gap; build 14, 5.81).
+    public static let padRowClear: CGFloat = padInset + size + 8
 
     /// The room a page leaves at its foot: the button's own, plus however far it has been lifted
     /// (over Calendar's floating tray), so the last row always scrolls clear of it (build 14, 5.23).

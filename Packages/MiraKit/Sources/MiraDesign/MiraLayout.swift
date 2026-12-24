@@ -81,13 +81,22 @@ extension View {
     }
 }
 
-private struct PagePadding: ViewModifier {
+struct PagePadding: ViewModifier {
     let layout: MiraLayout
     let top: CGFloat
     let bottom: CGFloat
     @Environment(\.floatingAddRoom) private var room
 
     func body(content: Content) -> some View {
-        content.padding(layout.pageInsets(top: top, bottom: bottom + room))
+        content.padding(PagePadding.clearOfAdd(layout.pageInsets(top: top, bottom: bottom + room), layout: layout, addShows: room > 0))
+    }
+
+    /// iPad has width to spare: while the + shows, a row's right edge (its "1 of 3 this week")
+    /// stops short of it, not under it (build 14, 5.81). iPhone keeps its width.
+    static func clearOfAdd(_ insets: EdgeInsets, layout: MiraLayout, addShows: Bool) -> EdgeInsets {
+        guard addShows, layout == .padP || layout == .padL else { return insets }
+        var e = insets
+        e.trailing = max(e.trailing, FloatingAdd.padRowClear)
+        return e
     }
 }

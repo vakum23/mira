@@ -75,6 +75,10 @@ public enum Place: String, CaseIterable, Identifiable, Sendable {
 
     /// The Go menu's order: the notebook, the numbered places, then Search, Inbox and Settings.
     public static let menu: [Place] = [.notebook] + numbered + [.search, .inbox, .settings]
+    /// The Mac's Go menu: every place but Settings, which is in the app's own menu (build 14, 5.86).
+    public static let goMenu: [Place] = menu.filter { $0 != .settings }
+    /// Its name there, as every Mac app says it.
+    public static let settingsMenuTitle = "Settings…"
 
     /// The page's own add (what its + adds): ⌘N, on File on the Mac and as a key command on iPad.
     public static let addShortcut = Shortcut(key: "n", modifiers: .command)
@@ -516,8 +520,11 @@ public struct RootView: View {
 
     /// What the + adds on the page on show; nil where there's no + (`AddTarget.for`).
     private var floatingTarget: AddTarget? { AddTarget.for(place: place, spot: addOffer?.spot) }
-    /// The Mac's Add and ⌘N: the page's own, else Add anything.
-    private var pageAdd: AddTarget { floatingTarget ?? .anything }
+    /// The Mac's Add and ⌘N: the page's own, else Add anything. On the Mac's Notebook it's
+    /// "New page" (build 14, 5.85).
+    private var pageAdd: AddTarget {
+        Device.isMac ? AddTarget.mac(place: place, spot: addOffer?.spot) : floatingTarget ?? .anything
+    }
     /// iPhone and iPad only; the Mac's is the title bar's Add.
     private var showsFloatingAdd: Bool { !Device.isMac && floatingTarget != nil }
 
@@ -886,6 +893,16 @@ struct MacTitleBar: View {
     /// The + menu's items, on a right-click.
     let menu: [FloatingAdd.MenuItem]
 
+    /// Add's one width (build 14, 5.84): room for the longest thing it can say, "New collection",
+    /// with its plus and side padding.
+    static let addWidth: CGFloat = 160
+    static let addGlyph: CGFloat = 14
+    static let addGap: CGFloat = 6
+    /// Add's words at 13 points semibold, its plus and gap, and 14 each side: what must fit.
+    static func addNeeds(_ label: String) -> CGFloat {
+        TextMeasure.width(label, .inter, size: 13, weight: 600) + addGlyph + addGap + 2 * 14
+    }
+
     var body: some View {
         HStack(spacing: 18) {
             Text("mira")
@@ -922,16 +939,16 @@ struct MacTitleBar: View {
                 .accessibilityIdentifier("mac.inbox")
                 // ⌘N is in the File menu too, so it works whatever is on screen.
                 Button(action: add) {
-                    HStack(spacing: 6) {
-                        LineIcon(.plus, size: 14)
-                        Text(addLabel).lineLimit(1)
+                    HStack(spacing: Self.addGap) {
+                        LineIcon(.plus, size: Self.addGlyph)
+                        Text(addLabel).lineLimit(1).minimumScaleFactor(0.85)
                     }
                     .font(Font.custom("Inter", size: 13, relativeTo: .callout).weight(.semibold))
                     .foregroundStyle(MiraTheme.paper)
-                    .padding(.horizontal, 14)
-                    .frame(height: 34)
+                    // One width whatever it says, so Search and Inbox beside it stay put from page
+                    // to page (build 14, 5.84).
+                    .frame(width: Self.addWidth, height: 34)
                     .background(MiraTheme.dark, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-                    .fixedSize()
                 }
                 .buttonStyle(PressScale())
                 .contextMenu {

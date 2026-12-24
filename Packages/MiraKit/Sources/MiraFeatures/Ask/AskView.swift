@@ -86,7 +86,6 @@ public struct AskView: View {
                     }
                     Color.clear.frame(height: 1).id("end")
                 }
-                .frame(maxWidth: 1180, alignment: .leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .miraPagePadding(miraLayout, top: 20, bottom: phone ? 32 : 80)
             }

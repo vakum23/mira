@@ -26,6 +26,9 @@ public struct InboxView: View {
 
     enum Tab: Hashable { case waiting, filed }
     enum Layout { case wide, portrait, phone }
+    enum Part: Hashable { case waiting, filed, miraDid }
+    /// iPad portrait, top to bottom: waiting comes first (build 14, 5.74).
+    static let portraitOrder: [Part] = [.waiting, .filed, .miraDid]
 
     public init() {}
 
@@ -70,10 +73,15 @@ public struct InboxView: View {
                         .frame(width: Device.isMac ? 380 : 320)
                     }
                 case .portrait:
-                    // iPad portrait (padP): Filed today in two columns, then what's waiting.
-                    FiledTodayCard(columns: 2, hidesWhenEmpty: true)
-                    InboxMiraDidCard(stacked: false)
-                    waitingList(waiting, older: older)
+                    // iPad portrait (padP): what's waiting first, always; what was filed under it
+                    // (build 14, 5.74: seven questions started below two cards of finished ones).
+                    ForEach(Self.portraitOrder, id: \.self) { part in
+                        switch part {
+                        case .waiting: waitingList(waiting, older: older)
+                        case .filed: FiledTodayCard(columns: 2, hidesWhenEmpty: true)
+                        case .miraDid: InboxMiraDidCard(stacked: false)
+                        }
+                    }
                 case .phone:
                     SectionTabs([(Tab.waiting, count == 0 ? "Waiting" : "Waiting · \(count)"), (.filed, "Filed")], selection: $tab)
                     switch tab {
@@ -88,7 +96,6 @@ public struct InboxView: View {
                     }
                 }
             }
-            .frame(maxWidth: 1180, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)
             .miraPagePadding(miraLayout, top: 20, bottom: 80)
         }

@@ -210,6 +210,8 @@ public struct NotebookView: View {
         // notebook closes, so nothing written is lost.
         .onChange(of: scenePhase) { _, phase in if phase != .active { flushInk() } }
         .onDisappear { flushInk() }
+        // The Mac's Add and ⌘N make a new page here (build 14, 5.85); iPhone and iPad have no +.
+        .offersAdd(Device.isMac ? .notebook : nil) { t in if t == .page { newPage() } }
         .sheet(isPresented: $showMore) {
             NotebookMoreSheet(page: page, showMarks: Binding(get: { session.showMarks }, set: { session.showMarks = $0 }),
                               fingerWriting: Device.isPad ? $fingerWriting : nil,
@@ -1256,6 +1258,9 @@ struct MarkPopover: View {
 /// The notebook's bar (`.nbt`): the page and its number, the pen case on iPad, undo, marks,
 /// Parse and More. On iPhone and Mac a lighter bar: type a line, marks, Parse, More.
 struct NotebookBar: View {
+    /// The keyboard button puts the cursor on the page's typing line. A Mac's page already says
+    /// "Type a line onto the page…" and has a keyboard, so it has none (build 14, 5.87).
+    static func showsTypeButton(_ layout: NotebookView.Layout, mac: Bool = Device.isMac) -> Bool { !mac && layout != .mac }
     let layout: NotebookView.Layout
     let page: Page?
     let pageNumber: Int?
@@ -1316,7 +1321,7 @@ struct NotebookBar: View {
                     pageTitle
                     Spacer(minLength: 0)
                     HStack(spacing: 2) {
-                        barButton(.type, label: "Type a line", size: 19, action: type)
+                        if Self.showsTypeButton(layout) { barButton(.type, label: "Type a line", size: 19, action: type) }
                         if layout == .phone { barButton(.mic, label: "Speak a line", size: 19, action: speak) }
                         parseButton
                         barButton(.dots, label: "More", size: 20, action: more)

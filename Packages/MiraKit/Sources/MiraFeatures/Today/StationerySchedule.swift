@@ -167,25 +167,60 @@ struct StationerySchedule: View {
     }
 
     private var foldLine: some View {
-        Button { unfold.toggle() } label: {
-            HStack(spacing: 7) {
-                LineIcon(unfold ? .chev : .check, size: 12)
-                Text(unfold ? "Hide earlier" : "Earlier").font(Font.custom("Inter", size: 12, relativeTo: .caption).weight(.semibold))
-                Text(unfold ? "" : earlierSummary)
-                    .font(MiraTheme.Fonts.serifItalic(13)).foregroundStyle(MiraTheme.faint).lineLimit(1)
-                Spacer(minLength: 0)
+        let open = unfold ? nil : Self.earlierOpen(folded)
+        return HStack(spacing: 7) {
+            Button { unfold.toggle() } label: {
+                HStack(spacing: 7) {
+                    // A tick only when everything folded away is done (build 14, 5.75).
+                    if unfold { LineIcon(.chev, size: 12) } else if open == nil { LineIcon(.check, size: 12) }
+                    Text(unfold ? "Hide earlier" : "Earlier").font(Font.custom("Inter", size: 12, relativeTo: .caption).weight(.semibold))
+                    if open == nil {
+                        Text(unfold ? "" : earlierSummary)
+                            .font(MiraTheme.Fonts.serifItalic(13)).foregroundStyle(MiraTheme.faint).lineLimit(1)
+                    }
+                }
+                .contentShape(Rectangle())
+                .hitArea()
             }
-            .foregroundStyle(MiraTheme.sub)
-            .padding(.horizontal, 2)
-            .padding(.top, 2)
-            .padding(.bottom, 8)
-            .overlay(alignment: .bottom) {
-                Line().stroke(MiraTheme.line, style: StrokeStyle(lineWidth: 1, dash: [3, 3])).frame(height: 1)
+            .buttonStyle(.plain)
+            if let open {
+                // The unfinished one first, with its box: "Earlier · ☐ lunch · 2 more".
+                Button { toggle(open) } label: {
+                    TaskBox(done: open.done).frame(width: Self.foldBox, height: Self.foldBox).hitArea()
+                }
+                .buttonStyle(PressScale())
+                .accessibilityLabel("Mark \(open.title) done")
+                Button { unfold.toggle() } label: {
+                    Text(Self.earlierRest(folded, open: open))
+                        .font(MiraTheme.Fonts.serifItalic(13)).foregroundStyle(MiraTheme.faint).lineLimit(1)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             }
-            .contentShape(Rectangle())
-            .hitArea()
+            Spacer(minLength: 0)
         }
-        .buttonStyle(.plain)
+        .foregroundStyle(MiraTheme.sub)
+        .padding(.horizontal, 2)
+        .padding(.top, 2)
+        .padding(.bottom, 8)
+        .overlay(alignment: .bottom) {
+            Line().stroke(MiraTheme.line, style: StrokeStyle(lineWidth: 1, dash: [3, 3])).frame(height: 1)
+        }
+    }
+
+    /// The box on the "Earlier" line, the size of the schedule's own.
+    static let foldBox: CGFloat = 17
+
+    /// The first unfinished task folded into "Earlier", if any (build 14, 5.75: the line had a
+    /// tick while lunch in it was still open).
+    static func earlierOpen(_ folded: [SchedEntry]) -> SchedEntry? {
+        folded.first { ($0.glyph == .task || $0.glyph == .loop) && !$0.done }
+    }
+
+    /// After the open one's box: "lunch · 2 more", or just its title.
+    static func earlierRest(_ folded: [SchedEntry], open: SchedEntry) -> String {
+        let more = folded.count - 1
+        return more > 0 ? "\(open.title.emojiSpaced) · \(more) more" : open.title.emojiSpaced
     }
 
     /// What the folded morning held: its titles, or that it was free.
