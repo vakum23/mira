@@ -41,3 +41,12 @@ struct PickADayButton: View {
             .accessibilityLabel("Pick a day for \(title)")
     }
 }
+
+/// A task row's swipe-left actions (2.12): "Today" first on an Anytime row, then Move, then Delete.
+enum TaskSwipe {
+    static func actions(today: (() -> Void)? = nil, move: @escaping () -> Void, deleteWord: String = "Delete",
+                        delete: @escaping () -> Void) -> [SwipeAction] {
+        (today.map { [SwipeAction("Today", perform: $0)] } ?? [])
+            + [SwipeAction("Move", perform: move), SwipeAction(deleteWord, destructive: true, perform: delete)]
+    }
+}

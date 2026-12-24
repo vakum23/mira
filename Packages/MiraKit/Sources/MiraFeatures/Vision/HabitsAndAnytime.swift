@@ -1190,6 +1190,10 @@ struct AnytimeList: View {
                 .alignmentGuide(.top) { $0[VerticalAlignment.center] - firstLine }
         }
         .padding(.vertical, size.vertical)
+        // Swipe right ticks; left shows Today, Pick a day and Delete (2.12).
+        .rowSwipe(tick: { session.tick(e, on: e.isRepeating ? session.today : nil, leaves: true) },
+                  actions: TaskSwipe.actions(today: { session.perform { $0.move(e, to: .day(session.today)) } },
+                                             move: { moving = e }, delete: { session.perform { $0.delete(e) } }))
         // Drag onto a day in This week to plan it there (vision.js:987, :1025-1029).
         .draggable(VisionDrag.payload(e))
         .contextMenu {

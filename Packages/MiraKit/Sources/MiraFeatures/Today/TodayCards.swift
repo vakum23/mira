@@ -441,6 +441,8 @@ struct ScheduleCard: View {
             }
             // Past AX3 "Schedule" no longer fits a 320-point row (measured: SmallPhoneFitTests).
             .dynamicTypeSize(...DynamicTypeSize.accessibility3)
+            // Swipe the header sideways for the day before or after, in Calendar (2.12).
+            .pageSwipe { step in session.opening = .day(today.adding(days: step)); openPlace(.calendar) }
             if !strip.isEmpty {
                 ScheduleStripView(items: strip) { s in
                     switch s.target {
@@ -773,6 +775,9 @@ struct TasksCard: View {
                         }
                     }
                     .overlay(alignment: .bottom) { Rectangle().fill(MiraTheme.line).frame(height: 1) }
+                    .rowSwipe(tick: { session.tick(entry, on: entry.isRepeating ? today : nil, leaves: true) },
+                              actions: entry.isDone ? [] : TaskSwipe.actions(today: { session.perform { $0.move(entry, to: .day(today)) } },
+                                                                           move: { picking = entry }, delete: { session.perform { $0.delete(entry) } }))
                     .contextMenu {
                         if !entry.isDone {
                             TaskRowMenuItems(today: { session.perform { $0.move(entry, to: .day(today)) } },
@@ -871,6 +876,8 @@ struct TodayTaskRow: View {
             TaskRowMenuItems(edit: edit ?? open, moveTo: move, tomorrow: item.isDone ? nil : tomorrow,
                              moves: moves, deleteWord: deleteWord, delete: delete)
         }
+        // Swipe right ticks, left shows Move and Delete (2.12; touch screens only).
+        .rowSwipe(tick: toggle, actions: TaskSwipe.actions(move: move, deleteWord: deleteWord, delete: delete))
         .animation(MiraTheme.Motion.ease, value: item.isDone)
     }
 }
