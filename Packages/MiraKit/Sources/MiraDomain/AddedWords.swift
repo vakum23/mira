@@ -13,7 +13,9 @@ public enum AddedWords {
         if kind == .note { return "Added \(name) to \(project ?? "Notes")" }
         guard let day else { return "Added \(name) to \(project ?? "Anytime")" }
         let at = startMinute.map { " at " + Labels.time(minute: $0) } ?? ""
-        return "Added \(name) to \(Labels.dayInSentence(day, today: today))\(at)"
+        // Today is a place in the app: "Added “milk” to Today".
+        let place = day == today ? "Today" : Labels.dayInSentence(day, today: today)
+        return "Added \(name) to \(place)\(at)"
     }
 
     public static func message(for entry: Entry, today: LocalDay) -> String {

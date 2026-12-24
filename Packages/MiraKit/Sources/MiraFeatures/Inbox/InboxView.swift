@@ -68,7 +68,7 @@ public struct InboxView: View {
                     HStack(alignment: .top, spacing: 22) {
                         VStack(spacing: 14) { waitingList(waiting, older: older) }.frame(maxWidth: .infinity)
                         VStack(spacing: 18) {
-                            FiledTodayCard(hidesWhenEmpty: true); InboxMiraDidCard()
+                            FiledTodayCard(hidesWhenEmpty: true); InboxMiraDidCard(besideFiledToday: true)
                         }
                         .frame(width: Device.isMac ? 380 : 320)
                     }
@@ -92,7 +92,7 @@ public struct InboxView: View {
                             if accept.count > 1 { acceptAll(accept) }
                         }
                         .transition(.identity)
-                    case .filed: VStack(spacing: 16) { FiledTodayCard(); InboxMiraDidCard() }.transition(.identity)
+                    case .filed: VStack(spacing: 16) { FiledTodayCard(); InboxMiraDidCard(besideFiledToday: true) }.transition(.identity)
                     }
                 }
             }
@@ -822,11 +822,13 @@ struct FiledTodayCard: View {
 struct InboxMiraDidCard: View {
     /// Only iPad portrait has the width for one row each.
     var stacked = true
+    /// Shown under Filed today: leaves out what that card already lists (5.74).
+    var besideFiledToday = false
     @Environment(MiraSession.self) private var session
     @State private var showAll = false
     var body: some View {
         let _ = session.revision
-        let did = session.queries.miraDid()
+        let did = besideFiledToday ? session.queries.miraDidBesideFiledToday(today: session.today) : session.queries.miraDid()
         if !did.isEmpty {
             Card {
                 // The same rows as Ask's What Mira did.

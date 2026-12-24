@@ -26,10 +26,11 @@ struct CaptureBuild8Tests {
 
     /// Build 14, 5.65 replaced Q6: one rule for things said to Mira, Siri included, as Parse
     /// files a line. No day said, Anytime; a time said still needs a day, so it's today.
-    @Test func siriPutsALineWithNoDayInAnytime() throws {
+    /// Question 6 stands (5.65 withdrawn): Siri puts a line with no day on today.
+    @Test func siriPutsALineWithNoDayOnToday() throws {
         let (e, _) = try engine().add("buy seeds", with: commands)
-        #expect(e.day == nil)
-        #expect(e.isAnytime)
+        #expect(e.day == today)
+        #expect(!e.isAnytime)
         let (timed, _) = try engine().add("call the vet at 3pm", with: commands)
         #expect(timed.day == today && timed.startMinute == 15 * 60)
     }

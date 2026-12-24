@@ -461,6 +461,44 @@ public struct FormSheetTitle: View {
     }
 }
 
+/// The one exception to the footer (astrid's accepted Question 3): making and editing a tracker
+/// keep Cancel and Save at the top, as the tracker steps always have. Every other form uses
+/// `FormFooter` in `.formButtonBar`; `FormButtonBarGuardTests` lists where this may appear.
+public struct TrackerTopBar: View {
+    let title: String
+    let canSave: Bool
+    let save: () -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    public init(_ title: String, canSave: Bool = true, save: @escaping () -> Void) {
+        self.title = title
+        self.canSave = canSave
+        self.save = save
+    }
+
+    public var body: some View {
+        HStack(alignment: .center, spacing: 8) {
+            Button(FormFooter.cancelDefault) { dismiss() }
+                .buttonStyle(MiraButtonStyle(kind: .link, small: true))
+                .fixedSize()
+                .accessibilityIdentifier(FormFooter.cancelID)
+                .miraShortcut(.cancelAction)
+            Spacer(minLength: 4)
+            Text(title).font(MiraTheme.Fonts.serifItalic(19)).foregroundStyle(MiraTheme.ink)
+                .lineLimit(2).multilineTextAlignment(.center)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 4)
+            Button(FormFooter.saveDefault, action: save)
+                .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
+                .fixedSize()
+                .disabled(!canSave)
+                .accessibilityIdentifier(FormFooter.saveID)
+                .miraShortcut(.defaultAction)
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
 /// Every form's footer (build 14, spec 5.10, final): Cancel and the main button at the bottom
 /// right, on paper with a rule above, as the event form's bar looks. Put it in the form's
 /// `.formButtonBar { }`, so it stays pinned above the keyboard and never scrolls with the form.

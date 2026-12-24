@@ -1801,7 +1801,7 @@ struct WeekTray: View {
                 withAnimation(MiraTheme.Motion.spring) { isOpen.toggle() }
             } label: {
                 HStack(spacing: 14) {
-                    Text("Anytime \(anytime.count) · Inbox \(inbox.count)").font(MiraTheme.Fonts.serifItalic(17))
+                    Text(TrayWords.pill(anytime: anytime.count, inbox: inbox.count)).font(MiraTheme.Fonts.serifItalic(17))
                     Spacer()
                     LineIcon(.chev, size: 15).rotationEffect(.degrees(isOpen ? 0 : 180)).foregroundStyle(MiraTheme.sub)
                 }
@@ -1811,7 +1811,7 @@ struct WeekTray: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Anytime \(anytime.count), Inbox \(inbox.count)")
+            .accessibilityLabel(TrayWords.spoken(anytime: anytime.count, inbox: inbox.count))
             .accessibilityHint(isOpen ? "Hides them" : "Shows them, to move to a day")
             .sensoryFeedback(.selection, trigger: isOpen)
             if isOpen {

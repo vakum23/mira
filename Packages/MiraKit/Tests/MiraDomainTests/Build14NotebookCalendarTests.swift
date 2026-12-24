@@ -161,12 +161,19 @@ struct NotebookCalendarBuild14Tests {
         #expect(DayMainCard.heading(.agenda) == "Agenda")
     }
 
-    @Test func theWeekPillShowsAnEmptyInbox() throws {
-        #expect(TrayPill.words(anytime: 3, inbox: 0) == "Anytime 3 · Inbox 0")
+    /// 5.49 as decided: a zero count is left out, on one line, the same words spoken.
+    @Test func theTrayPillLeavesOutZeros() throws {
+        #expect(TrayWords.pill(anytime: 5, inbox: 0) == "Anytime 5")
+        #expect(TrayWords.pill(anytime: 0, inbox: 2) == "Inbox 2")
+        #expect(TrayWords.pill(anytime: 5, inbox: 2) == "Anytime 5 · Inbox 2")
+        #expect(TrayWords.pill(anytime: 0, inbox: 0) == "Anytime")
+        #expect(TrayWords.spoken(anytime: 5, inbox: 0) == "Anytime 5")
         let src = try build13Source("Sources/MiraFeatures/Calendar/CalendarKit.swift")
-        let pill = slice(src, from: "struct TrayPill: View", to: "struct TraySheet")
-        #expect(pill.contains("ViewThatFits(in: .horizontal)"), "falls back to two lines, never cut")
-        #expect(pill.contains("Text(\"Inbox \\(i)\")"))
+        let pill = slice(src, from: "struct TrayPill: View", to: "enum TrayWords")
+        #expect(!pill.isEmpty)
+        #expect(!pill.contains("ViewThatFits"), "no two-line fallback")
+        let pages = try build13Source("Sources/MiraFeatures/Calendar/CalendarPages.swift")
+        #expect(!pages.contains("· Inbox \\(inbox.count)"), "the iPad and Mac tray use the same words")
     }
 
     @Test func yearAheadIncludesDatedTasksAndNextYears() {

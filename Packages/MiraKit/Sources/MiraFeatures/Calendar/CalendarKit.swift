@@ -468,18 +468,12 @@ struct TrayPill: View {
         let _ = session.revision
         let a = session.queries.anytime().count, i = session.queries.inbox().count
         Button(action: open) {
-            // Both counts always show whole: on one line where they fit, else one under the
-            // other, never "Anytime 3 · Inb…" (build 14, 5.49: it hid "Inbox 0").
+            // One line, leaving out a count that is zero (5.49). It wraps only where the words
+            // can't fit at the largest text.
             HStack(spacing: 5) {
-                ViewThatFits(in: .horizontal) {
-                    Text(Self.words(anytime: a, inbox: i)).fixedSize()
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text("Anytime \(a)")
-                        Text("Inbox \(i)")
-                    }
+                Text(TrayWords.pill(anytime: a, inbox: i))
+                    .font(MiraTheme.Fonts.serifItalic(15))
                     .fixedSize(horizontal: false, vertical: true)
-                }
-                .font(MiraTheme.Fonts.serifItalic(15))
                 LineIcon(.chevR, size: 12)
             }
             .foregroundStyle(MiraTheme.ink)
@@ -488,12 +482,22 @@ struct TrayPill: View {
             .overlay(Capsule().strokeBorder(MiraTheme.line))
         }
         .buttonStyle(PressScale())
-        .accessibilityLabel("Anytime \(a), Inbox \(i)")
+        .accessibilityLabel(TrayWords.spoken(anytime: a, inbox: i))
         .fixedSize(horizontal: false, vertical: true)
     }
+}
 
-    /// The pill's words: both counts, an empty Inbox included ("Inbox 0").
-    static func words(anytime: Int, inbox: Int) -> String { "Anytime \(anytime) · Inbox \(inbox)" }
+/// The Anytime and Inbox tray's words, on iPhone, iPad and Mac and in VoiceOver (5.49): a count
+/// that is zero is left out; with both zero it says just "Anytime" and still opens the tray.
+enum TrayWords {
+    static func parts(anytime: Int, inbox: Int) -> [String] {
+        var p: [String] = []
+        if anytime > 0 { p.append("Anytime \(anytime)") }
+        if inbox > 0 { p.append("Inbox \(inbox)") }
+        return p.isEmpty ? ["Anytime"] : p
+    }
+    static func pill(anytime: Int, inbox: Int) -> String { parts(anytime: anytime, inbox: inbox).joined(separator: " · ") }
+    static func spoken(anytime: Int, inbox: Int) -> String { parts(anytime: anytime, inbox: inbox).joined(separator: ", ") }
 }
 
 /// The tray's lines on iPhone, in a sheet: tap one to move it to a day.
