@@ -152,3 +152,14 @@ Seen on the iPhone 17 Pro Max simulator, build 202612231146, light mode, fresh i
 **5.12 "No habits yet." is a dead end.** Add "Add a habit" there, as Trackers already does. Hide "Edit" on Trackers when there are none.
 
 Works well: tapping a habit's name opens it, its circle logs with Undo, past days can be logged, task boxes are square, the + on Habits makes a habit, the count at the top follows ticks.
+
+## From astrid's Settings › Data screenshot (Dec 23, evening; a build before 13). For build 14
+**5.13 Nobody can find the routines repair.** In code. The Data page never mentions it; it only shows after a file is chosen, as the button's own words ("Fix 15 routines"). If the backup also has anything new, the button says "Import 20 things" and the note above it counts the routines as tasks ("puts 18 tasks back in Nebula's order"), so routines aren't named at all.
+- Data page, Import from Nebula: "Choose the same backup again to bring in what's new and fix routines and task order from an earlier import."
+- Review page: always say what will be fixed, using `repairWords(tasks:routines:archives:)`, whether or not there is anything new. Button when there's both: "Import 5 and fix 15 routines".
+- Tests: routines only; tasks only; routines plus new things. None may call a routine a task.
+**5.14 Data page order.** A red Remove sits between two import rows. Three cards: "Back up" (Make the file); "Bring things in" (Mira file, Nebula, a list); "Remove" at the bottom (what came from Nebula, then Delete everything). Trash already has its own page in 13.
+**5.15 "Remove what came from Nebula" pushes its button to its own line.** Shorten the title to "Remove Nebula's things" and let every row keep its button beside the title; if a title must wrap, the title wraps and the button stays.
+**5.16 The soft button is darker than the card in dark mode, so it barely looks like a button.** Give it a step lighter than the card, in every dark theme, and test the contrast between the two. This is the shared style, so check every page that uses it.
+**5.17 3.19 is confirmed on astrid's phone:** "Data" is sliced by the top bar while scrolling. Fix in the shared page header.
+**Left as is:** Today stays marked in Settings. It marks where the back link returns to, and marking nothing was tried and judged worse. The ringed initial shows you're in Settings.
