@@ -289,12 +289,12 @@ struct Build14HabitsAndSheetsTests {
 
     @Test func theWatchSaysNothingElseInMira() throws {
         #expect(WatchNextWords.nothingElse == "Nothing else in Mira today")
-        let watch = try build13Source("App/MiraWatch/MiraWatchApp.swift")
+        let watch = try build13Source("../../App/MiraWatch/MiraWatchApp.swift")
         #expect(!watch.contains("\"Nothing else today\""))
         #expect(watch.contains("Text(WatchNextWords.nothingElse)"))
         #expect(!watch.contains("ring.habit.title.split(separator: \" \").first"), "the whole name, not its first word")
         #expect(watch.contains(".lineLimit(2).multilineTextAlignment(.center)"))
-        let face = try build13Source("App/MiraWatchWidgets/MiraComplications.swift")
+        let face = try build13Source("../../App/MiraWatchWidgets/MiraComplications.swift")
         #expect(!face.contains("\"Nothing else today\""))
     }
 
