@@ -178,6 +178,8 @@ struct ProjectsList: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var query = ""
     @State private var finding = false
+    /// Where the list's top rests in the scroll view, so a pull down past it can be seen (2.14).
+    @State private var restingTop: CGFloat?
     @FocusState private var findFocused: Bool
     @State private var width: CGFloat = 1100
     @ScaledMetric(relativeTo: .body) private var cardWidth: CGFloat = 260
@@ -195,6 +197,9 @@ struct ProjectsList: View {
                 HStack(spacing: 10) {
                     if finding { findField } else { Spacer(minLength: 0); findButton }
                 }
+            } else if Self.findsOnPhone(count: all.count, finding: finding) {
+                // iPhone (2.14): with more than eight projects, pulling the list down shows the field.
+                findField
             }
             if shown.isEmpty {
                 // A status picked with none in it says so, not "No projects yet." (QA, Dec 19). It
@@ -206,7 +211,23 @@ struct ProjectsList: View {
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .scrollView).minY } action: { top in
+            guard compact, all.count > Self.phoneFindFrom, !finding else { return }
+            if let rest = restingTop, Self.pulled(top: top, rest: rest) {
+                withAnimation(MiraTheme.Motion.spring) { finding = true }
+                findFocused = true
+            } else if restingTop == nil || top < restingTop! {
+                restingTop = top
+            }
+        }
     }
+
+    /// iPhone shows Find a project once there are more than this many projects (2.14).
+    static let phoneFindFrom = 8
+    /// How far past its resting place the list is pulled before the find field shows.
+    static let pullToFind: CGFloat = 56
+    static func pulled(top: CGFloat, rest: CGFloat) -> Bool { top - rest >= pullToFind }
+    static func findsOnPhone(count: Int, finding: Bool) -> Bool { finding && count > phoneFindFrom }
 
     @ViewBuilder
     private func lists(_ shown: [Project], searching: Bool, compact: Bool) -> some View {
