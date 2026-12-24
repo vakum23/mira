@@ -31,7 +31,8 @@ struct PageHeaderTests {
         #expect(HeaderPage.habits.control == .segment(["Habits", "Routines"], counted: false))
         #expect(HeaderPage.anytime.control == .segment(["My order", "Newest", "By project"], counted: false))
         #expect(HeaderPage.notes.control == .segment(["By topic", "By date"], counted: false))
-        #expect(HeaderPage.notebook.control == .search(button: "Open notebook"))
+        // Build 14, 5.47: the search field alone; the floating + adds a page.
+        #expect(HeaderPage.notebook.control == .search(button: nil))
         for page in [HeaderPage.areas, .collections, .people] { #expect(page.control == .none) }
     }
 
