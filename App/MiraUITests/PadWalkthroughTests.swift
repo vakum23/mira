@@ -234,7 +234,9 @@ final class PadWalkthroughTests: XCTestCase {
         // Put the keyboard away: tap the title, or the keyboard's own hide key when the
         // (taller since the month arrows grew) editor has scrolled the title out of view.
         let title = app.staticTexts["Edit tracker"].firstMatch
-        if title.isHittable { title.tap() } else { app.keyboards.buttons["Hide keyboard"].firstMatch.tap() }
+        // With a hardware-style keyboard on the iPad there may be no keys on screen to put away.
+        let hideKey = app.keyboards.buttons["Hide keyboard"].firstMatch
+        if title.isHittable { title.tap() } else if hideKey.exists { hideKey.tap() }
         let save = app.buttons["Save"].firstMatch
         for _ in 0..<3 where !save.isHittable { app.swipeUp() }
         save.tap()

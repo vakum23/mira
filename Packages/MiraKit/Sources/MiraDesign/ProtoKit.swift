@@ -171,8 +171,8 @@ public enum SectionTabsFit {
 // MARK: - Segmented switch
 
 /// The paper-2 capsule switch (`U.seg`): Page | Day, Agenda | Blocks | Journal.
-public struct MiraSegment<Value: Hashable>: View {
-    public struct Option {
+public struct MiraSegment<Value: Hashable & Sendable>: View {
+    public struct Option: Sendable {
         let value: Value
         let label: String
         let icon: MiraIcon?
@@ -215,18 +215,6 @@ public struct MiraSegment<Value: Hashable>: View {
         if fill { filled } else { capsule }
     }
 
-    /// The chosen option's lifted card.
-    private var pill: some View {
-        // In dark mode the card is barely lighter than the well, so the chosen
-        // half is lifted with the ink and edged (UI review 45).
-        Capsule().fill(MiraTheme.card)
-            .overlay(Capsule().fill(MiraTheme.ink.opacity(scheme == .dark ? 0.12 : 0)))
-            .shadow(color: Color(red: 60 / 255, green: 40 / 255, blue: 20 / 255).opacity(0.18), radius: 4, y: 2)
-            .overlay(Capsule().strokeBorder(scheme == .dark ? MiraTheme.ink.opacity(0.22)
-                                            : Color(red: 60 / 255, green: 40 / 255, blue: 20 / 255).opacity(0.05)))
-            .matchedGeometryEffect(id: "seg", in: ns)
-    }
-
     private var counts: [Int?] { options.map { $0.value == selection ? $0.count : nil } }
 
     private var filled: some View {
@@ -249,66 +237,129 @@ public struct MiraSegment<Value: Hashable>: View {
 
     private var fillRow: some View {
         ShareRow(spacing: HeaderFit.spacing) {
-            ForEach(Array(options.enumerated()), id: \.offset) { _, o in
-                let on = o.value == selection
-                Button { selection = o.value } label: {
-                    HStack(alignment: .firstTextBaseline, spacing: HeaderFit.countGap * textScale) {
-                        Text(o.label).font(MiraTheme.Fonts.inter(14).weight(on ? .semibold : .medium))
-                            .foregroundStyle(on ? MiraTheme.ink : MiraTheme.sub)
-                        if on, let n = o.count {
-                            Text("\(n)").font(MiraTheme.Fonts.inter(14).weight(.medium)).foregroundStyle(MiraTheme.sub)
-                        }
-                    }
-                    .lineLimit(1).fixedSize()
-                    .padding(.horizontal, HeaderFit.side)
-                    .frame(maxWidth: .infinity, minHeight: HeaderFit.pill)
-                    .background { if on { pill } }
-                    .contentShape(Capsule())
-                    .hitArea(minWidth: MiraButtonStyle.tapSize, minHeight: HeaderFit.row)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(on && o.said != nil ? "\(o.label), \(o.said!)" : o.label)
-                .accessibilityAddTraits(on ? [.isSelected, .isButton] : .isButton)
-            }
+            ForEach(Array(options.enumerated()), id: \.offset,
+                    content: Self.rows(.fill, selection: $selection, ns: ns, scheme: scheme, small: small,
+                                       iconsOnly: iconsOnly, smallHeight: smallHeight, textScale: textScale))
         }
         .padding(HeaderFit.inset)
     }
 
     private var capsule: some View {
         HStack(spacing: 2) {
-            ForEach(Array(options.enumerated()), id: \.offset) { _, o in
-                let on = o.value == selection
-                Button {
-                    // Only the switch itself moves; what it shows swaps at once.
-                    selection = o.value
-                } label: {
-                    HStack(spacing: small ? 5 : 7) {
-                        if o.orb { OrbDot(size: small ? 11 : 13) }
-                        else if let icon = o.icon { LineIcon(icon, size: 14) }
-                        if !iconsOnly || (o.icon == nil && !o.orb) {
-                            Text(o.label)
-                                .font(Font.custom("Inter", size: small ? 13 : 14, relativeTo: .callout).weight(on ? .semibold : .medium))
-                                .lineLimit(1).minimumScaleFactor(0.7)
-                        }
-                    }
-                    .foregroundStyle(on ? MiraTheme.ink : MiraTheme.sub)
-                    .padding(.horizontal, small ? 11 : 18)
-                    .frame(height: small ? smallHeight : MiraTheme.Metrics.Touch.pill)
-                    .background { if on { pill } }
-                    .contentShape(Capsule())
-                    // Drawn 36 (28 on the Mac) or 34 tall; the tap reaches 44 (build 9, build 14 4.2).
-                    .hitArea(minWidth: MiraButtonStyle.tapSize, minHeight: MiraButtonStyle.tapSize)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(o.label)
-                .accessibilityAddTraits(on ? [.isSelected, .isButton] : .isButton)
-            }
+            ForEach(Array(options.enumerated()), id: \.offset,
+                    content: Self.rows(.capsule, selection: $selection, ns: ns, scheme: scheme, small: small,
+                                       iconsOnly: iconsOnly, smallHeight: smallHeight, textScale: textScale))
         }
         .animation(MiraTheme.Motion.spring, value: selection)
         .padding(small ? 3 : 4)
         .background(MiraTheme.paper2, in: Capsule())
         .overlay(Capsule().strokeBorder(Color(red: 60 / 255, green: 40 / 255, blue: 20 / 255).opacity(0.06)))
         .sensoryFeedback(.selection, trigger: selection)
+    }
+
+    /// Builds each option. SwiftUI can lay the switch out on its own render thread while the
+    /// chosen card slides; a row closure written in `body` belongs to the main actor and Swift 6
+    /// stops the app when it runs there (Mac, Dec 24, `_swift_task_checkIsolatedSwift` in this
+    /// ForEach). Made here, outside the actor, the closure only gathers what the row shows.
+    nonisolated static func rows(
+        _ style: SegmentOption<Value>.Style, selection: Binding<Value>, ns: Namespace.ID, scheme: ColorScheme,
+        small: Bool, iconsOnly: Bool, smallHeight: CGFloat, textScale: CGFloat
+    ) -> ((offset: Int, element: Option)) -> SegmentOption<Value> {
+        { pair in
+            SegmentOption(style: style, option: pair.element, selection: selection, ns: ns, scheme: scheme,
+                          small: small, iconsOnly: iconsOnly, smallHeight: smallHeight, textScale: textScale)
+        }
+    }
+}
+
+/// One option of `MiraSegment`, chosen or not.
+struct SegmentOption<Value: Hashable & Sendable>: View {
+    enum Style: Sendable { case capsule, fill }
+    let style: Style
+    let option: MiraSegment<Value>.Option
+    @Binding var selection: Value
+    let ns: Namespace.ID
+    let scheme: ColorScheme
+    let small: Bool
+    let iconsOnly: Bool
+    let smallHeight: CGFloat
+    let textScale: CGFloat
+
+    nonisolated init(style: Style, option: MiraSegment<Value>.Option, selection: Binding<Value>, ns: Namespace.ID,
+                     scheme: ColorScheme, small: Bool, iconsOnly: Bool, smallHeight: CGFloat, textScale: CGFloat) {
+        self.style = style; self.option = option; self._selection = selection; self.ns = ns; self.scheme = scheme
+        self.small = small; self.iconsOnly = iconsOnly; self.smallHeight = smallHeight; self.textScale = textScale
+    }
+
+    private var on: Bool { option.value == selection }
+
+    var body: some View {
+        switch style {
+        case .fill: filled
+        case .capsule: capsule
+        }
+    }
+
+    /// The chosen option's lifted card.
+    private var pill: some View {
+        // In dark mode the card is barely lighter than the well, so the chosen
+        // half is lifted with the ink and edged (UI review 45).
+        Capsule().fill(MiraTheme.card)
+            .overlay(Capsule().fill(MiraTheme.ink.opacity(scheme == .dark ? 0.12 : 0)))
+            .shadow(color: Color(red: 60 / 255, green: 40 / 255, blue: 20 / 255).opacity(0.18), radius: 4, y: 2)
+            .overlay(Capsule().strokeBorder(scheme == .dark ? MiraTheme.ink.opacity(0.22)
+                                            : Color(red: 60 / 255, green: 40 / 255, blue: 20 / 255).opacity(0.05)))
+            .matchedGeometryEffect(id: "seg", in: ns)
+    }
+
+    private var filled: some View {
+        let o = option
+        return Button { selection = o.value } label: {
+            HStack(alignment: .firstTextBaseline, spacing: HeaderFit.countGap * textScale) {
+                Text(o.label).font(MiraTheme.Fonts.inter(14).weight(on ? .semibold : .medium))
+                    .foregroundStyle(on ? MiraTheme.ink : MiraTheme.sub)
+                if on, let n = o.count {
+                    Text("\(n)").font(MiraTheme.Fonts.inter(14).weight(.medium)).foregroundStyle(MiraTheme.sub)
+                }
+            }
+            .lineLimit(1).fixedSize()
+            .padding(.horizontal, HeaderFit.side)
+            .frame(maxWidth: .infinity, minHeight: HeaderFit.pill)
+            .background { if on { pill } }
+            .contentShape(Capsule())
+            .hitArea(minWidth: MiraButtonStyle.tapSize, minHeight: HeaderFit.row)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(on && o.said != nil ? "\(o.label), \(o.said!)" : o.label)
+        .accessibilityAddTraits(on ? [.isSelected, .isButton] : .isButton)
+    }
+
+    private var capsule: some View {
+        let o = option
+        return Button {
+            // Only the switch itself moves; what it shows swaps at once.
+            selection = o.value
+        } label: {
+            HStack(spacing: small ? 5 : 7) {
+                if o.orb { OrbDot(size: small ? 11 : 13) }
+                else if let icon = o.icon { LineIcon(icon, size: 14) }
+                if !iconsOnly || (o.icon == nil && !o.orb) {
+                    Text(o.label)
+                        .font(Font.custom("Inter", size: small ? 13 : 14, relativeTo: .callout).weight(on ? .semibold : .medium))
+                        .lineLimit(1).minimumScaleFactor(0.7)
+                }
+            }
+            .foregroundStyle(on ? MiraTheme.ink : MiraTheme.sub)
+            .padding(.horizontal, small ? 11 : 18)
+            .frame(height: small ? smallHeight : MiraTheme.Metrics.Touch.pill)
+            .background { if on { pill } }
+            .contentShape(Capsule())
+            // Drawn 36 (28 on the Mac) or 34 tall; the tap reaches 44 (build 9, build 14 4.2).
+            .hitArea(minWidth: MiraButtonStyle.tapSize, minHeight: MiraButtonStyle.tapSize)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(o.label)
+        .accessibilityAddTraits(on ? [.isSelected, .isButton] : .isButton)
     }
 }
 
