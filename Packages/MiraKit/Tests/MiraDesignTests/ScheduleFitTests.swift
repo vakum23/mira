@@ -146,9 +146,7 @@ struct ScheduleFitTests {
 }
 
 extension Known {
-    static let stationeryTitles = [
-        "title tap under 44": "build 11: on the paper schedule a title is a button as tall as its words (about 19 points). In a block the whole block also takes the tap; on a ruled line things 15 minutes apart sit 11.5 points apart, so a 44-point title would take taps meant for the next one. Needs a design call (a taller line, or the whole line as the tap)",
-    ]
+    static let stationeryTitles: [String: String] = [:]
     static let scheduleView: [String: String] = [:]
     static let timeLanes: [String: String] = [:]
     static let blockPlans: [String: String] = [:]

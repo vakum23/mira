@@ -90,6 +90,10 @@ extension ReachReport {
 extension EnvironmentValues {
     /// Set by the component tests to read every hit area's reach; nil in the app.
     @Entry public var hitAreaReport: (@MainActor (HitReach) -> Void)? = nil
+    /// Sizes for a finger (iPhone, iPad): 44-point lines and cells where a pointer makes do with
+    /// less (build 14, 4.1–4.3). The Mac, with a pointer, keeps its own sizes. The component
+    /// tests set it to measure the touch layout on the Mac they run on.
+    @Entry public var touchSizes: Bool = !MiraDevice.isMac
 }
 
 extension View {

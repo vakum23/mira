@@ -202,6 +202,9 @@ public struct MiraSegment<Value: Hashable>: View {
 
     @Namespace private var ns
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.touchSizes) private var touch
+    /// The small switch's option: 36 to look at on a touch screen, 28 with a pointer (4.2).
+    private var smallHeight: CGFloat { touch ? MiraTheme.Metrics.Touch.segmentSmall : MiraTheme.Metrics.Touch.segmentSmallMac }
     @State private var width: CGFloat = 0
     @ScaledMetric(relativeTo: .subheadline) private var textScale: CGFloat = 1
 
@@ -287,10 +290,10 @@ public struct MiraSegment<Value: Hashable>: View {
                     }
                     .foregroundStyle(on ? MiraTheme.ink : MiraTheme.sub)
                     .padding(.horizontal, small ? 11 : 18)
-                    .frame(height: small ? 28 : 34)
+                    .frame(height: small ? smallHeight : MiraTheme.Metrics.Touch.pill)
                     .background { if on { pill } }
                     .contentShape(Capsule())
-                    // Drawn 28 or 34 tall; the tap reaches 44 (build 9).
+                    // Drawn 36 (28 on the Mac) or 34 tall; the tap reaches 44 (build 9, build 14 4.2).
                     .hitArea(minWidth: MiraButtonStyle.tapSize, minHeight: MiraButtonStyle.tapSize)
                 }
                 .buttonStyle(.plain)

@@ -9,6 +9,13 @@ import UIKit
 
 // MARK: - Flow layout
 
+/// How tall a control's tap reaches, for the layout it sits in: a Mira pill on a touch screen
+/// says 44 while it draws 34, so `FlowLayout` keeps its rows far enough apart that the taps never
+/// overlap. Zero: the tap is what's drawn.
+public struct TapReach: LayoutValueKey {
+    public static let defaultValue: CGFloat = 0
+}
+
 /// Lays chips out in rows, wrapping when a row is full.
 public struct FlowLayout: Layout {
     var spacing: CGFloat
@@ -28,25 +35,36 @@ public struct FlowLayout: Layout {
         let sizes = subviews.map { Self.fit($0, width) }
         let rows = Self.rows(widths: sizes.map(\.width), spacing: spacing, width: width, balanced: balanced)
         var maxX: CGFloat = 0, height: CGFloat = 0
-        for r in rows {
+        for (k, r) in rows.enumerated() {
             let w = sizes[r].reduce(0) { $0 + $1.width } + spacing * CGFloat(max(r.count - 1, 0))
             maxX = max(maxX, w)
             height += sizes[r].map(\.height).max() ?? 0
+            if k > 0 { height += gap(rows[k - 1], r, sizes, subviews) }
         }
-        height += rowSpacing * CGFloat(max(rows.count - 1, 0))
         return CGSize(width: proposal.width ?? maxX, height: height)
+    }
+
+    /// Room between two rows: the asked spacing, or more when the rows' taps reach past what is
+    /// drawn, so no two taps overlap (build 14, 4.2: wrapped pills at least 10 apart).
+    private func gap(_ a: Range<Int>, _ b: Range<Int>, _ sizes: [CGSize], _ subviews: Subviews) -> CGFloat {
+        func overhang(_ r: Range<Int>) -> CGFloat {
+            r.map { max(0, (subviews[$0][TapReach.self] - sizes[$0].height) / 2) }.max() ?? 0
+        }
+        return max(rowSpacing, overhang(a) + overhang(b))
     }
 
     public func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         let sizes = subviews.map { Self.fit($0, bounds.width) }
         var y = bounds.minY
-        for r in Self.rows(widths: sizes.map(\.width), spacing: spacing, width: bounds.width, balanced: balanced) {
+        let rows = Self.rows(widths: sizes.map(\.width), spacing: spacing, width: bounds.width, balanced: balanced)
+        for (k, r) in rows.enumerated() {
+            if k > 0 { y += gap(rows[k - 1], r, sizes, subviews) }
             var x = bounds.minX
             for i in r {
                 subviews[i].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(sizes[i]))
                 x += sizes[i].width + spacing
             }
-            y += (sizes[r].map(\.height).max() ?? 0) + rowSpacing
+            y += sizes[r].map(\.height).max() ?? 0
         }
     }
 
@@ -235,6 +253,9 @@ public struct MonthGrid: View {
         self.latest = latest
     }
 
+    @Environment(\.touchSizes) private var touch
+    private var cellHeight: CGFloat { touch ? MiraTheme.Metrics.Touch.monthCell : MiraTheme.Metrics.Touch.monthCellMac }
+
     private var cells: [LocalDay?] {
         let first = month.firstOfMonth
         let lead = (first.weekday.rawValue - weekStart.rawValue + 7) % 7
@@ -257,8 +278,11 @@ public struct MonthGrid: View {
             .buttonStyle(.plain)
             .foregroundStyle(MiraTheme.sub)
 
-            let columns = Array(repeating: GridItem(.flexible(), spacing: 2), count: 7)
-            LazyVGrid(columns: columns, spacing: 2) {
+            // On a touch screen each day is a full column wide and 44 tall, rows touching, so
+            // every tap lands on one day (build 14, 4.3); the Mac keeps its 30-point cells.
+            let gap: CGFloat = touch ? 0 : 2
+            let columns = Array(repeating: GridItem(.flexible(), spacing: gap), count: 7)
+            LazyVGrid(columns: columns, spacing: gap) {
                 ForEach(Weekday.ordered(from: weekStart), id: \.self) { w in
                     Text(w.initial).font(MiraTheme.Fonts.label).foregroundStyle(MiraTheme.faint)
                 }
@@ -270,8 +294,15 @@ public struct MonthGrid: View {
                                 .font(MiraTheme.Fonts.callout)
                                 .foregroundStyle(selection == d ? MiraTheme.paper : late ? MiraTheme.faint.opacity(0.5)
                                                  : d == today ? MiraTheme.accent : MiraTheme.ink)
-                                .frame(maxWidth: .infinity, minHeight: 30)
-                                .background(selection == d ? MiraTheme.ink : .clear, in: Circle())
+                                .frame(maxWidth: .infinity, minHeight: cellHeight)
+                                // The chosen day's circle: 34 on a touch screen, the cell's height on the Mac.
+                                .background {
+                                    if selection == d {
+                                        Circle().fill(MiraTheme.ink)
+                                            .frame(width: touch ? MiraTheme.Metrics.Touch.monthCircle : nil,
+                                                   height: touch ? MiraTheme.Metrics.Touch.monthCircle : nil)
+                                    }
+                                }
                                 // The whole cell takes the tap, not just the digit.
                                 .contentShape(Rectangle())
                         }
@@ -279,7 +310,7 @@ public struct MonthGrid: View {
                         .disabled(late)
                         .accessibilityLabel(Labels.day(d, today: today))
                     } else {
-                        Color.clear.frame(height: 30)
+                        Color.clear.frame(height: cellHeight)
                     }
                 }
             }

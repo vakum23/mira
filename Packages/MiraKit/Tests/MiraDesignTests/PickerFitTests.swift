@@ -164,7 +164,6 @@ extension Known {
         "wider than its room @320 accessibility5": "build 10: seven day columns can't hold \"30\" at AX5 on a 320-point phone (the month grid's known issue), a design call",
     ]
     static let monthCells = [
-        "tap area under 44": "build 10: the month grid's day cells are 30 tall in rows 2 apart (and its arrows were 32, now 44). Growing a cell's hit area to 44 would make each tap land on two days; 44-tall rows make the month 84 points taller in every date sheet, a design call",
         "day number cut @320 accessibility": "build 10: at AX4 and AX5 on a 320-point phone seven columns can't hold \"30\" at that size; the numbers need capping like the schedule's hours (StationerySchedule.hourCap), a design call",
         "day number cut @375 accessibility5": "build 10: as at 320: seven columns can't hold \"30\" at AX5",
     ]

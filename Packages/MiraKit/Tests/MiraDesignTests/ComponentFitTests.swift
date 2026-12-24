@@ -178,6 +178,13 @@ struct ComponentFitTests {
                         w: w, size: size, "\(laid["whole"]) in \(room)")
                 let button = laid.size.height - (small ? 6 : 8)
                 f.check(button >= 30, "option under the 30-point floor", w: w, size: size, "\(button) high")
+                // Build 14, 4.2: on a touch screen the small switch is 36 to look at, 44 to tap.
+                if small {
+                    f.check(button >= MiraTheme.Metrics.Touch.segmentSmall - 0.5, "small option under 36 drawn", w: w, size: size, "\(button) high")
+                }
+                for t in laid.taps {
+                    f.check(t.reach.height >= HitSize.full - 0.5, "option tap under 44", w: w, size: size, "\(t.reach.size)")
+                }
             }
         }
         f.report(known: small ? Known.segmentSmall : [:])
@@ -273,7 +280,14 @@ struct ComponentFitTests {
                 let laid = Host.lay(HStack { Button(label) {}.buttonStyle(MiraButtonStyle(kind: .dark, small: small)); Spacer(minLength: 0) },
                                     room: room, size: size, scheme: scheme)
                 f.check(laid["whole"].shown(in: room), "button wider than its room", w: w, size: size, "\(laid["whole"]) in \(room)")
-                f.check(laid.size.height >= (small ? 30 : 44), "pill under \(small ? 30 : 44) high", w: w, size: size, "\(laid.size.height)")
+                // Build 14, 4.2: the pill is drawn 34 (26 small) and its tap reaches 44, measured
+                // where the finger meets it (the button's frame and its hit area's reach).
+                f.check(laid.size.height >= (small ? 26 : MiraTheme.Metrics.Touch.pill) - 0.5, "pill under its drawn height", w: w, size: size,
+                        "\(laid.size.height)")
+                f.check(!laid.taps.isEmpty, "pill not a button", w: w, size: size, label)
+                for t in laid.taps {
+                    f.check(t.reach.height >= HitSize.full - 0.5, "pill under 44 high to tap", w: w, size: size, "\(t.frame.size) reaching \(t.reach.size)")
+                }
             }
         }
         f.report(known: small ? Known.buttonsSmall : Known.buttons)
@@ -451,19 +465,13 @@ enum Known {
         "title squeezed by the count @375": "build 9: meta now moves under the title when both don't fit (TitleRow's rule), but at 375 xxLarge the colour dot's 16 points still cost the emoji title one more line (112 high, 70 without dot and meta)",
     ]
     static let pageHeader: [String: String] = [:]
-    static let segmentSmall = [
-        "option under the 30-point floor": "build 9: MiraSegment(small:) options are 28 points high at every width and size. The test reads the laid-out height, so a hit area grown past the frame can't make it pass, and growing it 8 points above and below would reach into the controls stacked tight around it; needs a check of each place it's used",
-    ]
+    static let segmentSmall: [String: String] = [:]
     static let toast = [
         "toast wider than its room (with Open) @320 accessibility5": "build 9: the buttons now go under the message when they don't fit, but at 320 AX5 Open and Undo side by side are 136 points in 130 of room; they would have to stack too",
     ]
     static let backLink: [String: String] = [:]
     static let chips: [String: String] = [:]
     static let tracker: [String: String] = [:]
-    static let buttons = [
-        "pill under 44 high": "build 9: MiraButtonStyle's regular pill is 34 points high (minHeight 34) at every width and size. The test reads the laid-out height, so only a taller pill (a layout change) passes it; a hit area grown past the frame can't be measured here and would overlap pills in rows of several",
-    ]
-    static let buttonsSmall = [
-        "pill under 30 high": "MiraButtonStyle(small: true) is 26 points high (minHeight 26) at every width and size",
-    ]
+    static let buttons: [String: String] = [:]
+    static let buttonsSmall: [String: String] = [:]
 }

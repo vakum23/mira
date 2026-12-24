@@ -73,7 +73,7 @@ enum Host {
     /// Lays `view` out `room` points wide (its height as it needs), lets its own measuring settle,
     /// and returns the frames of its marked parts. The whole component is marked "whole".
     static func lay<V: View>(_ view: V, room: CGFloat, size: DynamicTypeSize, scheme: ColorScheme,
-                             probes: Probes = Probes()) -> Laid {
+                             probes: Probes = Probes(), touch: Bool = true) -> Laid {
         MiraFonts.register()
         let reaches = Reaches()
         let root = view.probe("whole", probes)
@@ -84,6 +84,9 @@ enum Host {
             .environment(\.dynamicTypeSize, size)
             .environment(\.colorScheme, scheme)
             .environment(\.horizontalSizeClass, room < 744 ? .compact : .regular)
+            // The grid's widths are phones and iPads: measure the touch sizes (build 14, 4.1–4.3),
+            // not the Mac's pointer sizes these tests happen to run on.
+            .environment(\.touchSizes, touch)
         let host = NSHostingView(rootView: root)
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: room, height: 2000),
                               styleMask: .borderless, backing: .buffered, defer: true)

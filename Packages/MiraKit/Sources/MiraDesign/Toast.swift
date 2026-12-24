@@ -408,6 +408,8 @@ public struct MiraButtonStyle: ButtonStyle {
                 .overlay { if kind == .ghost { Capsule().strokeBorder(MiraTheme.line) } }
                 // The pill draws 26 or 34 tall; a finger gets 44 each way (build 9).
                 .hitArea(minWidth: Self.tapSize, minHeight: Self.tapSize)
+                // Rows of pills keep their taps apart (build 14, 4.2).
+                .modifier(PillReach(reaches: kind != .link))
                 .opacity(over && (kind == .dark || kind == .accent || kind == .danger) ? 0.9 : 1)
                 .scaleEffect(configuration.isPressed ? 0.93 : 1)
                 .animation(MiraTheme.Motion.pop, value: configuration.isPressed)
@@ -440,6 +442,16 @@ public struct MiraButtonStyle: ButtonStyle {
         case .accent: return MiraTheme.accent
         case .danger: return MiraTheme.danger
         }
+    }
+}
+
+/// Tells the layout a pill's tap reaches 44 on a touch screen (`TapReach`); the Mac's pointer
+/// needs no room between rows of pills.
+private struct PillReach: ViewModifier {
+    let reaches: Bool
+    @Environment(\.touchSizes) private var touch
+    func body(content: Content) -> some View {
+        content.layoutValue(key: TapReach.self, value: reaches && touch ? MiraButtonStyle.tapSize : 0)
     }
 }
 
