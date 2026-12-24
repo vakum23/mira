@@ -352,6 +352,7 @@ struct HabitRow: View {
             .accessibilityLabel("\(h.title), \(sub)")
             .accessibilityHint("Opens the habit")
             .accessibilityAddTraits(.isButton)
+            .accessibilityAction(action: open)
             .habitMenu(h, day: today) { ReorderMenuItems(moves) }
         }
         .padding(.vertical, 12)
@@ -409,6 +410,7 @@ struct HabitCard: View {
                 .accessibilityLabel("\(h.title), \(sub)\(stats.streak > 0 ? ", \(stats.streak) \(HabitWords.streak(stats))" : "")")
                 .accessibilityHint("Opens the habit")
                 .accessibilityAddTraits(.isButton)
+                .accessibilityAction(action: open)
                 .habitMenu(h, day: today) { ReorderMenuItems(moves) }
             }
             footer(h, restDay: restDay, today: today)

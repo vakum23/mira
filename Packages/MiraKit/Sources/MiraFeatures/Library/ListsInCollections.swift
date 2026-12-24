@@ -68,6 +68,7 @@ struct ListsShelf: View {
         .accessibilityValue(left)
         .accessibilityHint("Opens the list")
         .accessibilityAddTraits(.isButton)
+        .accessibilityAction { open(l) }
         .reorderable("mira.list:", id: l.id.uuidString, moves: moves, menu: false) { id in
             listDrop(session, all, id: id, idOf: { $0.id }, before: l) { $0.moveList($1, in: $2, before: $3) }
         }

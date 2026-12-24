@@ -204,6 +204,7 @@ struct TrackersGrid: View {
             .contentShape(Rectangle())
             .onTapGesture { if !t.takesManualLogs { ui.library = true } }
             .accessibilityAddTraits(.isButton)
+            .accessibilityAction { if !t.takesManualLogs { ui.library = true } }
             .accessibilityHint("Opens your trackers")
         case .sleep:
             let goal = t.goal ?? 8
@@ -225,6 +226,7 @@ struct TrackersGrid: View {
             // Typed sleep (no Health) is logged here: hours slept, from the amount sheet.
             .onTapGesture { if t.takesManualLogs { ui.amount = t } else { ui.library = true } }
             .accessibilityAddTraits(.isButton)
+            .accessibilityAction { if t.takesManualLogs { ui.amount = t } else { ui.library = true } }
             .accessibilityHint(t.takesManualLogs ? "Log last night's sleep" : "")
         case .mindful:
             let goal = t.goal ?? 20

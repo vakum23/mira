@@ -343,6 +343,7 @@ struct AreaCards: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(g.name.withoutLeadingEmoji), \(line)")
         .accessibilityAddTraits(.isButton)
+        .accessibilityAction { openArea(g.id) }
         .accessibilityHint("Opens the area")
     }
 }

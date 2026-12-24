@@ -446,6 +446,7 @@ public struct SearchView: View {
         .accessibilityLabel([doc.title, doc.sub].filter { !$0.isEmpty }.joined(separator: ", "))
         .accessibilityHint("Opens \(doc.title)")
         .accessibilityAddTraits(.isButton)
+        .accessibilityAction { remember(text); open(doc) }
     }
 
     /// The sub line without the date the row already shows on its right ("task · Dec 21" and
@@ -491,6 +492,7 @@ public struct SearchView: View {
             .filter { !$0.isEmpty }.joined(separator: ", "))
         .accessibilityHint("Opens \(doc.title)")
         .accessibilityAddTraits(.isButton)
+        .accessibilityAction { remember(text); open(doc) }
     }
 
     /// A handwritten line: in her hand, with the page it's on and what it became; tapping it

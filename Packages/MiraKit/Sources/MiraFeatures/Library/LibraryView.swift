@@ -327,6 +327,7 @@ struct NotebookOverview: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(pageLabel(p))
         .accessibilityAddTraits(.isButton)
+        .accessibilityAction { open(p.id) }
     }
 
     private func tile(_ p: Page) -> some View {
@@ -982,8 +983,8 @@ struct NotePage: View {
         .padding(.horizontal, 12).padding(.vertical, 8)
         .background(MiraTheme.paper2, in: RoundedRectangle(cornerRadius: 10))
         .contentShape(Rectangle())
+        // Shown inside a Button, which gives it the trait and the press.
         .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
     }
 
     @ViewBuilder
