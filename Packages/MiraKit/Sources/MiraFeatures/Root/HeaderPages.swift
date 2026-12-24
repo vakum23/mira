@@ -12,7 +12,9 @@ enum HeaderPage: CaseIterable {
         case .areas, .collections, .people: return .none
         case .habits: return .segment(Self.habitFilters.map(\.1), counted: false)
         case .anytime: return .segment(AnytimeList.Sort.allCases.map(\.rawValue), counted: false)
-        case .notebook: return .search(button: Self.openNotebook)
+        // The field alone: the pencil beside it was a second black button next to the floating +
+        // (build 14, 5.47). A page's row opens it; + starts a new one.
+        case .notebook: return .search(button: nil)
         case .notes: return .segment(Self.notesOrders.map(\.1), counted: false)
         }
     }
@@ -33,5 +35,4 @@ enum HeaderPage: CaseIterable {
     /// "Habits | Routines": the first shows habits with their routines, so "All" said more than it did (spec 3.11).
     static let habitFilters: [(HabitsList.PhoneFilter, String)] = [(.all, "Habits"), (.routines, "Routines")]
     static let notesOrders: [(Bool, String)] = [(true, "By topic"), (false, "By date")]
-    static let openNotebook = "Open notebook"
 }

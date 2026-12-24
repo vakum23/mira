@@ -33,6 +33,10 @@ public struct NotebookView: View {
     @State private var pageWidth: CGFloat = 0
     @State private var ink = InkState.load()
     @State private var toolPop = false
+    /// Finger writing on the iPad page, kept on this device only (build 14, 5.68).
+    @AppStorage(FingerWriting.key) private var fingerWriting = false
+    @AppStorage(FingerWriting.toldKey) private var fingerTold = false
+    @State private var fingerTip = false
     @State private var parsedTick = 0
     @State private var review: ReviewBatch?
     /// Pinch zoom on the page (1 to 3) and the zoom box's window, when it's open.
@@ -79,6 +83,28 @@ public struct NotebookView: View {
     }
 
     private var scrolls: Bool { session.preferences.pageFlow == "scroll" }
+
+    /// "Write with Apple Pencil, or turn on finger writing", said once when a finger drags on
+    /// the page with a pen, with the switch right there (build 14, 5.68).
+    private var fingerTipCard: some View {
+        HStack(spacing: 12) {
+            LineIcon(.pencil, size: 16).foregroundStyle(MiraTheme.sub)
+            Text(FingerWriting.tip).font(MiraTheme.Fonts.inter(13.5)).foregroundStyle(MiraTheme.ink)
+                .fixedSize(horizontal: false, vertical: true)
+            MiraSwitch(FingerWriting.switchLabel, isOn: $fingerWriting)
+            Button { withAnimation(MiraTheme.Motion.ease) { fingerTip = false } } label: {
+                LineIcon(.close, size: 13).foregroundStyle(MiraTheme.faint).hitArea()
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Close")
+        }
+        .padding(.horizontal, 16).padding(.vertical, 10)
+        .background(MiraTheme.card, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(MiraTheme.line))
+        .miraCardShadow()
+        .padding(.horizontal, 16)
+        .onChange(of: fingerWriting) { _, on in if on { withAnimation(MiraTheme.Motion.ease) { fingerTip = false } } }
+    }
 
     public var body: some View {
         let _ = session.revision
@@ -131,6 +157,9 @@ public struct NotebookView: View {
             .simultaneousGesture(TapGesture().onEnded {
                 if toolPop { withAnimation(MiraTheme.Motion.ease) { toolPop = false } }
             }, including: toolPop ? .all : .subviews)
+            .overlay(alignment: .top) {
+                if fingerTip { fingerTipCard.padding(.top, 10).transition(.offset(y: -8).combined(with: .opacity)) }
+            }
             .overlay(alignment: .bottomLeading) {
                 if zoom > 1.01 {
                     Button("\(Int((zoom * 100).rounded()))% · Fit page") { withAnimation(MiraTheme.Motion.ease) { zoom = 1 } }
@@ -183,7 +212,8 @@ public struct NotebookView: View {
         .onDisappear { flushInk() }
         .sheet(isPresented: $showMore) {
             NotebookMoreSheet(page: page, showMarks: Binding(get: { session.showMarks }, set: { session.showMarks = $0 }),
-                              newPage: newPage, allPages: { openPlace(.library) }, delete: { confirmDelete = true })
+                              fingerWriting: Device.isPad ? $fingerWriting : nil,
+                              newPage: newPage, delete: { confirmDelete = true })
         }
         .sheet(isPresented: $confirmDelete) {
             if let page { DeletePageSheet(page: page, onlyPage: pages.count < 2) { pageID = nil } }
@@ -367,7 +397,8 @@ public struct NotebookView: View {
     private func inkLayer(_ page: Page?, placement: InkPlacement) -> some View {
         #if canImport(PencilKit) && os(iOS)
         if Device.isPad {
-            InkCanvas(canvas: canvas, stacks: undoStacks, pageID: page?.id, ink: ink, drawing: page?.drawing, onChange: { data in
+            InkCanvas(canvas: canvas, stacks: undoStacks, pageID: page?.id, ink: ink, drawing: page?.drawing,
+                      drawingPolicy: InkCanvas.pkPolicy(FingerWriting.policy(isPad: true, on: fingerWriting)), onChange: { data in
                 let p = page ?? makeTodaysPage()
                 session.commands.setDrawing(data, on: p, strokes: PageInk.strokeBounds(data),
                                             previous: PageInk.strokeBounds(p))
@@ -383,6 +414,13 @@ public struct NotebookView: View {
                 }
             }, onStroke: {
                 if toolPop { withAnimation(MiraTheme.Motion.ease) { toolPop = false } }
+            }, onFingerDrag: {
+                // Said once, with the switch right there (build 14, 5.68).
+                if FingerWriting.shouldTell(isPad: Device.isPad, penTool: ink.tool == .pen || ink.tool == .highlighter,
+                                            on: fingerWriting, told: fingerTold) {
+                    fingerTold = true
+                    withAnimation(MiraTheme.Motion.ease) { fingerTip = true }
+                }
             })
             .allowsHitTesting(ink.tool != .text && ink.tool != .lasso)
             if ink.tool == .lasso { LassoLayer(canvas: canvas, page: page) }
@@ -1143,11 +1181,15 @@ struct MarkPopover: View {
                     }
                 }
                 if entry.kind != .note && !inbox {
-                    popRow("When") {
+                    // The date button has a row of its own under its label, so it shows the whole
+                    // date and never "…" (build 14, 5.45).
+                    VStack(alignment: .leading, spacing: 6) {
+                        popLabel("When")
                         // Anytime or a date, no Today/Tomorrow chips (Dec 19).
                         DayPicker(day: Binding(get: { entry.isAnytime ? nil : entry.day }, set: { d in
                             session.perform { $0.move(entry, to: d.map { .day($0) } ?? .anytime) }
                         }), today: session.today, noneLabel: "Anytime", weekStart: session.weekStart)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
                 // Every open project, in a dropdown (it showed the first 4 as chips, Dec 19).
@@ -1170,11 +1212,13 @@ struct MarkPopover: View {
                 if entry != nil {
                     Button("Open", action: open).buttonStyle(MiraButtonStyle(kind: .soft, small: true))
                 }
+                // Takes it off your lists and leaves the line as writing on the page; "Undo"
+                // read as undoing the last step (build 14, 5.45).
                 Button {
                     session.perform { $0.unfile(line) }
                     close()
                 } label: {
-                    HStack(spacing: 5) { LineIcon(.undo, size: 13); Text("Undo") }
+                    Text(Self.leaveAsWriting)
                 }
                 .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
                 // No "Not a task": it did what the Note chip above does (build 13, 3.15).
@@ -1187,14 +1231,23 @@ struct MarkPopover: View {
         .miraCardShadow()
     }
 
+    static let leaveAsWriting = "Leave as writing"
+
+    /// A label beside its choices, at the top of the row so it stays by the first line of chips
+    /// when they wrap (build 14, 5.45: it floated at mid height).
     private func popRow<C: View>(_ label: String, @ViewBuilder chips: () -> C) -> some View {
-        HStack(alignment: .center, spacing: 10) {
-            Text(label.uppercased())
-                .font(MiraTheme.Fonts.inter(10.5).weight(.bold))
-                .tracking(1.4).foregroundStyle(MiraTheme.faint)
+        HStack(alignment: .top, spacing: 10) {
+            popLabel(label)
                 .frame(width: 58, alignment: .leading)
+                .frame(minHeight: MiraTheme.Metrics.chipHeight)
             FlowLayout(spacing: 6) { chips() }
         }
+    }
+
+    private func popLabel(_ label: String) -> some View {
+        Text(label.uppercased())
+            .font(MiraTheme.Fonts.inter(10.5).weight(.bold))
+            .tracking(1.4).foregroundStyle(MiraTheme.faint)
     }
 }
 
@@ -1265,7 +1318,6 @@ struct NotebookBar: View {
                     HStack(spacing: 2) {
                         barButton(.type, label: "Type a line", size: 19, action: type)
                         if layout == .phone { barButton(.mic, label: "Speak a line", size: 19, action: speak) }
-                        if layout == .mac { marksButton }
                         parseButton
                         barButton(.dots, label: "More", size: 20, action: more)
                     }
@@ -1296,7 +1348,6 @@ struct NotebookBar: View {
                     barButton(.undo, label: "Undo", size: 19, action: undo).disabled(!canUndo).opacity(canUndo ? 1 : 0.3)
                     barButton(.redo, label: "Redo", size: 19, action: redo).disabled(!canRedo).opacity(canRedo ? 1 : 0.3)
                     divider
-                    if layout != .padP { marksButton }
                     parseButton
                     barButton(.dots, label: "More", size: 20, action: more)
                 }
@@ -1404,21 +1455,6 @@ struct NotebookBar: View {
 
     private var divider: some View {
         Rectangle().fill(MiraTheme.line).frame(width: 1, height: 20).padding(.horizontal, layout == .padP ? 4 : 8)
-    }
-
-    private var marksButton: some View {
-        Button { showMarks.toggle() } label: {
-            LineIcon(.marks, size: 19)
-                .foregroundStyle(showMarks ? MiraTheme.Notebook.icon : MiraTheme.accentInk)
-                .overlay {
-                    if !showMarks { Rectangle().frame(height: 1.5).rotationEffect(.degrees(-40)).padding(.horizontal, -1) }
-                }
-                .frame(width: 36, height: 36)
-                .background(showMarks ? .clear : MiraTheme.accentSoft, in: RoundedRectangle(cornerRadius: 10))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(showMarks ? "Hide Mira's marks" : "Show Mira's marks")
     }
 
     private var parseButton: some View {
@@ -1748,15 +1784,19 @@ struct StrokePreview: Shape {
 
 // MARK: - Sheets
 
-/// The page's More sheet: written when, paper, a new page, marks, all pages, delete.
+/// The page's More sheet: written when, paper, a new page, marks, how pages turn, export, delete.
+/// No "All pages and search": the back link above the page goes there (build 14, 5.46).
 struct NotebookMoreSheet: View {
     let page: Page?
     @Binding var showMarks: Bool
+    /// iPad: finger writing, kept on this device (build 14, 5.68). Nil elsewhere.
+    var fingerWriting: Binding<Bool>? = nil
     let newPage: () -> Void
-    let allPages: () -> Void
     let delete: () -> Void
     @Environment(\.dismiss) private var dismiss
     @Environment(MiraSession.self) private var session
+    /// The paper new pages used when the sheet opened, so turning the switch off goes back to it.
+    @State private var paperBefore: Preferences.Paper?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -1790,38 +1830,42 @@ struct NotebookMoreSheet: View {
                         }
                     }
                     .padding(.vertical, 12)
-                    let isDefault = Preferences.Paper(pageID: page.paper) == session.preferences.paper
-                    // Call-out 13: a button, not a switch that can't be turned off.
-                    if isDefault {
-                        Text("New pages use this paper").font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.faint)
-                            .padding(.bottom, 12)
-                    } else {
-                        Button("Use for new pages") {
-                            let was = session.preferences.paper
-                            session.preferences.paper = Preferences.Paper(pageID: page.paper)
-                            session.show(Undo("Default paper saved") { [session] in session.preferences.paper = was })
-                        }
-                        .buttonStyle(MiraButtonStyle(kind: .soft, small: true))
-                        .padding(.bottom, 12)
+                    // One switch under the page's paper (build 14, 5.46: a line saying "New pages use
+                    // this paper" read as contradicting "Paper for this page"). The same stored
+                    // setting as before; turning it off goes back to the paper new pages had.
+                    HStack(spacing: 12) {
+                        Text(Self.useForNewPages).font(MiraTheme.Fonts.inter(14).weight(.medium)).foregroundStyle(MiraTheme.ink)
+                        Spacer()
+                        MiraSwitch(Self.useForNewPages, isOn: Binding(
+                            get: { Preferences.Paper(pageID: page.paper) == session.preferences.paper },
+                            set: { on in setNewPagesPaper(on: on, page: page) }))
                     }
+                    .frame(minHeight: HitSize.full)
+                    .padding(.bottom, 6)
+                    .onAppear { if paperBefore == nil { paperBefore = session.preferences.paper } }
                     Rectangle().fill(MiraTheme.line).frame(height: 1)
                 }
                 Button { dismiss(); newPage() } label: { menuLabel(.plus, "New page") }.buttonStyle(.plain)
-                menuRow(icon: .pencil, "Mira's marks") {
+                // The one place to show or hide Mira's notes: no toolbar icon (build 14, 5.69).
+                menuRow(icon: .marks, NotebookMoreSheet.marksLabel) {
                     // The shared switch, not the system one (build 13, 3.16).
-                    MiraSwitch("Mira's marks", isOn: $showMarks)
+                    MiraSwitch(NotebookMoreSheet.marksLabel, isOn: $showMarks)
                 }
-                menuRow(icon: nil, "Pages") {
+                if let fingerWriting {
+                    menuRow(icon: .pencil, FingerWriting.switchLabel) {
+                        MiraSwitch(FingerWriting.switchLabel, isOn: fingerWriting)
+                    }
+                }
+                menuRow(icon: nil, Self.turnPagesBy) {
                     MiraSegment([.init("scroll", "Scroll"), .init("flip", "Flip")],
                                 selection: Binding(get: { session.preferences.pageFlow ?? "flip" },
                                                    set: { session.preferences.pageFlow = $0 }), small: true)
                         .fixedSize()
                 }
-                Button { dismiss(); allPages() } label: { menuLabel(.book, "All pages and search") }.buttonStyle(.plain)
                 if let page {
                     // Made when she shares it, not on every redraw of this sheet. On every device.
                     ShareLink(item: PagePDFExport(pageID: page.id, session: session),
-                              preview: SharePreview(PagePDF.title(page))) { menuLabel(.text, "Export as PDF") }
+                              preview: SharePreview(PagePDF.title(page))) { menuLabel(.share, "Export as PDF") }
                         .buttonStyle(.plain)
                 }
                 if page != nil {
@@ -1840,8 +1884,31 @@ struct NotebookMoreSheet: View {
         .miraSheet(.small)
     }
 
+    static let marksLabel = "Show Mira's notes"
+
     private func setPaper(_ paper: String, on page: Page) {
         session.perform { $0.setPaper(paper, on: page) }
+    }
+
+    static let useForNewPages = "Use for new pages too"
+    static let turnPagesBy = "Turn pages by"
+
+    /// The paper new pages get when the switch is turned off: the one they had before, else
+    /// Mira's lined paper, else (this page is lined) blank.
+    static func paperWhenOff(page: Preferences.Paper, before: Preferences.Paper?) -> Preferences.Paper {
+        if let before, before != page { return before }
+        return page == .lined ? .plain : .lined
+    }
+
+    private func setNewPagesPaper(on: Bool, page: Page) {
+        let was = session.preferences.paper
+        let mine = Preferences.Paper(pageID: page.paper)
+        let next = on ? mine : Self.paperWhenOff(page: mine, before: paperBefore)
+        guard next != was else { return }
+        session.preferences.paper = next
+        session.show(Undo(on ? "New pages use this paper" : "New pages use \(next.pageID) paper") { [session] in
+            session.preferences.paper = was
+        })
     }
 
     private func menuLabel(_ icon: MiraIcon, _ title: String) -> some View {
@@ -1878,33 +1945,41 @@ struct DeletePageSheet: View {
 
     var body: some View {
         let n = (page.lines ?? []).filter { $0.entry != nil }.count
+        // The only page can be deleted too: a blank page takes its place, and Undo brings it back
+        // (build 14, 5.46: "Your only page" with OK was a dead end).
+        let blank: String? = onlyPage ? session.preferences.paper.pageID : nil
+        let sub = Self.subtitle(items: n, onlyPage: onlyPage)
         VStack(alignment: .leading, spacing: 0) {
-            SheetHeader(onlyPage ? "Your only page" : "Delete this page?") {
-                if !onlyPage && n > 0 { Text("\(n) item\(n == 1 ? "" : "s") came from this page.") }
+            SheetHeader("Delete this page?") {
+                if !sub.isEmpty { Text(sub) }
             }
             HStack(spacing: 8) {
-                if onlyPage {
-                    Button("OK") { dismiss() }.buttonStyle(MiraButtonStyle(kind: .dark))
-                } else {
-                    Button(n > 0 ? "Delete page, keep items" : "Delete page") {
-                        session.perform { $0.delete(page, deleteItems: false) }
+                Button(n > 0 ? "Delete page, keep items" : "Delete page") {
+                    session.perform { $0.delete(page, deleteItems: false, blankPaper: blank) }
+                    dismiss(); deleted()
+                }
+                .buttonStyle(MiraButtonStyle(kind: .danger))
+                if n > 0 {
+                    Button("Delete items too") {
+                        session.perform { $0.delete(page, deleteItems: true, blankPaper: blank) }
                         dismiss(); deleted()
                     }
-                    .buttonStyle(MiraButtonStyle(kind: .danger))
-                    if n > 0 {
-                        Button("Delete items too") {
-                            session.perform { $0.delete(page, deleteItems: true) }
-                            dismiss(); deleted()
-                        }
-                        .buttonStyle(MiraButtonStyle(kind: .link))
-                        .foregroundStyle(MiraTheme.danger)
-                    }
-                    Button("Cancel") { dismiss() }.buttonStyle(MiraButtonStyle(kind: .ghost))
+                    .buttonStyle(MiraButtonStyle(kind: .link))
+                    .foregroundStyle(MiraTheme.danger)
                 }
+                Button("Cancel") { dismiss() }.buttonStyle(MiraButtonStyle(kind: .ghost))
             }
             .padding(.top, 20)
         }
         .miraSheet(.small)
+    }
+
+    /// What deleting it does: how many things came from it, and on the only page, that a blank
+    /// page takes its place.
+    static func subtitle(items n: Int, onlyPage: Bool) -> String {
+        let came = n > 0 ? "\(n) item\(n == 1 ? "" : "s") came from this page." : nil
+        let blank = onlyPage ? "It's your only page, so a blank one takes its place." : nil
+        return [came, blank].compactMap { $0 }.joined(separator: " ")
     }
 }
 
@@ -1920,6 +1995,15 @@ struct InkCanvas: UIViewRepresentable {
     let drawing: Data?
     /// The notebook follows the system: with a Pencil paired, only the Pencil writes.
     var drawingPolicy: PKCanvasViewDrawingPolicy = .default
+    /// PencilKit's policy for who may write (`FingerWriting`).
+    static func pkPolicy(_ p: FingerWriting.Policy) -> PKCanvasViewDrawingPolicy {
+        switch p {
+        case .anyInput: return .anyInput
+        case .pencilOnly: return .pencilOnly
+        case .system: return .default
+        }
+    }
+
     /// -MiraFingerInk YES lets a finger write, for testing in the simulator.
     static var fingerInk: Bool {
         #if DEBUG
@@ -1933,11 +2017,20 @@ struct InkCanvas: UIViewRepresentable {
     var onPinch: (CGFloat, Bool) -> Void = { _, _ in }
     /// A stroke began (the pen menu closes, and the stroke still writes).
     var onStroke: () -> Void = {}
+    /// A finger dragged on a page only Apple Pencil writes on (build 14, 5.68).
+    var onFingerDrag: () -> Void = {}
 
     func makeUIView(context: Context) -> PageCanvasView {
         let pinch = UIPinchGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.pinched(_:)))
         pinch.delegate = context.coordinator
         canvas.addGestureRecognizer(pinch)
+        // A finger's drag, heard beside the page's own scrolling, so the page can say once that
+        // only Apple Pencil writes here, with the switch for finger writing.
+        let finger = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.fingerPanned(_:)))
+        finger.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue)]
+        finger.cancelsTouchesInView = false
+        finger.delegate = context.coordinator
+        canvas.addGestureRecognizer(finger)
         canvas.backgroundColor = .clear
         canvas.isOpaque = false
         // The page is a lit sheet in dark mode too: ink keeps the colour it was written in.
@@ -1956,6 +2049,10 @@ struct InkCanvas: UIViewRepresentable {
         c.onChange = onChange
         c.onPinch = onPinch
         c.onStroke = onStroke
+        c.onFingerDrag = onFingerDrag
+        // Finger writing can be switched on and off while the page is open.
+        let policy = InkCanvas.fingerInk ? .anyInput : drawingPolicy
+        if view.drawingPolicy != policy { view.drawingPolicy = policy }
         view.tool = ink.pkTool()
         let incoming = drawing ?? Data()
         if c.pageID != pageID {
@@ -1999,6 +2096,7 @@ struct InkCanvas: UIViewRepresentable {
         var onChange: (Data) -> Void
         var onPinch: (CGFloat, Bool) -> Void = { _, _ in }
         var onStroke: () -> Void = {}
+        var onFingerDrag: () -> Void = {}
         var pageID: UUID?
         /// The page's ink as the store last handed it over.
         var lastIncoming = Data()
@@ -2019,6 +2117,12 @@ struct InkCanvas: UIViewRepresentable {
         }
 
         func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+
+        /// A finger's drag on a page where only the Pencil writes.
+        @objc func fingerPanned(_ g: UIPanGestureRecognizer) {
+            guard g.state == .began, let canvas = g.view as? PKCanvasView, canvas.drawingPolicy == .pencilOnly else { return }
+            onFingerDrag()
+        }
 
         /// The pen is down. Its save waits, so a typed line never moves out of the way, and the
         /// page never grows, in the middle of a stroke.

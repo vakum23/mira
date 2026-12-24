@@ -191,7 +191,8 @@ struct Build14EventsAndAddingTests {
         #expect(!src.contains("acceptButton; changeButton; editLink"))
         #expect(src.components(separatedBy: "editLink").count - 1 == 2, "declared once, used once: inside the drawer")
         #expect(!src.contains("Text(\"More\")"))
-        let card = String(src[try #require(src.range(of: "struct FiledTodayCard"))...])
+        let start = try #require(src.range(of: "struct FiledTodayCard"))
+        let card = String(src[start.lowerBound...])
         #expect(!card.prefix(2500).contains("Circle().trim"))
     }
 

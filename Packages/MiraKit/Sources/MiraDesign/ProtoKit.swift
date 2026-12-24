@@ -448,55 +448,92 @@ public struct SheetHeader<Sub: View>: View {
     }
 }
 
-/// The top of every form sheet (build 14, spec 5.10): Cancel on the left, the title in the middle,
-/// Save on the right, so a sheet that changes something always puts its buttons in the same place.
-/// A card that only shows something keeps `SheetHeader`'s ✕ instead.
-public struct FormSheetBar: View {
+/// A form sheet's title (build 14, spec 5.10, final): the italic serif title at the top left, as
+/// `SheetHeader` draws it, with no ✕. A form's Cancel and its main button are in `FormFooter`,
+/// pinned at the bottom through `.formButtonBar`; the ✕ is only for cards that show something.
+public struct FormSheetTitle: View {
     let title: String
+    public init(_ title: String) { self.title = title }
+    public var body: some View {
+        Text(title)
+            .font(MiraTheme.Fonts.sheetTitle)
+            .foregroundStyle(MiraTheme.ink)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// Every form's footer (build 14, spec 5.10, final): Cancel and the main button at the bottom
+/// right, on paper with a rule above, as the event form's bar looks. Put it in the form's
+/// `.formButtonBar { }`, so it stays pinned above the keyboard and never scrolls with the form.
+public struct FormFooter: View {
     let cancelWord: String
     let saveWord: String?
     let canSave: Bool
+    let onCard: Bool
     let cancel: (() -> Void)?
     let save: () -> Void
     @Environment(\.dismiss) private var dismiss
 
-    /// The words every form sheet uses, kept here so no sheet drifts from them.
+    /// The words every form uses, kept here so no form drifts from them.
     public static let cancelDefault = "Cancel"
     public static let saveDefault = "Save"
+    /// The UI tests find the two buttons by these.
+    public static let cancelID = "form.cancel"
+    public static let saveID = "form.save"
 
     /// - Parameters:
     ///   - saveWord: "Save", "Add", "Create"; nil for a sheet that only reads (its Cancel says "Close").
+    ///   - onCard: the form is a small card sheet (`.miraSheet`), which pads it already and is warm paper.
     ///   - cancel: what Cancel does besides closing; nil closes the sheet.
-    public init(_ title: String, cancelWord: String = FormSheetBar.cancelDefault, saveWord: String? = FormSheetBar.saveDefault,
-                canSave: Bool = true, cancel: (() -> Void)? = nil, save: @escaping () -> Void = {}) {
-        self.title = title
+    public init(cancelWord: String = FormFooter.cancelDefault, saveWord: String? = FormFooter.saveDefault,
+                canSave: Bool = true, onCard: Bool = false, cancel: (() -> Void)? = nil, save: @escaping () -> Void = {}) {
         self.cancelWord = cancelWord
         self.saveWord = saveWord
         self.canSave = canSave
+        self.onCard = onCard
         self.cancel = cancel
         self.save = save
     }
 
     public var body: some View {
-        HStack(alignment: .center, spacing: 8) {
-            Button(cancelWord) { if let cancel { cancel() } else { dismiss() } }
-                .buttonStyle(MiraButtonStyle(kind: .link, small: true))
-                .fixedSize()
-                .miraShortcut(.cancelAction)
-            Spacer(minLength: 4)
-            Text(title).font(MiraTheme.Fonts.serifItalic(19)).foregroundStyle(MiraTheme.ink)
-                .lineLimit(2).multilineTextAlignment(.center)
-                .accessibilityAddTraits(.isHeader)
-            Spacer(minLength: 4)
-            if let saveWord {
-                Button(saveWord, action: save)
-                    .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
-                    .fixedSize()
-                    .disabled(!canSave)
-                    .miraShortcut(.defaultAction)
+        // Side by side where they fit; with the largest text on a small phone, the main button
+        // above Cancel, so neither runs past the edge.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) {
+                Spacer(minLength: 0)
+                cancelButton
+                saveButton
             }
+            VStack(alignment: .trailing, spacing: 10) {
+                saveButton
+                cancelButton
+            }
+            .frame(maxWidth: .infinity, alignment: .trailing)
         }
-        .frame(maxWidth: .infinity)
+        .padding(.horizontal, onCard ? 0 : 24).padding(.vertical, 10)
+        .background(onCard ? MiraTheme.cardWarm : MiraTheme.paper)
+        .overlay(alignment: .top) { Rectangle().fill(MiraTheme.line).frame(height: 1) }
+    }
+
+    private var cancelButton: some View {
+        Button(cancelWord) { if let cancel { cancel() } else { dismiss() } }
+            .buttonStyle(MiraButtonStyle(kind: .ghost))
+            .fixedSize()
+            .accessibilityIdentifier(Self.cancelID)
+            .miraShortcut(.cancelAction)
+    }
+
+    @ViewBuilder private var saveButton: some View {
+        if let saveWord {
+            Button(saveWord, action: save)
+                .buttonStyle(MiraButtonStyle(kind: .dark))
+                .fixedSize()
+                .disabled(!canSave)
+                .accessibilityIdentifier(Self.saveID)
+                .miraShortcut(.defaultAction)
+        }
     }
 }
 

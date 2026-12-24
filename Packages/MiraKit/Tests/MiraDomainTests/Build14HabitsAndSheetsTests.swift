@@ -164,28 +164,31 @@ struct Build14HabitsAndSheetsTests {
         #expect(sheet.contains(".autocorrectionDisabled()"), "no autocorrect on the unit")
     }
 
-    // MARK: 5.10 — forms: Cancel left, title, Save right, at the top
+    // MARK: 5.10 — forms: title at the top, Cancel and the main button pinned in the footer
 
-    @Test func formSheetsPutTheirButtonsAtTheTop() throws {
-        #expect(FormSheetBar.cancelDefault == "Cancel" && FormSheetBar.saveDefault == "Save")
-        let forms: [(String, String)] = [
-            ("Sources/MiraFeatures/Vision/HabitsAndAnytime.swift", "FormSheetBar(habit == nil ? \"New habit\" : \"Edit habit\""),
-            ("Sources/MiraFeatures/Vision/HabitsAndAnytime.swift", "FormSheetBar(routine == nil ? \"New routine\" : \"Edit routine\""),
-            ("Sources/MiraFeatures/Vision/VisionView.swift", "FormSheetBar(\"New project\", saveWord: \"Create\""),
-            ("Sources/MiraFeatures/Vision/VisionView.swift", "FormSheetBar(\"Edit project\""),
-            ("Sources/MiraFeatures/Vision/VisionView.swift", "FormSheetBar(\"Edit milestone\""),
-            ("Sources/MiraFeatures/Vision/VisionView.swift", "FormSheetBar(\"Deadline\")"),
-            ("Sources/MiraFeatures/Vision/ArchivedFold.swift", "FormSheetBar(\"Rename area\""),
-            ("Sources/MiraFeatures/Vision/ArchivedFold.swift", "FormSheetBar(\"New area\", saveWord: \"Create\""),
-            ("Sources/MiraFeatures/Library/CollectionsAndPeople.swift", "FormSheetBar(person.map"),
-            ("Sources/MiraFeatures/Library/CollectionSheets.swift", "FormSheetBar(collection == nil ? \"New collection\""),
-            ("Sources/MiraFeatures/Today/TrackerBuilder.swift", "FormSheetBar(\"Edit tracker\""),
-            ("Sources/MiraFeatures/Today/TrackerTiles.swift", "FormSheetBar(tracker.name.capitalizedFirst, save: save)"),
-            ("Sources/MiraFeatures/Today/TrackerQuickActions.swift", "FormSheetBar(tracker.name.capitalizedFirst, canSave: day != nil)"),
-            ("Sources/MiraDesign/DayTotalSheet.swift", "FormSheetBar(name, cancelWord: fromHealth ? \"Close\""),
+    @Test func formSheetsPinTheirButtonsInTheFooter() throws {
+        #expect(FormFooter.cancelDefault == "Cancel" && FormFooter.saveDefault == "Save")
+        #expect(FormFooter.saveID == "form.save" && FormFooter.cancelID == "form.cancel")
+        let forms: [(String, String, String)] = [
+            ("Sources/MiraFeatures/Vision/HabitsAndAnytime.swift", "FormSheetTitle(habit == nil ? \"New habit\" : \"Edit habit\")", "FormFooter(canSave: !(mode == .onDays && days.isEmpty), onCard: true, save: save)"),
+            ("Sources/MiraFeatures/Vision/HabitsAndAnytime.swift", "FormSheetTitle(routine == nil ? \"New routine\" : \"Edit routine\")", "FormFooter(save: save)"),
+            ("Sources/MiraFeatures/Vision/VisionView.swift", "FormSheetTitle(\"New project\")", "FormFooter(saveWord: \"Create\", save: create)"),
+            ("Sources/MiraFeatures/Vision/VisionView.swift", "FormSheetTitle(\"Edit project\")", "FormFooter(save: save)"),
+            ("Sources/MiraFeatures/Vision/VisionView.swift", "FormSheetTitle(\"Edit milestone\")", "FormFooter(save: save)"),
+            ("Sources/MiraFeatures/Vision/VisionView.swift", "FormSheetTitle(\"Deadline\")", "FormFooter(onCard: true) {"),
+            ("Sources/MiraFeatures/Vision/ArchivedFold.swift", "FormSheetTitle(\"Rename area\")", "FormFooter(onCard: true, save: save)"),
+            ("Sources/MiraFeatures/Vision/ArchivedFold.swift", "FormSheetTitle(\"New area\")", "FormFooter(saveWord: \"Create\", onCard: true, save: create)"),
+            ("Sources/MiraFeatures/Library/CollectionsAndPeople.swift", "FormSheetTitle(person.map", "FormFooter(onCard: true, save: save)"),
+            ("Sources/MiraFeatures/Library/CollectionSheets.swift", "FormSheetTitle(collection == nil ? \"New collection\"", "FormFooter(saveWord: collection == nil ? \"Create\" : \"Save\""),
+            ("Sources/MiraFeatures/Today/TrackerBuilder.swift", "FormSheetTitle(\"Edit tracker\")", "FormFooter(canSave: config.mode != nil"),
+            ("Sources/MiraFeatures/Today/TrackerTiles.swift", "FormSheetTitle(tracker.name.capitalizedFirst)", "FormFooter(onCard: true, save: save)"),
+            ("Sources/MiraFeatures/Today/TrackerQuickActions.swift", "FormSheetTitle(tracker.name.capitalizedFirst)", "FormFooter(canSave: day != nil, onCard: true)"),
+            ("Sources/MiraDesign/DayTotalSheet.swift", "FormSheetTitle(name)", "FormFooter(cancelWord: fromHealth ? \"Close\""),
         ]
-        for (file, bar) in forms {
-            #expect(try build13Source(file).contains(bar), "\(file): \(bar)")
+        for (file, title, footer) in forms {
+            let src = try build13Source(file)
+            #expect(src.contains(title), "\(file): \(title)")
+            #expect(src.contains(".formButtonBar { " + footer), "\(file): the footer is pinned, \(footer)")
         }
         // No form left with its own Cancel under it.
         for file in ["Sources/MiraFeatures/Vision/HabitsAndAnytime.swift", "Sources/MiraFeatures/Vision/VisionView.swift",

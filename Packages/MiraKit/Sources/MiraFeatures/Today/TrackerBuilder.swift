@@ -193,7 +193,7 @@ struct TrackerBuilderSheet: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                FormSheetBar("Edit tracker", canSave: config.mode != nil, save: save)
+                FormSheetTitle("Edit tracker")
                 PlainField(placeholder: "Name it: energy, date nights, saving for Japan…", text: $name, failed: failed == "name")
                     .onChange(of: name) { _, n in guessKind(n) }
                 if tracker.kind == .custom || tracker.mode == .thing {
@@ -218,6 +218,7 @@ struct TrackerBuilderSheet: View {
             }
             .animation(MiraTheme.Motion.ease, value: config.mode)
         }
+        .formButtonBar { FormFooter(canSave: config.mode != nil, onCard: true, save: save) }
         .miraSheet(.medium)
         .onAppear(perform: load)
     }

@@ -24,11 +24,12 @@ struct AddItemIntent: AppIntent {
         // No shared store yet: say so, and add nothing (never "Added." for a line that went nowhere).
         let commands = try SharedStore.writer()
         let engine = AskEngine(queries: Queries(commands.context), today: commands.today(), minute: Self.minuteNow())
-        let (entry, _) = try engine.add(text, with: commands)
-        // Listed in What Mira did, with Take back, like a filing; and on the widgets now.
+        let (entry, added) = try engine.add(text, with: commands)
+        // Listed in What Mira did, with Undo, like a filing; and on the widgets now.
         commands.recordAdded(entry, why: "You asked Siri")
         try SharedStore.didWrite(commands)
-        return .result(dialog: "Added.")
+        // What and where: "Added “milk” to Anytime." (build 14, 5.62).
+        return .result(dialog: IntentDialog(stringLiteral: added.message + "."))
     }
 
     static func minuteNow() -> Int {

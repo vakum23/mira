@@ -12,6 +12,8 @@ import MiraDesign
 struct RitualCard: View {
     let today: LocalDay
     let minute: Int
+    /// Opens a task in its editor: Close out's names open the task (build 14, 5.57).
+    var open: (DayItem) -> Void = { _ in }
     @Environment(MiraSession.self) private var session
     @Environment(Connections.self) private var connections: Connections?
 
@@ -29,7 +31,7 @@ struct RitualCard: View {
             } else if prefs.startCardDue(minute: minute) && record?.startedAt == nil && record?.dismissedStart != true {
                 StartCard(today: today, minute: minute)
             } else if prefs.closeRitual && closeDue {
-                CloseCard(today: today)
+                CloseCard(today: today, open: open)
             } else if minute < max(17 * 60, prefs.closeRitual ? prefs.closeAt : 0) && record?.startedAt != nil {
                 IntentLine(record: record)
             }
@@ -212,9 +214,21 @@ private struct StartCard: View {
     }
 }
 
+/// Close out's rules a test can read.
+enum CloseCardRules {
+    /// Still open from earlier shows this many rows before "N more".
+    static let earlierShown = 3
+
+    /// A day with no tasks and no habits: Close out shows no count and nothing to move.
+    static func isEmptyDay(tasks: Int, habits: Int) -> Bool { tasks == 0 && habits == 0 }
+}
+
 /// Close out: what got done, what moves to tomorrow (or is deleted), a line about today.
 private struct CloseCard: View {
     let today: LocalDay
+    let open: (DayItem) -> Void
+    /// "N more" opened under Still open from earlier.
+    @State private var allEarlier = false
     @Environment(MiraSession.self) private var session
     @Environment(Connections.self) private var connections: Connections?
     @Environment(\.openPlace) private var openPlace
@@ -229,34 +243,44 @@ private struct CloseCard: View {
         let habitsDone = metHabits.count
         // A plain warm card, as the prototype's final .ritual-close.
         RitualShell(colors: [MiraTheme.cardWarm, MiraTheme.cardWarm], ring: .clear, glow: .clear) {
-            RitualTitle("Close out", "\(count.done) of \(count.total) done\(habits.isEmpty ? "" : " · \(habitsDone) of \(habits.count) habits")")
+            // An empty day isn't told off (build 14, 5.58): no "0 of 0 done", no "Moves to tomorrow".
+            let emptyDay = CloseCardRules.isEmptyDay(tasks: count.total, habits: habits.count)
+            RitualTitle("Close out", emptyDay ? "" : "\(count.done) of \(count.total) done\(habits.isEmpty ? "" : " · \(habitsDone) of \(habits.count) habits")")
             if done.count > 8 {
                 FoldSection("Done today", id: "today.close.done", count: done.count) { doneChips(done).padding(.bottom, 8) }
             } else if !done.isEmpty {
                 doneChips(done).padding(.top, 8).padding(.bottom, 12)
             }
-            VStack(alignment: .leading, spacing: 6) {
-                Kicker("Moves to tomorrow")
-                if open.isEmpty {
-                    Text("Nothing left open.").font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub)
-                }
-                // Everything still open moves when the day closes, so a long list can stay folded.
-                let list = FullDay.split(open, limit: 5)
-                ForEach(list.first, id: \.id, content: openRow)
-                if !list.rest.isEmpty {
-                    FoldSection("More to move", id: "today.close.open", count: list.rest.count) {
-                        VStack(alignment: .leading, spacing: 6) { ForEach(list.rest, id: \.id, content: openRow) }
+            if !emptyDay {
+                VStack(alignment: .leading, spacing: 6) {
+                    Kicker("Moves to tomorrow")
+                    if open.isEmpty {
+                        Text("Nothing left open.").font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub)
+                    }
+                    // Everything still open moves when the day closes, so a long list can stay folded.
+                    let list = FullDay.split(open, limit: 5)
+                    ForEach(list.first, id: \.id, content: openRow)
+                    if !list.rest.isEmpty {
+                        FoldSection("More to move", id: "today.close.open", count: list.rest.count) {
+                            VStack(alignment: .leading, spacing: 6) { ForEach(list.rest, id: \.id, content: openRow) }
+                        }
                     }
                 }
+                .padding(.top, done.isEmpty ? 10 : 0)
+                .padding(.bottom, 12)
             }
-            .padding(.top, done.isEmpty ? 10 : 0)
-            .padding(.bottom, 12)
-            // Close out offers what's still open from earlier days too (build 13).
+            // Close out offers what's still open from earlier days too (build 13), as the same
+            // rows as today's, three and then "N more" (build 14, 5.57).
             let earlier = session.queries.earlierOpen(before: today)
             if !earlier.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
                     Kicker("Still open from earlier · \(earlier.count)")
-                    Text(FullDay.names(earlier.map(\.title))).font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub).lineLimit(2)
+                    let shown = allEarlier ? earlier : Array(earlier.prefix(CloseCardRules.earlierShown))
+                    ForEach(shown, id: \.id, content: openRow)
+                    if !allEarlier && earlier.count > CloseCardRules.earlierShown {
+                        Button("\(earlier.count - CloseCardRules.earlierShown) more") { withAnimation(MiraTheme.Motion.ease) { allEarlier = true } }
+                            .buttonStyle(MiraButtonStyle(kind: .link, small: true))
+                    }
                     HStack(spacing: 14) {
                         Button("Move to tomorrow") { session.perform { $0.moveAll(earlier, to: .day(today.adding(days: 1))) } }
                         Button("To Anytime") { session.perform { $0.moveAll(earlier, to: .anytime) } }
@@ -296,24 +320,39 @@ private struct CloseCard: View {
         .sensoryFeedback(.success, trigger: session.queries.dayRecord(on: today)?.closedAt)
     }
 
+    /// What got done, each name a button that unticks it (build 14, 5.57).
     private func doneChips(_ done: [DayItem]) -> some View {
         FlowRow(spacing: 6) {
             ForEach(done, id: \.id) { t in
-                HStack(spacing: 5) {
-                    LineIcon(.check, size: 12).foregroundStyle(MiraTheme.accent)
-                    EmojiTitle(t.title).lineLimit(1)
+                Button { session.tick(t.entry, on: t.day) } label: {
+                    HStack(spacing: 5) {
+                        LineIcon(.check, size: 12).foregroundStyle(MiraTheme.accent)
+                        EmojiTitle(t.title).lineLimit(1)
+                    }
+                    .font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
+                    .padding(.horizontal, 9).padding(.vertical, 3)
+                    .background(MiraTheme.Today.ritualCell, in: Capsule())
+                    .overlay(Capsule().strokeBorder(MiraTheme.line))
+                    .hitArea(minHeight: HitSize.chip)
                 }
-                .font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
-                .padding(.horizontal, 9).padding(.vertical, 3)
-                .background(MiraTheme.Today.ritualCell, in: Capsule())
-                .overlay(Capsule().strokeBorder(MiraTheme.line))
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(t.title), done")
+                .accessibilityHint("Unticks it")
             }
         }
     }
 
-    /// One open task: its answers beside it, or under it where the title needs the room.
+    /// One open task: the square box ticks it, the name opens it (build 14, 5.57), and its
+    /// answers beside it, or under it where the title needs the room.
     private func openRow(_ t: DayItem) -> some View {
-        let title = EmojiTitle(t.title).font(MiraTheme.Fonts.serif(15.5)).foregroundStyle(MiraTheme.ink)
+        let density = RowDensity.comfortable
+        let title = Button { open(t) } label: {
+            EmojiTitle(t.title).font(MiraTheme.Fonts.serif(15.5)).foregroundStyle(MiraTheme.ink)
+                .multilineTextAlignment(.leading).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Opens it")
+        let box = Check(isDone: t.isDone, size: density.box, label: t.title) { session.tick(t.entry, on: t.day) }
         let answers = HStack(spacing: 8) {
             Button("Tomorrow") {
                 session.perform { $0.move(t.entry, to: .day(today.adding(days: 1)), scope: t.isOccurrence ? .thisDayOnly : .everyTime, from: t.day) }
@@ -323,10 +362,13 @@ private struct CloseCard: View {
                 .buttonStyle(MiraButtonStyle(kind: .link, small: true))
         }
         .fixedSize()
-        return Fits {
-            HStack(spacing: 8) { title.lineLimit(1); Spacer(minLength: 8); answers }
-        } narrow: {
-            VStack(alignment: .leading, spacing: 4) { title.lineLimit(2); answers }
+        return HStack(alignment: .top, spacing: density.gap) {
+            box.onFirstLine(density)
+            Fits {
+                HStack(spacing: 8) { title.lineLimit(1); Spacer(minLength: 8); answers }
+            } narrow: {
+                VStack(alignment: .leading, spacing: 4) { title.lineLimit(2); answers }
+            }
         }
         .padding(.vertical, 2)
     }
@@ -340,10 +382,14 @@ private struct RitualTitle: View {
     var body: some View {
         let name = Text(title).font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink)
         let meta = Text(line).font(MiraTheme.Fonts.meta).foregroundStyle(MiraTheme.sub)
-        Fits {
-            HStack(alignment: .firstTextBaseline, spacing: 10) { name.lineLimit(1); meta.lineLimit(1) }
-        } narrow: {
-            VStack(alignment: .leading, spacing: 2) { name; meta }
+        if line.isEmpty {
+            name
+        } else {
+            Fits {
+                HStack(alignment: .firstTextBaseline, spacing: 10) { name.lineLimit(1); meta.lineLimit(1) }
+            } narrow: {
+                VStack(alignment: .leading, spacing: 2) { name; meta }
+            }
         }
     }
 }
@@ -468,7 +514,7 @@ struct ScheduleCard: View {
                     }
                     .padding(.top, 8)
                 } else {
-                    PencilNote("Nothing planned. Write it on your page and I’ll put it here.", size: 19).padding(.top, 8)
+                    NothingPlanned(day: today, today: today).padding(.top, 8)
                 }
             } else if !entries.isEmpty {
                 StationerySchedule(entries: entries, now: minute, day: today, hourHeight: hourHeight, gutter: gutter, marginWidth: marginWidth,
@@ -564,7 +610,7 @@ struct RoutineSheet: View {
 
 // MARK: - Tasks
 
-/// "Today · 3 of 7 done · + Add": the day's untimed tasks, then the Anytime fold.
+/// "To do · 3 of 7 done · + Add" (build 14, 5.59: not "Today" on a page called Today): the day's tasks, then the Anytime fold.
 struct TasksCard: View {
     let today: LocalDay
     let open: (DayItem) -> Void
@@ -620,7 +666,7 @@ struct TasksCard: View {
 
         Card {
             TitleRow {
-                Text("Today").font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink)
+                Text("To do").font(MiraTheme.Fonts.serifItalic(22)).foregroundStyle(MiraTheme.ink)
             } meta: {
                 if !tasks.isEmpty || !earlier.isEmpty {
                     // "36 to do", as the Schedule and Plan my day count (UX recheck P1), and what's

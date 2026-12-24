@@ -367,7 +367,7 @@ private struct PencilDrag: UIViewRepresentable {
         let v = UIView()
         v.backgroundColor = .clear
         let pan = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.panned(_:)))
-        pan.allowedTouchTypes = InkCanvas.fingerInk ? [NSNumber(value: UITouch.TouchType.direct.rawValue), NSNumber(value: UITouch.TouchType.pencil.rawValue)]
+        pan.allowedTouchTypes = InkCanvas.fingerInk || FingerWriting.isOn() ? [NSNumber(value: UITouch.TouchType.direct.rawValue), NSNumber(value: UITouch.TouchType.pencil.rawValue)]
                                                      : [NSNumber(value: UITouch.TouchType.pencil.rawValue)]
         pan.maximumNumberOfTouches = 1
         v.addGestureRecognizer(pan)

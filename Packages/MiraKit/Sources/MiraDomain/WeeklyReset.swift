@@ -84,6 +84,23 @@ extension Queries {
                 day = b.next(onOrAfter: day.adding(days: 1))
             }
         }
+        out += datedTasksAhead(after: today, through: end)
         return out
+    }
+
+    /// Open tasks with a day after today, through the timeline's end (next year's too), so Ahead
+    /// isn't "Nothing coming up yet" while dated tasks exist (build 14, 5.49). Repeating ones are
+    /// left out: they come round on their own and would fill the year.
+    func datedTasksAhead(after today: LocalDay, through end: LocalDay) -> [AheadItem] {
+        let from = today.iso, to = end.iso
+        let all = (try? context.fetch(FetchDescriptor<Entry>(predicate: #Predicate {
+            $0.deletedAt == nil && $0.dayISO != nil
+        }))) ?? []
+        return all.compactMap { (e: Entry) -> AheadItem? in
+            guard let iso = e.dayISO, iso > from, iso <= to, let day = e.day,
+                  e.kind == .task, e.state == .filed, !e.isDone, !e.isRepeating, e.status != .letGo,
+                  e.project?.deletedAt == nil, e.project?.status != .done else { return nil }
+            return AheadItem(id: "task-\(e.id)", day: day, title: e.title, kind: .task, detail: e.project?.title ?? "")
+        }
     }
 }

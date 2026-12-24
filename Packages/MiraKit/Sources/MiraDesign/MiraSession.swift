@@ -111,6 +111,10 @@ public final class MiraSession {
     public private(set) var revision = 0
     /// The Settings page that is open, kept here so a theme change (which redraws the screen) stays on it.
     public var settingsPage = ""
+
+    /// The round initial opens the Settings list itself, never the page last open (build 14,
+    /// 5.67: it opened Trash). Search's Trash and other links still open their own page.
+    public func openSettingsList() { settingsPage = "" }
     /// A question to put to Ask Mira when it opens, from Search's "Ask Mira" button.
     public var pendingQuestion: String?
     /// Ask Mira opens on its What Mira did list, from Settings › AI privacy (build 13, 3.5).
@@ -160,14 +164,17 @@ public final class MiraSession {
     /// Runs a change Ask Mira made, shows its Undo, and keeps it in the action log. The toast's
     /// Undo and the log's are one handle: whichever is tapped first marks the row undone, and
     /// the other then does nothing, so a change is never reverted twice. Returns the row's id.
+    /// - Parameter toast: false in Ask itself, where the reply and its Undo say it already and a
+    ///   toast would sit over the Ask box (build 14, 5.63).
     @discardableResult
-    public func performFromAsk(why: String = "You asked", _ command: (MiraDomain.Commands) throws -> Undo) rethrows -> UUID {
+    public func performFromAsk(why: String = "You asked", toast: Bool = true,
+                               _ command: (MiraDomain.Commands) throws -> Undo) rethrows -> UUID {
         let undo = try command(commands)
         let id = UUID()
         actionLog.insert(LoggedAction(id: id, message: undo.message, why: why, at: Date(), undo: undo), at: 0)
         changed()
         let entry = UndoEntry(Undo(undo.message) { [weak self] in self?.undoLogged(id) })
-        entry.toastID = toasts.show(entry.fromToast(undoManager))
+        if toast { entry.toastID = toasts.show(entry.fromToast(undoManager)) }
         register(entry)
         return id
     }

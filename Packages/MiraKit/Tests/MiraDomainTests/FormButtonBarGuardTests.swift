@@ -38,6 +38,30 @@ struct FormButtonBarGuardTests {
         }
     }
 
+    static func swiftFiles() -> [(String, String)] {
+        let files = FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil)!
+            .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }
+        return files.compactMap { f in
+            (try? String(contentsOf: f, encoding: .utf8)).map { (f.path.replacingOccurrences(of: sources.path + "/", with: ""), $0) }
+        }
+    }
+
+    /// Build 14, 5.10 final: a form's buttons are in the shared footer, never a bar at the top.
+    @Test func noFormKeepsItsButtonsAtTheTop() {
+        let found = Self.swiftFiles().filter { $0.1.contains("FormSheetBar") }.map(\.0)
+        #expect(found.isEmpty, "FormSheetBar is gone; use FormSheetTitle and FormFooter in .formButtonBar: \(found)")
+    }
+
+    /// Every footer is pinned: a file that draws `FormFooter(` puts it in `.formButtonBar`.
+    @Test func everyFooterIsPinned() {
+        for (file, text) in Self.swiftFiles() where text.contains("FormFooter(") && file != "MiraDesign/ProtoKit.swift" {
+            #expect(text.contains(".formButtonBar"), "\(file) draws FormFooter outside .formButtonBar")
+            let footers = text.components(separatedBy: "FormFooter(").count - 1
+            let pinned = text.components(separatedBy: ".formButtonBar { FormFooter(").count - 1
+            #expect(pinned == footers, "\(file): \(footers - pinned) footer(s) not straight inside .formButtonBar")
+        }
+    }
+
     @Test func theSharedBarSitsBelowOnAMac() throws {
         let text = try String(contentsOf: Self.sources.appendingPathComponent("MiraDesign/FormButtonBar.swift"), encoding: .utf8)
         let mac = try #require(text.range(of: "#if os(macOS)"))

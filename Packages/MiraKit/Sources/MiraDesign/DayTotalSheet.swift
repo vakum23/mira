@@ -95,9 +95,8 @@ public struct DayTotalSheet: View {
         let today = session.today
         let shownDay = day ?? today
         VStack(alignment: .leading, spacing: 14) {
-            // Every form sheet's one bar: Cancel | name | Save (build 14, 5.10).
-            FormSheetBar(name, cancelWord: fromHealth ? "Close" : FormSheetBar.cancelDefault,
-                         saveWord: fromHealth ? nil : FormSheetBar.saveDefault, save: save)
+            // The title on top; Cancel and Save pinned in the footer (build 14, 5.10).
+            FormSheetTitle(name)
             FieldLabel("Day")
             DayPicker(day: $day, today: today, noneLabel: nil, weekStart: session.weekStart, latest: today)
             FieldLabel("Total")
@@ -144,6 +143,7 @@ public struct DayTotalSheet: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .formButtonBar { FormFooter(cancelWord: fromHealth ? "Close" : FormFooter.cancelDefault, saveWord: fromHealth ? nil : FormFooter.saveDefault, onCard: chrome, save: save) }
         .modifier(SheetChrome(on: chrome))
         .onChange(of: day, initial: true) { _, d in
             let d = d ?? today

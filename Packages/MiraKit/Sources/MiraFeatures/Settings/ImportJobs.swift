@@ -79,7 +79,7 @@ final class ImportJob {
             : "That file is too big for Mira to read."
     }
 
-    static func plural(_ n: Int, _ one: String, _ many: String) -> String { n == 1 ? "1 \(one)" : "\(n) \(many)" }
+    nonisolated static func plural(_ n: Int, _ one: String, _ many: String) -> String { n == 1 ? "1 \(one)" : "\(n) \(many)" }
 
     /// The most Mira reads in one go.
     nonisolated static let largest = 300 * 1024 * 1024

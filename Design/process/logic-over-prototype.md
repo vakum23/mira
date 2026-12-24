@@ -71,10 +71,50 @@ added when the change ships. Planned changes are in `Design/ux-audit/changes-fro
 - When nothing is at a set time but there are things to do, the schedule says "Nothing at a set time" with a link to them, and the iPhone opens on To do. Before, it said "Nothing planned".
 - "…this week" waits in Anytime, under This week, as the welcome promised. Before, it was filed on today.
 - New habit opens as tall as its form with the cursor in Name, and the unit isn't autocorrected.
-- Every form sheet has Cancel on the left, its title, and Save on the right, at the top. Before, some had them under the form and some had both a ✕ and Cancel.
+- Every form has its title at the top and Cancel and its main button at the bottom right, pinned above the keyboard so they never scroll away. Before, some had them under the form, some at the top, and some had both a ✕ and Cancel.
+- Only cards that just show something keep the ✕ at the top; anything you fill in has Cancel in the footer instead, on every device.
 - Mira asks to send notifications only after a line on Today says what you'd get, and only when you tap Allow nudges. Before, iOS asked the moment Today first opened.
 - An empty Habits card offers "Add a habit"; an empty Trackers card has no Edit.
 - In dark themes the soft button is a step lighter than its card. Before, it was darker and barely looked like a button.
 - Every scrolling page leaves room to scroll its last row clear of the +, also when the + sits higher over Calendar's tray.
 - The top bar is solid paper and pages fade into it as they scroll. Before, titles were cut in half under Search and Inbox.
 - The Watch says "Nothing else in Mira today", since calendar events don't reach it, and shows habits' whole names on two lines.
+## Build 14 (last batch, part 2)
+
+**Today**
+- Close out has a box before each task, so you can tick something you forgot; its name opens it, and a ticked name unticks. Before, it offered only Tomorrow and Delete.
+- Close out shows what's still open from earlier as rows (three, then "N more"). Before, it was one cut-off sentence of names.
+- A day with nothing planned says "Nothing on your list today." and Close out shows no count and nothing to move. Before, it said "Everything's done. Rest well." and "0 of 0 done".
+- On iPad the list card is called "To do", as on iPhone. Before, it was "Today" on the Today page.
+- The date line has no time (the status bar shows it), and "Thu ›" sits level with the date in the same size. Before, the time made it wrap at large text.
+- The bottom bar's words all share one size. Before, "Calendar" shrank alone at large text.
+
+**Ask Mira**
+- "Add milk" is done at once and Mira says "Added “milk” to Anytime", with Undo. Before, she asked "Want me to add this?". She still asks when she isn't sure which thing you meant, or which days of a repeat.
+- Every add says what and where ("Added “milk” to today"), on the toast, in Ask and in What Mira did. Before, it said only "Added".
+- A change made in Ask shows no toast; the reply and its Undo are enough. Before, a toast covered the Ask box.
+- What Mira did says "Undo" on every row, has no second title under its tab, and keeps each entry to two lines. Before, some rows said "Take back".
+- Something said to Mira (in Ask or to Siri) with no day goes to Anytime, as on a page. A time with no day still goes on today. Before, it went on today.
+- Add anything from the + keeps the day on screen. Before, it always added to today.
+- An empty schedule says "Nothing planned." with a button that opens today's page. Before, it told you to write on your page, with no way there.
+
+**Notebook (iPad)**
+- Finger writing is a switch, off by default so a resting hand doesn't draw, and kept on that iPad only. The first time a finger drags with a pen, the page says "Write with Apple Pencil, or turn on finger writing", with the switch right there; it's also in the page's ••• and Settings › Notebook. Before, a finger did nothing and the page said nothing.
+- Showing or hiding Mira's notes is a switch in the page's •••, "Show Mira's notes". Before, it was a second pencil icon in the toolbar with no words.
+
+**Calendar, Vision and Settings**
+- Calendar's Day on iPad in portrait gives the schedule all the width the side column leaves. Before, there were gaps beside both cards.
+- With no areas yet, Areas says what an area is and offers "Add an area". "No area" shows only once a real area exists. Before, it showed one card, "No area".
+- Vision › Projects shows Find a project only past eight projects. Before, a lone search button showed with no projects.
+- The round initial always opens the Settings list. Before, it opened whichever Settings page was last open, such as Trash.
+**Notebook and Calendar (5.45–5.49)**
+- The line card's date button has its own row, so the whole date shows. Its labels sit at the top of their rows.
+- The line card's "Undo" is now "Leave as writing": it takes the line off your lists and leaves it on the page.
+- The page's paper has one switch, "Use for new pages too". Before, a line said "New pages use this paper" under "Paper for this page".
+- The page's sheet says "Turn pages by: Scroll / Flip", and Export as PDF has a share icon. "All pages and search" is gone: the back link goes there.
+- You can delete your only page: a blank page takes its place, and Undo brings the old one back. Before, it was a dead end.
+- Library › Notebook has one black button, the +. A page's row leads with its heading or first line, with the date under it.
+- "See your calendar events here too" is one slim line with its two buttons, not a card at the top of every view.
+- Day's hours are headed "Schedule", as on Today. Before, "Blocks".
+- The Week pill always shows both counts whole, "Inbox 0" included; where they don't fit on one line, they go on two.
+- Year › Ahead includes tasks with a day, next year's too. Before, it said "Nothing coming up yet" while dated tasks existed.

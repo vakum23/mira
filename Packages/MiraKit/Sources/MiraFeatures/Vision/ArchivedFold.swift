@@ -136,7 +136,7 @@ struct RenameAreaSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            FormSheetBar("Rename area", save: save)
+            FormSheetTitle("Rename area")
             // Its emoji on its own, so a new one doesn't mean retyping the name (UX review P18).
             HStack(spacing: 10) {
                 TextField("🙂", text: $emoji)
@@ -156,6 +156,7 @@ struct RenameAreaSheet: View {
             }
             if let problem { Text(problem).font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.danger) }
         }
+        .formButtonBar { FormFooter(onCard: true, save: save) }
         .miraSheet(.small)
         .onAppear {
             if name.isEmpty {
@@ -193,12 +194,13 @@ struct NewAreaSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            FormSheetBar("New area", saveWord: "Create", save: create)
+            FormSheetTitle("New area")
             PlainField(placeholder: "Name", text: $name, failed: problem != nil, submit: create)
                 .focused($naming)
                 .onChange(of: name) { problem = nil }
             if let problem { Text(problem).font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.danger) }
         }
+        .formButtonBar { FormFooter(saveWord: "Create", onCard: true, save: create) }
         .miraSheet(.small)
         .onAppear { naming = true }
     }
