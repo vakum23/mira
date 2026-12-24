@@ -767,7 +767,7 @@ struct DueOnDayCard: View {
                     .textFieldStyle(.plain)
                     .focused($focused)
                     .onSubmit(addTask)
-                    .submitLabel(.done)
+                    .submitLabel(.return)
             }
             .padding(.top, 8)
         }

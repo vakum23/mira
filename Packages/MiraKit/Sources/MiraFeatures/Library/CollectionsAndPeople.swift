@@ -740,7 +740,7 @@ struct PersonEditSheet: View {
         VStack(alignment: .leading, spacing: 14) {
             Text(person.map { "Edit \($0.name.withoutLeadingEmoji)" } ?? "Add a person").font(MiraTheme.Fonts.sheetTitle).foregroundStyle(MiraTheme.ink)
             FieldLabel("Name")
-            PlainField(placeholder: "Name", text: $name, failed: failed, submit: save)
+            PlainField(placeholder: "Name", text: $name, failed: failed, wraps: true, submit: save)
             if failed { Text("Add a name").font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.danger) }
             FieldLabel("About")
             PlainField(placeholder: "How you know them", text: $about)

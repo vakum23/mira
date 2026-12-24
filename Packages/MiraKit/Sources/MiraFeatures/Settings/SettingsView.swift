@@ -328,7 +328,7 @@ struct NameField: View {
                 .font(MiraTheme.Fonts.serifItalic(19))
                 .foregroundStyle(MiraTheme.ink)
                 .focused($focused)
-                .submitLabel(.done)
+                .submitLabel(.return)
                 .onSubmit(save)
                 .accessibilityLabel("Your name")
             if focused { Button("Done") { save(); focused = false }.buttonStyle(MiraButtonStyle(kind: .soft, small: true)) }
