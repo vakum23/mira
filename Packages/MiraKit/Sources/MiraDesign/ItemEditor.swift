@@ -150,7 +150,7 @@ public struct ItemEditor: View {
                 .shake(when: titleFlagged)
             Rectangle().fill(titleFlagged ? MiraTheme.danger : MiraTheme.line).frame(height: 1)
             if titleFlagged {
-                Text("Add a title").font(MiraTheme.Fonts.caption).foregroundStyle(MiraTheme.danger)
+                Text(FormWords.needsName).font(MiraTheme.Fonts.caption).foregroundStyle(MiraTheme.danger)
             }
         }
     }
@@ -194,7 +194,7 @@ public struct ItemEditor: View {
             VStack(alignment: .leading, spacing: 6) {
                 FieldLabel("Time")
                 // An event kept in Mira can be all day, as a calendar one can (build 13, 2.6).
-                MiraTimePicker(minute: $draft.startMinute, noneLabel: draft.kind == .event ? "All day" : "No time")
+                MiraTimePicker(minute: $draft.startMinute, noneLabel: draft.kind == .event ? "All day" : TimeWords.noSetTime)
             }
             if draft.startMinute != nil {
                 VStack(alignment: .leading, spacing: 6) {
@@ -414,6 +414,8 @@ public struct ItemEditor: View {
     private func checkAndSave() {
         guard draft.validTitle != nil else {
             titleFlagged = true
+            // "Give it a name." and the cursor in the name (build 14, 5.40).
+            titleFocused = true
             return
         }
         if let entry, entry.isRepeating, openedDay != nil, becomes == nil {
