@@ -164,8 +164,8 @@ public struct MiraDropdown: View {
         Button(action: pick) {
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(label).font(MiraTheme.Fonts.body).foregroundStyle(faint ? MiraTheme.sub : MiraTheme.ink).lineLimit(1)
-                    if let detail { Text(detail).font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint).lineLimit(1) }
+                    Text(label).font(MiraTheme.Fonts.body).foregroundStyle(faint ? MiraTheme.sub : MiraTheme.ink).quietWords()
+                    if let detail { Text(detail).font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint).quietWords() }
                 }
                 Spacer(minLength: 6)
                 if on { LineIcon(.check, size: 15).foregroundStyle(MiraTheme.accent) }

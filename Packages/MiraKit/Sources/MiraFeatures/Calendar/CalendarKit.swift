@@ -171,7 +171,7 @@ struct CalHabitsCard: View {
                                   open: { session.openedFrom = Place.calendar.rawValue; session.opening = .habit(h.id); openPlace(.vision) })
         // The habit's name opens the habit.
         let title = Button { session.openedFrom = Place.calendar.rawValue; session.opening = .habit(h.id); openPlace(.vision) } label: {
-            EmojiTitle(h.title).font(MiraTheme.Fonts.serifItalic(17)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+            EmojiTitle(h.title).font(MiraTheme.Fonts.serifItalic(17)).foregroundStyle(MiraTheme.ink).ownWords()
         }
         .buttonStyle(.plain)
         .miraHover(.wash, radius: 6)

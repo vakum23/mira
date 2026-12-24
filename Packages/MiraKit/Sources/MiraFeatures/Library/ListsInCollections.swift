@@ -69,7 +69,7 @@ struct ListsShelf: View {
                     Text(l.title.withoutLeadingEmoji).font(MiraTheme.Fonts.serifItalic(18)).foregroundStyle(MiraTheme.ink)
                         .lineLimit(3).multilineTextAlignment(.leading)
                     if !left.isEmpty {
-                        Text(left).font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.faint).lineLimit(1)
+                        Text(left).font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.faint).quietWords()
                     }
                 }
                 Spacer(minLength: 6)

@@ -237,7 +237,7 @@ struct WeeklyResetSheet: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("\(d.weekday.short) \(d.day)").font(MiraTheme.Fonts.inter(11).weight(.semibold)).foregroundStyle(MiraTheme.sub)
                     ForEach(session.queries.items(on: d).filter { !$0.isOccurrence }.prefix(2)) { item in
-                        EmojiTitle(item.title).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                        EmojiTitle(item.title).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.ink).ownWords()
                     }
                 }
                 .padding(8).frame(maxWidth: .infinity, minHeight: 56, alignment: .topLeading)

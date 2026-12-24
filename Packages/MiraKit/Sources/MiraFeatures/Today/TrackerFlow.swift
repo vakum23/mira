@@ -651,13 +651,13 @@ struct ThingFindSheet: View {
                 RemoteCover(ref: cover, title: title, width: 30)
                 VStack(alignment: .leading, spacing: 1) {
                     HStack(spacing: 6) {
-                        Text(title).font(MiraTheme.Fonts.inter(14).weight(.medium)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                        Text(title).font(MiraTheme.Fonts.inter(14).weight(.medium)).foregroundStyle(MiraTheme.ink).ownWords()
                         if yours {
                             Text("yours").font(MiraTheme.Fonts.inter(10).weight(.semibold)).foregroundStyle(MiraTheme.accentInk)
                                 .padding(.horizontal, 6).frame(height: 16).background(MiraTheme.accentSoft, in: Capsule())
                         }
                     }
-                    if !sub.isEmpty { Text(sub).font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint).lineLimit(1) }
+                    if !sub.isEmpty { Text(sub).font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint).quietWords() }
                 }
                 Spacer()
             }
@@ -779,13 +779,13 @@ struct ThingTile: View {
                             .accessibilityIdentifier("Open cover")
                             VStack(alignment: .leading, spacing: 3) {
                                 TileKicker(tracker.name.capitalizedFirst, color: color)
-                                Text(thing.title).font(MiraTheme.Fonts.serifItalic(16)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                                Text(thing.title).font(MiraTheme.Fonts.serifItalic(16)).foregroundStyle(MiraTheme.ink).ownWords()
                                 if isShow(type) {
                                     showProgress(reached: reached, total: total, color: color)
                                 } else {
                                     let line = progressLine(reached: reached, total: total, type: type)
                                     if !line.isEmpty {
-                                        Text(line).font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub).lineLimit(1)
+                                        Text(line).font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub).quietWords()
                                     }
                                     // A book with no page count can't show progress: ask for it.
                                     if type == .book, total == nil, session.queries.item(of: tracker) != nil {
@@ -956,7 +956,7 @@ struct WhereDidYouStopSheet: View {
             HStack {
                 Button("Cancel") { dismiss() }.buttonStyle(MiraButtonStyle(kind: .link, small: true))
                 Spacer()
-                Text(thing?.title ?? tracker.name).font(MiraTheme.Fonts.serifItalic(19)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                Text(thing?.title ?? tracker.name).font(MiraTheme.Fonts.serifItalic(19)).foregroundStyle(MiraTheme.ink).ownWords()
                 Spacer()
                 Button("Save", action: save).buttonStyle(MiraButtonStyle(kind: .dark, small: true)).keyboardShortcut(.defaultAction)
                     .accessibilityIdentifier("Save page")

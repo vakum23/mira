@@ -75,7 +75,7 @@ struct ProjectRow: View {
                                 HStack(spacing: 5) {
                                     if let dot { Dot(dot) }
                                     EmojiTitle(area).font(MiraTheme.Fonts.inter(size.note)).foregroundStyle(MiraTheme.sub)
-                                        .lineLimit(1)
+                                        .quietWords()
                                 }
                             }
                             if aside.isEmpty, let due = project.deadline {

@@ -1254,7 +1254,7 @@ struct ThisWeekCard: View {
                     .frame(minWidth: 46, alignment: .leading)
                     VStack(alignment: .leading, spacing: 2) {
                         ForEach(Array(lines)) { l in
-                            Text("\(Labels.time(minute: l.start ?? 0, withPeriod: false)) \(l.title)").font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub).lineLimit(1)
+                            Text("\(Labels.time(minute: l.start ?? 0, withPeriod: false)) \(l.title)").font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub).quietWords()
                         }
                     }
                     .padding(.top, 4)

@@ -907,7 +907,7 @@ private struct FirstPlanner: View {
                         .lineLimit(1).minimumScaleFactor(0.7)
                         .frame(width: 44, alignment: .leading)
                         .padding(.leading, -56)
-                    EmojiTitle(item.title).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                    EmojiTitle(item.title).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink).ownWords()
                 }
                 .frame(height: 34)
                 .frame(maxWidth: .infinity, alignment: .leading)

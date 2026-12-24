@@ -295,11 +295,11 @@ public struct SearchView: View {
                         // The title it was filed with, not the words on the page ("Call mom", not
                         // "Call mom friday at 6pm"), still in her hand when it came from a page.
                         if e.sourceLine != nil {
-                            Text(e.title).font(MiraTheme.Fonts.hand(19)).wholeLetters().foregroundStyle(Color.miraNavy).lineLimit(1)
+                            Text(e.title).font(MiraTheme.Fonts.hand(19)).wholeLetters().foregroundStyle(Color.miraNavy).ownWords()
                         } else {
-                            EmojiTitle(e.title).font(MiraTheme.Fonts.serif(15.5)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                            EmojiTitle(e.title).font(MiraTheme.Fonts.serif(15.5)).foregroundStyle(MiraTheme.ink).ownWords()
                         }
-                        if !doc.sub.isEmpty { Text(doc.sub).font(MiraTheme.Fonts.inter(11)).foregroundStyle(MiraTheme.faint).lineLimit(1) }
+                        if !doc.sub.isEmpty { Text(doc.sub).font(MiraTheme.Fonts.inter(11)).foregroundStyle(MiraTheme.faint).quietWords() }
                         }
                         Spacer(minLength: 6)
                         LineIcon(.chevR, size: 11).foregroundStyle(MiraTheme.faint)
@@ -501,7 +501,7 @@ public struct SearchView: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(highlight(doc.title.emojiSpaced, searched)).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
                         .lineLimit(2).multilineTextAlignment(.leading)
-                    Text(doc.sub).font(MiraTheme.Fonts.inter(11)).foregroundStyle(MiraTheme.faint).lineLimit(1)
+                    Text(doc.sub).font(MiraTheme.Fonts.inter(11)).foregroundStyle(MiraTheme.faint).quietWords()
                 }
                 Spacer(minLength: 6)
                 LineIcon(.chevR, size: 11).foregroundStyle(MiraTheme.faint)

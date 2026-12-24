@@ -446,7 +446,7 @@ struct AddItemSheet: View {
                 CoverView(item: i, width: 40)
                 VStack(alignment: .leading, spacing: 2) {
                     EmojiTitle(i.title).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink).lineLimit(2)
-                    if let c = i.creator, !c.isEmpty { Text(c).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub).lineLimit(1) }
+                    if let c = i.creator, !c.isEmpty { Text(c).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub).quietWords() }
                 }
                 Spacer(minLength: 8)
                 YoursBadge()
@@ -465,7 +465,7 @@ struct AddItemSheet: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(m.title).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink).lineLimit(2)
                 let extra = [m.byline, m.type != collection.itemType ? m.type.rawValue.capitalizedFirst : ""].filter { !$0.isEmpty }.joined(separator: " · ")
-                if !extra.isEmpty { Text(extra).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub).lineLimit(1) }
+                if !extra.isEmpty { Text(extra).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub).quietWords() }
             }
             Spacer(minLength: 8)
             if let have = mine(m) {

@@ -712,7 +712,7 @@ struct InboxCardTop: View {
 
     @ViewBuilder private var from: some View {
         if let source {
-            HStack(spacing: 4) { LineIcon(.pencil, size: 10); Text(source).lineLimit(1) }
+            HStack(spacing: 4) { LineIcon(.pencil, size: 10); Text(source).quietWords() }
                 .font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint)
         }
     }
@@ -800,8 +800,8 @@ struct FiledTodayCard: View {
                     HStack(alignment: .top, spacing: 10) {
                         LineIcon(.check, size: 11).foregroundStyle(MiraTheme.faint).padding(.top, 3)
                         VStack(alignment: .leading, spacing: 1) {
-                            EmojiTitle(f.text).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink).lineLimit(1)
-                            Text(f.filedTo).font(MiraTheme.Fonts.inter(11)).foregroundStyle(MiraTheme.faint).lineLimit(1)
+                            EmojiTitle(f.text).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink).ownWords()
+                            Text(f.filedTo).font(MiraTheme.Fonts.inter(11)).foregroundStyle(MiraTheme.faint).quietWords()
                         }
                     }
                     .padding(.vertical, 6)

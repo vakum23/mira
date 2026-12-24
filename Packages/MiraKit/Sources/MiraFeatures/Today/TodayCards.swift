@@ -170,7 +170,7 @@ private struct StartCard: View {
                     ForEach(Array(top), id: \.id) { t in
                         HStack(spacing: 9) {
                             KindGlyph(.task)
-                            EmojiTitle(t.title).font(MiraTheme.Fonts.serif(15.5)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                            EmojiTitle(t.title).font(MiraTheme.Fonts.serif(15.5)).foregroundStyle(MiraTheme.ink).ownWords()
                         }
                     }
                 }
@@ -327,7 +327,7 @@ private struct CloseCard: View {
                 Button { session.tick(t.entry, on: t.day) } label: {
                     HStack(spacing: 5) {
                         LineIcon(.check, size: 12).foregroundStyle(MiraTheme.accent)
-                        EmojiTitle(t.title).lineLimit(1)
+                        EmojiTitle(t.title).ownWords()
                     }
                     .font(MiraTheme.Fonts.inter(12.5)).foregroundStyle(MiraTheme.sub)
                     .padding(.horizontal, 9).padding(.vertical, 3)
@@ -877,7 +877,7 @@ struct TodayTaskRow: View {
         } under: {
             // The project stays once ticked, so a done row still says where it belongs (UX review P3).
             if let project = item.entry.project {
-                EmojiTitle(project.title).font(MiraTheme.Fonts.inter(density.note)).foregroundStyle(MiraTheme.faint).lineLimit(1)
+                EmojiTitle(project.title).font(MiraTheme.Fonts.inter(density.note)).foregroundStyle(MiraTheme.faint).quietWords()
             }
             if !item.isDone, session.preferences.showMarks, let note { PencilNote(note, size: 17) }
             if item.isDone {
@@ -982,7 +982,7 @@ struct HabitsCard: View {
         // Back from the habit's page comes here, to Today (build 14, 5.6).
         let openIt = { session.openedFrom = Place.today.rawValue; session.opening = .habit(h.id); openPlace(.vision) }
         let title = EmojiTitle(h.title).font(MiraTheme.Fonts.serif(15.5)).foregroundStyle(MiraTheme.ink)
-        let words = Text(sub(h, st)).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub).lineLimit(1)
+        let words = Text(sub(h, st)).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub).quietWords()
         // An amount's "5 of 10" opens the day's total (1.9); it never adds (5.4).
         let note = Group {
             if Self.rowTap(h) == .setTotal {
@@ -1080,7 +1080,7 @@ struct FromYourPage: View {
                 WholeRows {
                 ForEach(Array(lines.enumerated()), id: \.offset) { _, l in
                     HStack(alignment: .bottom, spacing: 6) {
-                        Text(l.text).font(MiraTheme.Fonts.hand(21)).wholeLetters().foregroundStyle(MiraTheme.Today.pageInk).lineLimit(1)
+                        Text(l.text).font(MiraTheme.Fonts.hand(21)).wholeLetters().foregroundStyle(MiraTheme.Today.pageInk).ownWords()
                             .minimumScaleFactor(0.8).truncationMode(.tail)
                             .background(alignment: .bottom) {
                                 GeometryReader { g in

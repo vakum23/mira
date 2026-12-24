@@ -301,7 +301,7 @@ struct CollectionPage: View {
             if item.photo == nil && collection.source != .photoList {
                 EmojiTitle(item.title).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink).lineLimit(2).multilineTextAlignment(.leading).padding(.top, 8)
             }
-            if let c = item.creator, !c.isEmpty { Text(c).font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub).lineLimit(1) }
+            if let c = item.creator, !c.isEmpty { Text(c).font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub).quietWords() }
             // Tags on their own line, so a long one never squeezes the stars. The one most of the
             // collection has says nothing on every cover, so it's left out.
             let tags = item.tags.filter { $0 != usual }.prefix(2)
@@ -854,7 +854,7 @@ struct PersonPage: View {
                     ForEach(projects) { p in
                         Button { session.opening = .project(p.id); openPlace(.vision) } label: {
                             EmojiTitle(p.title).font(MiraTheme.Fonts.inter(11).weight(.semibold)).foregroundStyle(MiraTheme.chipInk)
-                                .lineLimit(1)
+                                .quietWords()
                                 .padding(.horizontal, 9).padding(.vertical, 3).background(MiraTheme.chip, in: Capsule())
                         }
                         .buttonStyle(PressScale())
@@ -1037,7 +1037,7 @@ struct PersonPage: View {
                     // Each line opens its page, as its arrow says (sweep 11).
                     Button { openPage(l.page.id) } label: {
                     HStack(spacing: 8) {
-                        highlighted(l.text).font(MiraTheme.Fonts.hand(20)).wholeLetters().foregroundStyle(Color.miraNavy).lineLimit(1)
+                        highlighted(l.text).font(MiraTheme.Fonts.hand(20)).wholeLetters().foregroundStyle(Color.miraNavy).ownWords()
                         if let d = LocalDay(iso: l.page.dayISO) {
                             Text("\(Labels.shortMonthName(d.month)) \(d.day) →").font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub)
                         }

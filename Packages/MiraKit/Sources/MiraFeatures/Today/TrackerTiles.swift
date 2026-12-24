@@ -113,7 +113,7 @@ struct CustomTile: View {
                         SourceNote(source: .calendar)
                     } else {
                         Text("\(c.resolvedPeriod.label)\(tracker.goal.map { " · goal \(Labels.number($0))" } ?? "")")
-                            .font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub).lineLimit(1)
+                            .font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub).quietWords()
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

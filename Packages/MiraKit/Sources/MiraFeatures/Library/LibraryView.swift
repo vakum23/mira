@@ -699,7 +699,7 @@ struct NoteRow: View {
             // Titles get the room: two lines before "…" (adaptive layout rule 3; UI review 28).
             Text(note.title).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink).lineLimit(2).multilineTextAlignment(.leading)
             if let first = note.body.split(separator: "\n").first {
-                Text(String(first)).font(MiraTheme.Fonts.hand(19)).wholeLetters().foregroundStyle(MiraTheme.handInk).lineLimit(1)
+                Text(String(first)).font(MiraTheme.Fonts.hand(19)).wholeLetters().foregroundStyle(MiraTheme.handInk).quietWords()
             }
         }
     }
@@ -734,9 +734,9 @@ struct RuledNoteCard: View {
     var body: some View {
         Button { open(note) } label: {
             VStack(alignment: .leading, spacing: 0) {
-                Text(note.title).font(MiraTheme.Fonts.serifItalic(19)).foregroundStyle(MiraTheme.ink).lineLimit(1).frame(minHeight: titleHeight, alignment: .bottom)
+                Text(note.title).font(MiraTheme.Fonts.serifItalic(19)).foregroundStyle(MiraTheme.ink).ownWords().frame(minHeight: titleHeight, alignment: .bottom)
                 ForEach(Array(note.body.split(separator: "\n").prefix(4).enumerated()), id: \.offset) { _, l in
-                    Text(String(l)).font(MiraTheme.Fonts.hand(20)).wholeLetters().foregroundStyle(MiraTheme.handInk).lineLimit(1).frame(minHeight: lineHeight, alignment: .bottom)
+                    Text(String(l)).font(MiraTheme.Fonts.hand(20)).wholeLetters().foregroundStyle(MiraTheme.handInk).ownWords().frame(minHeight: lineHeight, alignment: .bottom)
                 }
                 FlowRow(spacing: 6) {
                     Text([note.createdAt.formatted(.dateTime.month(.abbreviated).day()), note.topic].compactMap { $0 }.joined(separator: " · "))

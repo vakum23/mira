@@ -395,7 +395,7 @@ struct PhotoCaptureSheet: View {
             } else {
                 VStack(alignment: .leading, spacing: 8) {
                     ForEach(["garden centre sat 11am", "ask sam re: budget", "bread recipe idea!"], id: \.self) { t in
-                        Text(t).font(MiraTheme.Fonts.hand(19)).wholeLetters().foregroundStyle(MiraTheme.handInk).lineLimit(1)
+                        Text(t).font(MiraTheme.Fonts.hand(19)).wholeLetters().foregroundStyle(MiraTheme.handInk).ownWords()
                     }
                 }
                 .padding(.horizontal, 16).padding(.vertical, 18)

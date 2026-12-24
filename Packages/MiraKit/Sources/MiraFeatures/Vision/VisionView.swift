@@ -1294,11 +1294,11 @@ struct ProjectPage: View {
                                     if !task { Dot(MiraTheme.ink, size: MiraTheme.Metrics.smallDot).frame(width: MiraTheme.Metrics.dotColumn) }
                                     EmojiTitle(e.title).font(MiraTheme.Fonts.serif(16))
                                         .foregroundStyle(done ? MiraTheme.pencil : MiraTheme.ink).strikethrough(done, color: MiraTheme.sub)
-                                        .lineLimit(1)
+                                        .ownWords()
                                     if e.isRepeating { RepeatMark() }
                                 }
                             } trailing: {
-                                Text(when(e)).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub).lineLimit(1)
+                                Text(when(e)).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub).quietWords()
                             }
                             .foregroundStyle(MiraTheme.ink).padding(.vertical, 7).contentShape(Rectangle())
                         }
@@ -1314,7 +1314,7 @@ struct ProjectPage: View {
                         Button { if let url { openURL(url) } } label: {
                             HStack(spacing: 10) {
                                 LineIcon(.link, size: 13).foregroundStyle(MiraTheme.sub)
-                                Text(l).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                                Text(l).font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink).ownWords()
                                 Spacer()
                             }
                             .padding(.horizontal, 12).padding(.vertical, 9)

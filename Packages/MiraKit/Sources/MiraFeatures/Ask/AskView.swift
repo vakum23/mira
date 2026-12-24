@@ -644,9 +644,9 @@ struct SourceCard: View {
         HStack(spacing: 8) {
             ItemMark(doc: doc)
             VStack(alignment: .leading, spacing: 0) {
-                EmojiTitle(doc.title).font(MiraTheme.Fonts.serif(14)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                EmojiTitle(doc.title).font(MiraTheme.Fonts.serif(14)).foregroundStyle(MiraTheme.ink).ownWords()
                 if !doc.sub.isEmpty {
-                    Text(doc.sub).font(MiraTheme.Fonts.inter(10.5)).foregroundStyle(MiraTheme.faint).lineLimit(1)
+                    Text(doc.sub).font(MiraTheme.Fonts.inter(10.5)).foregroundStyle(MiraTheme.faint).quietWords()
                 }
             }
         }
@@ -762,11 +762,11 @@ struct MiraDidLine<T: View>: View {
             if stacked {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(text).font(MiraTheme.Fonts.inter(13.5)).foregroundStyle(undone ? MiraTheme.faint : MiraTheme.ink).strikethrough(undone)
-                        .lineLimit(1)
+                        .ownWords()
                         .frame(maxWidth: .infinity, alignment: .leading)
                     HStack(spacing: 8) {
                         time
-                        if !why.isEmpty { Text(why).font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub).lineLimit(1) }
+                        if !why.isEmpty { Text(why).font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub).quietWords() }
                         Spacer(minLength: 8)
                         trailing()
                     }
@@ -788,7 +788,7 @@ struct MiraDidLine<T: View>: View {
         VStack(alignment: .leading, spacing: 1) {
             Text(text).font(MiraTheme.Fonts.inter(13.5)).foregroundStyle(undone ? MiraTheme.faint : MiraTheme.ink).strikethrough(undone)
                 .lineLimit(MiraDidRules.lines(hasWhy: !why.isEmpty))
-            if !why.isEmpty { Text(why).font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub).lineLimit(1) }
+            if !why.isEmpty { Text(why).font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.sub).quietWords() }
         }
         .frame(maxWidth: stacked ? .infinity : nil, alignment: .leading)
     }

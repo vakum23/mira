@@ -522,7 +522,7 @@ struct ThingChooser: View {
                                     HStack(spacing: 10) {
                                         RemoteCover(ref: it.coverRef, title: it.title, width: 28)
                                         VStack(alignment: .leading, spacing: 1) {
-                                            Text(it.title).font(MiraTheme.Fonts.inter(14).weight(.medium)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                                            Text(it.title).font(MiraTheme.Fonts.inter(14).weight(.medium)).foregroundStyle(MiraTheme.ink).ownWords()
                                             Text(([it.collection?.title].compactMap { $0 } + it.tags.prefix(2)).joined(separator: " · "))
                                                 .font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint)
                                         }
@@ -567,7 +567,7 @@ struct ThingChooser: View {
                             HStack(spacing: 10) {
                                 RemoteCover(ref: m.coverRef, title: m.title, width: 28)
                                 VStack(alignment: .leading, spacing: 1) {
-                                    Text(m.title).font(MiraTheme.Fonts.inter(14).weight(.medium)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                                    Text(m.title).font(MiraTheme.Fonts.inter(14).weight(.medium)).foregroundStyle(MiraTheme.ink).ownWords()
                                     if !m.byline.isEmpty { Text(m.byline).font(MiraTheme.Fonts.inter(11.5)).foregroundStyle(MiraTheme.faint) }
                                 }
                                 Spacer()

@@ -45,7 +45,7 @@ public struct MoveToSheet: View {
             VStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Move to").font(MiraTheme.Fonts.title).foregroundStyle(MiraTheme.ink)
-                    Text(title).font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub).lineLimit(1)
+                    Text(title).font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub).ownWords()
                 }
                 if !quickDays.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
