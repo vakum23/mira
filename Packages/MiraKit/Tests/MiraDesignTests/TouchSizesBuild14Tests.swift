@@ -13,9 +13,10 @@ struct TouchSizesBuild14Tests {
     static let widths: [CGFloat] = [320, 375, 430, 768]
     static let sizes: [DynamicTypeSize] = [.large, .xxxLarge, .accessibility1]
 
-    /// The page's whole-line and whole-block buttons: no hit area of their own, narrower than the page.
+    /// The page's whole-line and whole-block buttons: wide (a tick box is 17 across), never the
+    /// page's whole width (the "Earlier" fold runs that far).
     static func lineTaps(_ laid: Laid, room: CGFloat) -> [CGRect] {
-        laid.taps.filter { $0.reach == $0.frame && $0.frame.width < room - 40 }.map(\.frame).sorted { $0.minY < $1.minY }
+        laid.taps.map(\.frame).filter { $0.width >= 80 && $0.width < room - 20 }.sorted { $0.minY < $1.minY }
     }
 
     static func overlap(_ a: CGRect, _ b: CGRect) -> Bool {
@@ -47,7 +48,7 @@ struct TouchSizesBuild14Tests {
             // In time order, one under the other: each opens its own line.
             #expect(zip(taps, taps.dropFirst()).allSatisfy { $0.maxY <= $1.minY + 0.5 })
             // Every tick box keeps its own 44.
-            let boxes = laid.taps.filter { $0.reach != $0.frame }
+            let boxes = laid.taps.filter { $0.frame.width < 60 }
             #expect(boxes.count >= Self.quarters.count)
             for b in boxes { #expect(b.reach.height >= HitSize.full - 0.5 && b.reach.width >= HitSize.full - 0.5) }
         } }
@@ -76,7 +77,8 @@ struct TouchSizesBuild14Tests {
     @Test("4.1: a crowded hour stretches, the hour lines stay true, nothing passes the next hour")
     func rulerStretches() {
         let room: [Int: Double] = [540: 44, 555: 44, 570: 44, 585: 44, 600: 88]
-        let s = HourScale(first: 8, last: 12, hourHeight: 46, room: room)
+        let busy = [9 * 60..<11 * 60]
+        let s = HourScale(first: 8, last: 12, hourHeight: 46, busy: busy, room: room)
         #expect(s.y(8 * 60) == 0 && s.y(9 * 60) == 46, "an hour with nothing in it keeps its height")
         for m in [540, 555, 570] { #expect(s.y(Double(m + 15)) - s.y(Double(m)) >= 44) }
         // The 9:45 line ends by the 10 o'clock line.
@@ -86,7 +88,7 @@ struct TouchSizesBuild14Tests {
         #expect(s.height(ofHour: 10) == 88)
         #expect(s.height(ofHour: 11) == 46)
         // Without room asked, it is the even ruler it always was.
-        let even = HourScale(first: 8, last: 12, hourHeight: 46)
+        let even = HourScale(first: 8, last: 12, hourHeight: 46, busy: busy)
         #expect(even.y(9 * 60 + 30) == 69 && even.height == 184)
         // Folds still fold around a stretched hour.
         let folded = HourScale(first: 7, last: 23, hourHeight: 46, busy: [9 * 60..<10 * 60], room: [540: 44, 545: 44])

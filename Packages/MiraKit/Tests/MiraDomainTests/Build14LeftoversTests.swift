@@ -7,6 +7,7 @@ import MiraCore
 
 /// Build 14: the batch 2 and 3 leftovers (2.3 in part, 2.8, 2.12, 2.14, 3.8, 3.9) and the
 /// trackers' presses and Delete (5.94, 5.95).
+@MainActor
 struct Build14LeftoversTests {
     static func source(_ path: String) throws -> String {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -24,6 +25,13 @@ struct Build14LeftoversTests {
         #expect(cal.contains("SpanChip(span: s, day: d, open: { open(.event(s.event)) })"))
         #expect(cal.components(separatedBy: "openProject(d.project.id").count == 2)
         #expect(cal.contains("openProject(x.project.id"))
+        // This week's lines in Anytime open their thing; words and place tiles open their tracker.
+        let vision = try Self.source("MiraFeatures/Vision/HabitsAndAnytime.swift")
+        #expect(vision.contains("Button { openLine(l, on: d) } label: {"))
+        #expect(vision.contains("session.opening = .entry(item.entry.id)"))
+        let tiles = try Self.source("MiraFeatures/Today/TrackerTiles.swift")
+        #expect(tiles.contains("WordsTile(tracker: tracker).modifier(OpensTracker(tracker: tracker))"))
+        #expect(tiles.contains("PlaceTile(tracker: tracker, today: today).modifier(OpensTracker(tracker: tracker))"))
     }
 
     // 2.8

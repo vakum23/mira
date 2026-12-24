@@ -158,9 +158,6 @@ extension Known {
     /// largest sizes its day numbers don't fit their seventh (`monthCells`), wrap, and the cell
     /// grows past the 30 the month-cell skip knows, so the same break shows here.
     static let dayPicker = [
-        "tap area under 44 @320 accessibility": "build 10: the month grid's day numbers wrap at AX3–AX5 on a 320-point phone (see the month grid's known issues), a design call",
-        "tap area under 44 @375 accessibility": "build 10: as at 320, at AX4–AX5",
-        "tap area under 44 @430 accessibility5": "build 10: as at 320, at AX5",
         "wider than its room @320 accessibility5": "build 10: seven day columns can't hold \"30\" at AX5 on a 320-point phone (the month grid's known issue), a design call",
     ]
     static let monthCells = [
