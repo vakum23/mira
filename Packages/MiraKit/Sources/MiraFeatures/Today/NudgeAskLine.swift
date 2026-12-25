@@ -23,7 +23,7 @@ struct NudgeAskLine: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(NudgeAsk.line(planned)).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
                             .fixedSize(horizontal: false, vertical: true)
-                        HStack(spacing: 8) {
+                        FlowLayout(spacing: 8) {
                             Button(NudgeAsk.allow) {
                                 Task {
                                     _ = await connections?.nudges?.scheduler.requestAccess()

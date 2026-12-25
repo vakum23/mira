@@ -142,7 +142,8 @@ struct PlanMyDayContent: View {
                 .foregroundStyle(c == .keep ? MiraTheme.sub : MiraTheme.accentInk)
                 .padding(.horizontal, 8).frame(minHeight: 30)
                 .background(MiraTheme.paper2, in: Capsule())
-                .fixedSize()
+                // Never wider than the card: at the largest text a fixed width ran off the screen.
+                .fixedSize(horizontal: false, vertical: true)
                 .contentShape(Rectangle())
             }
             .accessibilityLabel("\(m.title): \(label(c))")
@@ -221,7 +222,9 @@ struct PlanMyDayContent: View {
                     }
                 }
             }
-            HStack(spacing: 10) {
+            // Wraps at the largest text sizes: side by side, the two buttons pushed the whole Today
+            // column past the screen's right edge (build 14 iPhone UI run).
+            FlowLayout(spacing: 10) {
                 // Says what a tap does: "Move 30 · delete 1" (UX recheck W4: "Do these 31").
                 let all = allChoices
                 Button { move(all) } label: { Text(PlanChoices.button(plan.moves, all)).hitArea() }

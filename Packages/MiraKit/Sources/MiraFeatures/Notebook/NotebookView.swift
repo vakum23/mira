@@ -1210,7 +1210,7 @@ struct MarkPopover: View {
                     }
                 }
             }
-            HStack(spacing: 8) {
+            FlowLayout(spacing: 8) {
                 if entry != nil {
                     Button("Open", action: open).buttonStyle(MiraButtonStyle(kind: .soft, small: true))
                 }
@@ -1958,7 +1958,7 @@ struct DeletePageSheet: View {
             SheetHeader("Delete this page?") {
                 if !sub.isEmpty { Text(sub) }
             }
-            HStack(spacing: 8) {
+            FlowLayout(spacing: 8) {
                 Button(n > 0 ? "Delete page, keep items" : "Delete page") {
                     session.perform { $0.delete(page, deleteItems: false, blankPaper: blank) }
                     dismiss(); deleted()

@@ -215,11 +215,17 @@ final class FormFooterKeyboardTests: XCTestCase {
             // whose hold menu belongs to the card (it offers "Move down").
             let task = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "cat food for nebula, ")).firstMatch
             XCTAssertTrue(task.waitForExistence(timeout: 10), "\(size): no 'cat food for nebula' in To do")
+            // At the largest text the row is taller than the clear band, so hold its name, and
+            // only once the page has stopped: a hold on a page still gliding just stops it.
+            let name = task.staticTexts.matching(NSPredicate(format: "label == %@", "cat food for nebula")).firstMatch
+            XCTAssertTrue(name.waitForExistence(timeout: 5), "\(size): no name on the task's row")
             let h = app.windows.firstMatch.frame.height
-            for _ in 0..<10 where !(task.isHittable && task.frame.midY > h * 0.12 && task.frame.midY < h - 120) {
+            for _ in 0..<10 where !(name.isHittable && name.frame.minY > h * 0.15 && name.frame.maxY < h - 140) {
                 app.swipeUp(velocity: .slow)
+                Thread.sleep(forTimeInterval: 0.8)
             }
-            task.press(forDuration: 1.2)
+            XCTAssertTrue(name.frame.maxY < h - 140, "\(size): the task's name never came clear of the bottom bar")
+            name.press(forDuration: 1.2)
             tap(button("Move to…"), "Move to…")
         }
     }

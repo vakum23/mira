@@ -589,7 +589,7 @@ struct OwnItemForm: View {
                         .focused($focus, equals: 1)
                         .onChange(of: name) { failed = false }
                     if failed { Text(FormWords.needsName).font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.danger) }
-                    HStack(spacing: 8) {
+                    FlowLayout(spacing: 8) {
                         #if os(iOS)
                         if UIImagePickerController.isSourceTypeAvailable(.camera) {
                             Button { camera = true } label: { HStack(spacing: 5) { LineIcon(.camera, size: 13); Text("Take a photo") } }

@@ -186,7 +186,7 @@ struct WeeklyResetSheet: View {
         ForEach(open) { e in
             VStack(alignment: .leading, spacing: 6) {
                 EmojiTitle(e.title).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
-                HStack(spacing: 6) {
+                FlowLayout(spacing: 6) {
                     Button("Next week") { session.perform { $0.move(e, to: .day(next)) } }
                         .buttonStyle(MiraButtonStyle(kind: .soft, small: true))
                     Button("Anytime") { session.perform { $0.move(e, to: .anytime) } }

@@ -25,6 +25,12 @@ struct ReviewFixesGuardTests {
     static let app = sources.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
 
     /// B (5.53): nudges not yet asked show the off card, whose Turn on asks; no second button.
+    @Test func planMyDayFitsAtTheLargestText() throws {
+        let card = try Self.src("MiraFeatures/Today/PlanMyDayCard.swift")
+        #expect(card.contains("FlowLayout(spacing: 10) {\n                // Says what a tap does"))
+        #expect(!card.contains(".background(MiraTheme.paper2, in: Capsule())\n                .fixedSize()\n"))
+    }
+
     @Test func nudgesAskFromTheOffCard() throws {
         let s = try Self.src("MiraFeatures/Settings/SettingsView.swift")
         #expect(s.contains("case .notAsked: NotificationsOffCard(ask: askForNudges)"))

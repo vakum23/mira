@@ -107,7 +107,7 @@ struct ImportSheet: View {
     private func failed(_ why: String) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             Text(why).font(MiraTheme.Fonts.body).foregroundStyle(MiraTheme.sub).fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 10) {
+            FlowLayout(spacing: 10) {
                 Button("Choose another file") { dismiss(); chooseAgain() }
                     .buttonStyle(MiraButtonStyle(kind: .dark))
                 Button("Cancel") { dismiss() }.buttonStyle(MiraButtonStyle(kind: .ghost))

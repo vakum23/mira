@@ -17,7 +17,7 @@ struct StoreProblemSheet: View {
                     .font(MiraTheme.Fonts.body).foregroundStyle(MiraTheme.ink)
                 Text("Send the copy to whoever helps you with Mira, and it can be put back.")
                     .font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub)
-                HStack {
+                FlowLayout(spacing: 10) {
                     ShareLink(item: copy) { Text("Share the copy") }
                         .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
                     Button("Got it") { dismiss() }.buttonStyle(MiraButtonStyle(kind: .ghost, small: true))

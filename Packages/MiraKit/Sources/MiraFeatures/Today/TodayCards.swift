@@ -418,7 +418,7 @@ private struct ClosedCard: View {
             if !moved.isEmpty {
                 PencilNote("\(moved.count) moved to \(today.adding(days: 1).weekday.short): \(FullDay.names(moved.map(\.title)))", size: 18)
             }
-            HStack(spacing: 8) {
+            FlowLayout(spacing: 8) {
                 Button("Plan tomorrow →") { session.opening = .day(today.adding(days: 1)); openPlace(.calendar) }.buttonStyle(MiraButtonStyle(kind: .soft, small: true))
                 Button("Reopen") { session.performQuietly { $0.reopenDay(today) } }.buttonStyle(MiraButtonStyle(kind: .link, small: true))
             }

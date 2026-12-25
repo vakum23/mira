@@ -1539,7 +1539,7 @@ struct ClaudeKeyCard: View {
                             selection: Binding(get: { session.preferences.claudeKeyOn }, set: { session.preferences.claudeKeyOn = $0 }),
                             small: true)
                     .fixedSize()
-                HStack(spacing: 10) {
+                FlowLayout(spacing: 10) {
                     Button(testing ? "Testing…" : "Test key") { Task { await test() } }
                         .buttonStyle(MiraButtonStyle(kind: .soft, small: true))
                         .disabled(testing)

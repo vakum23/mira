@@ -514,7 +514,7 @@ struct RoutineCard: View {
                     }
                 }
             }
-            HStack(spacing: 14) {
+            FlowLayout(spacing: 14) {
                 Button(total > 0 && done == total ? "Run again" : "Run it", action: run).buttonStyle(MiraButtonStyle(kind: .dark, small: true))
                 Button("Edit", action: edit).buttonStyle(MiraButtonStyle(kind: .link, small: true))
             }
