@@ -34,14 +34,26 @@ public struct TitleField: View {
 
 /// How a name's field reads what she typed (build 14, 5.30).
 public enum TitleReturn {
+    /// The zero-width space an empty list line's field holds while the cursor is in it.
+    public static let mark = "\u{200B}"
+
     /// Her words without line breaks, and whether Return was pressed: the one change was a
     /// single line break typed into what was there. A break that came with other text (a paste)
     /// becomes a space.
+    ///
+    /// The list's empty-line mark (a zero-width space the field can still hold after the first
+    /// letter) is left out of the comparing. A single break at the very end is Return even when
+    /// the last word changed with it: autocorrect and slide typing commit the word in the same
+    /// change, so her words are the new ones (build 14, words lost on the iPhone list).
     public static func read(_ new: String, was old: String) -> (text: String, returned: Bool) {
         guard new.contains(where: \.isNewline) else { return (new, false) }
         let breaks = new.filter(\.isNewline).count
         let without = new.filter { !$0.isNewline }
-        if breaks == 1 && without == old { return (old, true) }
+        if breaks == 1 {
+            let words = without.replacingOccurrences(of: mark, with: "")
+            if words == old.replacingOccurrences(of: mark, with: "") { return (words, true) }
+            if new.last?.isNewline == true { return (words, true) }
+        }
         let joined = new.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }.joined(separator: " ")
         return (joined, false)

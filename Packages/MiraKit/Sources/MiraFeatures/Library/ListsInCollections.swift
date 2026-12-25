@@ -257,6 +257,9 @@ struct ListPage: View {
                 if old == .title { rename() }
                 if case .line(let i)? = old { saveLine(i, next: new) }
                 if old == .opened, new != .opened { saveOpened(next: new) }
+                // Leaving "Add a line" with words in it adds them, as the opened line does; the
+                // cursor stays where she went (build 14: Done lost the words).
+                if old == .add, new != .add { saveNewLine() }
                 // What's being written stays clear of the keyboard and its bar (5.28).
                 if let id = Self.scrollID(focus) {
                     withAnimation(MiraTheme.Motion.ease) { proxy.scrollTo(id, anchor: .center) }
@@ -437,6 +440,13 @@ struct ListPage: View {
         if (try? session.perform({ try $0.addLine(words, to: list) })) != nil { newLine = "" }
         // Keep writing: the cursor stays on the next line.
         focus = .add
+    }
+
+    /// The cursor left "Add a line": its words become the last line; empty, nothing happens.
+    private func saveNewLine() {
+        let words = newLine.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !words.isEmpty else { return }
+        if (try? session.perform({ try $0.addLine(words, to: list) })) != nil { newLine = "" }
     }
 
     /// Backspace in an empty line deletes it and goes to the end of the line above (5.27).

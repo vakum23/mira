@@ -266,6 +266,12 @@ struct Build14ListTests {
         // Lines pasted in become one line.
         #expect(TitleReturn.read("Packing\nfor LA", was: "") == ("Packing for LA", false))
         #expect(TitleReturn.read("a\n\nb\n", was: "x") == ("a b", false))
+        // The empty line's mark still in the field after the first letter (build 14, iPhone).
+        #expect(TitleReturn.read("\u{200B}teh\n", was: "teh") == ("teh", true))
+        // Autocorrect commits the word with the Return: her words are the new ones.
+        #expect(TitleReturn.read("the\n", was: "teh") == ("the", true))
+        // A break in the middle with other changes is still a paste.
+        #expect(TitleReturn.read("the\nend", was: "teh") == ("the end", false))
     }
 
     @Test func everyNameIsATitleFieldThatWraps() throws {
