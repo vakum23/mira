@@ -71,9 +71,12 @@ final class MacWalkthroughTests: XCTestCase {
             app.typeKey(key, modifierFlags: mods)
             assertOn(place, "\(mods.contains(.shift) ? "⇧" : "")⌘\(key)")
         }
-        // Esc is Go › Back: from Settings to where you were (Ask Mira).
+        // Esc is Go › Back, one step at a time (final recheck F10): Ask › Inbox › Settings goes
+        // back to Inbox, then to Ask Mira.
         app.typeKey(.escape, modifierFlags: [])
-        assertOn("ask", "Esc")
+        assertOn("inbox", "Esc")
+        app.typeKey(.escape, modifierFlags: [])
+        assertOn("ask", "Esc again")
     }
 
     /// Q30: ⌘K and the title bar's field open a quick search over the page; Esc leaves the page

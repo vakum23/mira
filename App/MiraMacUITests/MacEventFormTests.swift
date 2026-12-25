@@ -80,12 +80,19 @@ final class MacEventFormTests: XCTestCase {
         let field = app.textFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 5), "⌘K didn't open Search")
         field.click()
+        // Search keeps what was last typed: start over.
+        field.typeKey("a", modifierFlags: .command)
         field.typeText(name)
         let hit = app.buttons.containing(NSPredicate(format: "label CONTAINS[c] %@", name)).firstMatch
         XCTAssertTrue(hit.waitForExistence(timeout: 5), "No task result")
         hit.click()
-        let edit = app.buttons["Edit"].firstMatch
-        XCTAssertTrue(edit.waitForExistence(timeout: 5), "The task's card didn't open")
+        // The card's own Edit, beside its Mark done: the page behind has Edit links of its own
+        // (Trackers), and the first of those isn't on the card.
+        let done = app.buttons["Mark done"].firstMatch
+        XCTAssertTrue(done.waitForExistence(timeout: 5), "The task's card didn't open")
+        let edits = app.buttons.matching(NSPredicate(format: "label == 'Edit'")).allElementsBoundByIndex
+        let edit = edits.min { abs($0.frame.midY - done.frame.midY) < abs($1.frame.midY - done.frame.midY) } ?? app.buttons["Edit"].firstMatch
+        XCTAssertLessThan(abs(edit.frame.midY - done.frame.midY), 80, "No Edit on the task's card")
         edit.click()
         let save = app.buttons["editor.save"].firstMatch
         if !save.waitForExistence(timeout: 5) { shot("no-task-form"); XCTFail("The task form didn't open") }
@@ -118,7 +125,8 @@ final class MacEventFormTests: XCTestCase {
         // A question the sample chat doesn't already hold, found wherever the chat draws it.
         field.typeText("what is on for mac click week?")
         app.buttons["Ask"].firstMatch.click()
-        let asked = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] 'mac click week'")).firstMatch
+        // On macOS a Text's accessibility label is read as its value.
+        let asked = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'mac click week' OR value CONTAINS[c] 'mac click week'")).firstMatch
         if !asked.waitForExistence(timeout: 8) { shot("ask-not-sent"); XCTFail("The question wasn't sent") }
         XCTAssertEqual(field.value as? String ?? "", "", "The field kept the question after sending")
     }

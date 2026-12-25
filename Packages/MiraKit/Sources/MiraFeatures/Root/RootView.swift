@@ -314,6 +314,10 @@ public struct RootView: View {
         .focusedSceneValue(\.miraWindow, menusLive ? MiraWindowActions(
             place: place, go: goFromMac, addLabel: pageAdd.label, add: { add(pageAdd) }, addAnything: { adding = true },
             back: Place.tools.contains(place) ? { goBack() } : nil) : nil)
+        // Esc leaves Search, Inbox or Settings whatever has focus. Go › Back's Esc never fired:
+        // a menu item can't take a bare Esc, which goes to the focused view as Cancel instead
+        // (build 14 Mac click run). Only one of the two can ever run for a press.
+        .onExitCommand { if menusLive && Place.tools.contains(place) { goBack() } }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willBeginSheetNotification)) { _ in sheetsUp += 1 }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEndSheetNotification)) { _ in sheetsUp = max(0, sheetsUp - 1) }
         // ⌘Z and Edit › Undo reach Mira's own Undo (Mac review 10).
