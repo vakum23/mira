@@ -12,7 +12,8 @@ final class MacWalkthroughTests: XCTestCase {
     override func setUp() async throws {
         continueAfterFailure = true
         app = XCUIApplication()
-        app.launchArguments += ["-MiraPreviewWorld", "YES", "-MiraStillMotion", "YES"]
+        // As the event form tests: without it macOS brings back the last run's (closed) windows.
+        app.launchArguments += ["-MiraPreviewWorld", "YES", "-MiraStillMotion", "YES", "-ApplePersistenceIgnoreState", "YES"]
     }
 
     private func launch(_ extra: [String] = []) {

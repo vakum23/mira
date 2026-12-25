@@ -63,7 +63,8 @@ final class MacEventFormTests: XCTestCase {
         title.typeText("mac click check")
         app.buttons["event.save"].firstMatch.click()
         assertClosed(title, "Clicking Add")
-        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'mac click check'")).firstMatch.waitForExistence(timeout: 5),
+        // The calendar draws an event as a button named by its title, not as loose text.
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'mac click check'")).firstMatch.waitForExistence(timeout: 5),
                       "The event isn't on the calendar")
     }
 
@@ -73,22 +74,36 @@ final class MacEventFormTests: XCTestCase {
         assertClosed(title, "Escape")
     }
 
-    /// The task form (ItemEditor) had the same bar over its scroll view: its Cancel and Add too.
+    /// Opens a task's card from ⌘K, then its Edit: the task form (ItemEditor).
+    private func openTaskEditor(_ name: String) -> XCUIElement {
+        app.typeKey("k", modifierFlags: .command)
+        let field = app.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "⌘K didn't open Search")
+        field.click()
+        field.typeText(name)
+        let hit = app.buttons.containing(NSPredicate(format: "label CONTAINS[c] %@", name)).firstMatch
+        XCTAssertTrue(hit.waitForExistence(timeout: 5), "No task result")
+        hit.click()
+        let edit = app.buttons["Edit"].firstMatch
+        XCTAssertTrue(edit.waitForExistence(timeout: 5), "The task's card didn't open")
+        edit.click()
+        let save = app.buttons["editor.save"].firstMatch
+        if !save.waitForExistence(timeout: 5) { shot("no-task-form"); XCTFail("The task form didn't open") }
+        Thread.sleep(forTimeInterval: 0.8)
+        return save
+    }
+
+    /// The task form (ItemEditor) had the same bar over its scroll view: its Cancel and Save too.
+    /// Today's + now opens New event (its Event | Task switch goes to Add), so the form is reached
+    /// the way she edits a task: its card, then Edit.
     func testTaskFormCancelAndAddWithClicks() {
         app.buttons["mac.place.today"].firstMatch.click()
-        let add = app.buttons["mac.add"].firstMatch
-        XCTAssertTrue(add.waitForExistence(timeout: 10))
-        add.click()
-        let save = app.buttons["editor.save"].firstMatch
-        guard save.waitForExistence(timeout: 5) else { shot("no-task-form"); XCTFail("The task form didn't open"); return }
-        Thread.sleep(forTimeInterval: 0.8)
+        var save = openTaskEditor("visit three venues")
         app.buttons["editor.cancel"].firstMatch.click()
         let gone = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: save)
         XCTAssertEqual(XCTWaiter.wait(for: [gone], timeout: 5), .completed, "Clicking Cancel on the task form didn't close it")
-        add.click()
-        XCTAssertTrue(save.waitForExistence(timeout: 5))
-        Thread.sleep(forTimeInterval: 0.8)
-        app.typeText("task click check")
+        save = openTaskEditor("visit three venues")
+        app.typeText(" click check")
         save.click()
         let closed = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: save)
         XCTAssertEqual(XCTWaiter.wait(for: [closed], timeout: 5), .completed, "Clicking Add on the task form didn't close it")
@@ -100,9 +115,10 @@ final class MacEventFormTests: XCTestCase {
         let field = app.textFields["Ask Mira…"].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10), "No Ask field")
         field.click()
-        field.typeText("what's due soon?")
+        // A question the sample chat doesn't already hold, found wherever the chat draws it.
+        field.typeText("what is on for mac click week?")
         app.buttons["Ask"].firstMatch.click()
-        let asked = app.staticTexts.containing(NSPredicate(format: "label CONTAINS[c] 'due soon'")).firstMatch
+        let asked = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] 'mac click week'")).firstMatch
         if !asked.waitForExistence(timeout: 8) { shot("ask-not-sent"); XCTFail("The question wasn't sent") }
         XCTAssertEqual(field.value as? String ?? "", "", "The field kept the question after sending")
     }
@@ -121,10 +137,11 @@ final class MacEventFormTests: XCTestCase {
         hit.click()
         let gone = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: close)
         if XCTWaiter.wait(for: [gone], timeout: 5) != .completed { shot("search-still-open"); XCTFail("Search didn't close") }
-        let save = app.buttons["editor.save"].firstMatch
-        if !save.waitForExistence(timeout: 5) { shot("task-not-open"); XCTFail("The task didn't open") }
-        app.buttons["editor.cancel"].firstMatch.click()
-        let shut = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: save)
+        // The task opens as its card over the page (5.92), closed with its ✕.
+        let card = app.buttons["Mark done"].firstMatch
+        if !card.waitForExistence(timeout: 5) { shot("task-not-open"); XCTFail("The task didn't open") }
+        app.buttons["Close"].firstMatch.click()
+        let shut = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: card)
         XCTAssertEqual(XCTWaiter.wait(for: [shut], timeout: 5), .completed, "The task didn't close")
     }
 
