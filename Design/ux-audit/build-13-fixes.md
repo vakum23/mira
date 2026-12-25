@@ -86,7 +86,7 @@ The ✕ sets `deletedAt`; Trash doesn't list trackers, and Put back makes a new 
 **2.9 "Edit" in a long-press menu. In code.** Opens the card, where you press Edit again. Go straight to the editor (`EditorTarget(direct: true)`).
 **2.10 Trackers: making and editing. In code.** The two screens list different options in a different order (Goal/Total/Since/Until; where Apple Health sits). Same words and order as the approved making flow.
 **2.11 Tracker tiles. In code.** No menu at all. Long press: Edit, Set amount, Move, Delete tracker.
-**2.12 Swipes. In code: none exist.** Task rows: swipe right ticks, swipe left shows Move and Delete. Calendar and Today's schedule header: swipe sideways for the next or previous day, week or month. Must not fight drag-to-reorder, the ink page, or the system back swipe: rows only at the row, pages only on the header strip and day grid.
+**2.12 Swipes. In code: none exist.** Task rows: swipe right ticks, swipe left shows Move and Delete. Calendar and Today's schedule header: swipe sideways for the next or previous day, week or month. Must not fight drag-to-reorder, the ink page, or the system back swipe: rows only at the row, pages only on the header strip and day grid. Final (Dec 24): the header strip only, not the day grid.
 **2.13 Item card. In code.** Shows no steps and has no Delete. Add both. Row menus everywhere: Edit, Move to…, Tomorrow, Move up, Move down, Delete, in that order.
 **2.14 Project lists on iPhone. In code.** "Find a project" is hidden on iPhone, the device that needs it most. Pull down to show it once there are more than 8 projects.
 
