@@ -391,33 +391,46 @@ struct TodayHeader: View {
                 (tomorrow, "\(Weekday.name(tomorrow.weekday).prefix(3)) ›", "Open tomorrow in Calendar")]
     }
 
+    private var dateWords: some View {
+        Text(Self.dateLine(today)).font(MiraTheme.Fonts.kicker).tracking(1.5).foregroundStyle(MiraTheme.sub)
+    }
+
+    /// A day back and a day on (3.9): each opens that day in Calendar, whose "Today" brings you back.
+    private var dayLinkButtons: some View {
+        HStack(spacing: 0) {
+            ForEach(Self.dayLinks(today: today), id: \.day) { link in
+                Button { session.opening = .day(link.day); openPlace(.calendar) } label: {
+                    Text(link.words).font(MiraTheme.Fonts.kicker).tracking(1.5)
+                        .foregroundStyle(MiraTheme.accent)
+                        .padding(.horizontal, 6).padding(.vertical, 2)
+                        .frame(minHeight: HitSize.full).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(.vertical, -13)
+                .accessibilityLabel(link.said)
+            }
+        }
+        .fixedSize()
+    }
+
     var body: some View {
         let line = session.queries.miraLine(on: today, minute: minute)
         let left = VStack(alignment: .leading, spacing: 0) {
             // No time: the status bar shows it, and it made the line wrap at large text. "Thu ›"
             // sits level with the date, in the same size (build 14, 5.60).
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text(Self.dateLine(today))
-                    .font(MiraTheme.Fonts.kicker).tracking(1.5).foregroundStyle(MiraTheme.sub)
-                    // Wraps whole at the largest sizes, never "MONDAY · DECEMBER 21…": three lines
-                    // there (UI recheck R5, final recheck).
-                    .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
-                // A day back and a day on (3.9): each opens that day in Calendar, whose "Today"
-                // brings you back.
-                HStack(spacing: 0) {
-                    ForEach(Self.dayLinks(today: today), id: \.day) { link in
-                        Button { session.opening = .day(link.day); openPlace(.calendar) } label: {
-                            Text(link.words).font(MiraTheme.Fonts.kicker).tracking(1.5)
-                                .foregroundStyle(MiraTheme.accent)
-                                .padding(.horizontal, 6).padding(.vertical, 2)
-                                .frame(minHeight: HitSize.full).contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .padding(.vertical, -13)
-                        .accessibilityLabel(link.said)
-                    }
+            // One line while the date and its two links fit whole; at the largest text the links
+            // go under the date rather than squeezing it to a word a line (build 14 hand check).
+            Fits {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    dateWords.fixedSize()
+                    dayLinkButtons
                 }
-                .fixedSize()
+            } narrow: {
+                VStack(alignment: .leading, spacing: 4) {
+                    // Wraps whole, never "MONDAY · DECEMBER 21…" (UI recheck R5, final recheck).
+                    dateWords.lineLimit(nil).fixedSize(horizontal: false, vertical: true)
+                    dayLinkButtons.padding(.leading, -6)
+                }
             }
             Text(greeting).font(MiraTheme.Fonts.serifItalic(phone ? 28 : 36)).foregroundStyle(MiraTheme.ink)
                 .padding(.vertical, phone ? 6 : 8)

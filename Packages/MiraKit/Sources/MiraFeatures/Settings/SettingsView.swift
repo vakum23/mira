@@ -436,6 +436,19 @@ extension Text {
     .frame(minHeight: 44)
 }
 
+/// A label and its time on one line (5.54). The label wraps beside the time rather than the
+/// time dropping under it: the measured one-line-or-two row (TitleRow) put Apple's time button
+/// on its own line on every iPhone and iPad, leaving a gap.
+@MainActor func settingTimeRow<C: View>(_ title: String, @ViewBuilder control: () -> C) -> some View {
+    HStack(alignment: .center, spacing: 12) {
+        Text(title).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        control().fixedSize()
+    }
+    .frame(minHeight: 44)
+}
+
 /// Themes: light or dark, four papers for each, and an accent of your own.
 struct ThemeSettings: View {
     @Environment(MiraSession.self) private var session
@@ -746,11 +759,11 @@ struct RitualSettings: View {
         SettingsCard(title: "Your day") {
             SwitchRow(title: "Start the day", detail: "A morning card to set an intention", isOn: session.pref(\.startRitual))
             if p.startRitual {
-                settingRow("Start at") { MiraTimePicker(minute: Binding(get: { session.preferences.startAt }, set: { session.preferences.startMinute = $0 }), noneLabel: nil, style: .compact) }
+                settingTimeRow("Start at") { MiraTimePicker(minute: Binding(get: { session.preferences.startAt }, set: { session.preferences.startMinute = $0 }), noneLabel: nil, style: .compact) }
             }
             SwitchRow(title: "Close out", detail: "Open tasks move to tomorrow", isOn: session.pref(\.closeRitual))
             if p.closeRitual {
-                settingRow("Close out at") { MiraTimePicker(minute: Binding(get: { session.preferences.closeAt }, set: { session.preferences.closeMinute = $0 }), noneLabel: nil, style: .compact) }
+                settingTimeRow("Close out at") { MiraTimePicker(minute: Binding(get: { session.preferences.closeAt }, set: { session.preferences.closeMinute = $0 }), noneLabel: nil, style: .compact) }
             }
             PencilNote(p.closeRitual ? "your evening: close out \(Labels.time(minute: p.closeAt))" : "no close-out card", size: 18)
         }
@@ -762,8 +775,8 @@ struct RitualSettings: View {
         SettingsCard(title: "When are you usually awake?", meta: "\(Labels.time(minute: p.awake.start)) to \(Labels.time(minute: p.awake.end))") {
             Text("Mira plans free time and nudges inside these hours and keeps the rest quiet. Late nights are fine: 10 PM to 4 AM works too.")
                 .settingsHelp()
-            settingRow("Up from") { MiraTimePicker(minute: Binding(get: { session.preferences.awake.start }, set: { setAwake(start: $0 ?? 7 * 60) }), noneLabel: nil, style: .compact) }
-            settingRow("Winding down at") { MiraTimePicker(minute: Binding(get: { session.preferences.awake.end }, set: { setAwake(end: $0 ?? 23 * 60) }), noneLabel: nil, style: .compact) }
+            settingTimeRow("Up from") { MiraTimePicker(minute: Binding(get: { session.preferences.awake.start }, set: { setAwake(start: $0 ?? 7 * 60) }), noneLabel: nil, style: .compact) }
+            settingTimeRow("Winding down at") { MiraTimePicker(minute: Binding(get: { session.preferences.awake.end }, set: { setAwake(end: $0 ?? 23 * 60) }), noneLabel: nil, style: .compact) }
             PencilNote(p.awake.overnight ? "a night owl: your day runs past midnight" : "awake \(p.awake.length / 60) hours", size: 18)
         }
         SettingsCard(title: "Your week") {
@@ -910,8 +923,8 @@ struct NudgeSettingsPage: View {
         SettingsCard(title: "Quiet hours", meta: "\(Labels.time(minute: quiet.quietStart))–\(Labels.time(minute: quiet.quietEnd))") {
             Text("Set from when you're usually awake (Settings › Planner). Change them here if you'd like them different.")
                 .settingsHelp()
-            settingRow("Quiet from") { MiraTimePicker(minute: Binding(get: { quiet.quietStart }, set: { setQuiet(start: $0 ?? 22 * 60, end: quiet.quietEnd) }), noneLabel: nil, style: .compact) }
-            settingRow("Quiet until") { MiraTimePicker(minute: Binding(get: { quiet.quietEnd }, set: { setQuiet(start: quiet.quietStart, end: $0 ?? 7 * 60) }), noneLabel: nil, style: .compact) }
+            settingTimeRow("Quiet from") { MiraTimePicker(minute: Binding(get: { quiet.quietStart }, set: { setQuiet(start: $0 ?? 22 * 60, end: quiet.quietEnd) }), noneLabel: nil, style: .compact) }
+            settingTimeRow("Quiet until") { MiraTimePicker(minute: Binding(get: { quiet.quietEnd }, set: { setQuiet(start: quiet.quietStart, end: $0 ?? 7 * 60) }), noneLabel: nil, style: .compact) }
         }
         SettingsCard(title: "Daily maximum") {
             HStack(spacing: 6) {

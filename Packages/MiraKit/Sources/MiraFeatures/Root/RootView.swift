@@ -166,7 +166,11 @@ public struct RootView: View {
 
     public var body: some View {
         GeometryReader { geo in
-            let landscape = geo.size.width > geo.size.height && geo.size.width >= 900
+            // The screen's own height: the keyboard's share of the safe area is added back, so an
+            // iPad in portrait with the keyboard up (Search) isn't taken for landscape and given a
+            // squeezed rail (build 14 hand check).
+            let tall = geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom
+            let landscape = geo.size.width > tall && geo.size.width >= 900
             Group {
                 if Device.isMac {
                     if onboarding {
