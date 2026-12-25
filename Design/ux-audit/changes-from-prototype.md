@@ -17,7 +17,7 @@ The look stays the same. These are the places where the prototype’s behaviour 
 **Everywhere**
 - Squares are tasks, circles are habits, bars are progress. Before, all three used circles somewhere.
 - Tapping a thing opens that thing, not the day it's on.
-- You can swipe a task to tick, move or delete it, and swipe between days.
+- You can swipe a task to tick, move or delete it. Swipe the date strip at the top of Calendar and Today to change day, week or month.
 - The + adds to the day you're looking at, not always today.
 - Search finds your lists, routines and trackers.
 - Lists live in Library › Collections, not inside Calendar.
