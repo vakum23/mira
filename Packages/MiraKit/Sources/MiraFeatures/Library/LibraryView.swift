@@ -190,7 +190,8 @@ public struct LibraryView: View {
                 choseNew = nil
             }) {
                 ConfirmSheet(title: Self.newOnCollections.title, confirmLabel: Self.newOnCollections.list, danger: false,
-                             secondaryLabel: Self.newOnCollections.collection, secondary: { choseNew = .collection }) { choseNew = .list }
+                             secondaryLabel: Self.newOnCollections.collection, secondary: { choseNew = .collection },
+                             equalChoices: true) { choseNew = .list }
             }
             .sheet(isPresented: $addingCollection) { CollectionEditSheet(collection: nil, created: { detail = .collection($0) }) }
             .sheet(isPresented: $addingPerson) { PersonEditSheet(person: nil, created: { detail = .person($0) }) }
@@ -839,8 +840,8 @@ struct Masonry: Layout {
     }
 }
 
-/// A note's page: the title, "Ideas · Dec 15", topic, pinned and delete; the note as text to
-/// edit; links and the page it came from.
+/// A note's page: the title, "Ideas · Dec 15" (the topic is the menu that moves it), pinned and
+/// delete; the note as text to edit; links and the page it came from.
 struct NotePage: View {
     let note: Entry
     let openPage: (UUID) -> Void
@@ -863,14 +864,15 @@ struct NotePage: View {
                     .font(MiraTheme.Fonts.serifItalic(34)).foregroundStyle(MiraTheme.ink).textFieldStyle(.plain)
                     // An emptied title goes back to what it was.
                     .onChange(of: title) { _, t in if t.isEmpty && !note.title.isEmpty { title = note.title } }
-                Text([note.topic, note.createdAt.formatted(.dateTime.month(.abbreviated).day())].compactMap { $0 }.joined(separator: " · "))
-                    .font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub)
+                topicLine
+                // "New topic…" names one right under the menu it came from.
+                newTopicRow.padding(.top, 8)
             }
             // One layout whose axis changes, so turning the iPad or resizing a window keeps the
             // editor (and its keyboard and cursor) instead of building a new one.
             let layout = wide ? AnyLayout(HStackLayout(alignment: .top, spacing: 18)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 16))
             layout {
-                VStack(alignment: .leading, spacing: 14) { toolbar; newTopicRow; paper }.frame(maxWidth: .infinity)
+                VStack(alignment: .leading, spacing: 14) { toolbar; paper }.frame(maxWidth: .infinity)
                 VStack(spacing: 14) { links; fromPage }.frame(width: wide ? 250 : nil).frame(maxWidth: wide ? nil : .infinity)
             }
         }
@@ -885,25 +887,56 @@ struct NotePage: View {
         .sheet(isPresented: $confirmDelete) { DeleteNoteSheet(note: note) }
     }
 
-    private var toolbar: some View {
-        // Her topics, with the ones she made that no note has yet (build 13, 3.14).
+    /// The words under the title: the topic is itself the menu that moves the note, then the
+    /// day it was made. The button row no longer repeats it, cut to "Thi…" (build 14 review, S).
+    private var topicLine: some View {
+        let day = note.createdAt.formatted(.dateTime.month(.abbreviated).day())
+        return HStack(spacing: 6) {
+            topicMenu
+            Text("·").font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.faint).accessibilityHidden(true)
+            Text(day).font(MiraTheme.Fonts.inter(13)).foregroundStyle(MiraTheme.sub).fixedSize()
+        }
+    }
+
+    /// Same choices the old Topic button had: her topics (with the ones she made that no note
+    /// has yet, build 13, 3.14), "No topic", and "New topic…", which opens the name row.
+    private var topicMenu: some View {
         let topics = NoteTopics.keys(noteTopics: session.queries.notes().compactMap(\.topic), made: session.preferences.madeTopics ?? []).filter { !$0.isEmpty }
-        return HStack(spacing: 10) {
+        return MiraMenu {
+            topicChoice("No topic", nil)
+            ForEach(topics, id: \.self) { topicChoice($0, $0) }
+            Divider()
+            Button("New topic…") { newTopic = "" }
+        } label: {
+            HStack(spacing: 4) {
+                // With no topic the line still offers one, quietly.
+                Text(note.topic ?? "Add a topic")
+                    .font(MiraTheme.Fonts.inter(13).weight(.medium))
+                    .foregroundStyle(note.topic == nil ? MiraTheme.faint : MiraTheme.sub)
+                    .lineLimit(1)
+                LineIcon(.chev, size: 10).foregroundStyle(MiraTheme.faint)
+            }
+            .contentShape(Rectangle())
+            .hitArea(minWidth: 0)
+        }
+        .accessibilityLabel(note.topic.map { "Topic: \($0)" } ?? "Topic: none")
+        .accessibilityHint("Moves the note to another topic")
+    }
+
+    /// One line of the topic menu, ticked when it's the note's.
+    private func topicChoice(_ label: String, _ topic: String?) -> some View {
+        Button { moveTo(topic) } label: {
+            if (note.topic ?? "") == (topic ?? "") { Label(label, systemImage: "checkmark") } else { Text(label) }
+        }
+    }
+
+    private var toolbar: some View {
+        HStack(spacing: 10) {
             // Notes are typed; to write by hand, use the Notebook.
             Text(wordCount)
                 .font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.faint)
             Spacer()
             copyButton
-            // Her topics grow, so they're the shared dropdown, with "No topic" and "New topic…".
-            MiraDropdown("Topic", options: topics.map { .init(id: $0, label: $0) },
-                         selection: Binding(get: { note.topic }, set: { moveTo($0) }),
-                         noneLabel: "No topic", newLabel: "New topic…") { name in
-                let t = name.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !t.isEmpty else { return nil }
-                moveTo(t)
-                return t
-            }
-            .frame(maxWidth: 200)
             Button(note.isPinned ? "Pinned" : "Pin") { session.perform { $0.setPinned(note, !note.isPinned) } }
                 .font(MiraTheme.Fonts.inter(12.5).weight(.semibold)).foregroundStyle(MiraTheme.ink)
                 .padding(.horizontal, 11).frame(height: MiraTheme.Metrics.pillHeight)
@@ -924,7 +957,7 @@ struct NotePage: View {
 
     @ViewBuilder private var newTopicRow: some View {
         if newTopic != nil {
-            // Kept for a topic typed before the dropdown had "New topic…" (never shown now).
+            // Opened by "New topic…" in the topic menu under the title.
             let failed = newTopic == "\u{0}"
             HStack(spacing: 8) {
                 PlainField(placeholder: "New topic", text: Binding(get: { failed ? "" : newTopic ?? "" }, set: { newTopic = $0 }), failed: failed) { addTopic() }

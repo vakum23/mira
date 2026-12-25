@@ -293,6 +293,8 @@ public struct ConfirmSheet: View {
     let secondaryLabel: String?
     let secondary: (() -> Void)?
     let danger: Bool
+    /// Two equal choices ("New list", "New collection"): side by side, alike, with Cancel apart.
+    let equalChoices: Bool
     @Environment(\.dismiss) private var dismiss
     /// Set by the first tap: the sheet empties and takes no more taps while it slides away (QA Q7).
     @State private var acted = false
@@ -300,8 +302,10 @@ public struct ConfirmSheet: View {
     /// `danger: false` for a choice that loses nothing (a merge, say): the button is dark, not red.
     /// `secondaryLabel` adds a second choice on the left, e.g. "Delete the whole series".
     public init(title: String, message: String? = nil, confirmLabel: String, danger: Bool = true,
-                secondaryLabel: String? = nil, secondary: (() -> Void)? = nil, confirm: @escaping () -> Void) {
+                secondaryLabel: String? = nil, secondary: (() -> Void)? = nil, equalChoices: Bool = false,
+                confirm: @escaping () -> Void) {
         self.danger = danger
+        self.equalChoices = equalChoices
         self.title = title
         self.message = message
         self.confirmLabel = confirmLabel
@@ -316,6 +320,24 @@ public struct ConfirmSheet: View {
             if let message {
                 Text(message).font(MiraTheme.Fonts.body).foregroundStyle(MiraTheme.sub)
             }
+            if equalChoices {
+                // The two choices together, the same weight; Cancel on its own (build 14 review:
+                // it sat between New list and New collection).
+                ViewThatFits(in: .horizontal) {
+                    HStack {
+                        cancelButton
+                        Spacer()
+                        secondaryButton
+                        confirmButton
+                    }
+                    VStack(alignment: .leading, spacing: 10) {
+                        confirmButton
+                        secondaryButton
+                        cancelButton.padding(.top, 8)
+                    }
+                }
+                .padding(.top, 6)
+            } else {
             // Side by side when they fit; stacked on a narrow iPhone or with large text.
             ViewThatFits(in: .horizontal) {
                 HStack {
@@ -331,6 +353,7 @@ public struct ConfirmSheet: View {
                 }
             }
             .padding(.top, 6)
+            }
         }
         // Gone the moment a choice is made: the page behind may change under it (a person
         // deleted from their own page) and hold the sheet up for a second; it must not look live.
@@ -345,7 +368,7 @@ public struct ConfirmSheet: View {
         if let secondaryLabel, let secondary {
             // A real choice, so a real button: as a text link it read as no choice at all (QA Q11).
             Button(secondaryLabel) { act(secondary) }
-                .buttonStyle(MiraButtonStyle(kind: .ghost))
+                .buttonStyle(MiraButtonStyle(kind: equalChoices ? .dark : .ghost))
         }
     }
 

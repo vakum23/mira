@@ -1,4 +1,5 @@
 import SwiftUI
+import MiraCore
 import MiraDesign
 
 /// One long-press menu for a task row, everywhere (build 13, 2.13): Edit, Move to…, Tomorrow,
@@ -9,6 +10,9 @@ struct TaskRowMenuItems: View {
     let edit: () -> Void
     var moveTo: (() -> Void)? = nil
     var tomorrow: (() -> Void)? = nil
+    /// What `tomorrow` is called: "Tomorrow", or "Today" for a task already on tomorrow
+    /// (`QuickMove.choice`, review R). The caller's action moves it to `quick.target(today:)`.
+    var quick: QuickMove = .tomorrow
     var moves = ReorderMoves()
     /// "Delete", or "Skip this time" on one day of a repeating task (1.5).
     var deleteWord = "Delete"
@@ -21,7 +25,8 @@ struct TaskRowMenuItems: View {
         if let today { Button("Today", action: today) }
         Button("Edit", action: edit)
         if let moveTo { Button("Move to…", action: moveTo) }
-        if let tomorrow { Button("Tomorrow", action: tomorrow) }
+        // Never "Today" twice: an Anytime row's own "Today" comes first.
+        if let tomorrow, !(today != nil && quick == .today) { Button(quick.label, action: tomorrow) }
         ReorderMenuItems(moves)
         Button(deleteWord, role: .destructive, action: delete)
     }
@@ -43,7 +48,12 @@ struct PickADayButton: View {
 }
 
 /// A task row's swipe-left actions (2.12): "Today" first on an Anytime row, then Move, then Delete.
+/// An Anytime row has its own "Pick a day" beside it, so its swipe is Today and Delete only (review W).
 enum TaskSwipe {
+    static func anytime(today: @escaping () -> Void, delete: @escaping () -> Void) -> [SwipeAction] {
+        [SwipeAction("Today", perform: today), SwipeAction("Delete", destructive: true, perform: delete)]
+    }
+
     static func actions(today: (() -> Void)? = nil, move: @escaping () -> Void, deleteWord: String = "Delete",
                         delete: @escaping () -> Void) -> [SwipeAction] {
         (today.map { [SwipeAction("Today", perform: $0)] } ?? [])

@@ -700,11 +700,12 @@ struct SwitchRow: View {
 
     var body: some View {
         Button { isOn.toggle() } label: {
-            // Side by side; in a very narrow room (the largest text on a small phone, inside a
-            // card) the switch goes under the words rather than running past the edge.
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 10) { words; Spacer(); knob }
-                VStack(alignment: .leading, spacing: 8) { words; knob }.frame(maxWidth: .infinity, alignment: .leading)
+            // Always side by side: the words wrap beside the switch, which keeps its own width, so
+            // it never runs past the edge. Choosing by the words' one-line width put the switch
+            // under any row with a long line, as Sample day (build 14 review).
+            HStack(alignment: .center, spacing: 10) {
+                words.frame(maxWidth: .infinity, alignment: .leading)
+                knob.fixedSize()
             }
             .frame(minHeight: 44)
             .contentShape(Rectangle())
@@ -721,7 +722,8 @@ struct SwitchRow: View {
             // One row style for all of Settings (designer 1): serif 16 title, 12 pt line.
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink)
-                if let detail { Text(detail).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub) }
+                    .fixedSize(horizontal: false, vertical: true)
+                if let detail { Text(detail).font(MiraTheme.Fonts.inter(12)).foregroundStyle(MiraTheme.sub).fixedSize(horizontal: false, vertical: true) }
             }
         }
     }
@@ -914,12 +916,25 @@ struct NudgeSettingsPage: View {
     }
     @State private var settings = NudgePreferences.load()
     @State private var access: NudgeAccess?
+
+    /// iOS's own question, from the top line's "Turn on" while Mira hasn't asked yet.
+    private func askForNudges() {
+        Task {
+            _ = await connections?.nudges?.scheduler.requestAccess()
+            access = await connections?.nudges?.scheduler.access()
+        }
+    }
     private var nudgesAllowed: Bool { if case .on = access { true } else { access == nil } }
 
     var body: some View {
         let quiet = NudgePreferences.effective(settings, session.preferences)
         // Off in iOS: said first, with the way to turn it on, not at the bottom behind the tab bar (5.53).
-        if case .off = access { NotificationsOffCard() }
+        // Not asked yet reads the same, and its "Turn on" asks iOS (build 14 review, 5.53).
+        switch access {
+        case .off: NotificationsOffCard()
+        case .notAsked: NotificationsOffCard(ask: askForNudges)
+        default: EmptyView()
+        }
         SettingsCard(title: "Quiet hours", meta: "\(Labels.time(minute: quiet.quietStart))–\(Labels.time(minute: quiet.quietEnd))") {
             Text("Set from when you're usually awake (Settings › Planner). Change them here if you'd like them different.")
                 .settingsHelp()
@@ -939,16 +954,7 @@ struct NudgeSettingsPage: View {
             .sensoryFeedback(.selection, trigger: settings.dailyMaximum)
         }
         SettingsCard(title: "Nudges") {
-            // The ask comes first, and the switches wait, dimmed, until nudges are allowed (UI review 33).
-            if case .notAsked = access {
-                Button("Allow nudges") {
-                    Task {
-                        _ = await connections?.nudges?.scheduler.requestAccess()
-                        access = await connections?.nudges?.scheduler.access()
-                    }
-                }
-                .buttonStyle(MiraButtonStyle(kind: .dark, small: true))
-            }
+            // The switches wait, dimmed, until nudges are allowed; the ask is the page's top line.
             Group {
                 SwitchRow(title: "Reminders", detail: "Before timed tasks and events", isOn: kind(.reminder))
                 SwitchRow(title: "Pacing", detail: "When a project with a deadline falls behind", isOn: kind(.pacing))
@@ -1220,9 +1226,11 @@ struct TrashSettings: View {
     }
 }
 
-/// Notifications › off in iOS: one line and its "Turn on" at the top of the page (5.53).
+/// Notifications › off in iOS, or not asked yet: one line and its "Turn on" at the top of the
+/// page (5.53). Not asked, "Turn on" asks iOS; off, it opens Mira's page in Settings.
 struct NotificationsOffCard: View {
     static let words = "Notifications are off for Mira"
+    var ask: (() -> Void)? = nil
     @Environment(\.openURL) private var openURL
     var body: some View {
         SettingsCard(title: "") {
@@ -1231,6 +1239,7 @@ struct NotificationsOffCard: View {
                     .fixedSize(horizontal: false, vertical: true)
             } trailing: {
                 Button("Turn on") {
+                    if let ask { ask(); return }
                     #if os(iOS)
                     if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
                     #elseif os(macOS)

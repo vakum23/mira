@@ -18,6 +18,16 @@ public enum SwipeRule {
     public static let edge: CGFloat = 24
     /// Wider than tall by this much, or it's a scroll.
     public static let slant: CGFloat = 1.5
+    /// A sideways pull past this is a swipe, not a press: the row's buttons let go of the touch,
+    /// so lifting the finger doesn't also open the task (review Q).
+    public static let pressSlop: CGFloat = 8
+    /// How long after a swipe ends its row's buttons stay deaf, so the lift isn't read as a tap.
+    public static let swallow: Duration = .milliseconds(250)
+
+    /// Whether a drag so far is a swipe, which cancels the row's press.
+    public static func cancelsPress(dx: CGFloat, dy: CGFloat) -> Bool {
+        abs(dx) >= pressSlop && sideways(dx: dx, dy: dy)
+    }
 
     public enum RowOutcome: Equatable, Sendable { case none, tick, reveal }
 
@@ -70,12 +80,22 @@ private struct RowSwipe: ViewModifier {
     @State private var pull: CGFloat = 0
     @State private var open = false
     @State private var trayWidth: CGFloat = 0
+    /// True from the moment a drag reads as a swipe until just after it ends: the row's own
+    /// buttons (its name, its tick) are off, so the finger's lift isn't also a tap (review Q).
+    @State private var swiping = false
+    @State private var swallowEnd: Task<Void, Never>?
 
     func body(content: Content) -> some View {
         if touch && (tick != nil || !actions.isEmpty) {
             content
+                .disabled(swiping)
+                // With its actions showing, a tap on the row puts it back; it doesn't open it.
+                .overlay { if open { Color.clear.contentShape(Rectangle()).onTapGesture { open = false } } }
                 .offset(x: open ? -trayWidth : pull)
                 .background(alignment: .trailing) { if open || pull < 0 { tray } }
+                // The row slides inside its own bounds, never out past its card's edge (review O).
+                // At rest nothing is cut, so hover washes and focus rings keep their room.
+                .clipShape(Rectangle().inset(by: open || pull != 0 ? 0 : -SwipeRule.tickDistance * 4))
                 .simultaneousGesture(drag)
                 .animation(MiraTheme.Motion.spring, value: open)
                 .sensoryFeedback(.selection, trigger: open)
@@ -101,6 +121,10 @@ private struct RowSwipe: ViewModifier {
                 guard v.startLocation.x >= SwipeRule.edge,
                       SwipeRule.sideways(dx: v.translation.width, dy: v.translation.height) else { return }
                 let dx = v.translation.width
+                if !swiping, SwipeRule.cancelsPress(dx: dx, dy: v.translation.height) {
+                    swallowEnd?.cancel()
+                    swiping = true
+                }
                 pull = dx > 0 ? (tick == nil ? 0 : min(dx, SwipeRule.tickDistance * 1.3)) : (actions.isEmpty ? 0 : max(dx, -trayWidth - 20))
             }
             .onEnded { v in
@@ -111,6 +135,14 @@ private struct RowSwipe: ViewModifier {
                     case .tick: open = false; tick?()
                     case .reveal: open = !actions.isEmpty
                     case .none: open = false
+                    }
+                }
+                // The lift comes to the row's buttons after this; they stay off a moment longer.
+                if swiping {
+                    swallowEnd?.cancel()
+                    swallowEnd = Task { @MainActor in
+                        try? await Task.sleep(for: SwipeRule.swallow)
+                        if !Task.isCancelled { swiping = false }
                     }
                 }
             }

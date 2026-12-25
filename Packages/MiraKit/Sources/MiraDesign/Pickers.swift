@@ -198,6 +198,9 @@ public struct DayPicker: View {
         }
     }
 
+    /// The date button with no day picked.
+    public static let noDayWords = "Pick a date"
+
     @ViewBuilder private var noneChip: some View {
         if let noneLabel {
             ChipButton(noneLabel, isOn: day == nil) {
@@ -214,10 +217,14 @@ public struct DayPicker: View {
         } label: {
             HStack(spacing: 8) {
                 LineIcon(.calendar, size: 14).foregroundStyle(MiraTheme.sub)
-                Text(day.map { Labels.day($0, today: today) } ?? "Pick a date")
+                // Its words whole: in Move to it showed only "…" with room to spare (build 14 review).
+                Text(day.map { Labels.day($0, today: today) } ?? DayPicker.noDayWords)
                     .font(MiraTheme.Fonts.inter(13.5).weight(.medium))
                     .foregroundStyle(day == nil ? MiraTheme.faint : MiraTheme.ink)
-                    .lineLimit(1)
+                    // Whole, never "…": a second line where the width runs out (largest text on
+                    // the smallest phone), never wider than the sheet.
+                    .fixedSize(horizontal: false, vertical: true)
+                    .multilineTextAlignment(.leading)
                 LineIcon(.chev, size: 12).foregroundStyle(MiraTheme.sub)
                     .rotationEffect(.degrees(showMonth ? 180 : 0))
             }

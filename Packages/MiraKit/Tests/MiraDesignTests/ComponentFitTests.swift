@@ -475,3 +475,13 @@ enum Known {
     static let buttons: [String: String] = [:]
     static let buttonsSmall: [String: String] = [:]
 }
+
+/// Build 14 review (U): a hardware keyboard's thin bar doesn't count as a keyboard taking room.
+@Suite("Keyboard room")
+struct KeyboardRoomTests {
+    @Test func onlyAnOnScreenKeyboardTakesRoom() {
+        #expect(!KeyboardRoom.takesRoom(CGRect(x: 0, y: 1300, width: 1024, height: 69)))
+        #expect(KeyboardRoom.takesRoom(CGRect(x: 0, y: 900, width: 1024, height: 398)))
+        #expect(KeyboardRoom.takesRoom(nil))
+    }
+}

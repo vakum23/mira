@@ -83,11 +83,14 @@ private struct HandForm: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            TextField("", text: text, prompt: Text(placeholder).foregroundStyle(MiraTheme.Today.handPlaceholder))
+            // Her line wraps as it grows (build 14 review, 5.99); Return still sends it.
+            TextField("", text: ReturnKey.binding(text, onReturn: send), prompt: Text(placeholder).foregroundStyle(MiraTheme.Today.handPlaceholder),
+                      axis: .vertical)
                 .font(MiraTheme.Fonts.hand(22)).wholeLetters().foregroundStyle(MiraTheme.accentInk)
                 .textFieldStyle(.plain)
                 .focused($focused)
-                .frame(height: 40)
+                .submitLabel(.return)
+                .frame(minHeight: 40)
                 .overlay(alignment: .bottom) { Rectangle().fill(focused ? MiraTheme.accent : MiraTheme.line).frame(height: 1.5) }
                 .onSubmit(send)
             Button(button, action: send).buttonStyle(MiraButtonStyle(kind: .dark))
@@ -730,7 +733,7 @@ struct TasksCard: View {
         .sensoryFeedback(.success, trigger: cleared) { _, new in new }
         .sheet(item: $picking) { e in
             MoveToSheet(title: e.title, today: session.today, current: nil, startMinute: e.startMinute,
-                        durationMinutes: e.durationMinutes) { target in
+                        durationMinutes: e.durationMinutes, opensCalendar: true) { target in
                 session.perform { $0.move(e, to: target) }
             }
         }
@@ -822,8 +825,8 @@ struct TasksCard: View {
                     }
                     .overlay(alignment: .bottom) { Rectangle().fill(MiraTheme.line).frame(height: 1) }
                     .rowSwipe(tick: { session.tick(entry, on: entry.isRepeating ? today : nil, leaves: true) },
-                              actions: entry.isDone ? [] : TaskSwipe.actions(today: { session.perform { $0.move(entry, to: .day(today)) } },
-                                                                           move: { picking = entry }, delete: { session.perform { $0.delete(entry) } }))
+                              actions: entry.isDone ? [] : TaskSwipe.anytime(today: { session.perform { $0.move(entry, to: .day(today)) } },
+                                                                           delete: { session.perform { $0.delete(entry) } }))
                     .contextMenu {
                         if !entry.isDone {
                             TaskRowMenuItems(today: { session.perform { $0.move(entry, to: .day(today)) } },

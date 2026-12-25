@@ -656,8 +656,10 @@ struct ItemDetailSheet: View {
                         .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))
                     }
                     if !done && !late {
-                        Button("Tomorrow") {
-                            session.perform { $0.move(entry, to: .day(on.adding(days: 1)), scope: .thisDayOnly, from: on) }
+                        // The real tomorrow, never its own day + 1; on tomorrow already, "Today" (review R).
+                        let quick = QuickMove.choice(for: entry.day == nil && day == nil ? nil : on, today: session.today)
+                        Button(quick.label) {
+                            session.perform { $0.move(entry, to: .day(quick.target(today: session.today)), scope: .thisDayOnly, from: on) }
                             dismiss()
                         }
                         .buttonStyle(MiraButtonStyle(kind: .ghost, small: true))

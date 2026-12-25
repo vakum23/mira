@@ -88,11 +88,18 @@ final class SettingsQATests: XCTestCase {
     /// Nudges show what iOS really says: in a fresh simulator nothing has been asked yet.
     func testNudgesShowTheRealState() {
         open("notifications")
-        let allow = app.buttons["Allow nudges"].firstMatch
         let on = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Nudges are on'")).firstMatch
         let off = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Notifications are off'")).firstMatch
-        for _ in 0..<4 where !(allow.exists || on.exists || off.exists) { app.swipeUp() }
-        XCTAssertTrue(allow.exists || on.exists || off.exists, "No notification state shown")
+        for _ in 0..<4 where !(on.exists || off.exists) { app.swipeUp() }
+        XCTAssertTrue(on.exists || off.exists, "No notification state shown")
+        // Not asked or off: the page's top line says so, with its "Turn on", and the third card
+        // no longer holds its own "Allow nudges" (build 14 review, 5.53).
+        if off.exists {
+            XCTAssertTrue(app.buttons["Turn on"].firstMatch.exists, "“Notifications are off for Mira” has no Turn on")
+            let title = app.staticTexts["Notifications"].firstMatch
+            if title.exists { XCTAssertLessThan(off.frame.minY, title.frame.maxY + 140, "The off line isn't at the top of the page") }
+        }
+        XCTAssertFalse(app.buttons["Allow nudges"].exists, "“Allow nudges” is back in the Nudges card")
         XCTAssertFalse(app.buttons["Asked"].exists, "The old “Asked” button is back")
         shot("notifications-state")
     }

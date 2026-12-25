@@ -969,6 +969,9 @@ struct StationerySchedule: View {
         let placed = placedNotes().map { ($0.text, $0.y) }
         return ForEach(Array(placed.enumerated()), id: \.offset) { i, p in
             PencilNote(p.0, size: fs, arrow: true)
+                // Placed for this size: at the largest text the notes grew into each other on the
+                // iPad (build 14 review). Capped as the hours are; the event says it in full.
+                .dynamicTypeSize(...Self.hourCap)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(width: wpx + 17, alignment: .leading)
                 .writeIn(delay: 1.2 + Double(i) * 0.35, duration: 1.1)

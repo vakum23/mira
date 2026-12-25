@@ -48,11 +48,12 @@ struct LiveTitleField: View {
     }
 
     var body: some View {
-        TextField("Title", text: Binding(get: { text }, set: { new in
+        // Wraps as it grows, never sliding sideways (build 14 review, 5.99); Return still submits.
+        TextField("Title", text: ReturnKey.binding(Binding(get: { text }, set: { new in
             text = new
             live.value = new
             if flagged { edited() }
-        }))
+        }), onReturn: submit), axis: .vertical)
         .font(MiraTheme.Fonts.title)
         .foregroundStyle(MiraTheme.ink)
         .textFieldStyle(.plain)

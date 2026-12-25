@@ -113,7 +113,16 @@ public struct MonthCellFill: Equatable, Sendable {
         self.due = d
         self.events = e
         more = hiddenBars + (due - d) + (events - e)
+        spare = more > 0 ? 0 : max(0, room - barRows - d - e)
     }
+
+    /// Lines no item takes. A name may wrap onto one of them (build 14 review: "Quarterly plan…"
+    /// cut in a cell with room under it).
+    public let spare: Int
+
+    /// Lines the name at `index` may take, counting deadlines first, then events: the first
+    /// `spare` names get a second line.
+    public func lines(at index: Int) -> Int { index < spare ? 2 : 1 }
 }
 
 /// Which line each bar takes, so two that overlap never share one and one that spans days keeps

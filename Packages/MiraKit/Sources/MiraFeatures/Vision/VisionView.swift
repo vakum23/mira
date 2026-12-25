@@ -921,7 +921,12 @@ struct ProjectPage: View {
         let parts = [project.liveArea?.name.withoutLeadingEmoji, project.isInFocus ? "In focus" : nil].compactMap { $0 }
         if !parts.isEmpty {
             HStack(spacing: 6) {
-                if project.isInFocus { Dot(MiraTheme.accent, size: MiraTheme.Metrics.smallDot) }
+                // The dot beside the area's name is the area's own colour, as on its rows; no area
+                // (or one with its own emoji), no dot. In focus is said in words (build 14 review).
+                if let area = project.liveArea, area.name.leadingEmoji == nil,
+                   let tone = AreaTone.color(area, session.queries.areaTones()) {
+                    Dot(tone, size: MiraTheme.Metrics.smallDot)
+                }
                 Text(parts.joined(separator: " · ").uppercased())
                     .font(MiraTheme.Fonts.inter(10.5).weight(.semibold)).tracking(1.6).foregroundStyle(MiraTheme.faint)
                     .lineLimit(1).truncationMode(.tail)
@@ -1116,6 +1121,8 @@ struct ProjectPage: View {
         // A repeating task is ticked for today, read from today's occurrence (never the series').
         let done = session.queries.isDone(e, on: session.today)
         let onToday = e.day == session.today && !done
+        // A repeat's menu moves today's time; a one-off's, from its own day (review R).
+        let quick = QuickMove.choice(for: e.isRepeating ? session.today : e.day, today: session.today)
         return VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 10) {
                 Check(isDone: done, size: 18, label: e.title) { session.tick(e, on: e.isRepeating ? session.today : nil) }
@@ -1161,7 +1168,9 @@ struct ProjectPage: View {
         .contextMenu {
             TaskRowMenuItems(edit: { editing = EditorTarget(mode: .edit(e, day: e.day), direct: true) },
                              moveTo: { movingTask = e },
-                             tomorrow: done ? nil : { session.perform { $0.move(e, to: .day(session.today.adding(days: 1)), scope: e.isRepeating ? .thisDayOnly : .everyTime, from: e.isRepeating ? session.today : nil) } },
+                             // The real tomorrow; a task already on tomorrow gets "Today" (review R).
+                             tomorrow: done ? nil : { session.perform { $0.move(e, to: .day(quick.target(today: session.today)), scope: e.isRepeating ? .thisDayOnly : .everyTime, from: e.isRepeating ? session.today : nil) } },
+                             quick: quick,
                              moves: taskMoves(e)) { session.perform { $0.delete(e) } }
         }
     }

@@ -127,7 +127,7 @@ struct TrackerTrashTests {
     @Test func habitsHasOneWayToMakeARoutine() throws {
         let vision = try read("MiraFeatures/Vision/HabitsAndAnytime.swift")
         #expect(!vision.contains("Text(\"New routine\")"), "the page's + makes a routine; no second link")
-        #expect(try read("MiraFeatures/Root/HeaderPages.swift").contains("[(.all, \"Habits\"), (.routines, \"Routines\")]"))
+        #expect(try read("MiraFeatures/Root/HeaderPages.swift").contains("[(.all, \"All\"), (.routines, \"Routines\")]"))
     }
 }
 #endif

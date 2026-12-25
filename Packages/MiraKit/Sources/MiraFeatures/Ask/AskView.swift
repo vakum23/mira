@@ -617,7 +617,7 @@ struct ItemMark: View {
             case .habit: Circle().strokeBorder(MiraTheme.ink, lineWidth: 1.5).frame(width: 10, height: 10)
             case .handwriting: LineIcon(.pencil, size: 12)
             case .date: LineIcon(.calendar, size: 12)
-            case .list: LineIcon(.text, size: 12)
+            case .list: LineIcon(.list, size: 12)
             case .routine: LineIcon(.loop, size: 12)
             case .tracker: LineIcon(.data, size: 12)
             case .collection:

@@ -154,15 +154,20 @@ struct PlanMyDayContent: View {
     @ViewBuilder
     private func firstRow(_ t: DayPlanner.Task) -> some View {
         let entry = session.queries.entry(id: t.id.uuidString)
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
+        // The box level with the name's first line: by the baseline it sat above its words, a
+        // box having no text to line up (build 14 review).
+        HStack(alignment: .top, spacing: 10) {
             if let entry {
                 Check(isDone: session.queries.isDone(entry, on: today), size: Self.firstBox, label: t.title) {
                     session.tick(entry, on: today, leaves: true)
                 }
+                .frame(height: Self.firstLine)
+                .padding(.top, (HitSize.full - Self.firstLine) / 2)
             }
             Button { if let entry { editing = EditorTarget(mode: .edit(entry, day: today)) } } label: {
-                Text(t.title).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink).lineLimit(2)
+                Text(t.title).font(MiraTheme.Fonts.serif(16)).foregroundStyle(MiraTheme.ink).lineLimit(3)
                     .multilineTextAlignment(.leading)
+                    .padding(.vertical, (HitSize.full - Self.firstLine) / 2)
                     .frame(maxWidth: .infinity, minHeight: HitSize.full, alignment: .leading)
                     .contentShape(Rectangle())
             }
@@ -174,6 +179,8 @@ struct PlanMyDayContent: View {
 
     /// The box on "Do these first", the size of Today's list's.
     static let firstBox: CGFloat = 20
+    /// The name's first line, which the box sits level with.
+    static let firstLine: CGFloat = 20
 
     private func label(_ c: PlanChoice) -> String {
         switch c {

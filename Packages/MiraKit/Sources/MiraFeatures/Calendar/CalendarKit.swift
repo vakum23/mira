@@ -342,47 +342,83 @@ struct CalHeader: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            HStack(alignment: .bottom, spacing: 2) {
-                navButton(prev, icon: .chevL, leading: true, action: goPrev).accessibilityLabel("Previous: \(prev)")
-                Button(action: jump) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack(spacing: 6) {
-                            if isNow { BreathDot(size: 6, color: MiraTheme.accent) }
-                            Text(kicker.uppercased()).font(MiraTheme.Fonts.kicker).tracking(1.4)
-                                .foregroundStyle(isNow ? MiraTheme.accent : MiraTheme.sub)
+            // The day either side by name where the title fits whole; where it doesn't (the
+            // largest text on the iPad cut it to "Thursday, Dece…") they become arrows first.
+            Fits {
+                HStack(alignment: .bottom, spacing: 2) {
+                    navButton(prev, words: true, icon: .chevL, leading: true, action: goPrev).accessibilityLabel("Previous: \(prev)")
+                    Button(action: jump) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack(spacing: 6) {
+                                if isNow { BreathDot(size: 6, color: MiraTheme.accent) }
+                                Text(kicker.uppercased()).font(MiraTheme.Fonts.kicker).tracking(1.4)
+                                    .foregroundStyle(isNow ? MiraTheme.accent : MiraTheme.sub)
+                            }
+                            .opacity(kicker.isEmpty ? 0 : 1)
+                            HStack(spacing: 8) {
+                                Text(title).font(MiraTheme.Fonts.serifItalic(38)).foregroundStyle(MiraTheme.ink)
+                                    .lineLimit(1).minimumScaleFactor(0.7)
+                                LineIcon(.chev, size: 20).foregroundStyle(MiraTheme.faint)
+                            }
                         }
-                        .opacity(kicker.isEmpty ? 0 : 1)
-                        HStack(spacing: 8) {
-                            Text(title).font(MiraTheme.Fonts.serifItalic(38)).foregroundStyle(MiraTheme.ink)
-                                .lineLimit(1).minimumScaleFactor(0.7)
-                            LineIcon(.chev, size: 20).foregroundStyle(MiraTheme.faint)
-                        }
+                        .padding(.horizontal, 10).padding(.top, 2).padding(.bottom, 4)
+                        .contentShape(Rectangle())
                     }
-                    .padding(.horizontal, 10).padding(.top, 2).padding(.bottom, 4)
-                    .contentShape(Rectangle())
+                    .buttonStyle(.plain)
+                    .miraHover(.wash, radius: 10)
+                    .accessibilityHint("Jump to a date")
+                    navButton(next, words: true, icon: .chevR, leading: false, action: goNext).accessibilityLabel("Next: \(next)")
+                    if !isNow {
+                        Button("Today", action: goToday).buttonStyle(MiraButtonStyle(kind: .soft, small: true))
+                            .fixedSize()
+                            .padding(.leading, 6).padding(.bottom, 8)
+                    }
+                    Spacer(minLength: 0)
                 }
-                .buttonStyle(.plain)
-                .miraHover(.wash, radius: 10)
-                .accessibilityHint("Jump to a date")
-                navButton(next, icon: .chevR, leading: false, action: goNext).accessibilityLabel("Next: \(next)")
-                if !isNow {
-                    Button("Today", action: goToday).buttonStyle(MiraButtonStyle(kind: .soft, small: true))
-                        .fixedSize()
-                        .padding(.leading, 6).padding(.bottom, 8)
+            } narrow: {
+                HStack(alignment: .bottom, spacing: 2) {
+                    navButton(prev, words: false, icon: .chevL, leading: true, action: goPrev).accessibilityLabel("Previous: \(prev)")
+                    Button(action: jump) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack(spacing: 6) {
+                                if isNow { BreathDot(size: 6, color: MiraTheme.accent) }
+                                Text(kicker.uppercased()).font(MiraTheme.Fonts.kicker).tracking(1.4)
+                                    .foregroundStyle(isNow ? MiraTheme.accent : MiraTheme.sub)
+                            }
+                            .opacity(kicker.isEmpty ? 0 : 1)
+                            HStack(spacing: 8) {
+                                Text(title).font(MiraTheme.Fonts.serifItalic(38)).foregroundStyle(MiraTheme.ink)
+                                    .lineLimit(1).minimumScaleFactor(0.7)
+                                LineIcon(.chev, size: 20).foregroundStyle(MiraTheme.faint)
+                            }
+                        }
+                        .padding(.horizontal, 10).padding(.top, 2).padding(.bottom, 4)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .miraHover(.wash, radius: 10)
+                    .accessibilityHint("Jump to a date")
+                    navButton(next, words: false, icon: .chevR, leading: false, action: goNext).accessibilityLabel("Next: \(next)")
+                    if !isNow {
+                        Button("Today", action: goToday).buttonStyle(MiraButtonStyle(kind: .soft, small: true))
+                            .fixedSize()
+                            .padding(.leading, 6).padding(.bottom, 8)
+                    }
+                    Spacer(minLength: 0)
                 }
-                Spacer(minLength: 0)
             }
         }
         .padding(.bottom, 18)
     }
 
-    private func navButton(_ label: String, icon: MiraIcon, leading: Bool, action: @escaping () -> Void) -> some View {
+    private func navButton(_ label: String, words: Bool, icon: MiraIcon, leading: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 4) {
                 if leading { LineIcon(icon, size: 16) }
-                Text(label).font(MiraTheme.Fonts.serifItalic(15)).lineLimit(1).fixedSize()
+                if words { Text(label).font(MiraTheme.Fonts.serifItalic(15)).lineLimit(1).fixedSize() }
                 if !leading { LineIcon(icon, size: 16) }
             }
+            .frame(minWidth: words ? nil : HitSize.full)
             .foregroundStyle(MiraTheme.sub)
             .padding(.horizontal, 8).frame(height: MiraTheme.Metrics.controlHeight)
             .contentShape(Capsule())

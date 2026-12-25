@@ -329,7 +329,7 @@ public final class Commands {
         occ.isSkipped = true
         occ.updatedAt = Date()
         save()
-        return Undo("Removed from this day") { [self] in
+        return Undo("Deleted this day") { [self] in
             before.apply(to: occ)
             self.save()
         }

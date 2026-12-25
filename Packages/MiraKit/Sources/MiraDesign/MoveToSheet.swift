@@ -16,6 +16,9 @@ public struct MoveToSheet: View {
     let weekStart: Weekday
     /// Whether "Anytime" is offered. An event has no Anytime, so it is hidden for one (build 13, 2.7).
     let anytime: Bool
+    /// Whether the month calendar shows at once: Anytime's "Pick a day" is there to pick a day
+    /// (review V).
+    let opensCalendar: Bool
     @Environment(\.dismiss) private var dismiss
 
     @State private var day: LocalDay?
@@ -24,9 +27,10 @@ public struct MoveToSheet: View {
 
     public init(title: String, today: LocalDay, current: LocalDay?, startMinute: Int?, durationMinutes: Int?,
                 quickDays: [LocalDay] = [], weekStart: Weekday = .monday, anytime: Bool = true,
-                move: @escaping (MoveTarget) -> Void) {
+                opensCalendar: Bool = false, move: @escaping (MoveTarget) -> Void) {
         self.quickDays = quickDays
         self.anytime = anytime
+        self.opensCalendar = opensCalendar
         self.weekStart = weekStart
         self.title = title
         self.today = today
@@ -63,8 +67,11 @@ public struct MoveToSheet: View {
                 VStack(alignment: .leading, spacing: 6) {
                     FieldLabel(quickDays.isEmpty ? "Day" : "Another day")
                     DayPicker(day: Binding(get: { day }, set: { if $0 != nil || anytime { day = $0 } }),
-                              today: today, noneLabel: Self.noneLabel(anytime: anytime))
+                              today: today, noneLabel: Self.noneLabel(anytime: anytime), weekStart: weekStart,
+                              startsOpen: opensCalendar)
                 }
+                // Lined up with the title on the left, calendar open or shut (build 14 review).
+                .frame(maxWidth: .infinity, alignment: .leading)
                 if day != nil {
                     VStack(alignment: .leading, spacing: 6) {
                         FieldLabel("Time")

@@ -86,10 +86,17 @@ public struct ItemEditor: View {
                                            : "Save makes this a project, with its notes as the why.")
                         .font(MiraTheme.Fonts.callout).foregroundStyle(MiraTheme.sub)
                 } else {
-                    if draft.kind != .note { whenSection }
-                    linksSection
-                    if draft.kind == .task { subtasksSection }
-                    notesSection
+                    if draft.kind == .note {
+                        // A note's words come first, right under its title; the menus after
+                        // (build 14 review: they sat under Project, Area and People).
+                        notesSection
+                        linksSection
+                    } else {
+                        whenSection
+                        linksSection
+                        if draft.kind == .task { subtasksSection }
+                        notesSection
+                    }
                 }
             }
             .padding(24)
@@ -297,8 +304,10 @@ public struct ItemEditor: View {
             ForEach($draft.subtasks) { $sub in
                 HStack(spacing: 10) {
                     Check(isDone: sub.isDone, size: 18) { sub.isDone.toggle() }
-                    TextField("Step", text: $sub.title)
+                    // Steps wrap as they grow (build 14 review, 5.99); Return goes to "Add a step".
+                    TextField("Step", text: ReturnKey.binding($sub.title, onReturn: { lowField = 2 }), axis: .vertical)
                         .focused($lowField, equals: 1)
+                        .submitLabel(.return)
                         .font(MiraTheme.Fonts.body)
                         .textFieldStyle(.plain)
                         .foregroundStyle(sub.isDone ? MiraTheme.pencil : MiraTheme.ink)
@@ -311,17 +320,22 @@ public struct ItemEditor: View {
                     .accessibilityLabel("Remove step")
                 }
             }
-            TextField("Add a step", text: $newSubtask)
+            TextField("Add a step", text: ReturnKey.binding($newSubtask, onReturn: addStep), axis: .vertical)
                 .focused($lowField, equals: 2)
                 .font(MiraTheme.Fonts.body)
                 .textFieldStyle(.plain)
-                .onSubmit {
-                    let t = newSubtask.trimmingCharacters(in: .whitespaces)
-                    guard !t.isEmpty else { return }
-                    draft.subtasks.append(Subtask(title: t))
-                    newSubtask = ""
-                }
+                .submitLabel(.return)
+                .onSubmit(addStep)
         }
+    }
+
+    /// Return in "Add a step": the step joins the list and the cursor stays for the next.
+    private func addStep() {
+        let t = newSubtask.trimmingCharacters(in: .whitespaces)
+        guard !t.isEmpty else { return }
+        draft.subtasks.append(Subtask(title: t))
+        newSubtask = ""
+        lowField = 2
     }
 
     private var notesSection: some View {

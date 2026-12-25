@@ -341,7 +341,9 @@ public struct HabitDayCircle: View {
                 .accessibilityAddTraits(met ? [.isSelected] : [])
                 .sheet(isPresented: $editing) { DayTotalSheet(habit: habit, day: day) }
             } else {
-                letter.frame(maxWidth: .infinity)
+                // The same height as a circle you can press, so a habit from Apple Health (or a day
+                // to come) keeps the gap under its name that every other row has (build 14 review).
+                letter.frame(maxWidth: .infinity).frame(minHeight: HitSize.full)
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("\(name), \(day > today ? "to come" : met ? "done, from Apple Health" : { if case .rest = mark { return "rest day" }; return "from Apple Health" }())")
             }

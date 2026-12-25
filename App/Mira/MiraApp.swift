@@ -82,6 +82,16 @@ struct MiraApp: App {
         #endif
         let container = Self.makeStore()
         self.container = container
+        #if DEBUG
+        // -MiraFillStore YES (simulator timing only): fill an empty on-disk store once with made-up
+        // things, the demo day plus -MiraBigWorld / -MiraFullDay, so a later Release build's
+        // cold launch is timed on a store of a realistic size. Never her data.
+        if UserDefaults.standard.bool(forKey: "MiraFillStore"),
+           (try? container.mainContext.fetchCount(FetchDescriptor<Entry>())) == 0 {
+            PreviewWorld.seed(into: container.mainContext)
+            try? container.mainContext.save()
+        }
+        #endif
         let session = MiraSession(context: container.mainContext)
         session.storeProblem = SharedStore.opening.problem
         self._session = State(initialValue: session)

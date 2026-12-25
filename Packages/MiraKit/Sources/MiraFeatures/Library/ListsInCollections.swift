@@ -151,7 +151,7 @@ struct ListBadge: View {
     let title: String
     var body: some View {
         Group {
-            if let e = title.leadingEmoji { Text(String(e.prefix(1))).font(.system(size: 18)) } else { LineIcon(.text, size: 15).foregroundStyle(MiraTheme.sub) }
+            if let e = title.leadingEmoji { Text(String(e.prefix(1))).font(.system(size: 18)) } else { LineIcon(.list, size: 15).foregroundStyle(MiraTheme.sub) }
         }
         .frame(width: Self.badge, height: Self.badge)
         .background(MiraTheme.chip, in: RoundedRectangle(cornerRadius: 10))
@@ -220,7 +220,9 @@ struct ListPage: View {
                     }
                     HStack(spacing: 4) {
                         Color.clear.frame(width: HitSize.full, height: MiraTheme.Metrics.hairline)
-                        TextField("Add a line", text: EmptyLineKey.binding($newLine, armed: focus == .add, backspace: backspaceInAdd))
+                        // Wraps as it grows; Return still adds the line (build 14 review, 5.99).
+                        TextField("Add a line", text: ReturnKey.binding(EmptyLineKey.binding($newLine, armed: focus == .add, backspace: backspaceInAdd),
+                                                                         onReturn: addLine), axis: .vertical)
                             .font(MiraTheme.Fonts.hand(21)).wholeLetters().foregroundStyle(MiraTheme.accentInk)
                             .textFieldStyle(.plain)
                             .focused($focus, equals: .add)
@@ -243,6 +245,9 @@ struct ListPage: View {
                 try? await Task.sleep(for: .seconds(1.6))
                 withAnimation(MiraTheme.Motion.ease) { marked = nil }
             }
+            // A tap on the page away from the lines leaves the line being written: an empty open
+            // line closes, words are saved (build 14 review).
+            .background(Color.clear.contentShape(Rectangle()).onTapGesture { focus = nil })
             .onChange(of: addRequest) {
                 focus = .add
                 withAnimation(MiraTheme.Motion.ease) { proxy.scrollTo(Self.addID, anchor: .center) }
@@ -289,13 +294,14 @@ struct ListPage: View {
         return HStack(spacing: 4) {
             Check(isDone: done, size: 22, label: text, action: toggle)
                 .frame(width: HitSize.full, height: HitSize.full)
-            TextField("", text: EmptyLineKey.binding(Binding(get: { edits[index] ?? text }, set: { edits[index] = $0 }),
-                                                     armed: active, backspace: { backspaceInLine(index) }))
+            // The whole line, wrapped, read and changed alike: never "…" (build 14 review, 5.99).
+            TextField("", text: ReturnKey.binding(EmptyLineKey.binding(Binding(get: { edits[index] ?? text }, set: { edits[index] = $0 }),
+                                                                       armed: active, backspace: { backspaceInLine(index) }),
+                                                  onReturn: { returnInLine(index) }), axis: .vertical)
                 .font(MiraTheme.Fonts.hand(22)).wholeLetters()
                 .foregroundStyle(done && !active ? MiraTheme.faint : MiraTheme.Today.pageInk)
                 .strikethrough(done && !active, color: MiraTheme.faint)
                 .textFieldStyle(.plain)
-                .lineLimit(1)
                 .focused($focus, equals: .line(index))
                 .submitLabel(.return)
                 .onSubmit { returnInLine(index) }
@@ -321,7 +327,8 @@ struct ListPage: View {
     private var openedRow: some View {
         HStack(spacing: 4) {
             Color.clear.frame(width: HitSize.full, height: MiraTheme.Metrics.hairline)
-            TextField("", text: EmptyLineKey.binding($draft, armed: focus == .opened, backspace: backspaceInOpened))
+            TextField("", text: ReturnKey.binding(EmptyLineKey.binding($draft, armed: focus == .opened, backspace: backspaceInOpened),
+                                                  onReturn: returnInOpened), axis: .vertical)
                 .font(MiraTheme.Fonts.hand(22)).wholeLetters().foregroundStyle(MiraTheme.Today.pageInk)
                 .textFieldStyle(.plain)
                 .focused($focus, equals: .opened)
@@ -451,6 +458,8 @@ struct ListPage: View {
 
     private func deleteLine(_ index: Int) {
         edits = [:]
+        // The open empty line stays under the line it was opened under (build 14 review).
+        opened = ListSlot.opened(opened, removedAt: index)
         _ = try? session.perform { try $0.deleteLine(at: index, of: list) }
     }
 
@@ -478,6 +487,14 @@ enum ListSlot: Hashable {
         var out = (0..<count).map { ListSlot.line($0) }
         if let opened, opened >= -1, opened < count { out.insert(.opened, at: opened + 1) }
         return out
+    }
+
+    /// The open empty line after the line at `index` was taken out: it stays under the same line,
+    /// which is one up when it was below; opened under the line that went, it sits under the one
+    /// before (or at the top).
+    static func opened(_ opened: Int?, removedAt index: Int) -> Int? {
+        guard let opened else { return nil }
+        return opened >= index ? opened - 1 : opened
     }
 
     /// Where the cursor goes after the line at `index` was taken out: a line under it is one up.

@@ -137,7 +137,7 @@ extension Commands {
         ticks.remove(at: index)
         list.lineDone = ticks
         commit()
-        return Undo("Line removed") { [self] in self.restore(list, was) }
+        return Undo("Line deleted") { [self] in self.restore(list, was) }
     }
 
     /// Ticks a line, or unticks a ticked one. It stays where it is.

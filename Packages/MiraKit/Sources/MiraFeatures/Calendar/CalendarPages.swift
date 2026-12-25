@@ -836,7 +836,8 @@ struct DueOnDayCard: View {
             }
             HStack(spacing: 8) {
                 LineIcon(.plus, size: 14).foregroundStyle(MiraTheme.faint)
-                TextField("add to \(day.weekdayName)…", text: $text)
+                // Wraps as it grows (build 14 review, 5.99); Return still adds it.
+                TextField("add to \(day.weekdayName)…", text: ReturnKey.binding($text, onReturn: addTask), axis: .vertical)
                     .font(MiraTheme.Fonts.serif(15)).foregroundStyle(MiraTheme.ink)
                     .textFieldStyle(.plain)
                     .focused($focused)
@@ -2107,17 +2108,17 @@ struct MonthGridCard: View {
                                 Color.clear.frame(height: MiraTheme.Metrics.Calendar.monthBar)
                             }
                         }
-                        ForEach(due.prefix(fits.due)) { x in
-                            HStack(spacing: 5) {
+                        ForEach(Array(due.prefix(fits.due).enumerated()), id: \.element.id) { i, x in
+                            HStack(alignment: .firstTextBaseline, spacing: 5) {
                                 DueRing(hard: x.kind == .hard)
-                                Text(x.title.emojiSpaced).font(MiraTheme.Fonts.serif(12.5)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                                Text(x.title.emojiSpaced).font(MiraTheme.Fonts.serif(12.5)).foregroundStyle(MiraTheme.ink).lineLimit(fits.lines(at: i))
                             }
                             .padding(.horizontal, 8)
                         }
-                        ForEach(evs.prefix(fits.events)) { e in
-                            HStack(spacing: 4) {
+                        ForEach(Array(evs.prefix(fits.events).enumerated()), id: \.element.id) { i, e in
+                            HStack(alignment: .firstTextBaseline, spacing: 4) {
                                 Dot(MiraTheme.ink, size: MiraTheme.Metrics.pip)
-                                Text(e.title.emojiSpaced).font(MiraTheme.Fonts.serif(12.5)).foregroundStyle(MiraTheme.ink).lineLimit(1)
+                                Text(e.title.emojiSpaced).font(MiraTheme.Fonts.serif(12.5)).foregroundStyle(MiraTheme.ink).lineLimit(fits.lines(at: fits.due + i))
                             }
                             .padding(.horizontal, 8)
                         }

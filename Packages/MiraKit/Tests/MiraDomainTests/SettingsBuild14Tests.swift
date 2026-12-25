@@ -20,3 +20,4 @@ struct SettingsBuild14Tests {
     }
 }
 #endif
+

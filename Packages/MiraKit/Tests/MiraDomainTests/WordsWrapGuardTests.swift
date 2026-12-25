@@ -16,7 +16,7 @@ struct WordsWrapGuardTests {
 
     /// The fixed slots, each by what it is. Nowhere else.
     static let allowed: [String: (Int, String)] = [
-        "MiraFeatures/Calendar/CalendarPages.swift": (7, "the all-day strip and its chips, Week grid blocks and bars, Month cells and bars"),
+        "MiraFeatures/Calendar/CalendarPages.swift": (5, "the all-day strip and its chips, Week grid blocks and bars, Month bars"),
         "MiraFeatures/Today/StationerySchedule.swift": (1, "a block on Today's hour schedule"),
         "MiraFeatures/Library/Covers.swift": (2, "words drawn on a cover"),
     ]
@@ -63,5 +63,70 @@ struct WordsWrapGuardTests {
         #expect(try src("MiraDesign/MoveToSheet.swift").contains(".ownWords()"))
         #expect(try src("MiraFeatures/Search/SearchView.swift").contains("EmojiTitle(e.title).font(MiraTheme.Fonts.serif(15.5)).foregroundStyle(MiraTheme.ink).ownWords()"))
         #expect(try src("MiraFeatures/Today/TodayCards.swift").contains("EmojiTitle(t.title).font(MiraTheme.Fonts.serif(15.5)).foregroundStyle(MiraTheme.ink).ownWords()"))
+    }
+
+    // MARK: Fields (build 14 review, J): her words wrap while she types them too.
+
+    /// One-line fields that may stay one line, each by what it holds: never a line or a title of hers.
+    static let oneLineFields: [String: (Int, String)] = [
+        "MiraFeatures/Settings/SettingsView.swift": (1, "her name"),
+        "MiraFeatures/Calendar/EventForm.swift": (1, "a place"),
+        "MiraFeatures/Inbox/InboxView.swift": (2, "what a scribble says, a new collection's name"),
+        "MiraFeatures/Ask/AskView.swift": (1, "a question to Mira"),
+        "MiraFeatures/Vision/ArchivedFold.swift": (1, "an emoji"),
+        "MiraFeatures/Library/CollectionSheets.swift": (2, "a tag, a search"),
+        "MiraFeatures/Vision/VisionView.swift": (1, "a search"),
+        "MiraFeatures/Search/SearchView.swift": (1, "a search"),
+        "MiraFeatures/Root/PlainField.swift": (1, "the one-line form of a field that wraps elsewhere"),
+        "MiraDesign/Dropdown.swift": (2, "a search, a new name"),
+        "MiraFeatures/Onboarding/OnboardingView.swift": (1, "her name"),
+        "MiraDesign/PageHeader.swift": (1, "a search"),
+        "MiraDesign/DayTotalSheet.swift": (1, "a number"),
+        "MiraDesign/Marks.swift": (1, "a search"),
+        "MiraDesign/Pickers.swift": (1, "a date typed in"),
+        "MiraDesign/ColorWheel.swift": (1, "a colour code"),
+    ]
+
+    /// TextFields in a file that don't grow to more lines.
+    static func oneLine(in text: String) -> [Int] {
+        let lines = text.components(separatedBy: "\n")
+        var found: [Int] = []
+        for (i, l) in lines.enumerated() where l.contains("TextField(") && !l.contains("struct ") {
+            // The call may run onto the next lines; its axis is in it.
+            let call = lines[i..<min(lines.count, i + 12)].joined(separator: " ")
+            if !call.contains("axis:") { found.append(i + 1) }
+        }
+        return found
+    }
+
+    @Test func herWordsWrapInTheirFields() throws {
+        for folder in ["MiraFeatures", "MiraDesign"] {
+            let root = Self.sources.appendingPathComponent(folder)
+            let files = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil)!
+                .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }
+            for url in files {
+                let rel = folder + "/" + url.path.dropFirst(root.path.count + 1)
+                let n = Self.oneLine(in: try String(contentsOf: url, encoding: .utf8))
+                let may = Self.oneLineFields[rel]?.0 ?? 0
+                #expect(n.count <= may, "\(rel) has a one-line field at \(n); her words wrap: axis: .vertical, with ReturnKey for Return")
+            }
+        }
+    }
+
+    @Test func theFieldGuardCatchesAOneLineField() {
+        #expect(Self.oneLine(in: "TextField(\"Step\", text: $s)") == [1])
+        #expect(Self.oneLine(in: "TextField(\"Step\", text: ReturnKey.binding($s, onReturn: go),\n    axis: .vertical)").isEmpty)
+    }
+
+    /// The fields the review named wrap, and Return still does what it did.
+    @Test func theNamedFieldsWrapAndKeepReturn() throws {
+        func src(_ p: String) throws -> String { try String(contentsOf: Self.sources.appendingPathComponent(p), encoding: .utf8) }
+        let lists = try src("MiraFeatures/Library/ListsInCollections.swift")
+        #expect(lists.contains("onReturn: addLine), axis: .vertical)"))
+        #expect(lists.contains("onReturn: { returnInLine(index) }), axis: .vertical)"))
+        #expect(lists.contains("onReturn: returnInOpened), axis: .vertical)"))
+        #expect(try src("MiraDesign/LiveTyping.swift").contains("}), onReturn: submit), axis: .vertical)"))
+        #expect(try src("MiraDesign/ItemEditor.swift").contains("ReturnKey.binding($newSubtask, onReturn: addStep), axis: .vertical)"))
+        #expect(try src("MiraFeatures/Calendar/EventForm.swift").contains("ReturnKey.binding($draft.title"))
     }
 }

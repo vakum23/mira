@@ -51,7 +51,9 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleDisplayName: Mira
-        UILaunchScreen: {}
+        # Mira's paper (Studio, or Ink in dark mode) while she starts, not a white screen (build 14 review).
+        UILaunchScreen:
+          UIColorName: LaunchPaper
         # Widgets open the app with mira:// links (MiraLink).
         CFBundleURLTypes:
           - CFBundleURLName: app.mira

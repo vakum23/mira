@@ -103,6 +103,20 @@ enum TodaySwitch {
     static var options: [MiraSegment<Bool>.Option] {
         [.init(true, page, icon: .pencil), .init(false, day, icon: .calendar)]
     }
+
+    /// The iPad's top switch: Page lit on the page, Day lit on Today, neither anywhere else
+    /// (Calendar, Vision, Library), where pressing one still goes there (build 14 review).
+    static var padOptions: [MiraSegment<Bool?>.Option] {
+        [.init(true, page, icon: .pencil), .init(false, day, icon: .calendar)]
+    }
+
+    static func lit(_ place: Place) -> Bool? {
+        switch place {
+        case .notebook: true
+        case .today: false
+        default: nil
+        }
+    }
 }
 
 /// The app's frame, drawn from the prototype's shells (`js/shell.js`, `css/shell.css`).
@@ -147,6 +161,8 @@ public struct RootView: View {
     }
     /// The bottom bar steps aside while the keyboard is up, so it never rides above it.
     @State private var keyboardUp = false
+    /// Counts presses on the tab already open; each makes that place start again from its top.
+    @State private var freshTab = 0
     /// What the page on show says the one + adds there (`AddTarget`).
     @State private var addOffer: AddOffer?
     /// Room a page keeps under the + (Calendar's floating tray).
@@ -198,7 +214,15 @@ public struct RootView: View {
         }
         .background(MiraTheme.paper.ignoresSafeArea().id(session.preferences.themeKey))
         #if os(iOS)
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardUp = true }
+        // Only an on-screen keyboard that takes real room: with a hardware keyboard iOS still
+        // "shows" a thin bar, and the tabs went away while a press there opened the row behind
+        // (build 14 review).
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { n in
+            keyboardUp = KeyboardRoom.takesRoom(n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { n in
+            if keyboardUp { keyboardUp = KeyboardRoom.takesRoom(n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect) }
+        }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardUp = false }
         #endif
         .environment(\.openPlace) { go($0) }
@@ -329,8 +353,8 @@ public struct RootView: View {
                 }
             }
             .overlay {
-                MiraSegment(TodaySwitch.options,
-                            selection: Binding(get: { place == .notebook }, set: { switchHalf(toNotebook: $0) }))
+                MiraSegment(TodaySwitch.padOptions,
+                            selection: Binding(get: { TodaySwitch.lit(place) }, set: { $0.map { switchHalf(toNotebook: $0) } }))
             }
             .padding(.horizontal, 20)
             .frame(height: 58)
@@ -415,7 +439,10 @@ public struct RootView: View {
     }
 
     private var placeBinding: Binding<Place> {
-        Binding(get: { place }, set: { go($0) })
+        // Pressing the tab you're on starts it afresh: its first page, at the top (build 14 review).
+        Binding(get: { place }, set: { p in
+            if p == place { withAnimation(MiraTheme.Motion.ease) { freshTab += 1 } } else { go(p) }
+        })
     }
 
     /// A widget's link: a place, or a way to jot something down that lands in the Inbox.
@@ -437,6 +464,8 @@ public struct RootView: View {
         // Leaving Search for a result keeps a way back to it; any other move lets that go.
         let forResult = SearchView.leavingForResult
         SearchView.leavingForResult = false
+        // Only "‹ Search" comes back without the cursor; any other move lets that go.
+        if !forResult { SearchView.returningFromResult = false }
         guard p != place else { return }
         backs.go(from: place, to: p, forResult: forResult)
         withAnimation(MiraTheme.Motion.spring) { place = p }
@@ -445,6 +474,7 @@ public struct RootView: View {
     /// The back link on Search, Inbox and Settings: the place she came from, notebook included.
     private func goBack() {
         SearchView.leavingForResult = false
+        SearchView.returningFromResult = false
         let to = backs.back()
         withAnimation(MiraTheme.Motion.spring) { place = to }
     }
@@ -462,9 +492,11 @@ public struct RootView: View {
             guard place != .notebook else { return }
             lastMira = place
             withAnimation(MiraTheme.Motion.spring) { place = .notebook }
-        } else {
-            guard place == .notebook else { return }
+        } else if place == .notebook {
             withAnimation(MiraTheme.Motion.spring) { place = lastMira }
+        } else if place != .today {
+            // Day from Calendar, Vision or Library: the day itself.
+            go(.today)
         }
     }
 
@@ -497,7 +529,7 @@ public struct RootView: View {
                 .accessibilityLabel("Back to Search")
                 .accessibilityIdentifier("back.search")
             }
-            screen.frame(maxWidth: .infinity, maxHeight: .infinity)
+            screen.id(freshTab).frame(maxWidth: .infinity, maxHeight: .infinity)
                 // The page fades into the top bar as it scrolls, never cut across (3.19, 5.17).
                 // The notebook is its own sheet of paper, with its own top.
                 .fadesUnderTopBar(place != .notebook && !Device.isMac)

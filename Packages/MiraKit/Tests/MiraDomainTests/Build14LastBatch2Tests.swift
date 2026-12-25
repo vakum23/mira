@@ -109,7 +109,10 @@ struct Build14LastBatch2Tests {
         #expect(line == "THURSDAY · DECEMBER 17")
         #expect(!line.contains(":") && !line.contains("PM") && !line.contains("AM"))
         let header = try Self.source("Sources/MiraFeatures/Today/TodayView.swift")
-        #expect(header.contains("HStack(alignment: .firstTextBaseline, spacing: 10) {\n                Text(Self.dateLine(today))"),
+        // The date is its own piece now, so the links can go under it at the largest text
+        // (build 14 hand check); side by side, they still share its baseline.
+        #expect(header.contains("Text(Self.dateLine(today)).font(MiraTheme.Fonts.kicker)"))
+        #expect(header.contains("HStack(alignment: .firstTextBaseline, spacing: 10) {\n                    dateWords.fixedSize()\n                    dayLinkButtons"),
                 "Thu › sits level with the date")
         // "‹ Wed" and "Thu ›" (3.9), in the same size as the date.
         #expect(header.contains("Text(link.words).font(MiraTheme.Fonts.kicker)"), "in the same size")

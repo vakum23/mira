@@ -134,7 +134,7 @@ final class WalkthroughTests: XCTestCase {
     func testPhoneWeekStripPicksTheDaysShown() {
         place("Calendar")
         app.buttons["Week"].firstMatch.tap()
-        pickView("Blocks")
+        pickView("Schedule")
         let monday = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Monday 14")).firstMatch
         XCTAssertTrue(monday.waitForExistence(timeout: 5), "No week strip")
         shot("32-calendar-week-strip")

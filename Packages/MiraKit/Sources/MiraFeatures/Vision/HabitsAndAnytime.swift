@@ -1091,8 +1091,9 @@ struct AnytimeList: View {
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .sheet(item: $moving) { e in
+            // "Pick a day" opens on the month (review V).
             MoveToSheet(title: e.title, today: session.today, current: nil, startMinute: e.startMinute,
-                        durationMinutes: e.durationMinutes) { target in
+                        durationMinutes: e.durationMinutes, weekStart: session.weekStart, opensCalendar: true) { target in
                 session.perform { $0.move(e, to: target) }
             }
         }
@@ -1192,10 +1193,10 @@ struct AnytimeList: View {
                 .alignmentGuide(.top) { $0[VerticalAlignment.center] - firstLine }
         }
         .padding(.vertical, size.vertical)
-        // Swipe right ticks; left shows Today, Pick a day and Delete (2.12).
+        // Swipe right ticks; left shows Today and Delete, as "Pick a day" is beside it (2.12, review W).
         .rowSwipe(tick: { session.tick(e, on: e.isRepeating ? session.today : nil, leaves: true) },
-                  actions: TaskSwipe.actions(today: { session.perform { $0.move(e, to: .day(session.today)) } },
-                                             move: { moving = e }, delete: { session.perform { $0.delete(e) } }))
+                  actions: TaskSwipe.anytime(today: { session.perform { $0.move(e, to: .day(session.today)) } },
+                                             delete: { session.perform { $0.delete(e) } }))
         // Drag onto a day in This week to plan it there (vision.js:987, :1025-1029).
         .draggable(VisionDrag.payload(e))
         .contextMenu {
@@ -1203,7 +1204,7 @@ struct AnytimeList: View {
             TaskRowMenuItems(today: { session.perform { $0.move(e, to: .day(session.today)) } },
                              edit: { editing = EditorTarget(mode: .edit(e, day: nil), direct: true) },
                              moveTo: { moving = e },
-                             tomorrow: { session.perform { $0.move(e, to: .day(session.today.adding(days: 1))) } },
+                             tomorrow: { session.perform { $0.move(e, to: .day(QuickMove.tomorrow.target(today: session.today))) } },
                              moves: anytimeMoves(e, in: visibleList(for: e))) { session.perform { $0.delete(e) } }
         }
     }

@@ -18,6 +18,10 @@ public struct SearchView: View {
     /// Set as a result opens in another place, so that place offers "‹ Search" back to these
     /// results (QA Q8: back from a project went to Projects and the search was gone).
     @MainActor static var leavingForResult = false
+    /// Set as a result opens in another place and still set when "‹ Search" brings her back:
+    /// coming back to the results doesn't put the cursor in the field (build 14 review, U).
+    /// Only a fresh open of Search focuses it.
+    @MainActor static var returningFromResult = false
     @State private var filter: Group?
     @State private var editing: EditorTarget?
     @Environment(\.editFromQuickSearch) private var editFromQuickSearch
@@ -105,6 +109,11 @@ public struct SearchView: View {
         .background(MiraTheme.paper)
         .task {
             if let pending = session.pendingSearch { session.pendingSearch = nil; text = pending }
+            // Back from a result: the results as she left them, with no keyboard over them (U).
+            if SearchView.returningFromResult {
+                SearchView.returningFromResult = false
+                return
+            }
             // Ready to type the moment it opens (UX review: typing went nowhere).
             try? await Task.sleep(for: .milliseconds(200))
             focused = true
@@ -123,13 +132,15 @@ public struct SearchView: View {
             let today = session.today, weekStart = session.weekStart
             // A date on its own ("friday") also offers that day.
             let all = [session.queries.dayDoc(for: q, today: today)].compactMap { $0 } + index()
-            let found = await Task.detached { Search.run(q, in: all, today: today, weekStart: weekStart) }.value
+            // Open tasks before done ones, each in the order the match gave (build 14 review, Y).
+            let found = await Task.detached { Search.openFirst(Search.run(q, in: all, today: today, weekStart: weekStart)) }.value
             guard !Task.isCancelled else { return }
             hits = found
             searched = q
             if let f = filter, !found.contains(where: { Group($0.doc.kind) == f }) { filter = nil }
         }
-        .sheet(item: $editing) { EditorSheet(target: $0) }
+        // A result opened over Search hands the field back unfocused when it closes (U).
+        .sheet(item: $editing, onDismiss: { focused = false }) { EditorSheet(target: $0) }
     }
 
     /// The index for the current revision.
@@ -590,12 +601,14 @@ public struct SearchView: View {
         // A note opens over Search, so closing it is back at the results (QA: "‹ Notes" led to
         // the Notes list, and the search was gone).
         if case .entry(let e) = target, e.kind == .note {
+            focused = false
             editing = EditorTarget(mode: .edit(e, day: nil))
             return
         }
+        focused = false
         SearchView.leavingForResult = true
         AskView.open(target, session: session, openPlace: openPlace, edit: { editing = EditorTarget(mode: .edit($0, day: $0.day)) })
         // An item opened over Search leaves nothing to come back to.
-        if case .entry = target { SearchView.leavingForResult = false }
+        if case .entry = target { SearchView.leavingForResult = false } else { SearchView.returningFromResult = true }
     }
 }

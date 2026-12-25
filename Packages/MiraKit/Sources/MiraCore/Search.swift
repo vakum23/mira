@@ -29,9 +29,12 @@ public struct SearchDoc: Sendable, Equatable, Identifiable {
     public var sub: String
     /// For a task or event: an event (drawn ●) rather than a task (▢).
     public var isEvent: Bool
+    /// For a task: ticked off (for a repeating one, on the day the result names). Done tasks
+    /// come after open ones in Search (build 14 review, Y).
+    public var isDone: Bool
 
     public init(id: String, kind: SearchKind, title: String, body: String = "", day: LocalDay? = nil,
-                sub: String = "", isEvent: Bool = false) {
+                sub: String = "", isEvent: Bool = false, isDone: Bool = false) {
         self.id = id
         self.kind = kind
         self.title = title
@@ -39,6 +42,7 @@ public struct SearchDoc: Sendable, Equatable, Identifiable {
         self.day = day
         self.sub = sub
         self.isEvent = isEvent
+        self.isDone = isDone
     }
 }
 
@@ -89,6 +93,12 @@ public enum Search {
             default: return $0.doc.title.localizedStandardCompare($1.doc.title) == .orderedAscending
             }
         }
+    }
+
+    /// Open things first, then done tasks, each group keeping the order it came in (build 14
+    /// review, Y: Search listed done tasks above open ones).
+    public static func openFirst(_ hits: [SearchHit]) -> [SearchHit] {
+        hits.filter { !$0.doc.isDone } + hits.filter(\.doc.isDone)
     }
 
     /// The one day a query names when it is only a date ("friday", "dec 24"); nil for "this week",

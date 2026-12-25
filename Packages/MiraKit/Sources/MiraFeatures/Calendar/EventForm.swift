@@ -144,7 +144,9 @@ struct EventForm: View {
 
     private var titleField: some View {
         VStack(alignment: .leading, spacing: 4) {
-            TextField("Title", text: $draft.title)
+            // Wraps as it grows (build 14 review, 5.99); Return still moves on.
+            TextField("Title", text: ReturnKey.binding($draft.title, onReturn: { if inCalendar { placeFocused = true } else { titleFocused = false } }),
+                      axis: .vertical)
                 .font(MiraTheme.Fonts.title).foregroundStyle(MiraTheme.ink)
                 .textFieldStyle(.plain)
                 .focused($titleFocused)

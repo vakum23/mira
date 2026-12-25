@@ -7,6 +7,8 @@ public enum CalStyleNames {
     public static func label(_ id: String) -> String {
         switch id {
         case "List": return "Agenda"
+        // The hours view is "Schedule" in its switch, as its card and Today call it (5.49).
+        case "Blocks": return "Schedule"
         case "Journal", "Spread": return "Pages"
         default: return id
         }
@@ -14,7 +16,7 @@ public enum CalStyleNames {
 
     /// Where a view sits in the shared order.
     public static func rank(_ id: String) -> Int {
-        ["Agenda", "Blocks", "Pages", "Habits", "To do", "Projects"].firstIndex(of: label(id)) ?? 99
+        ["Agenda", "Schedule", "Pages", "Habits", "To do", "Projects"].firstIndex(of: label(id)) ?? 99
     }
 
     public static func ordered(_ ids: [String]) -> [String] {

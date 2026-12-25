@@ -161,7 +161,7 @@ struct CommandTests {
         let church = entry("church")
         let sunday = LocalDay(iso: "2026-12-20")!
         let undo = commands.deleteOccurrence(church, on: sunday)
-        #expect(undo.message == "Removed from this day")
+        #expect(undo.message == "Deleted this day")
         #expect(item("church", on: sunday) == nil)
         #expect(item("church", on: sunday.adding(days: 7)) != nil)
         #expect(church.deletedAt == nil)

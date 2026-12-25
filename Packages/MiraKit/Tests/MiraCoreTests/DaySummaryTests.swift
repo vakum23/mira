@@ -121,4 +121,15 @@ struct ScheduleLineTests {
         #expect(s.scheduleLine == "1 event · 1 at a set time")
         #expect(DaySummary([R(rowKind: .task, start: 700, done: true)]).scheduleLine == "1 done")
     }
+
+    /// Build 14 review (AC): a name in a month cell takes a second line when the cell has room.
+    @Test func monthCellNamesWrapIntoSpareLines() {
+        let one = MonthCellFill(barRows: 0, due: 0, events: 1)
+        #expect(one.spare == 2 && one.lines(at: 0) == 2)
+        let two = MonthCellFill(barRows: 0, due: 1, events: 1)
+        #expect(two.spare == 1 && two.lines(at: 0) == 2 && two.lines(at: 1) == 1)
+        #expect(MonthCellFill(barRows: 0, due: 0, events: 3).lines(at: 0) == 1)
+        // With "+N more" showing, no name wraps: the cell is full.
+        #expect(MonthCellFill(barRows: 2, due: 0, events: 3).spare == 0)
+    }
 }

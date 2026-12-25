@@ -34,7 +34,9 @@ extension Queries {
             let day = SearchWords.shownDay(e, today: today)
             docs.append(SearchDoc(id: "e:\(e.id.uuidString)", kind: e.kind == .note ? .note : .item,
                                   title: e.title, body: [e.body, e.topic ?? "", e.project?.title ?? ""].joined(separator: " "),
-                                  day: day, sub: SearchWords.sub(entry: e, day: day), isEvent: e.kind == .event))
+                                  day: day, sub: SearchWords.sub(entry: e, day: day), isEvent: e.kind == .event,
+                                  // Done as its row's tick reads it: a repeating task on the day shown.
+                                  isDone: e.kind == .task && isDone(e, on: day ?? today)))
         }
         for h in habits() {
             docs.append(SearchDoc(id: "h:\(h.id.uuidString)", kind: .habit, title: h.title,
