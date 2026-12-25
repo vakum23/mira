@@ -22,6 +22,10 @@ Real data and pictures of it stay in a private folder outside this repo. Finding
 
 7. **No new or changed page ships on automated tests alone (from build 14).** Before upload: (1) every page has been used by hand on iPhone, iPad and Mac; (2) the findings are fixed; (3) the candidate build is installed and the changed pages are gone through again by hand by the reviewer, who clears them. Only then upload. The candidate is archived when the fixes are in and the tests pass, installed on both simulators and the Mac, and the upload waits for the reviewer's clearance.
 
+8. **After a fix, test only what the fix touched (from build 15, astrid, Dec 25).** No more running the whole app's tests after every fix. A fix is checked by the tests of the components and screens it changed, plus a short look by hand at those screens, and then the work moves on. The full set runs once, on the candidate before it is archived. A component that can't be tested on its own is listed in `b15-backlog.md` to be split apart, not covered by re-running everything.
+
+9. **Speed check on the finished build (from build 14).** The Release build, on a planner of a few hundred made-up items: the app opens to a usable Today without a blank or white screen, and a task's card and Edit open in about a second. Debug builds are not timed.
+
 ## Logic over prototype (from build 13)
 
 The prototype sets Mira's look and style: colours, type, cards, feel. Where its behaviour and plain logic disagree, logic wins. Every such change is written in `Design/process/logic-over-prototype.md` in plain words, so astrid can read what changed and why.
