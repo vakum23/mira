@@ -301,3 +301,56 @@ Where one line is set now (line numbers from 594f5ac; leave the one-line half of
 - Library: LibraryView 674, CollectionsAndPeople 302 and 1040, CollectionSheets 452 and 471.
 - Search and Ask: SearchView 270, 272, 274, 450; AskView 612 and 614. Welcome: OnboardingView 909.
 Test: a planner with one long title of each sort (about 80 characters), on the smallest iPhone at default and largest text; no title outside a time grid is cut. Add it to the release checks, so a new `lineLimit(1)` on someone's own words fails.
+
+## Build 14 candidate, hand check (202612250113, Dec 24 evening ET)
+
+Used by hand on iPhone 17 Pro Max and iPad Pro 13 (portrait), sample planner. Not cleared. "Blocks" means no upload until fixed.
+
+- A. View switch says "Blocks"; should say "Schedule".
+- B. Notifications, not asked yet: needs the "Notifications are off for Mira" / "Turn on" line at the top.
+- C. Project page: the area dot is the accent colour, not the area's.
+- D. Lists show a "T" tile; use a list picture.
+- E. Settings, Data: Sample day switch sits beside its words, not at the row's end.
+- F. Calendar Day habits, iPad and iPhone: "walk 15k steps" touches its circles.
+- G. Largest text, iPad: margin notes overlap; the Calendar date is cut.
+- H. iPad: the Page / Day switch should not light Day away from Today.
+- I. Blocks. White launch screen for 2 to 4 seconds; use a paper-coloured one.
+- J. Blocks. A long list line is cut with "…" (one-line text fields). Wrap every field that holds the person's own words: list lines, task and event titles, steps. The guard must cover text fields.
+- K. Deleting a list line above the open empty line moves the empty line. Tie it to the line's id; tapping elsewhere closes it.
+- L. Toast says "Line removed" where the action says Delete: "Line deleted".
+- M. "Add to Collections" puts Cancel between the two choices.
+- N. Plan my day: boxes sit above their words.
+- O. A swiped row slides past its card's edge.
+- P. Blocks. Move to (from Today): the date button shows only "…", and the content is centred. Left align, full width.
+- Q. Blocks. Vision, Anytime: a swipe also opens the task. A swipe cancels the press.
+- R. Blocks. Task card "Tomorrow" is the day after the task's day. It must be the real tomorrow; offer "Today" for a task on another day; never offer the day it is on.
+- S. Blocks. Note page: the topic menu is cut to "Thi…". The topic under the title becomes the menu.
+- T. Pressing the tab you are on goes to its first page, or to the top.
+- U. Search: hide the bottom tabs only when an on-screen keyboard takes space; don't refocus the field after closing a result.
+- V. "Pick a day" opens Move to with the calendar open.
+- W. Anytime swipe: Today and Delete only.
+- X. Project page: ••• at the end of the title's line.
+- Y. Search: open tasks before done ones.
+- Z. Vision, Habits: the first switch reads "All", since it shows routines too.
+- AA. Note editor: the note's words come right under the title.
+- AB. Same as F, on iPhone.
+- AC. Month grid: a long event name takes a second line when the cell has room.
+
+---
+
+# Mac hand check of build 14 (d494c09 demo copy, Dec 25, ~2 AM Eastern)
+
+**Mac cleared for build 14.** Tried by hand on the sample planner: Anytime (tick, Undo toast, Pick a day, Move), lists (tick, a very long line wraps, Return adds), New event with a long title, Edit event, Inbox, Search, a note, Calendar Day/Week/Month, Ask Mira, Projects, Habits, Settings and Esc back. Not tried: right-click menus, dragging.
+
+Scope of 14 is frozen: only a crash, lost or wrong data, something unreachable, or a bug astrid reported that is still there can hold it.
+
+For build 15 (none of these hold 14):
+
+- 15.1 Schedule (Today): a title too long for its hour spills under the next event, and hides its own time. Cut the title to the lines that fit and keep the time.
+- 15.2 Schedule (Today): the project name beside the time is squeezed to "Mir…". Give it its own line or leave it out when it doesn't fit.
+- 15.3 A habit marked "Apple Health" never reads Apple Health: only its hand-kept log counts, so the sample "walk 15k steps" says 15,000 to go while the Steps tracker says 9,240. Nothing in the app makes such a habit; only the sample and a Mira file import can. Read the same Health value the tracker uses.
+
+### Build 14 recheck at faa3469 (Dec 25): cleared by hand
+Return and Done in lists, and Return on a task's steps, work with the on-screen keys. Still to confirm by the build thread: launch and task card speed in the Release build.
+
+- **15.4 Next step hides behind the keyboard.** In the task form, after Return adds a step, the new empty step sits partly under the keyboard. Scroll it clear, as list lines do.
